@@ -1324,6 +1324,61 @@ async fn the_split_key_opens_and_closes_the_second_pane(cx: &mut TestAppContext)
         .unwrap();
 }
 
+// Vertical tabs in a split are one rail, not a column per pane: each row pairs
+// the left pane's tab with the right pane's tab at the same place, so the two
+// halves line up and reading a row is reading both panes at once.
+#[gpui::test]
+async fn a_split_with_vertical_tabs_shares_one_rail(cx: &mut TestAppContext) {
+    let window = new_explorer_page(cx);
+    let page = window.root(cx).expect("the window has its page");
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    page.update_in(&mut cx, |page, window, cx| {
+        let layout = config::Layout {
+            vertical_tabs: true,
+            vertical_tabs_side: config::DockSide::Left,
+            ..config::Layout::default()
+        };
+        page.apply_config_layout(&layout, cx);
+        page.split(SplitDirection::Vertical, window, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(
+        cx.debug_bounds("vtab-shared-list").is_some(),
+        "a split draws one shared rail for both panes"
+    );
+    assert!(
+        cx.debug_bounds("vtab-list-0").is_none(),
+        "neither pane draws a column of its own"
+    );
+    let left = cx
+        .debug_bounds("vtab-0-0")
+        .expect("the left pane's first tab is a segment of the shared rail");
+    let right = cx
+        .debug_bounds("vtab-1-0")
+        .expect("the right pane's first tab is the other segment of the same row");
+    assert!(
+        left.right() <= right.left(),
+        "the left pane's tab comes first in the row: left={left:?} right={right:?}"
+    );
+    assert!(
+        (f32::from(left.top()) - f32::from(right.top())).abs() < 0.5,
+        "both panes' tabs sit in the same row: left={left:?} right={right:?}"
+    );
+
+    // The split opens with the new pane in use; a click on the left segment is
+    // a click on the left pane's tab, which makes that pane the one in use.
+    cx.simulate_click(left.center(), Modifiers::none());
+    cx.run_until_parked();
+    page.read_with(&cx, |page, _| {
+        assert_eq!(
+            page.active_index(),
+            0,
+            "clicking the left half of a tab picks the left pane"
+        );
+    });
+}
+
 // Alt+Q: the same key shows and hides the preview beside the listing.
 #[gpui::test]
 async fn the_preview_key_hides_and_shows_the_preview(cx: &mut TestAppContext) {
