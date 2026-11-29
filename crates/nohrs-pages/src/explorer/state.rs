@@ -564,7 +564,11 @@ impl crate::pane_group::PaneItem for ExplorerPane {
     }
 
     fn set_sibling_pane(&mut self, sibling: Option<gpui::Entity<ExplorerPane>>) {
-        if sibling.is_none() {
+        // Only the split going away clears the other pane's preview, not every
+        // render of a pane that never had one: a single pane is told it has no
+        // sibling on each frame, and taking that for "the split closed" would
+        // shut Space's quick look as soon as it opened.
+        if sibling.is_none() && self.sibling_pane.is_some() {
             // The split went away: nothing is previewed on the other side, and
             // a pane that was showing that preview goes back to its listing,
             // with the side panel it had before the preview took the pane.

@@ -7,7 +7,10 @@
 //!
 //! Each pane owns an independent list of tabs (`docs/explorer-essentials.md` §4),
 //! of which one is active and rendered; the group holds at most two panes
-//! (2-way split is the P2 cap, §3.1). The group is plain data owned by an
+//! (2-way split is the P2 cap, §3.1). Tabs in a row along the top stay local to
+//! their pane; with vertical tabs, a split shares one rail instead, each row
+//! pairing the two panes' tabs side by side (the shared rail, below).
+//! The group is plain data owned by an
 //! embedding view entity, not an entity itself: its mutators take
 //! `&mut App`/`&mut Window` and the embedder calls `cx.notify()` after mutating
 //! it. Content-specific concerns the group must stay ignorant of (navigation
@@ -77,18 +80,27 @@ pub trait PaneItem: Render + Focusable + 'static {
 }
 
 /// Width of the column of vertical tabs as a fresh window opens.
-const TAB_COLUMN_DEFAULT: f32 = 184.0;
+const TAB_COLUMN_DEFAULT: f32 = 200.0;
+/// The same for the rail a split shares: its rows hold two segments, so the
+/// icons need twice the room and the titles want a little more width before
+/// they stop being slivers.
+const SHARED_TAB_COLUMN_DEFAULT: f32 = 260.0;
 /// Under this the column shows only the tabs' icons, at [`TAB_COLUMN_ICONS`].
 const TAB_COLUMN_LABELS_MIN: f32 = 120.0;
 const TAB_COLUMN_ICONS: f32 = 48.0;
+const SHARED_TAB_COLUMN_ICONS: f32 = 112.0;
+const SHARED_TAB_COLUMN_LABELS_MIN: f32 = 200.0;
 const TAB_COLUMN_MAX: f32 = 420.0;
 /// A pane dragged smaller than this by the divider closes when let go.
 const PANE_COLLAPSE: f32 = 120.0;
 const DIVIDER_GRIP: f32 = 7.0;
 
 thread_local! {
-    // One width for every pane's column, as Zen keeps one sidebar.
+    // One width for every pane's column, as Zen keeps one sidebar. The rail a
+    // split shares keeps its own: it holds two segments per row, so it wants
+    // more room than a single pane's column.
     static TAB_COLUMN_WIDTH: Cell<f32> = const { Cell::new(TAB_COLUMN_DEFAULT) };
+    static SHARED_TAB_COLUMN_WIDTH: Cell<f32> = const { Cell::new(SHARED_TAB_COLUMN_DEFAULT) };
 }
 
 /// A press on something of the group's own that the mouse then drags: the
@@ -435,6 +447,55 @@ impl<T: PaneItem> PaneGroup<T> {
         self.vertical_tabs
     }
 
+    /// Whether the tab column draws titles rather than icons alone. A split
+    /// shares one column between the panes, so each segment gets half of it
+    /// and titles need more width before they read.
+    fn column_labels(&self, width: f32) -> bool {
+        width
+            >= if self.panes.len() > 1 {
+                SHARED_TAB_COLUMN_LABELS_MIN
+            } else {
+                TAB_COLUMN_LABELS_MIN
+            }
+    }
+
+    /// The width the tab column narrows to when it shows only icons.
+    fn column_icons_width(&self) -> f32 {
+        if self.panes.len() > 1 {
+            SHARED_TAB_COLUMN_ICONS
+        } else {
+            TAB_COLUMN_ICONS
+        }
+    }
+
+    /// The width the tab column opens at: the shared rail is wider, since each
+    /// of its rows holds two segments.
+    fn column_default_width(&self) -> f32 {
+        if self.panes.len() > 1 {
+            SHARED_TAB_COLUMN_DEFAULT
+        } else {
+            TAB_COLUMN_DEFAULT
+        }
+    }
+
+    /// The tab column's width now, whichever of the two it is.
+    fn tab_column_width(&self) -> f32 {
+        if self.panes.len() > 1 {
+            SHARED_TAB_COLUMN_WIDTH.get()
+        } else {
+            TAB_COLUMN_WIDTH.get()
+        }
+    }
+
+    /// Resizes the tab column in use.
+    fn set_tab_column_width(&self, width: f32) {
+        if self.panes.len() > 1 {
+            SHARED_TAB_COLUMN_WIDTH.set(width);
+        } else {
+            TAB_COLUMN_WIDTH.set(width);
+        }
+    }
+
     /// Lets the tab row be the title bar (`true`), or keeps it a row of tabs
     /// under the window's own title bar.
     pub fn set_title_bar_allowed(&mut self, allowed: bool) {
@@ -506,12 +567,12 @@ impl<T: PaneItem> PaneGroup<T> {
                 let travelled = f32::from(pointer.x) - start_x;
                 let width = start_width + if from_right { -travelled } else { travelled };
                 // Under the labels' minimum the column snaps to its icons.
-                let width = if width < TAB_COLUMN_LABELS_MIN {
-                    TAB_COLUMN_ICONS
+                let width = if !self.column_labels(width) {
+                    self.column_icons_width()
                 } else {
                     width.min(TAB_COLUMN_MAX)
                 };
-                TAB_COLUMN_WIDTH.set(width);
+                self.set_tab_column_width(width);
                 true
             }
             Some(GroupDrag::EvenOut) | None => false,
@@ -961,7 +1022,7 @@ impl<T: PaneItem> PaneGroup<T> {
                     on_group_drag(this, drag, window, cx);
                 }),
             );
-        div()
+        let split = div()
             .relative()
             .size_full()
             .flex()
@@ -990,7 +1051,26 @@ impl<T: PaneItem> PaneGroup<T> {
             )
             .child(crate::dock::measure(self.bounds.clone()))
             .child(divider)
-            .into_any_element()
+            .into_any_element();
+        if !self.vertical_tabs {
+            return split;
+        }
+        // A split with vertical tabs shares one rail between the panes instead
+        // of giving each its own column (see `render_shared_tab_column`): the
+        // rail keeps to its side and the pair takes the room left.
+        let column = self.render_shared_tab_column(cx, callbacks);
+        let panes = div().flex_1().min_w(px(0.0)).min_h(px(0.0)).child(split);
+        let row = div()
+            .flex()
+            .flex_row()
+            .size_full()
+            .min_w(px(0.0))
+            .min_h(px(0.0));
+        if self.vertical_tabs_side == DockSide::Right {
+            row.child(panes).child(column).into_any_element()
+        } else {
+            row.child(column).child(panes).into_any_element()
+        }
     }
 
     /// Whether the tab row slides out of compact mode's frame, floating or
@@ -1042,13 +1122,39 @@ impl<T: PaneItem> PaneGroup<T> {
                 ..self.compact.clone()
             };
             content.update(cx, |item, _| item.attach_compact(&compact, &reveal));
-            let column = self.render_tab_column(pane_index, split, cx, callbacks);
             let body = div()
                 .flex_1()
                 .min_w(px(0.0))
                 .h_full()
                 .overflow_hidden()
                 .child(content);
+            if split {
+                // Both panes share one rail (`render` draws it), so this pane
+                // is the listing alone: still the target of a click and of a
+                // tab dropped on it.
+                let tabs = self.panes[pane_index].tabs.len();
+                let on_move_tab = callbacks.on_move_tab.clone();
+                return div()
+                    .flex()
+                    .flex_col()
+                    .size_full()
+                    .min_w(px(0.0))
+                    .min_h(px(0.0))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _event, window, cx| {
+                            on_activate_pane(this, pane_index, window, cx)
+                        }),
+                    )
+                    .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                        if drag.pane != pane_index {
+                            on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
+                        }
+                    }))
+                    .child(body)
+                    .into_any_element();
+            }
+            let column = self.render_tab_column(pane_index, split, cx, callbacks);
             // The column docks to the side the user chose; the listing takes
             // the rest either way.
             let row = div()
@@ -1416,199 +1522,30 @@ impl<T: PaneItem> PaneGroup<T> {
     where
         V: 'static,
     {
-        let width = TAB_COLUMN_WIDTH.get();
-        let labels = width >= TAB_COLUMN_LABELS_MIN;
+        let width = self.tab_column_width();
+        let labels = self.column_labels(width);
+        let icons_width = self.column_icons_width();
+        let default_width = self.column_default_width();
         // Copied out for the listeners below, which outlive this borrow.
         let side = self.vertical_tabs_side;
-        let pane = &self.panes[pane_index];
-        let tab_count = pane.tabs.len();
-        let active_tab = pane.active_tab;
-        let rows: Vec<(TabMetadata, AnyElement)> = pane
-            .tabs
+        let (resident_order, pinned_order, ordinary_order) = self.column_sections(pane_index);
+        let row = |tab_index: usize, cx: &mut Context<V>| {
+            self.render_column_tab(
+                pane_index, tab_index, false, true, labels, width, cx, callbacks,
+            )
+        };
+        let resident: Vec<AnyElement> = resident_order
             .iter()
-            .enumerate()
-            .map(|(tab_index, tab)| {
-                let (title, icon) = {
-                    let item = tab.read(cx);
-                    (
-                        self.decorated_tab_title(item.tab_title(cx), tab.entity_id()),
-                        item.tab_icon(cx),
-                    )
-                };
-                let metadata = self.tab_metadata(tab.entity_id());
-                let is_active = tab_index == active_tab;
-                let on_context = callbacks.on_tab_context.clone();
-                let on_activate_tab = callbacks.on_activate_tab.clone();
-                let on_activate_pane = callbacks.on_activate_pane.clone();
-                let close_on_double = self.tab_display.close_on_double_click;
-                let click_activates = self.tab_display.click_activates_pane;
-                let on_close_tab = callbacks.on_close_tab.clone();
-                let on_close_click = callbacks.on_close_tab.clone();
-                let on_middle_close = callbacks.on_close_tab.clone();
-                let on_reorder_tab = callbacks.on_reorder_tab.clone();
-                let on_move_tab = callbacks.on_move_tab.clone();
-                let drag_title = SharedString::from(title.clone());
-                let tooltip_title = title.clone();
-                let group = SharedString::from(format!("vtab-group-{pane_index}-{tab_index}"));
-                let show_close =
-                    tab_count > 1 && !metadata.pinned && !metadata.resident && !metadata.locked;
-                let row = div()
-                    .id(SharedString::from(format!("vtab-{pane_index}-{tab_index}")))
-                    .group(group.clone())
-                    .flex()
-                    .flex_shrink_0()
-                    .items_center()
-                    .gap(px(8.0))
-                    .h(px(34.0))
-                    .px(px(if labels { 10.0 } else { 0.0 }))
-                    .when(metadata.resident, |this| {
-                        this.w(px(if labels {
-                            ((width - 22.0) / 3.0).max(36.0)
-                        } else {
-                            32.0
-                        }))
-                        .h(px(if labels { 44.0 } else { 34.0 }))
-                        .justify_center()
-                        .bg(rgb(theme::bg_secondary()))
-                        .tooltip(move |window, cx| {
-                            gpui_component::tooltip::Tooltip::new(tooltip_title.clone())
-                                .build(window, cx)
-                        })
-                    })
-                    .when(!labels, |this| this.justify_center())
-                    .rounded(px(8.0))
-                    .text_sm()
-                    .cursor_pointer()
-                    .when(is_active, |this| {
-                        this.bg(rgb(theme::accent_subtle()))
-                            .text_color(rgb(theme::accent()))
-                            .border_1()
-                            .border_color(rgb(theme::border()))
-                    })
-                    .when(metadata.pinned && !is_active, |this| {
-                        this.bg(rgb(theme::bg_secondary()))
-                    })
-                    .when(!is_active, |this| {
-                        this.text_color(rgb(theme::toolbar_text()))
-                            .hover(|style| style.bg(rgb(theme::toolbar_hover())))
-                    })
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                            cx.stop_propagation();
-                            on_context(this, pane_index, tab_index, event.position, window, cx);
-                        }),
-                    )
-                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                        if close_on_double && event.click_count() >= 2 {
-                            on_close_click(this, pane_index, tab_index, window, cx);
-                        } else {
-                            if click_activates {
-                                on_activate_pane(this, pane_index, window, cx);
-                            }
-                            on_activate_tab(this, pane_index, tab_index, window, cx);
-                        }
-                    }))
-                    .when(show_close, |this| {
-                        this.on_mouse_down(
-                            MouseButton::Middle,
-                            cx.listener(move |this, _event, window, cx| {
-                                cx.stop_propagation();
-                                on_middle_close(this, pane_index, tab_index, window, cx)
-                            }),
-                        )
-                    })
-                    .on_drag(
-                        TabDrag {
-                            pane: pane_index,
-                            tab: tab_index,
-                        },
-                        move |_drag, _offset, _window, cx| {
-                            cx.new(|_cx| TabDragPreview {
-                                title: drag_title.clone(),
-                            })
-                        },
-                    )
-                    .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
-                        if drag.pane == pane_index {
-                            on_reorder_tab(this, pane_index, drag.tab, tab_index, window, cx);
-                        } else {
-                            on_move_tab(
-                                this, drag.pane, drag.tab, pane_index, tab_index, window, cx,
-                            );
-                        }
-                    }))
-                    .when(self.tab_display.show_icons, |this| {
-                        this.child(
-                            Icon::new(icon.unwrap_or(IconName::Folder))
-                                .size_4()
-                                .flex_shrink_0()
-                                .text_color(rgb(metadata.color.unwrap_or(if is_active {
-                                    theme::accent()
-                                } else {
-                                    theme::muted()
-                                }))),
-                        )
-                    })
-                    .when(labels && !metadata.resident, |this| {
-                        this.child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .when(is_active, |this| this.font_weight(gpui::FontWeight::MEDIUM))
-                                .child(title),
-                        )
-                    })
-                    .when(labels && show_close, |this| {
-                        this.child(
-                            div()
-                                .id(SharedString::from(format!(
-                                    "vtab-close-{pane_index}-{tab_index}"
-                                )))
-                                .flex()
-                                .flex_shrink_0()
-                                .items_center()
-                                .justify_center()
-                                .size(px(20.0))
-                                .rounded(px(4.0))
-                                .when(!is_active, |this| {
-                                    this.opacity(0.0)
-                                        .group_hover(group.clone(), |style| style.opacity(1.0))
-                                })
-                                .text_color(rgb(theme::muted()))
-                                .hover(|style| {
-                                    style
-                                        .bg(rgb(theme::toolbar_hover()))
-                                        .text_color(rgb(theme::fg()))
-                                })
-                                .on_mouse_down(MouseButton::Left, |_, _window, cx| {
-                                    cx.stop_propagation()
-                                })
-                                .on_click(cx.listener(move |this, _event, window, cx| {
-                                    on_close_tab(this, pane_index, tab_index, window, cx)
-                                }))
-                                .child(Icon::new(IconName::Close).size_3()),
-                        )
-                    })
-                    .into_any_element();
-                (metadata, row)
-            })
+            .map(|&tab_index| row(tab_index, cx))
             .collect();
-        let mut resident = Vec::new();
-        let mut pinned = Vec::new();
-        let mut ordinary = Vec::new();
-        for (metadata, row) in rows {
-            if metadata.resident {
-                resident.push(row);
-            } else if metadata.pinned {
-                pinned.push(row);
-            } else {
-                ordinary.push(row);
-            }
-        }
+        let pinned: Vec<AnyElement> = pinned_order
+            .iter()
+            .map(|&tab_index| row(tab_index, cx))
+            .collect();
+        let ordinary: Vec<AnyElement> = ordinary_order
+            .iter()
+            .map(|&tab_index| row(tab_index, cx))
+            .collect();
         let on_new_tab = callbacks.on_new_tab.clone();
         let on_close_pane = callbacks.on_close_pane.clone();
         let on_group_drag = callbacks.on_group_drag.clone();
@@ -1681,9 +1618,9 @@ impl<T: PaneItem> PaneGroup<T> {
                             .hover(|style| style.bg(rgb(theme::toolbar_hover())))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 TAB_COLUMN_WIDTH.set(if labels {
-                                    TAB_COLUMN_ICONS
+                                    icons_width
                                 } else {
-                                    TAB_COLUMN_DEFAULT
+                                    default_width
                                 });
                                 cx.notify();
                             }))
@@ -1713,6 +1650,7 @@ impl<T: PaneItem> PaneGroup<T> {
             .child(
                 div()
                     .id(("vtab-list", pane_index))
+                    .debug_selector(move || format!("vtab-list-{pane_index}"))
                     .flex_1()
                     .min_h(px(0.0))
                     .flex()
@@ -1761,6 +1699,547 @@ impl<T: PaneItem> PaneGroup<T> {
                     }),
                 ),
             )
+            .into_any_element()
+    }
+
+    /// The tabs of `pane_index` in the order the column draws them: the
+    /// resident tiles, then the pinned ones, then the rest. Each is a raw tab
+    /// index, which is what the callbacks take.
+    fn column_sections(&self, pane_index: usize) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
+        let mut resident = Vec::new();
+        let mut pinned = Vec::new();
+        let mut ordinary = Vec::new();
+        let Some(pane) = self.panes.get(pane_index) else {
+            return (resident, pinned, ordinary);
+        };
+        for (tab_index, tab) in pane.tabs.iter().enumerate() {
+            let metadata = self.tab_metadata(tab.entity_id());
+            if metadata.resident {
+                resident.push(tab_index);
+            } else if metadata.pinned {
+                pinned.push(tab_index);
+            } else {
+                ordinary.push(tab_index);
+            }
+        }
+        (resident, pinned, ordinary)
+    }
+
+    // One tab of the rail: a whole row when the pane has the column to itself,
+    // or one segment of a paired row when both panes share it. `focused` says
+    // whether its pane has the keyboard: only that pane's tab in use takes the
+    // accent fill, while the other pane's tab in use carries the accent text
+    // alone, so exactly one tab reads as the one picked.
+    #[allow(clippy::too_many_arguments)]
+    fn render_column_tab<V>(
+        &self,
+        pane_index: usize,
+        tab_index: usize,
+        shared: bool,
+        focused: bool,
+        labels: bool,
+        width: f32,
+        cx: &mut Context<V>,
+        callbacks: &PaneGroupCallbacks<V>,
+    ) -> AnyElement
+    where
+        V: 'static,
+    {
+        let pane = &self.panes[pane_index];
+        let tab_count = pane.tabs.len();
+        let tab = &pane.tabs[tab_index];
+        let (title, icon) = {
+            let item = tab.read(cx);
+            (
+                self.decorated_tab_title(item.tab_title(cx), tab.entity_id()),
+                item.tab_icon(cx),
+            )
+        };
+        let metadata = self.tab_metadata(tab.entity_id());
+        let is_active = tab_index == pane.active_tab;
+        let on_context = callbacks.on_tab_context.clone();
+        let on_activate_tab = callbacks.on_activate_tab.clone();
+        let on_activate_pane = callbacks.on_activate_pane.clone();
+        let close_on_double = self.tab_display.close_on_double_click;
+        let click_activates = self.tab_display.click_activates_pane;
+        let on_close_tab = callbacks.on_close_tab.clone();
+        let on_close_click = callbacks.on_close_tab.clone();
+        let on_middle_close = callbacks.on_close_tab.clone();
+        let on_reorder_tab = callbacks.on_reorder_tab.clone();
+        let on_move_tab = callbacks.on_move_tab.clone();
+        let drag_title = SharedString::from(title.clone());
+        let tooltip_title = title.clone();
+        let group = SharedString::from(format!("vtab-group-{pane_index}-{tab_index}"));
+        let show_close =
+            tab_count > 1 && !metadata.pinned && !metadata.resident && !metadata.locked;
+        div()
+            .id(SharedString::from(format!("vtab-{pane_index}-{tab_index}")))
+            .debug_selector(move || format!("vtab-{pane_index}-{tab_index}"))
+            .group(group.clone())
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(if shared { 6.0 } else { 8.0 }))
+            .h(px(if shared { 30.0 } else { 34.0 }))
+            .px(px(if labels {
+                if shared { 8.0 } else { 10.0 }
+            } else {
+                0.0
+            }))
+            // A segment shares its row with the other pane's tab, so it takes
+            // half the rail. Its border stays (clear when inactive) so the
+            // title does not shift when the tab becomes the active one.
+            .when(shared, |this| {
+                this.flex_1()
+                    .min_w(px(0.0))
+                    .border_1()
+                    .border_color(gpui::transparent_black())
+            })
+            .when(metadata.resident, |this| {
+                let this = this
+                    .justify_center()
+                    .bg(rgb(theme::bg_secondary()))
+                    .tooltip(move |window, cx| {
+                        gpui_component::tooltip::Tooltip::new(tooltip_title.clone())
+                            .build(window, cx)
+                    });
+                if shared {
+                    this
+                } else {
+                    this.w(px(if labels {
+                        ((width - 22.0) / 3.0).max(36.0)
+                    } else {
+                        32.0
+                    }))
+                    .h(px(if labels { 44.0 } else { 34.0 }))
+                }
+            })
+            .when(!labels && !metadata.resident, |this| this.justify_center())
+            .rounded(px(if shared { 6.0 } else { 8.0 }))
+            .text_sm()
+            .cursor_pointer()
+            .when(is_active, |this| {
+                let this = this.text_color(rgb(theme::accent()));
+                if shared {
+                    if focused {
+                        this.bg(rgb(theme::accent_subtle()))
+                            .border_color(rgb(theme::border()))
+                    } else {
+                        this
+                    }
+                } else {
+                    this.bg(rgb(theme::accent_subtle()))
+                        .border_1()
+                        .border_color(rgb(theme::border()))
+                }
+            })
+            .when(metadata.pinned && !is_active, |this| {
+                this.bg(rgb(theme::bg_secondary()))
+            })
+            .when(!is_active, |this| {
+                this.text_color(rgb(theme::toolbar_text()))
+                    .hover(|style| style.bg(rgb(theme::toolbar_hover())))
+            })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    on_context(this, pane_index, tab_index, event.position, window, cx);
+                }),
+            )
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if close_on_double && event.click_count() >= 2 {
+                    on_close_click(this, pane_index, tab_index, window, cx);
+                } else {
+                    if click_activates {
+                        on_activate_pane(this, pane_index, window, cx);
+                    }
+                    on_activate_tab(this, pane_index, tab_index, window, cx);
+                }
+            }))
+            .when(show_close, |this| {
+                this.on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(move |this, _event, window, cx| {
+                        cx.stop_propagation();
+                        on_middle_close(this, pane_index, tab_index, window, cx)
+                    }),
+                )
+            })
+            .on_drag(
+                TabDrag {
+                    pane: pane_index,
+                    tab: tab_index,
+                },
+                move |_drag, _offset, _window, cx| {
+                    cx.new(|_cx| TabDragPreview {
+                        title: drag_title.clone(),
+                    })
+                },
+            )
+            .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                if drag.pane == pane_index {
+                    on_reorder_tab(this, pane_index, drag.tab, tab_index, window, cx);
+                } else {
+                    on_move_tab(this, drag.pane, drag.tab, pane_index, tab_index, window, cx);
+                }
+            }))
+            .when(self.tab_display.show_icons, |this| {
+                this.child(
+                    Icon::new(icon.unwrap_or(IconName::Folder))
+                        .size_4()
+                        .flex_shrink_0()
+                        .text_color(rgb(metadata.color.unwrap_or(if is_active {
+                            theme::accent()
+                        } else {
+                            theme::muted()
+                        }))),
+                )
+            })
+            .when(labels && !metadata.resident, |this| {
+                this.child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .when(is_active, |this| this.font_weight(gpui::FontWeight::MEDIUM))
+                        .child(title),
+                )
+            })
+            .when(labels && show_close, |this| {
+                this.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "vtab-close-{pane_index}-{tab_index}"
+                        )))
+                        .flex()
+                        .flex_shrink_0()
+                        .items_center()
+                        .justify_center()
+                        .size(px(if shared { 16.0 } else { 20.0 }))
+                        .rounded(px(4.0))
+                        .when(!is_active, |this| {
+                            this.opacity(0.0)
+                                .group_hover(group.clone(), |style| style.opacity(1.0))
+                        })
+                        .text_color(rgb(theme::muted()))
+                        .hover(|style| {
+                            style
+                                .bg(rgb(theme::toolbar_hover()))
+                                .text_color(rgb(theme::fg()))
+                        })
+                        .on_mouse_down(MouseButton::Left, |_, _window, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _event, window, cx| {
+                            on_close_tab(this, pane_index, tab_index, window, cx)
+                        }))
+                        .child(Icon::new(IconName::Close).size_3()),
+                )
+            })
+            .into_any_element()
+    }
+
+    // One rail for both panes of a split: every row holds two segments, the
+    // left one the left pane's tab in that place and the right one the right
+    // pane's, so a tab reads as one split in two. The pane with the keyboard
+    // frames its row and fills its tab with the accent (see
+    // `render_column_tab`); the other pane's tab in use only takes the accent
+    // text. A pane with fewer tabs leaves its half of the row empty.
+    fn render_shared_tab_column<V>(
+        &self,
+        cx: &mut Context<V>,
+        callbacks: &PaneGroupCallbacks<V>,
+    ) -> AnyElement
+    where
+        V: 'static,
+    {
+        let width = self.tab_column_width();
+        let labels = self.column_labels(width);
+        let icons_width = self.column_icons_width();
+        let default_width = self.column_default_width();
+        let side = self.vertical_tabs_side;
+        let on_group_drag = callbacks.on_group_drag.clone();
+        let (resident0, pinned0, ordinary0) = self.column_sections(0);
+        let (resident1, pinned1, ordinary1) = self.column_sections(1);
+        // Row by row, the next tab of either pane; a pane that runs out of
+        // tabs in a section leaves its half of the row empty.
+        let pairs = |left: &[usize], right: &[usize]| -> Vec<(Option<usize>, Option<usize>)> {
+            (0..left.len().max(right.len()))
+                .map(|index| (left.get(index).copied(), right.get(index).copied()))
+                .collect()
+        };
+        let mut row_number = 0usize;
+        let mut rows = |pairs: Vec<(Option<usize>, Option<usize>)>, cx: &mut Context<V>| {
+            pairs
+                .into_iter()
+                .map(|(left, right)| {
+                    let row = self
+                        .render_shared_row(left, right, row_number, labels, width, cx, callbacks);
+                    row_number += 1;
+                    row
+                })
+                .collect::<Vec<AnyElement>>()
+        };
+        let resident = rows(pairs(&resident0, &resident1), cx);
+        let pinned = rows(pairs(&pinned0, &pinned1), cx);
+        let ordinary = rows(pairs(&ordinary0, &ordinary1), cx);
+        // One half per pane, as every row: the left one opens a tab in the
+        // left pane, the right one in the right pane.
+        let new_tab = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(2.0))
+            .p(px(2.0))
+            .child(self.render_new_tab_half(0, labels, callbacks, cx))
+            .child(self.render_new_tab_half(1, labels, callbacks, cx));
+        let header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .h(px(36.0))
+            .px(px(6.0))
+            .when(labels, |row| {
+                row.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(theme::muted()))
+                        .child(nohrs_core::t!("Abas")),
+                )
+            })
+            .child(
+                div()
+                    .id("vtab-shared-collapse")
+                    .size(px(24.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(5.0))
+                    .cursor_pointer()
+                    .text_color(rgb(theme::muted()))
+                    .hover(|style| style.bg(rgb(theme::toolbar_hover())))
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        SHARED_TAB_COLUMN_WIDTH.set(if labels {
+                            icons_width
+                        } else {
+                            default_width
+                        });
+                        cx.notify();
+                    }))
+                    .child(Icon::new(IconName::Menu).size_4()),
+            );
+        let list = div()
+            .id("vtab-shared-list")
+            .debug_selector(|| "vtab-shared-list".to_string())
+            .flex_1()
+            .min_h(px(0.0))
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .overflow_y_scroll()
+            .when(!resident.is_empty(), |list| {
+                list.child(div().flex().flex_col().gap(px(2.0)).children(resident))
+            })
+            .when(!pinned.is_empty(), |list| {
+                list.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .pb(px(6.0))
+                        .border_b_1()
+                        .border_color(rgb(theme::border()))
+                        .children(pinned),
+                )
+            })
+            .child(new_tab)
+            .children(ordinary);
+        div()
+            .relative()
+            .debug_selector(|| "vtab-shared-rail".to_string())
+            .flex_shrink_0()
+            .w(px(width))
+            .h_full()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .p(px(8.0))
+            .bg(rgb(theme::toolbar_bg()))
+            // The seam between the rail and the panes, on the rail's own
+            // inner edge.
+            .when(side == DockSide::Right, |this| {
+                this.border_l_1().border_color(rgb(theme::border()))
+            })
+            .when(side != DockSide::Right, |this| {
+                this.border_r_1().border_color(rgb(theme::border()))
+            })
+            .child(header)
+            .child(list)
+            .child(
+                // The resize strip sits on the rail's inner edge: the right
+                // one of a left-hand rail, the left one of a right-hand one.
+                crate::dock::place_on_inner_edge(
+                    crate::dock::strip(("vtab-shared-edge", 0usize), side, false),
+                    side,
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        on_group_drag(
+                            this,
+                            GroupDrag::TabColumn {
+                                start_x: f32::from(event.position.x),
+                                start_width: SHARED_TAB_COLUMN_WIDTH.get(),
+                                from_right: side == DockSide::Right,
+                            },
+                            window,
+                            cx,
+                        );
+                    }),
+                ),
+            )
+            .into_any_element()
+    }
+
+    // One row of the shared rail: the pane's tab at the same place in each
+    // pane, side by side. The row holding the focused pane's tab in use wears
+    // the frame, as the raised row of the rail.
+    #[allow(clippy::too_many_arguments)]
+    fn render_shared_row<V>(
+        &self,
+        left: Option<usize>,
+        right: Option<usize>,
+        row_number: usize,
+        labels: bool,
+        width: f32,
+        cx: &mut Context<V>,
+        callbacks: &PaneGroupCallbacks<V>,
+    ) -> AnyElement
+    where
+        V: 'static,
+    {
+        let row_focused = match self.active {
+            0 => left == Some(self.active_tab(0)),
+            _ => right == Some(self.active_tab(1)),
+        };
+        div()
+            .id(SharedString::from(format!("vtab-shared-row-{row_number}")))
+            .debug_selector(move || format!("vtab-shared-row-{row_number}"))
+            .flex()
+            .flex_shrink_0()
+            .flex_row()
+            .items_center()
+            .gap(px(2.0))
+            .h(px(36.0))
+            .p(px(2.0))
+            .rounded(px(8.0))
+            // Clear in the rows around it, so the frame does not move the
+            // segments when the tab in use travels to another row.
+            .border_1()
+            .border_color(if row_focused {
+                rgb(theme::border())
+            } else {
+                rgba(0x00000000)
+            })
+            .when(row_focused, |this| this.bg(rgb(theme::bg_secondary())))
+            .child(self.render_shared_half(0, left, row_number, labels, width, cx, callbacks))
+            .child(self.render_shared_half(1, right, row_number, labels, width, cx, callbacks))
+            .into_any_element()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_shared_half<V>(
+        &self,
+        pane_index: usize,
+        tab_index: Option<usize>,
+        row_number: usize,
+        labels: bool,
+        width: f32,
+        cx: &mut Context<V>,
+        callbacks: &PaneGroupCallbacks<V>,
+    ) -> AnyElement
+    where
+        V: 'static,
+    {
+        match tab_index {
+            Some(tab_index) => {
+                let focused = self.active == pane_index;
+                self.render_column_tab(
+                    pane_index, tab_index, true, focused, labels, width, cx, callbacks,
+                )
+            }
+            // An empty half keeps the panes' tabs lined up, and takes a tab
+            // dropped from the other pane at the end of its list.
+            None => {
+                let on_move_tab = callbacks.on_move_tab.clone();
+                let tabs = self.tab_count(pane_index);
+                div()
+                    .id(SharedString::from(format!(
+                        "vtab-shared-gap-{pane_index}-{row_number}"
+                    )))
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                        if drag.pane != pane_index {
+                            on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
+                        }
+                    }))
+                    .into_any_element()
+            }
+        }
+    }
+
+    // A half of the shared rail's new-tab row: it opens the tab in the pane
+    // whose segment the half stands over.
+    fn render_new_tab_half<V>(
+        &self,
+        pane_index: usize,
+        labels: bool,
+        callbacks: &PaneGroupCallbacks<V>,
+        cx: &mut Context<V>,
+    ) -> AnyElement
+    where
+        V: 'static,
+    {
+        let on_new_tab = callbacks.on_new_tab.clone();
+        let label = SharedString::from(nohrs_core::t!("Nova aba").to_string());
+        div()
+            .id(SharedString::from(format!("vtab-new-{pane_index}")))
+            .flex()
+            .flex_1()
+            .min_w(px(0.0))
+            .h(px(30.0))
+            .px(px(if labels { 8.0 } else { 0.0 }))
+            .items_center()
+            .justify_center()
+            .gap(px(6.0))
+            .rounded(px(6.0))
+            .text_sm()
+            .text_color(rgb(theme::muted()))
+            .cursor_pointer()
+            .hover(|style| style.bg(rgb(theme::toolbar_hover())))
+            .on_mouse_down(MouseButton::Left, |_, _window, cx| cx.stop_propagation())
+            .on_click(
+                cx.listener(move |this, _event, window, cx| {
+                    on_new_tab(this, pane_index, window, cx)
+                }),
+            )
+            .tooltip(move |window, cx| {
+                gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+            })
+            .child(Icon::new(IconName::Plus).size_4())
+            .when(labels, |this| {
+                this.child(
+                    div()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .child(nohrs_core::t!("Nova aba").to_string()),
+                )
+            })
             .into_any_element()
     }
 
