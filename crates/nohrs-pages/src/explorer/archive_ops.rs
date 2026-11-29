@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use std::io::{Read as _, Write as _};
+use std::io::{Read, Write as _};
 
 use gpui::{AppContext as _, Context, Window};
 use nohrs_core::config::ArchiveTool;
@@ -104,6 +104,35 @@ pub(crate) fn compress(
     Ok(output)
 }
 
+// Which archives are unpacked in Rust, without an external tool. The rest
+// (rar, iso, split archives, the standalone compressed streams) still need
+// HatchZip or 7-Zip.
+enum Native {
+    Zip,
+    SevenZ,
+    Tar,
+    TarGz,
+}
+
+fn native_for(archive: &Path) -> Option<Native> {
+    let name = archive
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
+        return Some(Native::TarGz);
+    }
+    if name.ends_with(".tar") {
+        return Some(Native::Tar);
+    }
+    match archive.extension().and_then(|extension| extension.to_str()) {
+        Some(extension) if extension.eq_ignore_ascii_case("zip") => Some(Native::Zip),
+        Some(extension) if extension.eq_ignore_ascii_case("7z") => Some(Native::SevenZ),
+        _ => None,
+    }
+}
+
 pub(crate) fn extract(
     archive: &str,
     tool: ArchiveTool,
@@ -119,12 +148,9 @@ pub(crate) fn extract(
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "解压内容".into());
-    // A .zip is unpacked here, in Rust: the most common archive needs no tool,
-    // no install and no PATH, and the same code runs on every machine.
-    if archive
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
-    {
+    // The archives Rust can read itself are unpacked here: no tool, no install
+    // and no PATH, and the same code on every machine.
+    if let Some(native) = native_for(archive) {
         let target = unique_directory(parent, &stem);
         std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
         progress.set_detail(
@@ -134,7 +160,13 @@ pub(crate) fn extract(
                 .to_string_lossy()
                 .into_owned(),
         );
-        if let Err(error) = extract_zip(archive, &target, progress) {
+        let result = match native {
+            Native::Zip => extract_zip(archive, &target, progress),
+            Native::SevenZ => extract_seven_zip(archive, &target, progress),
+            Native::Tar => extract_tar(archive, &target, progress, false),
+            Native::TarGz => extract_tar(archive, &target, progress, true),
+        };
+        if let Err(error) = result {
             let _ = std::fs::remove_dir_all(&target);
             return Err(error);
         }
@@ -233,6 +265,144 @@ fn extract_zip(archive: &Path, target: &Path, progress: &TransferProgress) -> Re
                 .map_err(|error| format!("无法写入 {}：{error}", destination.display()))?;
             progress.add_bytes(read as u64);
         }
+    }
+    Ok(())
+}
+
+/// A path inside an archive, made relative to the extraction target. `None`
+/// for a path that would climb out (`..`, an absolute path, a drive prefix): an
+/// archive must never write outside the folder it is being unpacked into.
+fn safe_relative(name: &str) -> Option<PathBuf> {
+    use std::path::Component;
+    let mut relative = PathBuf::new();
+    for component in Path::new(name).components() {
+        match component {
+            Component::Normal(part) => relative.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    (!relative.as_os_str().is_empty()).then_some(relative)
+}
+
+/// Unpacks a .7z in Rust with the `sevenz-rust2` decoder: bytes count on the
+/// bar and Cancel is answered between chunks, as for a zip.
+fn extract_seven_zip(
+    archive: &Path,
+    target: &Path,
+    progress: &TransferProgress,
+) -> Result<(), String> {
+    use sevenz_rust2::{ArchiveReader, Error as SevenError, Password};
+    let mut reader = ArchiveReader::open(archive, Password::empty())
+        .map_err(|error| format!("无法打开 7z：{error}"))?;
+    let total: u64 = reader
+        .archive()
+        .files
+        .iter()
+        .filter(|entry| entry.has_stream)
+        .map(sevenz_rust2::ArchiveEntry::size)
+        .sum();
+    progress.set_total(total.max(1));
+    let mut failure: Option<String> = None;
+    let mut cancelled = false;
+    let stop = || SevenError::Other("stopped".into());
+    let walked = reader.for_each_entries(|entry, input| {
+        if progress.cancelled() {
+            cancelled = true;
+            return Err(stop());
+        }
+        let Some(relative) = safe_relative(&entry.name) else {
+            failure = Some(format!("压缩包里的路径不安全：{}", entry.name));
+            return Err(stop());
+        };
+        let destination = target.join(&relative);
+        if entry.is_directory() || !entry.has_stream {
+            if let Err(error) = std::fs::create_dir_all(&destination) {
+                failure = Some(format!("无法创建 {}：{error}", destination.display()));
+                return Err(stop());
+            }
+            return Ok(true);
+        }
+        if let Some(parent) = destination.parent()
+            && let Err(error) = std::fs::create_dir_all(parent)
+        {
+            failure = Some(format!("无法创建 {}：{error}", parent.display()));
+            return Err(stop());
+        }
+        let mut output = match std::fs::File::create(&destination) {
+            Ok(output) => output,
+            Err(error) => {
+                failure = Some(format!("无法写入 {}：{error}", destination.display()));
+                return Err(stop());
+            }
+        };
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            if progress.cancelled() {
+                cancelled = true;
+                return Err(stop());
+            }
+            let read = match input.read(&mut buffer) {
+                Ok(read) => read,
+                Err(error) => {
+                    failure = Some(format!("读取压缩包失败：{error}"));
+                    return Err(stop());
+                }
+            };
+            if read == 0 {
+                break;
+            }
+            if let Err(error) = output.write_all(&buffer[..read]) {
+                failure = Some(format!("无法写入 {}：{error}", destination.display()));
+                return Err(stop());
+            }
+            progress.add_bytes(read as u64);
+        }
+        Ok(true)
+    });
+    if cancelled {
+        return Err(String::new());
+    }
+    if let Some(failure) = failure {
+        return Err(failure);
+    }
+    walked.map_err(|error| format!("7z 解压失败：{error}"))?;
+    Ok(())
+}
+
+/// Unpacks a .tar (optionally gzipped) in Rust with the `tar` crate. Entries
+/// are unpacked one at a time so the bar moves and Cancel stops between them.
+fn extract_tar(
+    archive: &Path,
+    target: &Path,
+    progress: &TransferProgress,
+    gzipped: bool,
+) -> Result<(), String> {
+    let file = std::fs::File::open(archive).map_err(|error| format!("无法打开压缩包：{error}"))?;
+    let reader: Box<dyn Read> = if gzipped {
+        Box::new(flate2::read::GzDecoder::new(file))
+    } else {
+        Box::new(file)
+    };
+    let mut tar = tar::Archive::new(reader);
+    let entries = tar
+        .entries()
+        .map_err(|error| format!("压缩包读取失败：{error}"))?;
+    for entry in entries {
+        progress.wait().map_err(|_| String::new())?;
+        let mut entry = entry.map_err(|error| format!("压缩包读取失败：{error}"))?;
+        let path = entry
+            .path()
+            .map_err(|error| format!("压缩包里的路径无效：{error}"))?
+            .to_path_buf();
+        if safe_relative(&path.to_string_lossy()).is_none() {
+            return Err(format!("压缩包里的路径不安全：{}", path.display()));
+        }
+        let size = entry.size();
+        entry
+            .unpack_in(target)
+            .map_err(|error| format!("解压 {} 失败：{error}", path.display()))?;
+        progress.add_bytes(size);
     }
     Ok(())
 }
@@ -601,7 +771,9 @@ impl ExplorerPane {
 // Tests build fixture files; there is no UI thread here.
 #[allow(clippy::disallowed_methods)]
 mod tests {
-    use super::{Tool, extract_zip, hatchzip_reads, pick_tool};
+    use super::{
+        Tool, extract_seven_zip, extract_tar, extract_zip, hatchzip_reads, pick_tool, safe_relative,
+    };
     use nohrs_core::config::ArchiveTool;
 
     // The extraction helpers take a board; the tests only need one that is
@@ -626,7 +798,121 @@ mod tests {
     }
 
     #[test]
-    fn a_zip_is_unpacked_without_an_external_tool() {
+    fn a_seven_zip_is_unpacked_without_an_external_tool() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source");
+        std::fs::create_dir_all(source.join("notes")).unwrap();
+        std::fs::write(source.join("notes").join("hello.txt"), b"hello").unwrap();
+        std::fs::write(source.join("root.txt"), b"root").unwrap();
+        let archive = directory.path().join("sample.7z");
+        sevenz_rust2::compress_to_path(&source, &archive).unwrap();
+        let target = directory.path().join("out");
+        std::fs::create_dir_all(&target).unwrap();
+        extract_seven_zip(&archive, &target, &no_progress()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(target.join("notes").join("hello.txt")).unwrap(),
+            "hello"
+        );
+        assert_eq!(
+            std::fs::read_to_string(target.join("root.txt")).unwrap(),
+            "root"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_seven_zip_extraction_stops() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("big.bin"), vec![7u8; 256 * 1024]).unwrap();
+        let archive = directory.path().join("sample.7z");
+        sevenz_rust2::compress_to_path(&source, &archive).unwrap();
+        let target = directory.path().join("out");
+        std::fs::create_dir_all(&target).unwrap();
+        let progress = no_progress();
+        progress.cancel();
+        let error = extract_seven_zip(&archive, &target, &progress).unwrap_err();
+        assert!(error.is_empty(), "{error}");
+        assert!(!target.join("big.bin").exists());
+    }
+
+    // A .tar, gzipped or not, holding `entries`.
+    fn write_tar(
+        directory: &std::path::Path,
+        gzipped: bool,
+        entries: &[(&str, &[u8])],
+    ) -> std::path::PathBuf {
+        use std::io::Write;
+        let path = directory.join(if gzipped {
+            "sample.tar.gz"
+        } else {
+            "sample.tar"
+        });
+        let file = std::fs::File::create(&path).unwrap();
+        let writer: Box<dyn Write> = if gzipped {
+            Box::new(flate2::write::GzEncoder::new(
+                file,
+                flate2::Compression::default(),
+            ))
+        } else {
+            Box::new(file)
+        };
+        let mut builder = tar::Builder::new(writer);
+        for (name, contents) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(contents.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder.append_data(&mut header, name, *contents).unwrap();
+        }
+        builder.into_inner().unwrap();
+        path
+    }
+
+    #[test]
+    fn tar_and_tar_gz_are_unpacked_in_rust() {
+        for gzipped in [false, true] {
+            let directory = tempfile::tempdir().unwrap();
+            let archive = write_tar(
+                directory.path(),
+                gzipped,
+                &[("notes/hello.txt", b"hello"), ("root.txt", b"root")],
+            );
+            let target = directory.path().join("out");
+            std::fs::create_dir_all(&target).unwrap();
+            extract_tar(&archive, &target, &no_progress(), gzipped).unwrap();
+            assert_eq!(
+                std::fs::read_to_string(target.join("notes").join("hello.txt")).unwrap(),
+                "hello",
+                "gzipped: {gzipped}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(target.join("root.txt")).unwrap(),
+                "root",
+                "gzipped: {gzipped}"
+            );
+        }
+    }
+
+    #[test]
+    fn archive_paths_that_climb_out_are_refused() {
+        assert!(safe_relative("../escape.txt").is_none());
+        assert!(safe_relative("notes/../../escape.txt").is_none());
+        assert!(safe_relative("/etc/passwd").is_none());
+        assert!(safe_relative("").is_none());
+        assert_eq!(
+            safe_relative("notes/hello.txt"),
+            Some(std::path::PathBuf::from("notes").join("hello.txt"))
+        );
+        // A `.` is harmless and is dropped rather than kept as a folder name.
+        assert_eq!(
+            safe_relative("./notes/hello.txt"),
+            Some(std::path::PathBuf::from("notes").join("hello.txt"))
+        );
+    }
+
+    #[test]
+    fn zip_archives_are_unpacked_without_an_external_tool() {
         let directory = tempfile::tempdir().unwrap();
         let archive = write_zip(
             directory.path(),
