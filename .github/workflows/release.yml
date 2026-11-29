@@ -1,7 +1,9 @@
 name: Release
 
-# Builds the Windows installer. A tag `v*` publishes it as a GitHub release;
-# a manual run only uploads it as an artifact, to try before tagging.
+# Builds the Windows installer and the portable archives. A tag `v*` publishes
+# them as a GitHub release (a tag with a `-` in it, `v1.2.0-beta.1`, is marked a
+# prerelease); a manual run only uploads them as artifacts, to try before
+# tagging.
 #
 # Built here rather than on a developer's machine on purpose: a Rust release
 # binary keeps the source paths of where it was compiled in its panic
@@ -16,20 +18,32 @@ permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    name: Build ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+            target: x86_64-pc-windows-msvc
+          # GitHub's public ARM64 runner: same Windows, native ARM64 toolchain.
+          - os: windows-11-arm
+            arch: arm64
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: dist
+          shared-key: dist-${{ matrix.arch }}
 
-      - name: Build
-        run: cargo build --profile dist -p nohrs -p nohrs-indexer --locked
+      - name: Add the target
+        run: rustup target add ${{ matrix.target }}
 
-      - name: Version
+      - name: Read the version
         id: version
         shell: pwsh
         run: |
@@ -45,6 +59,62 @@ jobs:
             throw "tag ${{ github.ref_name }} does not match the workspace version ${{ steps.version.outputs.version }}"
           }
 
+      - name: Build
+        run: cargo build --profile dist --target ${{ matrix.target }} -p nohrs -p nohrs-indexer --locked
+
+      - name: Package the portable archive
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $folder = "dist\portable-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          Copy-Item "target\${{ matrix.target }}\dist\LumaFiles.exe" $folder
+          Copy-Item "target\${{ matrix.target }}\dist\luma-files-indexer.exe" $folder
+          # Beside the program, this is what makes the copy portable: config,
+          # data and state live in `userdata` next to the exe.
+          New-Item -ItemType Directory -Force -Path "$folder\userdata" | Out-Null
+          @"
+          [storage]
+          portable_mode = true
+          "@ | Set-Content -Encoding utf8 "$folder\userdata\config.toml"
+          $zip = "dist\PrimeFiles-Portable-$version-${{ matrix.arch }}.zip"
+          Compress-Archive -Path "$folder\*" -DestinationPath $zip
+          Remove-Item -Recurse -Force $folder
+          Get-FileHash $zip -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Set-Content -Encoding ascii "$zip.sha256"
+          Get-Content "$zip.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-${{ matrix.arch }}
+          path: dist/*.zip*
+
+  installer:
+    name: Installer (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq 'nohrs' | Select-Object -ExpandProperty version
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable-x64
+          path: dist
+
+      - name: Unpack the portable archive
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "dist\PrimeFiles-Portable-*-x64.zip" -DestinationPath dist\x64
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -57,25 +127,73 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
             "/DAppVersion=${{ steps.version.outputs.version }}" `
-            "/DExeSource=..\target\dist\LumaFiles.exe" `
-            "/DIndexerSource=..\target\dist\luma-files-indexer.exe" `
+            "/DExeSource=..\dist\x64\LumaFiles.exe" `
+            "/DIndexerSource=..\dist\x64\luma-files-indexer.exe" `
             installer\prime-files.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
-          Get-FileHash dist\*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
-            Set-Content -Encoding ascii dist\SHA256SUMS.txt
-          Get-Content dist\SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: installer
-          path: dist/*
+          path: dist/*.exe
+
+  publish:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build, installer]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Gather the files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\release | Out-Null
+          Get-ChildItem dist -Recurse -File |
+            Where-Object { $_.Extension -in '.exe', '.zip' } |
+            Copy-Item -Destination dist\release
+          Get-ChildItem dist\release | ForEach-Object { "$($_.Name): $([math]::Round($_.Length / 1MB, 1)) MB" }
+          Get-ChildItem dist\release -File |
+            Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Set-Content -Encoding ascii dist\release\SHA256SUMS.txt
+          Get-Content dist\release\SHA256SUMS.txt
+
+      # The VirusTotal API takes one upload per file. A repository without the
+      # secret (a fork, a dry run) skips the scan with a warning rather than
+      # failing a release nobody can download yet.
+      - name: Scan with VirusTotal
+        shell: pwsh
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          if (-not $env:VT_API_KEY) {
+            Write-Warning "VT_API_KEY is not set; skipping the VirusTotal scan"
+            return
+          }
+          Get-ChildItem dist\release -File |
+            Where-Object { $_.Extension -in '.exe', '.zip' } |
+            ForEach-Object {
+              try {
+                $response = Invoke-RestMethod -Method Post `
+                  -Uri "https://www.virustotal.com/api/v3/files" `
+                  -Headers @{ "x-apikey" = $env:VT_API_KEY } `
+                  -Form @{ file = Get-Item $_.FullName }
+                Write-Host "$($_.Name): https://www.virustotal.com/gui/file/$($response.data.id)"
+              } catch {
+                Write-Warning "$($_.Name) could not be submitted: $($_.Exception.Message)"
+              }
+            }
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          name: Prime Files ${{ steps.version.outputs.version }}
+          name: Prime Files ${{ github.ref_name }}
           body_path: installer/RELEASE_NOTES.md
-          files: |
-            dist/PrimeFiles-Setup-${{ steps.version.outputs.version }}.exe
-            dist/SHA256SUMS.txt
+          # v1.2.0-beta.1, v2.0.0-rc.2: semver spells a prerelease with a `-`.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/release/*
