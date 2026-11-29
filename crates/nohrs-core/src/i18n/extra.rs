@@ -983,6 +983,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pausar",
+        [
+            "Mettre en pause",
+            "Pausieren",
+            "Pausa",
+            "Пауза",
+            "一時停止",
+            "暂停",
+        ],
+    ),
+    (
+        "Continuar",
+        [
+            "Reprendre",
+            "Fortsetzen",
+            "Riprendi",
+            "Продолжить",
+            "再開",
+            "继续",
+        ],
+    ),
+    (
+        "Pausado",
+        [
+            "En pause",
+            "Pausiert",
+            "In pausa",
+            "На паузе",
+            "一時停止中",
+            "已暂停",
+        ],
+    ),
+    (
         "Paleta de comandos",
         [
             "Palette de commandes",

@@ -907,7 +907,8 @@ fn copy_file_ex(
         // `CopyFileExW`, which hands the same pointer back untouched, and no
         // Rust reference to it is alive across the call.
         let ticker = unsafe { &mut *(data as *mut Ticker) };
-        if ticker.progress.cancelled() {
+        // A pause holds the copy here, and a cancel asked for meanwhile stops it.
+        if ticker.progress.wait().is_err() {
             return PROGRESS_CANCEL;
         }
         let slot = stream as usize;
@@ -916,6 +917,8 @@ fn copy_file_ex(
             if transferred > last {
                 ticker.progress.add_bytes((transferred - last) as u64);
                 ticker.reported[slot] = transferred;
+                // The speed cap is enforced on the run's average.
+                ticker.progress.throttle();
             }
         }
         PROGRESS_CONTINUE

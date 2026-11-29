@@ -321,6 +321,9 @@ pub struct ExplorerPage {
     // Total Commander's executable from `[explorer]`, replayed onto tabs
     // opened later so the menu keeps offering it.
     total_commander: String,
+    // Copies' speed cap from [explorer], replayed onto tabs like the menu's
+    // Total Commander path.
+    copy_speed_limit_kib: u64,
     // The right-click menus' rows from `[context_menu]`, replayed the same way.
     context_menu: ContextMenuConfig,
     // Host KV store for session persistence (§4). `None` disables save/restore
@@ -414,6 +417,7 @@ impl ExplorerPage {
             ui: Ui::default(),
             space_map: SpaceMap::default(),
             total_commander: String::new(),
+            copy_speed_limit_kib: 0,
             context_menu: ContextMenuConfig::default(),
             store,
             save_task: None,
@@ -557,11 +561,13 @@ impl ExplorerPage {
         let ui = self.ui.clone();
         let space_map = self.space_map.clone();
         let total_commander = self.total_commander.clone();
+        let copy_speed_limit_kib = self.copy_speed_limit_kib;
         let context_menu = self.context_menu.clone();
         tab.update(cx, |pane, cx| {
             pane.apply_config_ui(&ui, cx);
             pane.apply_config_space_map(&space_map, cx);
             pane.total_commander = total_commander;
+            pane.copy_speed_limit_kib = copy_speed_limit_kib;
             pane.context_menu_config = context_menu;
             pane.sidebar_visible = sidebar_visible;
             pane.preview_visible = self.preview_visible;
@@ -1274,14 +1280,22 @@ impl ExplorerPage {
         if self.group.pane_count() < 2 {
             self.group.set_direction(explorer.split_direction);
         }
-        // The menu's "open with Total Commander": replayed onto every pane, and
-        // remembered for panes opened later (see `configure_tab`).
+        // The menu's "open with Total Commander" and the copy speed cap:
+        // replayed onto every pane, and remembered for panes opened later (see
+        // `configure_tab`).
+        self.copy_speed_limit_kib = explorer.copy_speed_limit_kib;
         if self.total_commander != explorer.total_commander {
             self.total_commander = explorer.total_commander.clone();
             for tab in self.group.all_tabs() {
                 let total_commander = self.total_commander.clone();
                 tab.update(cx, |pane, _| pane.total_commander = total_commander.clone());
             }
+        }
+        let copy_speed_limit_kib = self.copy_speed_limit_kib;
+        for tab in self.group.all_tabs() {
+            tab.update(cx, |pane, _| {
+                pane.copy_speed_limit_kib = copy_speed_limit_kib
+            });
         }
         let enabling = explorer.synced_panes && !self.synced_panes;
         self.synced_panes = explorer.synced_panes;

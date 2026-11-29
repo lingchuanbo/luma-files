@@ -537,6 +537,9 @@ pub struct Explorer {
     /// context menu's "open with Total Commander". Empty = look for it in the
     /// usual places.
     pub total_commander: String,
+    /// KiB per second a copy, move or extract may not exceed; zero is no limit.
+    /// The pause button of the progress dialog works either way.
+    pub copy_speed_limit_kib: u64,
 }
 
 impl Default for Explorer {
@@ -551,6 +554,7 @@ impl Default for Explorer {
             file_dialog_auto_jump: true,
             file_dialog_bar_size: BarSize::Auto,
             total_commander: String::new(),
+            copy_speed_limit_kib: 0,
         }
     }
 }
@@ -1762,6 +1766,7 @@ impl Config {
              file_dialog_auto_jump = true    # a new dialog opens in the folder shown here\n\
              file_dialog_bar_size = \"auto\"  # auto / small / large\n\
              total_commander = \"\"           # TOTALCMD64.EXE for the menu's \"open with Total Commander\"; empty = the usual places\n\
+             copy_speed_limit_kib = 0        # cap copies at this many KiB/s; 0 = no cap. Pause works regardless\n\
              \n\
              \n\
              [compact]\n\
@@ -2385,6 +2390,15 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             ))),
         }
     }
+    if let Some(value) = table.get("copy_speed_limit_kib") {
+        match value.as_integer() {
+            Some(limit) if limit >= 0 => explorer.copy_speed_limit_kib = limit as u64,
+            _ => diagnostics.push(Diagnostic::warn(format!(
+                "invalid explorer.copy_speed_limit_kib {value}; using {}",
+                explorer.copy_speed_limit_kib
+            ))),
+        }
+    }
     warn_unknown_keys(
         table,
         &[
@@ -2397,6 +2411,7 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             "file_dialog_auto_jump",
             "file_dialog_bar_size",
             "total_commander",
+            "copy_speed_limit_kib",
         ],
         "explorer.",
         diagnostics,
@@ -3664,6 +3679,29 @@ mod tests {
         );
         // Empty means "find it where it usually is installed".
         assert_eq!(Config::default().explorer.total_commander, "");
+    }
+
+    #[test]
+    fn explorer_section_reads_the_copy_speed_limit() {
+        let toml = r#"
+            [explorer]
+            copy_speed_limit_kib = 2048
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.explorer.copy_speed_limit_kib, 2048);
+        // Zero is the default and means no cap.
+        assert_eq!(Config::default().explorer.copy_speed_limit_kib, 0);
+
+        // A negative or non-integer value warns and keeps the default.
+        let (config, diagnostics) = Config::from_toml_str(
+            r#"
+            [explorer]
+            copy_speed_limit_kib = -1
+        "#,
+        );
+        assert_eq!(config.explorer.copy_speed_limit_kib, 0);
+        assert_eq!(diagnostics.len(), 1);
     }
 
     #[test]

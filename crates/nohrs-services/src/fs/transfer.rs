@@ -1,24 +1,32 @@
-//! Progress and cancellation for the long filesystem operations: copy, move,
-//! delete, and the archive tools the explorer runs.
+//! Progress, cancellation, pause and a speed limit for the long filesystem
+//! operations: copy, move, delete, and the archive tools the explorer runs.
 //!
 //! The work happens on a background thread while the window draws; a
 //! [`TransferProgress`] is the small lock-free-ish board the two share. The
 //! worker bumps the counters and checks [`TransferProgress::cancelled`] between
 //! entries (and, for a large file, inside its copy loop); the dialog reads
-//! [`TransferProgress::snapshot`] each frame and its Cancel button calls
-//! [`TransferProgress::cancel`]. A cancelled operation reports
+//! [`TransferProgress::snapshot`] each frame, its Cancel button calls
+//! [`TransferProgress::cancel`], its Pause button flips [`TransferProgress::pause`],
+//! and [`TransferProgress::throttle`] keeps a run within the bytes-per-second
+//! limit the config asks for. A cancelled operation reports
 //! [`Error::Cancelled`](nohrs_core::errors::Error::Cancelled) so callers can
 //! tell "the user stopped it" from "it went wrong".
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use nohrs_core::errors::{Error, Result};
+
+/// How long [`TransferProgress::wait`] sleeps between looks at the pause flag.
+const PAUSE_POLL: Duration = Duration::from_millis(30);
 
 /// One operation's progress, shared between the worker and the window.
 #[derive(Debug, Default)]
 pub struct TransferProgress {
     cancelled: AtomicBool,
+    /// The user asked it to hold still; the worker blocks at its next check.
+    paused: AtomicBool,
     /// Bytes finished so far.
     done: AtomicU64,
     /// Bytes expected in total; zero while it is not known (the bar runs
@@ -32,6 +40,10 @@ pub struct TransferProgress {
     /// What the worker is on now: the entry being copied, or an archive being
     /// unpacked.
     detail: Mutex<String>,
+    /// When the first byte moved, for the speed limit's average.
+    started: Mutex<Option<Instant>>,
+    /// Bytes per second the run may not exceed; zero is no limit.
+    limit: AtomicU64,
 }
 
 /// A copy of the counters for one frame of the dialog.
@@ -51,6 +63,10 @@ pub struct TransferSnapshot {
     pub files_done: u64,
     /// The user asked for it to stop.
     pub cancelled: bool,
+    /// The user asked it to hold still.
+    pub paused: bool,
+    /// Bytes per second the run may not exceed; zero is no limit.
+    pub limit: u64,
 }
 
 impl TransferProgress {
@@ -69,6 +85,69 @@ impl TransferProgress {
     /// Whether the user asked for it to stop.
     pub fn cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed)
+    }
+
+    /// Holds the run still: the worker blocks at its next [`Self::wait`].
+    pub fn pause(&self) {
+        self.paused.store(true, Ordering::Relaxed);
+    }
+
+    /// Lets a paused run go on.
+    pub fn resume(&self) {
+        self.paused.store(false, Ordering::Relaxed);
+    }
+
+    /// Whether the run is held still.
+    pub fn paused(&self) -> bool {
+        self.paused.load(Ordering::Relaxed)
+    }
+
+    /// Caps the run at `bytes_per_second`; zero removes the cap. A copy already
+    /// running picks it up at its next chunk.
+    pub fn set_speed_limit(&self, bytes_per_second: u64) {
+        self.limit.store(bytes_per_second, Ordering::Relaxed);
+    }
+
+    /// The cap in bytes per second; zero when there is none.
+    pub fn speed_limit(&self) -> u64 {
+        self.limit.load(Ordering::Relaxed)
+    }
+
+    /// Blocks while the run is paused and fails when it is cancelled meanwhile.
+    /// Called between entries and inside a large file's copy loop.
+    pub fn wait(&self) -> Result<()> {
+        loop {
+            if self.cancelled() {
+                return Err(self.cancelled_error());
+            }
+            if !self.paused() {
+                return Ok(());
+            }
+            std::thread::sleep(PAUSE_POLL);
+        }
+    }
+
+    /// Sleeps as long as the speed cap says the bytes moved so far should have
+    /// taken: the run's average never exceeds the limit.
+    pub fn throttle(&self) {
+        let limit = self.speed_limit();
+        if limit == 0 {
+            return;
+        }
+        let started = {
+            let mut started = match self.started.lock() {
+                Ok(started) => started,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            *started.get_or_insert_with(Instant::now)
+        };
+        let done = self.done.load(Ordering::Relaxed);
+        let expected = Duration::from_secs_f64(done as f64 / limit as f64);
+        if let Some(rest) = expected.checked_sub(started.elapsed())
+            && !rest.is_zero()
+        {
+            std::thread::sleep(rest.min(Duration::from_secs(2)));
+        }
     }
 
     /// The error a cancelled operation ends with.
@@ -127,16 +206,18 @@ impl TransferProgress {
             items_total: self.items_total.load(Ordering::Relaxed),
             files_done: self.files_done.load(Ordering::Relaxed),
             cancelled: self.cancelled(),
+            paused: self.paused(),
+            limit: self.speed_limit(),
         }
     }
 }
 
-/// Fails with [`Error::Cancelled`] when the user asked the run to stop; called
-/// between entries.
+/// Waits out a pause and fails with [`Error::Cancelled`] when the user asked
+/// the run to stop; called between entries.
 pub fn check(progress: Option<&TransferProgress>) -> Result<()> {
     match progress {
-        Some(progress) if progress.cancelled() => Err(progress.cancelled_error()),
-        _ => Ok(()),
+        Some(progress) => progress.wait(),
+        None => Ok(()),
     }
 }
 
@@ -171,5 +252,54 @@ mod tests {
         assert!(progress.snapshot().cancelled);
         assert!(matches!(check(Some(&progress)), Err(Error::Cancelled)));
         assert!(check(None).is_ok());
+    }
+
+    #[test]
+    fn a_paused_run_waits_and_goes_on_when_it_is_resumed() {
+        let progress = TransferProgress::new(1);
+        progress.pause();
+        assert!(progress.paused());
+        assert!(progress.snapshot().paused);
+        let waiter = {
+            let progress = Arc::clone(&progress);
+            std::thread::spawn(move || check(Some(&progress)).is_ok())
+        };
+        std::thread::sleep(Duration::from_millis(80));
+        assert!(!waiter.is_finished(), "the check is still waiting");
+        progress.resume();
+        assert!(waiter.join().unwrap(), "the run went on");
+        assert!(!progress.paused());
+
+        // Cancelling while paused ends the wait with the cancelled error.
+        progress.pause();
+        let waiter = {
+            let progress = Arc::clone(&progress);
+            std::thread::spawn(move || check(Some(&progress)))
+        };
+        std::thread::sleep(Duration::from_millis(80));
+        progress.cancel();
+        assert!(matches!(waiter.join().unwrap(), Err(Error::Cancelled)));
+    }
+
+    #[test]
+    fn a_speed_limit_holds_the_run_to_its_rate() {
+        let progress = TransferProgress::new(1);
+        progress.set_speed_limit(100_000);
+        assert_eq!(100_000, progress.snapshot().limit);
+        progress.add_bytes(50_000);
+        let started = Instant::now();
+        progress.throttle();
+        // 50 kB at 100 kB/s is half a second; the sleep is allowed to be short
+        // by a scheduling tick, never absent.
+        assert!(
+            started.elapsed() >= Duration::from_millis(300),
+            "throttle slept {:?}",
+            started.elapsed()
+        );
+        // With no cap it does not sleep.
+        progress.set_speed_limit(0);
+        let started = Instant::now();
+        progress.throttle();
+        assert!(started.elapsed() < Duration::from_millis(100));
     }
 }

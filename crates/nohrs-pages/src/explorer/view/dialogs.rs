@@ -265,6 +265,14 @@ pub(crate) fn transfer_dialog(
                                         .text_color(rgb(theme::muted()))
                                         .child("正在取消…"),
                                 )
+                            })
+                            .when(snapshot.paused && !snapshot.cancelled, |row| {
+                                row.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(theme::muted()))
+                                        .child(t!("Pausado")),
+                                )
                             }),
                     )
                     .child(
@@ -291,21 +299,44 @@ pub(crate) fn transfer_dialog(
                     })
                     .child(
                         div()
-                            .debug_selector(|| "transfer-cancel".into())
                             .flex()
+                            .items_center()
                             .justify_end()
+                            .gap_2()
+                            .when(!snapshot.cancelled, |row| {
+                                let pause_weak = weak.clone();
+                                row.child(
+                                    div().debug_selector(|| "transfer-pause".into()).child(
+                                        Button::new("transfer-pause")
+                                            .label(if snapshot.paused {
+                                                t!("Continuar")
+                                            } else {
+                                                t!("Pausar")
+                                            })
+                                            .on_click(move |_, _, cx| {
+                                                pause_weak
+                                                    .update(cx, |pane, cx| {
+                                                        pane.toggle_transfer_pause(cx)
+                                                    })
+                                                    .log_err();
+                                            }),
+                                    ),
+                                )
+                            })
                             .child(
-                                Button::new("transfer-cancel")
-                                    .label(if snapshot.cancelled {
-                                        "正在取消…"
-                                    } else {
-                                        "取消"
-                                    })
-                                    .disabled(snapshot.cancelled)
-                                    .on_click(move |_, _, cx| {
-                                        weak.update(cx, |pane, cx| pane.cancel_transfer(cx))
-                                            .log_err();
-                                    }),
+                                div().debug_selector(|| "transfer-cancel".into()).child(
+                                    Button::new("transfer-cancel")
+                                        .label(if snapshot.cancelled {
+                                            "正在取消…"
+                                        } else {
+                                            "取消"
+                                        })
+                                        .disabled(snapshot.cancelled)
+                                        .on_click(move |_, _, cx| {
+                                            weak.update(cx, |pane, cx| pane.cancel_transfer(cx))
+                                                .log_err();
+                                        }),
+                                ),
                             ),
                     ),
             )

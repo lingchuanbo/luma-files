@@ -1686,6 +1686,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Recycle Bin emptied.",
         "Papelera vaciada.",
     ),
+    ("Pausar", "Pause", "Pausar"),
+    ("Continuar", "Resume", "Continuar"),
+    ("Pausado", "Paused", "En pausa"),
     (
         "Extrair para uma pasta",
         "Extract into a folder",
