@@ -290,6 +290,40 @@ fn presets_put_away_what_they_name() {
     assert!(preset_hidden(config::MenuPreset::Custom).is_none());
 }
 
+#[test]
+fn a_dragged_row_lands_where_it_was_dropped() {
+    let menu = config::ContextMenu::default();
+    // Copy path dropped onto Compress takes its place, just before it.
+    let order = order_after_drop(
+        MenuSurface::File,
+        &menu,
+        MenuRow::CopyPath,
+        MenuRow::Compress,
+    );
+    let copy = order.iter().position(|row| *row == MenuRow::CopyPath);
+    let compress = order.iter().position(|row| *row == MenuRow::Compress);
+    let (Some(copy), Some(compress)) = (copy, compress) else {
+        panic!("both rows are still in the order");
+    };
+    assert_eq!(
+        compress,
+        copy + 1,
+        "the dragged row sits right before its target"
+    );
+    assert_eq!(order.first(), Some(&MenuRow::Open), "open stays first");
+
+    // A fixed row does not move, and dropping a row on itself changes nothing.
+    let untouched = order_after_drop(MenuSurface::File, &menu, MenuRow::Open, MenuRow::Compress);
+    assert_eq!(untouched, ordered_rows(MenuSurface::File, &menu));
+    let same = order_after_drop(
+        MenuSurface::File,
+        &menu,
+        MenuRow::Compress,
+        MenuRow::Compress,
+    );
+    assert_eq!(same, ordered_rows(MenuSurface::File, &menu));
+}
+
 #[gpui::test]
 fn the_menu_hides_the_rows_the_config_puts_away(cx: &mut TestAppContext) {
     let window = explorer(cx);

@@ -1586,11 +1586,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Espaço vazio", "Empty space", "Espacio vacío"),
     ("Completo", "Full", "Completo"),
     ("Simples", "Simple", "Sencillo"),
+    ("Standard", "Standard", "Estándar"),
+    ("Submenu", "Submenu", "Submenú"),
     ("Personalizado", "Custom", "Personalizado"),
-    ("Mostrar", "Show", "Mostrar"),
-    ("Ocultar", "Hide", "Ocultar"),
-    ("Mover para cima", "Move up", "Mover hacia arriba"),
-    ("Mover para baixo", "Move down", "Mover hacia abajo"),
     ("Renomear em lote", "Batch rename", "Renombrar en lote"),
     (
         "Extrair para uma pasta",

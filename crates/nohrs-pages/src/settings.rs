@@ -201,8 +201,6 @@ enum Pick {
     MenuSurface(MenuSurface),
     // One row of a right-click menu is shown (`true`) or hidden.
     ShowMenuRow(MenuSurface, MenuRow, bool),
-    // One row moves up (-1) or down (+1) in its menu.
-    MoveMenuRow(MenuSurface, MenuRow, i32),
     // One of the named arrangements of the right-click menus.
     ApplyMenuPreset(config::MenuPreset),
     // Every surface back to the shipped rows and order.
@@ -220,6 +218,11 @@ struct Row {
     // The control is laid out under the text even when there is room beside
     // it: a row of colours or of many chips reads badly squeezed to the side.
     wide: bool,
+    // An icon drawn before the name.
+    icon: Option<&'static str>,
+    // Present when the row can be dragged onto another of its kind, and takes
+    // the drop: the right-click menu rows reorder that way.
+    drag: Option<MenuRowDrag>,
 }
 
 impl Row {
@@ -234,6 +237,8 @@ impl Row {
             control: control.into_any_element(),
             reset: None,
             wide: false,
+            icon: None,
+            drag: None,
         }
     }
 
@@ -247,6 +252,16 @@ impl Row {
 
     fn wide(mut self) -> Self {
         self.wide = true;
+        self
+    }
+
+    fn icon(mut self, icon: &'static str) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    fn draggable(mut self, drag: MenuRowDrag) -> Self {
+        self.drag = Some(drag);
         self
     }
 
@@ -269,6 +284,32 @@ impl Row {
 struct Group {
     title: Option<&'static str>,
     rows: Vec<Row>,
+}
+
+/// One row of a right-click menu while it is dragged to another place.
+#[derive(Clone)]
+struct MenuRowDrag {
+    surface: MenuSurface,
+    row: MenuRow,
+}
+
+/// What the pointer carries while a menu row is dragged.
+struct MenuRowDragPreview {
+    label: SharedString,
+}
+
+impl Render for MenuRowDragPreview {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(10.0))
+            .py(px(5.0))
+            .rounded(px(6.0))
+            .bg(rgb(theme::bg_hover()))
+            .border_1()
+            .border_color(rgb(theme::border()))
+            .text_xs()
+            .child(self.label.clone())
+    }
 }
 
 impl Group {
@@ -624,7 +665,6 @@ impl SettingsPage {
                 cx.notify();
             }
             Pick::ShowMenuRow(surface, row, shown) => self.show_menu_row(surface, row, shown, cx),
-            Pick::MoveMenuRow(surface, row, delta) => self.move_menu_row(surface, row, delta, cx),
             Pick::ApplyMenuPreset(preset) => self.apply_menu_preset(preset, cx),
             Pick::ResetMenu => self.reset_menu(cx),
             Pick::ResetAllShortcuts => {
@@ -3045,9 +3085,9 @@ impl SettingsPage {
     fn context_menu(&self, cx: &mut Context<Self>) -> Vec<Group> {
         let menu = &self.config.context_menu;
         let mut presets: Vec<(&'static str, bool, Pick)> = [
-            (config::MenuPreset::Full, t!("Completo")),
-            (config::MenuPreset::Standard, t!("Padrão")),
             (config::MenuPreset::Slim, t!("Simples")),
+            (config::MenuPreset::Standard, t!("Standard")),
+            (config::MenuPreset::Full, t!("Completo")),
             (config::MenuPreset::Custom, t!("Personalizado")),
         ]
         .into_iter()
@@ -3069,46 +3109,19 @@ impl SettingsPage {
         let order = ordered_rows(surface, menu);
         let rows: Vec<Row> = order
             .iter()
-            .enumerate()
-            .map(|(index, row)| {
-                if row.fixed() {
-                    return Row::hint(row.label(), t!("Sempre visível"), div());
+            .map(|row| {
+                let shown = row.fixed() || !hidden.contains(row);
+                let control = div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when_some(row.badge(), |this, badge| this.child(menu_badge(badge)))
+                    .child(self.menu_toggle(*row, shown, cx));
+                let mut built = Row::new(row.label(), None, control).icon(row.icon());
+                if !row.fixed() {
+                    built = built.draggable(MenuRowDrag { surface, row: *row });
                 }
-                let shown = !hidden.contains(row);
-                let options = [
-                    (t!("Mostrar"), shown, Pick::ShowMenuRow(surface, *row, true)),
-                    (
-                        t!("Ocultar"),
-                        !shown,
-                        Pick::ShowMenuRow(surface, *row, false),
-                    ),
-                ];
-                let up = self.menu_move_button(
-                    ("context-menu-up", index),
-                    "↑",
-                    Pick::MoveMenuRow(surface, *row, -1),
-                    index > 0,
-                    cx,
-                );
-                let down = self.menu_move_button(
-                    ("context-menu-down", index),
-                    "↓",
-                    Pick::MoveMenuRow(surface, *row, 1),
-                    index + 1 < order.len(),
-                    cx,
-                );
-                Row::new(
-                    row.label(),
-                    None,
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(self.menu_row_chips(index, &options, cx))
-                        .child(up)
-                        .child(down),
-                )
-                .wide()
+                built
             })
             .collect();
         vec![
@@ -3128,6 +3141,20 @@ impl SettingsPage {
         ]
     }
 
+    // The on/off switch of a menu row: on when the row shows. A fixed row's
+    // switch is drawn on and inert, so it still reads as "always".
+    fn menu_toggle(&self, row: MenuRow, shown: bool, cx: &mut Context<Self>) -> Div {
+        let fixed = row.fixed();
+        let pick = Pick::ShowMenuRow(self.menu_surface, row, !shown);
+        div().child(self.plain_switch(
+            ("context-menu-toggle", row as usize),
+            shown,
+            pick,
+            !fixed,
+            cx,
+        ))
+    }
+
     /// The rows of `surface` the config hides.
     fn menu_surface_hidden(&self, surface: MenuSurface) -> Vec<MenuRow> {
         let keys = match surface {
@@ -3141,87 +3168,64 @@ impl SettingsPage {
             .collect()
     }
 
-    // A pair of chips for one row's two states; each writes its own state, so
-    // clicking the one already set changes nothing.
-    fn menu_row_chips(
+    // An on/off switch with no text beside it: the menu rows read as a column of
+    // switches, as the menu editor of other file managers shows them.
+    fn plain_switch(
         &self,
-        index: usize,
-        options: &[(&'static str, bool, Pick)],
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let mut chips = div()
-            .flex()
-            .p(px(2.0))
-            .gap(px(2.0))
-            .rounded(px(7.0))
-            .bg(rgb(theme::bg()))
-            .border_1()
-            .border_color(rgb(theme::border()));
-        for (ix, (label, selected, pick)) in options.iter().enumerate() {
-            let selected = *selected;
-            let pick = pick.clone();
-            chips = chips.child(
-                div()
-                    .id(ElementId::NamedInteger(
-                        "context-menu-row".into(),
-                        (index * 2 + ix) as u64,
-                    ))
-                    .h(px(26.0))
-                    .px(px(10.0))
-                    .flex()
-                    .items_center()
-                    .rounded(px(5.0))
-                    .cursor_pointer()
-                    .text_sm()
-                    .when(selected, |this| {
-                        this.bg(rgb(theme::accent_subtle()))
-                            .text_color(rgb(theme::accent()))
-                    })
-                    .when(!selected, |this| {
-                        this.text_color(rgb(theme::fg_secondary()))
-                            .hover(|style| style.bg(rgb(theme::bg_hover())))
-                    })
-                    .on_click(
-                        cx.listener(move |page, _event, _window, cx| page.pick(pick.clone(), cx)),
-                    )
-                    .child(*label),
-            );
-        }
-        chips
-    }
-
-    // One of a row's two arrow buttons; inert at either end of the list.
-    fn menu_move_button(
-        &self,
-        id: (&'static str, usize),
-        label: &'static str,
+        id: impl Into<ElementId>,
+        on: bool,
         pick: Pick,
         enabled: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        const WIDTH: f32 = 38.0;
+        const HEIGHT: f32 = 22.0;
+        const KNOB: f32 = 16.0;
+        let inset = (HEIGHT - KNOB) / 2.0;
         div()
             .id(id)
-            .size(px(24.0))
             .flex_shrink_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(5.0))
-            .text_sm()
+            .w(px(WIDTH))
+            .h(px(HEIGHT))
+            .relative()
+            .rounded_full()
+            .border_1()
             .when(enabled, |this| {
                 this.cursor_pointer()
-                    .text_color(rgb(theme::fg_secondary()))
-                    .hover(|style| {
-                        style
-                            .bg(rgb(theme::bg_hover()))
-                            .text_color(rgb(theme::fg()))
-                    })
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(
                         cx.listener(move |page, _event, _window, cx| page.pick(pick.clone(), cx)),
                     )
             })
-            .when(!enabled, |this| this.text_color(rgb(theme::border_hover())))
-            .child(label)
+            .when(!enabled, |this| this.opacity(0.55))
+            .map(|track| {
+                if on {
+                    track
+                        .bg(rgb(theme::accent()))
+                        .border_color(rgb(theme::accent()))
+                } else {
+                    track
+                        .bg(rgb(theme::bg()))
+                        .border_color(rgb(theme::border_hover()))
+                }
+            })
+            .child(
+                div()
+                    .absolute()
+                    .top(px(inset - 1.0))
+                    .left(px(if on {
+                        WIDTH - KNOB - inset - 1.0
+                    } else {
+                        inset - 1.0
+                    }))
+                    .size(px(KNOB))
+                    .rounded_full()
+                    .bg(rgb(if on {
+                        theme::accent_fg()
+                    } else {
+                        theme::fg_secondary()
+                    })),
+            )
     }
 
     // Writes the `[context_menu]` keys in one task: each write is a read and
@@ -3277,35 +3281,20 @@ impl SettingsPage {
         self.write_menu_keys(keys, cx);
     }
 
-    fn move_menu_row(
+    // A menu row dropped on another takes its place in that surface's order.
+    fn drop_menu_row(
         &mut self,
-        surface: MenuSurface,
-        row: MenuRow,
-        delta: i32,
+        dragged: &MenuRowDrag,
+        target: &MenuRowDrag,
         cx: &mut Context<Self>,
     ) {
-        let menu = &self.config.context_menu;
-        let visible = context_menu::menu_rows(surface, menu);
-        let Some(position) = visible.iter().position(|candidate| *candidate == row) else {
+        if dragged.surface != target.surface || dragged.row == target.row {
             return;
-        };
-        let target = if delta < 0 {
-            position.checked_sub(1)
-        } else {
-            (position + 1 < visible.len()).then_some(position + 1)
-        };
-        let Some(target) = target else {
-            return;
-        };
-        let other = visible[target];
-        let mut order = ordered_rows(surface, menu);
-        let from = order.iter().position(|candidate| *candidate == row);
-        let to = order.iter().position(|candidate| *candidate == other);
-        if let (Some(from), Some(to)) = (from, to) {
-            order.swap(from, to);
         }
+        let menu = &self.config.context_menu;
+        let order = context_menu::order_after_drop(dragged.surface, menu, dragged.row, target.row);
         let keys = vec![
-            (surface.order_key(), toml_order_list(&order)),
+            (dragged.surface.order_key(), toml_order_list(&order)),
             ("preset", "\"custom\"".to_string()),
         ];
         self.write_menu_keys(keys, cx);
@@ -3870,7 +3859,13 @@ impl SettingsPage {
             )
     }
 
-    fn render_row(&self, row: Row, stacked: bool, divider: bool, cx: &mut Context<Self>) -> Div {
+    fn render_row(
+        &self,
+        row: Row,
+        stacked: bool,
+        divider: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let stacked = stacked || row.wide;
         let reset = row.reset.map(|pick| {
             div()
@@ -3908,6 +3903,23 @@ impl SettingsPage {
         } else {
             (None, reset)
         };
+        let drag = row.drag.clone();
+        let drag_label = row.label.clone();
+        // The grip is the row's handle, and the whole row drags: the switch
+        // stops the mouse down so a click there never picks the row up.
+        let handle = match row.icon {
+            Some(icon) if drag.is_some() => div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .cursor_pointer()
+                .child(div().text_color(rgb(theme::muted())).child("⠿"))
+                .child(icon_element(icon))
+                .into_any_element(),
+            Some(icon) => icon_element(icon).into_any_element(),
+            None => div().into_any_element(),
+        };
         let text = div()
             .flex()
             .flex_col()
@@ -3918,7 +3930,8 @@ impl SettingsPage {
                 div()
                     .flex()
                     .items_center()
-                    .gap_1()
+                    .gap_2()
+                    .child(handle)
                     .child(
                         div()
                             .text_sm()
@@ -3938,7 +3951,7 @@ impl SettingsPage {
                         .child(hint),
                 )
             });
-        div()
+        let row = div()
             .px(px(16.0))
             .py(px(13.0))
             .when(divider, |this| {
@@ -3960,7 +3973,25 @@ impl SettingsPage {
                         .children(reset_beside)
                         .child(div().flex_shrink_0().child(row.control))
                 }
+            });
+        let Some(target) = drag else {
+            return row.into_any_element();
+        };
+        row.id(ElementId::Name(SharedString::from(format!(
+            "menu-row-{:?}-{:?}",
+            target.surface, target.row
+        ))))
+        .on_drag(target.clone(), move |_, _, _, cx| {
+            cx.new(|_| MenuRowDragPreview {
+                label: drag_label.clone(),
             })
+        })
+        .on_drop(
+            cx.listener(move |page, dragged: &MenuRowDrag, _window, cx| {
+                page.drop_menu_row(dragged, &target, cx);
+            }),
+        )
+        .into_any_element()
     }
 }
 
@@ -4242,6 +4273,33 @@ fn toml_row_list<S: AsRef<str>>(rows: &[S]) -> String {
 fn toml_order_list(rows: &[MenuRow]) -> String {
     let names: Vec<&str> = rows.iter().map(|row| row.key()).collect();
     toml_row_list(&names)
+}
+
+/// The icon a settings row puts before its name.
+fn icon_element(path: &'static str) -> AnyElement {
+    Icon::new(Icon::empty())
+        .path(path)
+        .size_4()
+        .flex_shrink_0()
+        .text_color(rgb(theme::muted()))
+        .into_any_element()
+}
+
+/// The small tag after a menu row's name: what the row opens, or its keys.
+fn menu_badge(label: &'static str) -> Div {
+    div()
+        .h(px(20.0))
+        .px(px(8.0))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .rounded_full()
+        .bg(rgb(theme::bg()))
+        .border_1()
+        .border_color(rgb(theme::border()))
+        .text_xs()
+        .text_color(rgb(theme::fg_secondary()))
+        .child(label)
 }
 
 fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, danger: bool) -> Stateful<Div> {

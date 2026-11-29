@@ -559,6 +559,49 @@ impl MenuRow {
         Self::ALL.into_iter().find(|row| row.key() == key)
     }
 
+    /// The icon the settings list puts before the name, the same one the menu
+    /// draws beside the row.
+    pub(crate) fn icon(self) -> &'static str {
+        match self {
+            Self::Open => "icons/folder-open.svg",
+            Self::NewTab | Self::NewFolder => "icons/folder-plus.svg",
+            Self::CopyPath => "icons/copy.svg",
+            Self::OpenWith => "icons/external-link.svg",
+            Self::Search => "icons/search.svg",
+            Self::Properties | Self::FolderProperties => "icons/info.svg",
+            Self::BatchRename => "icons/pencil.svg",
+            Self::SpaceMap => "icons/treemap.svg",
+            Self::Workspaces => "icons/tag.svg",
+            Self::Compress | Self::Extract => "icons/archive.svg",
+            Self::View => "icons/eye.svg",
+            Self::Sort => "icons/arrow-up-down.svg",
+            Self::Refresh => "icons/refresh-cw.svg",
+            Self::Paste => "icons/clipboard.svg",
+            Self::MoreOptions => "icons/ellipsis.svg",
+        }
+    }
+
+    /// The small tag the settings list shows after the name: what the row
+    /// opens, or the keys it answers to.
+    pub(crate) fn badge(self) -> Option<&'static str> {
+        match self {
+            Self::OpenWith | Self::View | Self::Sort | Self::Workspaces | Self::Compress => {
+                Some(t!("Submenu"))
+            }
+            Self::Open => Some("Enter"),
+            Self::NewTab => Some(t!("Botão do meio")),
+            Self::CopyPath => Some(keys_of(Action::CopyPath)),
+            Self::Search => Some(keys_of(Action::SearchHere)),
+            Self::BatchRename => Some("Ctrl+M"),
+            Self::Extract => Some(keys_of(Action::ExtractArchive)),
+            Self::Refresh => Some(keys_of(Action::Refresh)),
+            Self::Paste => Some(keys_of(Action::Paste)),
+            Self::NewFolder => Some(keys_of(Action::NewFolder)),
+            Self::MoreOptions => Some("Shift+F10"),
+            Self::Properties | Self::FolderProperties | Self::SpaceMap => None,
+        }
+    }
+
     /// Open and the Shell's "show more options" cannot be hidden: a menu
     /// without them has no way left to reach what they carry.
     pub(crate) fn fixed(self) -> bool {
@@ -671,6 +714,30 @@ pub(crate) fn menu_rows(surface: MenuSurface, menu: &config::ContextMenu) -> Vec
         .into_iter()
         .filter(|row| row.fixed() || !hidden.contains(row))
         .collect()
+}
+
+/// The display order after dragging `row` onto `target`: the dragged row lands
+/// in the target's place, and a fixed row does not move at all.
+pub(crate) fn order_after_drop(
+    surface: MenuSurface,
+    menu: &config::ContextMenu,
+    row: MenuRow,
+    target: MenuRow,
+) -> Vec<MenuRow> {
+    let mut order = ordered_rows(surface, menu);
+    if row == target || row.fixed() {
+        return order;
+    }
+    let Some(from) = order.iter().position(|candidate| *candidate == row) else {
+        return order;
+    };
+    let moved = order.remove(from);
+    let at = order
+        .iter()
+        .position(|candidate| *candidate == target)
+        .unwrap_or(order.len());
+    order.insert(at, moved);
+    order
 }
 
 /// Puts `entry` on `entries`, with a separator when it starts a new group.

@@ -678,7 +678,29 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Semplice",
             "Простое",
             "シンプル",
-            "简洁",
+            "精简",
+        ],
+    ),
+    (
+        "Standard",
+        [
+            "Standard",
+            "Standard",
+            "Standard",
+            "Стандартное",
+            "標準",
+            "标准",
+        ],
+    ),
+    (
+        "Submenu",
+        [
+            "Sous-menu",
+            "Untermenü",
+            "Sottomenu",
+            "Подменю",
+            "サブメニュー",
+            "子菜单",
         ],
     ),
     (
@@ -690,43 +712,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Настраиваемое",
             "カスタム",
             "自定义",
-        ],
-    ),
-    (
-        "Mostrar",
-        ["Afficher", "Anzeigen", "Mostra", "Показать", "表示", "显示"],
-    ),
-    (
-        "Ocultar",
-        [
-            "Masquer",
-            "Ausblenden",
-            "Nascondi",
-            "Скрыть",
-            "非表示",
-            "隐藏",
-        ],
-    ),
-    (
-        "Mover para cima",
-        [
-            "Monter",
-            "Nach oben",
-            "Sposta su",
-            "Вверх",
-            "上へ移動",
-            "上移",
-        ],
-    ),
-    (
-        "Mover para baixo",
-        [
-            "Descendre",
-            "Nach unten",
-            "Sposta giù",
-            "Вниз",
-            "下へ移動",
-            "下移",
         ],
     ),
     (
@@ -759,7 +744,7 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Modello",
             "Шаблон",
             "プリセット",
-            "预设",
+            "方案",
         ],
     ),
     (
