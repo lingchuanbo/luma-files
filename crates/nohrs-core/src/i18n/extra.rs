@@ -1137,6 +1137,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não deu para abrir: {error}",
+        [
+            "Impossible d'ouvrir : {error}",
+            "Konnte nicht geöffnet werden: {error}",
+            "Impossibile aprire: {error}",
+            "Не удалось открыть: {error}",
+            "開けませんでした: {error}",
+            "无法打开：{error}",
+        ],
+    ),
+    (
         "Paleta de comandos",
         [
             "Palette de commandes",

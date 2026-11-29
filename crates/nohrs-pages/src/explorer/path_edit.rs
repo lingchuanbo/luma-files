@@ -67,15 +67,16 @@ impl ExplorerPane {
     // Goes to the folder typed, or to the folder of a file typed. Anything
     // else leaves the field open so the typo can be fixed.
     pub(crate) fn commit_path_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = &self.path_edit else {
+        let Some(typed) = self.path_edit.as_ref().map(|state| {
+            // The text may name a variable (`%SoftDir%\project`, `{luma}\tools`):
+            // the expansion answers it before anything asks the disk, and text
+            // without one is left exactly as typed.
+            super::network::normalize_address(&nohrs_services::launch::expand_user_path(
+                &state.input.read(cx).value(),
+            ))
+        }) else {
             return;
         };
-        // The text may name a variable (`%SoftDir%\project`, `{luma}\tools`):
-        // the expansion answers it before anything asks the disk, and text
-        // without one is left exactly as typed.
-        let typed = super::network::normalize_address(&nohrs_services::launch::expand_user_path(
-            &state.input.read(cx).value(),
-        ));
         let path = Path::new(&typed);
         // A network address is gone to without asking the disk here: a
         // server that does not answer would freeze the window for as long,
@@ -91,6 +92,11 @@ impl ExplorerPane {
             None
         };
         let Some(target) = target else {
+            // Not a folder: the field doubles as a Run box (`> notepad`, a URL).
+            if self.run_address_command(&typed, window, cx) {
+                cx.notify();
+                return;
+            }
             self.set_status(
                 StatusLevel::Error,
                 tf!("Pasta não encontrada: {path}", path = typed),

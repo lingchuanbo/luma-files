@@ -1,3 +1,4 @@
+mod address_command;
 mod archive;
 mod archive_ops;
 mod batch_rename;

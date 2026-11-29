@@ -1713,6 +1713,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La prueba falló: {error}",
     ),
     (
+        "Não deu para abrir: {error}",
+        "Could not open: {error}",
+        "No se pudo abrir: {error}",
+    ),
+    (
         "Extrair para uma pasta",
         "Extract into a folder",
         "Extraer en una carpeta",
