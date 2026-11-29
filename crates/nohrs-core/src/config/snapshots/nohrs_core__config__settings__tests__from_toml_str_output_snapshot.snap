@@ -12,6 +12,7 @@ expression: parsed
             mode: Dark,
             accent: "teal",
             background: "",
+            file: "",
         },
         ui: Ui {
             app_name: "",

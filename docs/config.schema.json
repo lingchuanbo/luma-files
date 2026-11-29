@@ -897,6 +897,11 @@
           "description": "Background of the content areas as a `#rrggbb` hex string; empty keeps\nthe palette's own. The text and the surfaces around it (hover, borders,\nchrome) are shaded from it, on whichever side of it reads.",
           "type": "string"
         },
+        "file": {
+          "default": "",
+          "description": "A theme file to read on top of these values: `mode`, `accent` and\n`background` in it win, so one file can carry a whole look. Relative\npaths are resolved against the folder of the config file. Empty uses the\nvalues above alone.",
+          "type": "string"
+        },
         "mode": {
           "$ref": "#/$defs/ThemeMode",
           "default": "dark",
@@ -1322,6 +1327,7 @@
       "default": {
         "accent": "orange",
         "background": "",
+        "file": "",
         "mode": "dark"
       },
       "description": "Appearance settings."
