@@ -873,6 +873,116 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Lixeira",
+        [
+            "Corbeille",
+            "Papierkorb",
+            "Cestino",
+            "Корзина",
+            "ごみ箱",
+            "回收站",
+        ],
+    ),
+    (
+        "Restaurar",
+        [
+            "Restaurer",
+            "Wiederherstellen",
+            "Ripristina",
+            "Восстановить",
+            "復元",
+            "还原",
+        ],
+    ),
+    (
+        "Esvaziar a Lixeira",
+        [
+            "Vider la corbeille",
+            "Papierkorb leeren",
+            "Svuota il cestino",
+            "Очистить корзину",
+            "ごみ箱を空にする",
+            "清空回收站",
+        ],
+    ),
+    (
+        "Excluir definitivamente",
+        [
+            "Supprimer définitivement",
+            "Endgültig löschen",
+            "Elimina definitivamente",
+            "Удалить навсегда",
+            "完全に削除",
+            "永久删除",
+        ],
+    ),
+    (
+        "Local original",
+        [
+            "Emplacement d'origine",
+            "Ursprünglicher Ort",
+            "Posizione originale",
+            "Исходное расположение",
+            "元の場所",
+            "原位置",
+        ],
+    ),
+    (
+        "Data de exclusão",
+        [
+            "Date de suppression",
+            "Löschdatum",
+            "Data di eliminazione",
+            "Дата удаления",
+            "削除日時",
+            "删除时间",
+        ],
+    ),
+    (
+        "Nenhum item na Lixeira.",
+        [
+            "La corbeille est vide.",
+            "Der Papierkorb ist leer.",
+            "Il cestino è vuoto.",
+            "Корзина пуста.",
+            "ごみ箱は空です。",
+            "回收站是空的。",
+        ],
+    ),
+    (
+        "Restaurado: {name}",
+        [
+            "Restauré : {name}",
+            "Wiederhergestellt: {name}",
+            "Ripristinato: {name}",
+            "Восстановлено: {name}",
+            "{name} を復元しました",
+            "已还原：{name}",
+        ],
+    ),
+    (
+        "Excluído definitivamente: {name}",
+        [
+            "Supprimé définitivement : {name}",
+            "Endgültig gelöscht: {name}",
+            "Eliminato definitivamente: {name}",
+            "Удалено навсегда: {name}",
+            "{name} を完全に削除しました",
+            "已永久删除：{name}",
+        ],
+    ),
+    (
+        "Lixeira esvaziada.",
+        [
+            "Corbeille vidée.",
+            "Papierkorb geleert.",
+            "Cestino svuotato.",
+            "Корзина очищена.",
+            "ごみ箱を空にしました。",
+            "回收站已清空。",
+        ],
+    ),
+    (
         "Paleta de comandos",
         [
             "Palette de commandes",

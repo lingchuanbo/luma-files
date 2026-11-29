@@ -270,43 +270,49 @@ fn store_for(ledger: &TrashLedger) -> Result<Box<dyn trash::Store>, Error> {
 }
 
 fn restore_from_trash(paths: &[PathBuf], ledger: &TrashLedger) -> Vec<String> {
-    let mut failures = Vec::new();
-    let mut store = match store_for(ledger) {
-        Ok(store) => store,
-        Err(error) => {
-            return paths
-                .iter()
-                .map(|path| format!("{}: {error}", path.display()))
-                .collect();
-        }
-    };
-    let items = match store.list() {
-        Ok(items) => items,
-        Err(error) => {
-            return paths
-                .iter()
-                .map(|path| format!("{}: {error}", path.display()))
-                .collect();
-        }
-    };
-    for path in paths {
-        let item = items.iter().find(|item| &item.original_path == path);
-        match item {
-            Some(item) => {
-                if let Err(error) = store.restore(item) {
-                    failures.push(tf!(
-                        "Não foi possível restaurar: {error}",
-                        error = format!("{}: {error}", path.display())
-                    ));
-                }
+    let paths = paths.to_vec();
+    let ledger = ledger.clone();
+    // The `trash` crate starts COM on its thread: it runs on one of its own.
+    trash::on_own_thread(move || {
+        let mut failures = Vec::new();
+        let mut store = match store_for(&ledger) {
+            Ok(store) => store,
+            Err(error) => {
+                return Ok(paths
+                    .iter()
+                    .map(|path| format!("{}: {error}", path.display()))
+                    .collect());
             }
-            None => failures.push(tf!(
-                "Não está mais na Lixeira: {name}",
-                name = path.display()
-            )),
+        };
+        let items = match store.list() {
+            Ok(items) => items,
+            Err(error) => {
+                return Ok(paths
+                    .iter()
+                    .map(|path| format!("{}: {error}", path.display()))
+                    .collect());
+            }
+        };
+        for path in &paths {
+            let item = items.iter().find(|item| &item.original_path == path);
+            match item {
+                Some(item) => {
+                    if let Err(error) = store.restore(item) {
+                        failures.push(tf!(
+                            "Não foi possível restaurar: {error}",
+                            error = format!("{}: {error}", path.display())
+                        ));
+                    }
+                }
+                None => failures.push(tf!(
+                    "Não está mais na Lixeira: {name}",
+                    name = path.display()
+                )),
+            }
         }
-    }
-    failures
+        Ok(failures)
+    })
+    .unwrap_or_else(|error| vec![error.to_string()])
 }
 
 fn trash_again(paths: &[PathBuf], ledger: &TrashLedger) -> Vec<String> {

@@ -38,6 +38,7 @@ mod preview;
 pub(crate) mod preview_listing;
 mod quick_search;
 mod recent;
+pub(crate) mod recycle_bin;
 mod search;
 mod smooth_scroll;
 pub(crate) mod space_map;

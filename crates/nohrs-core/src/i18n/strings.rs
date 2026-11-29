@@ -1652,6 +1652,40 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No longer in the Recycle Bin: {name}",
         "Ya no está en la Papelera: {name}",
     ),
+    ("Lixeira", "Recycle Bin", "Papelera de reciclaje"),
+    ("Restaurar", "Restore", "Restaurar"),
+    (
+        "Esvaziar a Lixeira",
+        "Empty Recycle Bin",
+        "Vaciar la Papelera",
+    ),
+    (
+        "Excluir definitivamente",
+        "Delete permanently",
+        "Eliminar definitivamente",
+    ),
+    ("Local original", "Original location", "Ubicación original"),
+    ("Data de exclusão", "Date deleted", "Fecha de eliminación"),
+    (
+        "Nenhum item na Lixeira.",
+        "The Recycle Bin is empty.",
+        "La Papelera está vacía.",
+    ),
+    (
+        "Restaurado: {name}",
+        "Restored: {name}",
+        "Restaurado: {name}",
+    ),
+    (
+        "Excluído definitivamente: {name}",
+        "Deleted permanently: {name}",
+        "Eliminado definitivamente: {name}",
+    ),
+    (
+        "Lixeira esvaziada.",
+        "Recycle Bin emptied.",
+        "Papelera vaciada.",
+    ),
     (
         "Extrair para uma pasta",
         "Extract into a folder",

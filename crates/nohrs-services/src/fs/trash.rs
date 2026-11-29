@@ -70,6 +70,38 @@ pub trait Store {
     fn purge(&mut self, item: &Item) -> Result<()>;
 }
 
+/// Runs trash work on a thread of its own (Windows).
+///
+/// The `trash` crate starts COM on the calling thread and panics when that
+/// thread's apartment is already a different one — gpui's worker threads are.
+/// A fresh thread has no apartment at all, and joining it turns a panic left in
+/// the crate into an ordinary error instead of aborting the window.
+#[cfg(windows)]
+pub fn on_own_thread<T, F>(work: F) -> Result<T>
+where
+    T: Send,
+    F: FnOnce() -> Result<T> + Send,
+{
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("nohrs-trash".into())
+            .spawn_scoped(scope, work)
+            .map_err(|error| Error::Other(format!("the trash call could not start: {error}")))?
+            .join()
+            .map_err(|_| Error::Other("the system trash call crashed".to_string()))?
+    })
+}
+
+/// Not Windows: the openers are not per-thread, so the work runs here.
+#[cfg(not(windows))]
+pub fn on_own_thread<T, F>(work: F) -> Result<T>
+where
+    T: Send,
+    F: FnOnce() -> Result<T> + Send,
+{
+    work()
+}
+
 /// A [`Store`] backed by the nohrs trash ledger, for platforms where the OS does
 /// not record where a trashed item came from.
 pub struct LedgerStore {

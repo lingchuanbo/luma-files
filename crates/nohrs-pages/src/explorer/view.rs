@@ -111,6 +111,26 @@ pub fn render(
                 cx.stop_propagation();
                 return;
             }
+            // The Recycle Bin panel owns Escape, Enter and Delete while it is
+            // open; the listing's own keys stay out of the way.
+            if this.recycle_bin_open() {
+                match key_lc.as_str() {
+                    "escape" => {
+                        this.close_recycle_bin(window, cx);
+                        cx.stop_propagation();
+                    }
+                    "enter" => {
+                        this.restore_selected_recycle_item(cx);
+                        cx.stop_propagation();
+                    }
+                    "delete" => {
+                        this.purge_selected_recycle_item(cx);
+                        cx.stop_propagation();
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // The command palette owns Escape and the arrows while it is open,
             // and nothing else: the field keeps the rest of the keys and runs
             // the selection from its own Enter event.
@@ -483,6 +503,7 @@ pub fn render(
         .children(preview::render_quick_look(page, window, cx))
         .children(menu::render(page, window, cx))
         .children(super::command_palette::render(page, window, cx))
+        .children(super::recycle_bin::render(page, window, cx))
         .children(self::dialogs::transfer_dialog(page, window, cx))
 }
 

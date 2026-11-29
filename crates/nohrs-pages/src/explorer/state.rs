@@ -157,6 +157,8 @@ pub struct ExplorerPane {
     pub(crate) new_folder_dialog: Option<NewFolderDialogState>,
     /// The command palette, while it is open over the listing.
     pub(crate) command_palette: Option<super::command_palette::State>,
+    /// The Recycle Bin panel, while it is open over the listing.
+    pub(crate) recycle_bin: Option<super::recycle_bin::State>,
     /// State of the resizable split between listing and preview.
     pub resizable: Entity<ResizableState>,
     /// The listing's virtualized list entity, once initialized.
@@ -701,6 +703,7 @@ impl ExplorerPane {
             search_input,
             new_folder_dialog: None,
             command_palette: None,
+            recycle_bin: None,
             resizable,
             list: None,
             subs: Vec::new(),
