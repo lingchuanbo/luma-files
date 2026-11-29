@@ -1724,6 +1724,54 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Buscar en el equipo",
     ),
     ("Início rápido", "Quick launch", "Inicio rápido"),
+    ("Prateleira", "Shelf", "Estante"),
+    (
+        "Enviar para a prateleira",
+        "Send to the shelf",
+        "Enviar a la estante",
+    ),
+    ("Abrir a prateleira", "Open the shelf", "Abrir la estante"),
+    (
+        "Nenhum item na prateleira.",
+        "Nothing on the shelf.",
+        "No hay nada en la estante.",
+    ),
+    (
+        "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
+        "The shelf keeps paths, not copies: the files stay where they are.",
+        "La estante guarda rutas, no copias: los archivos siguen donde están.",
+    ),
+    (
+        "Enviado para a prateleira: {n}",
+        "Sent to the shelf: {n}",
+        "Enviado a la estante: {n}",
+    ),
+    (
+        "Já estava na prateleira: {n}",
+        "Already on the shelf: {n}",
+        "Ya estaba en la estante: {n}",
+    ),
+    (
+        "Removido da prateleira: {name}",
+        "Removed from the shelf: {name}",
+        "Quitado de la estante: {name}",
+    ),
+    ("Prateleira limpa.", "Shelf cleared.", "Estante vaciada."),
+    (
+        "Selecione um item para enviar à prateleira.",
+        "Select an item to send to the shelf.",
+        "Selecciona un elemento para enviar a la estante.",
+    ),
+    (
+        "Limpar a prateleira",
+        "Clear the shelf",
+        "Vaciar la estante",
+    ),
+    (
+        "Não está mais no disco: {path}",
+        "No longer on disk: {path}",
+        "Ya no está en el disco: {path}",
+    ),
     (
         "Extrair para uma pasta",
         "Extract into a folder",

@@ -1181,6 +1181,138 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Prateleira",
+        [
+            "Étagère",
+            "Ablage",
+            "Scaffale",
+            "Полка",
+            "シェルフ",
+            "暂存架",
+        ],
+    ),
+    (
+        "Enviar para a prateleira",
+        [
+            "Envoyer vers l'étagère",
+            "In die Ablage legen",
+            "Invia allo scaffale",
+            "Отправить на полку",
+            "シェルフに送る",
+            "发送到暂存架",
+        ],
+    ),
+    (
+        "Abrir a prateleira",
+        [
+            "Ouvrir l'étagère",
+            "Ablage öffnen",
+            "Apri lo scaffale",
+            "Открыть полку",
+            "シェルフを開く",
+            "打开暂存架",
+        ],
+    ),
+    (
+        "Nenhum item na prateleira.",
+        [
+            "L'étagère est vide.",
+            "Die Ablage ist leer.",
+            "Lo scaffale è vuoto.",
+            "На полке ничего нет.",
+            "シェルフに項目はありません。",
+            "暂存架是空的。",
+        ],
+    ),
+    (
+        "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
+        [
+            "L'étagère garde des chemins, pas des copies : les fichiers restent où ils sont.",
+            "Die Ablage speichert Pfade, keine Kopien: Die Dateien bleiben, wo sie sind.",
+            "Lo scaffale conserva percorsi, non copie: i file restano dove sono.",
+            "Полка хранит пути, а не копии: файлы остаются на месте.",
+            "シェルフはコピーではなくパスを保存します。ファイルは元の場所に残ります。",
+            "暂存架保存的是路径而不是副本，文件仍在原处。",
+        ],
+    ),
+    (
+        "Enviado para a prateleira: {n}",
+        [
+            "Envoyé vers l'étagère : {n}",
+            "In die Ablage gelegt: {n}",
+            "Inviato allo scaffale: {n}",
+            "Отправлено на полку: {n}",
+            "シェルフに送りました: {n}",
+            "已发送到暂存架：{n}",
+        ],
+    ),
+    (
+        "Já estava na prateleira: {n}",
+        [
+            "Déjà sur l'étagère : {n}",
+            "War schon in der Ablage: {n}",
+            "Era già nello scaffale: {n}",
+            "Уже было на полке: {n}",
+            "すでにシェルフにあります: {n}",
+            "已在暂存架中：{n}",
+        ],
+    ),
+    (
+        "Removido da prateleira: {name}",
+        [
+            "Retiré de l'étagère : {name}",
+            "Aus der Ablage entfernt: {name}",
+            "Rimosso dallo scaffale: {name}",
+            "Убрано с полки: {name}",
+            "シェルフから削除しました: {name}",
+            "已从暂存架移除：{name}",
+        ],
+    ),
+    (
+        "Prateleira limpa.",
+        [
+            "Étagère vidée.",
+            "Ablage geleert.",
+            "Scaffale svuotato.",
+            "Полка очищена.",
+            "シェルフを空にしました。",
+            "暂存架已清空。",
+        ],
+    ),
+    (
+        "Selecione um item para enviar à prateleira.",
+        [
+            "Sélectionnez un élément à envoyer vers l'étagère.",
+            "Wählen Sie ein Element für die Ablage aus.",
+            "Seleziona un elemento da inviare allo scaffale.",
+            "Выберите элемент, чтобы отправить его на полку.",
+            "シェルフに送る項目を選択してください。",
+            "请选择要发送到暂存架的项。",
+        ],
+    ),
+    (
+        "Limpar a prateleira",
+        [
+            "Vider l'étagère",
+            "Ablage leeren",
+            "Svuota lo scaffale",
+            "Очистить полку",
+            "シェルフを空にする",
+            "清空暂存架",
+        ],
+    ),
+    (
+        "Não está mais no disco: {path}",
+        [
+            "N'est plus sur le disque : {path}",
+            "Nicht mehr auf dem Datenträger: {path}",
+            "Non è più sul disco: {path}",
+            "Больше нет на диске: {path}",
+            "ディスク上にありません: {path}",
+            "已不在磁盘上：{path}",
+        ],
+    ),
+    (
         "Paleta de comandos",
         [
             "Palette de commandes",

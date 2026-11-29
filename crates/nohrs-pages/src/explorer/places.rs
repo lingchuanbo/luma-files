@@ -262,6 +262,10 @@ impl ExplorerPane {
             {
                 self.open_recycle_bin(window, cx)
             }
+            // The shelf is ours too: a panel over the listing, not a folder.
+            None if place.parsing_name.eq_ignore_ascii_case(super::shelf::SHELF) => {
+                self.open_shelf(window, cx)
+            }
             None => open_in_explorer(&place.parsing_name),
         }
     }
@@ -448,6 +452,13 @@ mod platform {
             name: nohrs_core::i18n::tr(nohrs_core::k!("Lixeira")).to_string(),
             path: None,
             parsing_name: super::super::recycle_bin::RECYCLE_BIN.to_string(),
+            pinned: false,
+        });
+        // The shelf: parked paths, opened as our own panel.
+        other.push(Place {
+            name: nohrs_core::i18n::tr(nohrs_core::k!("Prateleira")).to_string(),
+            path: None,
+            parsing_name: super::super::shelf::SHELF.to_string(),
             pinned: false,
         });
         // The navigation pane's Linux node, present only with WSL installed.
