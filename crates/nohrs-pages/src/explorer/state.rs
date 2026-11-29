@@ -196,12 +196,14 @@ pub struct ExplorerPane {
     pub col_size_width: f32,
     /// Width of the modified-time column.
     pub col_modified_width: f32,
+    /// Width of the full-path column.
+    pub col_path_width: f32,
     /// Width of the action column.
     pub col_action_width: f32,
     // The width each column had before it was hidden from the header's menu
     // (0 while it is shown). A hidden column is one of width 0, so every
     // layout that sums or reads the widths already leaves it out.
-    pub(crate) hidden_column_widths: [f32; 4],
+    pub(crate) hidden_column_widths: [f32; 5],
     // Resize state
     /// The column currently being resized by a drag, if any.
     pub resizing_column: Option<ResizingColumn>,
@@ -723,8 +725,9 @@ impl ExplorerPane {
             col_type_width: config::COL_TYPE_WIDTH,
             col_size_width: config::COL_SIZE_WIDTH,
             col_modified_width: config::COL_MODIFIED_WIDTH,
+            col_path_width: 0.0,
             col_action_width: config::COL_ACTION_WIDTH,
-            hidden_column_widths: [0.0; 4],
+            hidden_column_widths: [0.0, 0.0, 0.0, 0.0, config::COL_PATH_WIDTH],
             resizing_column: None,
             focus_handle,
             focus_requested: false,
@@ -1331,6 +1334,7 @@ impl ExplorerPane {
             + self.col_type_width
             + self.col_size_width
             + self.col_modified_width
+            + self.col_path_width
             + self.col_action_width
             + config::TABLE_HORIZONTAL_PADDING
     }
@@ -1526,6 +1530,7 @@ impl ExplorerPane {
                     &mut self.col_type_width,
                     &mut self.col_size_width,
                     &mut self.col_modified_width,
+                    &mut self.col_path_width,
                 ] {
                     if *width > max_column_width {
                         *width = max_column_width;

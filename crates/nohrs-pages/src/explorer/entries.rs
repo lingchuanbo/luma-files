@@ -110,6 +110,7 @@ pub fn sort_entries_with(entries: &mut [FileEntryDto], settings: SortSettings) {
             )),
             SortKey::Size => RowKey::Number(entry.size),
             SortKey::Modified => RowKey::Number(entry.modified),
+            SortKey::Path => RowKey::Name(SortName::new(&entry.path, method)),
         })
         .collect();
     // Folders keeping their own order need their names, even while the listing

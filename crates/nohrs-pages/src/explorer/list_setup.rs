@@ -65,6 +65,7 @@ impl ExplorerPane {
             1 => self.col_type_width,
             2 => self.col_size_width,
             3 => self.col_modified_width,
+            4 => self.col_path_width,
             _ => return,
         };
 
@@ -86,6 +87,7 @@ impl ExplorerPane {
                 1 => self.col_type_width = new_width,
                 2 => self.col_size_width = new_width,
                 3 => self.col_modified_width = new_width,
+                4 => self.col_path_width = new_width,
                 _ => {}
             }
 
@@ -113,6 +115,7 @@ impl ExplorerPane {
             1 => Some(&mut self.col_type_width),
             2 => Some(&mut self.col_size_width),
             3 => Some(&mut self.col_modified_width),
+            4 => Some(&mut self.col_path_width),
             _ => None,
         }
     }
@@ -172,13 +175,20 @@ impl ExplorerPane {
                     badge + style.label.chars().count() + 1
                 }
                 2 => human_bytes(entry.size).chars().count(),
-                _ => format_date(&entry.modified).chars().count(),
+                3 => format_date(&entry.modified).chars().count(),
+                _ => entry.path.chars().count(),
             })
             .max()
             .unwrap_or(0);
-        let heading = [t!("Nome"), t!("Tipo"), t!("Tamanho"), t!("Modificado")]
-            .get(column)
-            .map_or(0, |label| label.chars().count() + 2);
+        let heading = [
+            t!("Nome"),
+            t!("Tipo"),
+            t!("Tamanho"),
+            t!("Modificado"),
+            t!("Caminho"),
+        ]
+        .get(column)
+        .map_or(0, |label| label.chars().count() + 2);
         let indent = if column == 0 { view_name_indent() } else { 0.0 };
         let fitted = (indent + widest.max(heading) as f32 * GLYPH + PADDING)
             .clamp(config::MIN_COLUMN_WIDTH, self.column_ceiling());

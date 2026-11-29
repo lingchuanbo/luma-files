@@ -47,6 +47,7 @@ enum Command {
     ColumnType,
     ColumnSize,
     ColumnModified,
+    ColumnPath,
     Cut,
     Copy,
     Rename,
@@ -107,7 +108,7 @@ enum Command {
 }
 
 impl Command {
-    const ALL: [Command; 73] = [
+    const ALL: [Command; 74] = [
         Command::ViewList,
         Command::ViewGrid,
         Command::ViewTree,
@@ -138,6 +139,7 @@ impl Command {
         Command::ColumnType,
         Command::ColumnSize,
         Command::ColumnModified,
+        Command::ColumnPath,
         Command::Cut,
         Command::Copy,
         Command::Rename,
@@ -1369,11 +1371,12 @@ impl ExplorerPane {
                             }
                         }
                         Some(Command::FitAllColumns) => {
-                            (0..4).for_each(|column| self.fit_column(column))
+                            (0..5).for_each(|column| self.fit_column(column))
                         }
                         Some(Command::ColumnType) => self.toggle_column(1),
                         Some(Command::ColumnSize) => self.toggle_column(2),
                         Some(Command::ColumnModified) => self.toggle_column(3),
+                        Some(Command::ColumnPath) => self.toggle_column(4),
                         Some(Command::ColumnHeaderFixed) => {
                             let value = if self.fixed_header { "false" } else { "true" };
                             self.write_config("ui", "fixed_header", value.to_string(), cx);
@@ -1860,6 +1863,11 @@ impl ExplorerPane {
                 t!("Data de modificação"),
                 self.column_visible(3),
             ),
+            Entry::check(
+                Command::ColumnPath as u32,
+                t!("Caminho"),
+                self.column_visible(4),
+            ),
             Entry::Separator,
             // The heading row itself: whether it stays while the rows scroll.
             Entry::check(
@@ -2147,6 +2155,7 @@ impl ExplorerPane {
             | Command::ColumnType
             | Command::ColumnSize
             | Command::ColumnModified
+            | Command::ColumnPath
             | Command::ColumnHeaderFixed
             | Command::RenameTag
             | Command::DeleteTag

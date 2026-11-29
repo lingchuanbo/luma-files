@@ -49,6 +49,8 @@ pub const COL_TYPE_WIDTH: f32 = 150.0;
 pub const COL_SIZE_WIDTH: f32 = 120.0;
 /// Initial width of the modified column in the explorer table (logical pixels).
 pub const COL_MODIFIED_WIDTH: f32 = 180.0;
+/// Initial width of the full-path column in the explorer table (logical pixels).
+pub const COL_PATH_WIDTH: f32 = 300.0;
 /// Initial width of the action column in the explorer table (logical pixels).
 pub const COL_ACTION_WIDTH: f32 = 60.0;
 

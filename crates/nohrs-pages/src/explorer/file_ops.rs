@@ -353,7 +353,7 @@ fn reserve_destination(
     // the first. Asking the filesystem instead also covers a name that appeared
     // after the plan was built.
     let dst = free_destination(dest_dir, name).map_err(|error| error.to_string())?;
-    if !jobs.iter().any(|job| job.dst == dst) {
+    if !jobs.iter().any(|job| same_destination(&job.dst, &dst)) {
         return Ok(dst);
     }
     // Another source of this paste has that name: number it, past both the
@@ -368,7 +368,11 @@ fn reserve_destination(
     })?;
     for counter in 2u32..1_000_000 {
         let candidate = dest_dir.join(numbered_name(name, counter));
-        if !jobs.iter().any(|job| job.dst == candidate) && !ops::would_conflict(&candidate) {
+        if !jobs
+            .iter()
+            .any(|job| same_destination(&job.dst, &candidate))
+            && !ops::would_conflict(&candidate)
+        {
             return Ok(candidate);
         }
     }
@@ -376,6 +380,19 @@ fn reserve_destination(
         "{path} já existe e não dá para numerar o nome",
         path = dst.display()
     ))
+}
+
+/// Whether two planned destinations are the same file. Windows compares names
+/// without case, so two lanes told "A.txt" and "a.txt" would write each other
+/// over; the plan has to know that before it lets them run at once.
+fn same_destination(a: &std::path::Path, b: &std::path::Path) -> bool {
+    if cfg!(windows) {
+        a.as_os_str()
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&b.as_os_str().to_string_lossy())
+    } else {
+        a == b
+    }
 }
 
 // "report.txt" with counter 2 becomes "report (2).txt", as `ops::unique_name`
