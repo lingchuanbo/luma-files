@@ -1,407 +1,12 @@
-//! The languages beyond the first three: for each Portuguese key of
-//! [`super::strings`], its French, German, Italian, Russian, Japanese and
-//! Simplified Chinese text, in that order. The tests in `i18n.rs` check
-//! that every key has a row here and that placeholders survive.
+//! The other six languages, one row per key: French, German, Italian,
+//! Russian, Japanese, Chinese. Kept apart from [`super::strings`] because
+//! that table is already three columns wide and rustfmt would wrap it every
+//! which way; the tests require a row for every key there as well.
+//!
+//! Generated from `locales/translations.json` by `scripts/i18n_generate.py`;
+//! edit the JSON, not this file.
 
 pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
-    (
-        "Cor do item",
-        [
-            "Couleur de l’élément",
-            "Elementfarbe",
-            "Colore elemento",
-            "Цвет элемента",
-            "項目の色",
-            "项目颜色",
-        ],
-    ),
-    (
-        "Seguir a regra de cor do tipo de arquivo",
-        [
-            "Suivre la règle de couleur du type de fichier",
-            "Farbregel des Dateityps folgen",
-            "Segui la regola colore del tipo di file",
-            "Следовать правилу цвета типа файла",
-            "ファイル種類の色ルールに従う",
-            "遵循文件类型颜色规则",
-        ],
-    ),
-    (
-        "删除",
-        ["Supprimer", "Löschen", "Elimina", "Удалить", "削除", "删除"],
-    ),
-    (
-        "打开所在位置",
-        [
-            "Ouvrir l’emplacement",
-            "Speicherort öffnen",
-            "Apri percorso",
-            "Открыть расположение",
-            "保存場所を開く",
-            "打开所在位置",
-        ],
-    ),
-    (
-        "Não foi possível alterar o armazenamento da configuração: {error}",
-        [
-            "Impossible de modifier le stockage de la configuration : {error}",
-            "Konfigurationsspeicher konnte nicht geändert werden: {error}",
-            "Impossibile modificare la posizione della configurazione: {error}",
-            "Не удалось изменить место хранения настроек: {error}",
-            "設定の保存先を変更できませんでした: {error}",
-            "无法更改配置存储位置：{error}",
-        ],
-    ),
-    (
-        "Não foi possível copiar arquivos para a área de transferência: {error}",
-        [
-            "Impossible de copier les fichiers dans le presse-papiers : {error}",
-            "Dateien konnten nicht in die Zwischenablage kopiert werden: {error}",
-            "Impossibile copiare i file negli appunti: {error}",
-            "Не удалось скопировать файлы в буфер обмена: {error}",
-            "ファイルをクリップボードにコピーできませんでした: {error}",
-            "无法将文件复制到系统剪贴板：{error}",
-        ],
-    ),
-    (
-        "Armazenamento",
-        [
-            "Stockage",
-            "Speicher",
-            "Archiviazione",
-            "Хранилище",
-            "保存先",
-            "存储",
-        ],
-    ),
-    (
-        "Configuração verde (portátil)",
-        [
-            "Configuration portable",
-            "Portable Konfiguration",
-            "Configurazione portatile",
-            "Портативная конфигурация",
-            "ポータブル設定",
-            "绿色配置模式",
-        ],
-    ),
-    (
-        "Guarda as configurações em userdata ao lado do programa. Reinicie para aplicar.",
-        [
-            "Enregistre les paramètres dans userdata à côté de l’application. Redémarrez pour appliquer.",
-            "Speichert Einstellungen in userdata neben der Anwendung. Neustart erforderlich.",
-            "Salva le impostazioni in userdata accanto all’app. Riavvia per applicare.",
-            "Сохраняет настройки в userdata рядом с приложением. Перезапустите для применения.",
-            "アプリと同じ場所の userdata に設定を保存します。反映には再起動が必要です。",
-            "将设置保存在软件同级的 userdata 文件夹中，重启后生效。",
-        ],
-    ),
-    (
-        "As configurações gerais ficam aqui; aparência e busca usam arquivos separados. Alterações manuais são aplicadas na hora.",
-        [
-            "Les paramètres généraux restent ici ; l’apparence et la recherche utilisent des fichiers séparés. Les modifications manuelles s’appliquent immédiatement.",
-            "Allgemeine Einstellungen bleiben hier; Darstellung und Suche verwenden eigene Dateien. Manuelle Änderungen gelten sofort.",
-            "Le impostazioni generali restano qui; aspetto e ricerca usano file separati. Le modifiche manuali si applicano subito.",
-            "Общие настройки остаются здесь; оформление и поиск используют отдельные файлы. Ручные изменения применяются сразу.",
-            "一般設定はここに保存され、外観と検索は別ファイルを使います。手動編集はすぐ反映されます。",
-            "常规设置保存在此文件；外观和搜索分别使用独立文件。手动修改会立即生效。",
-        ],
-    ),
-    (
-        "Logs de execução",
-        [
-            "Journaux d’exécution",
-            "Laufzeitprotokolle",
-            "Log di esecuzione",
-            "Журналы работы",
-            "実行ログ",
-            "运行日志",
-        ],
-    ),
-    (
-        "Desativado por padrão. Reinicie para aplicar. Salva logs ao lado do aplicativo; podem conter caminhos de arquivos. Desativar não apaga logs existentes.",
-        [
-            "Désactivé par défaut. Redémarrez pour appliquer. Les journaux sont enregistrés à côté de l’application et peuvent contenir des chemins de fichiers. La désactivation ne supprime pas les journaux existants.",
-            "Standardmäßig deaktiviert. Neustart erforderlich. Protokolle werden neben der Anwendung gespeichert und können Dateipfade enthalten. Das Deaktivieren löscht keine vorhandenen Protokolle.",
-            "Disattivato per impostazione predefinita. Riavvia per applicare. I log vengono salvati accanto all’applicazione e possono contenere percorsi di file. La disattivazione non elimina i log esistenti.",
-            "По умолчанию выключено. Перезапустите для применения. Журналы сохраняются рядом с приложением и могут содержать пути к файлам. Отключение не удаляет существующие журналы.",
-            "既定ではオフです。反映には再起動が必要です。ログはアプリと同じフォルダーに保存され、ファイルパスを含む場合があります。オフにしても既存のログは削除されません。",
-            "默认关闭，重启软件后生效。日志保存在软件同级目录，可能包含文件路径；关闭不会删除已有日志。",
-        ],
-    ),
-    (
-        "Alterar ícone",
-        [
-            "Changer l’icône",
-            "Symbol ändern",
-            "Cambia icona",
-            "Изменить значок",
-            "アイコンを変更",
-            "更换图标",
-        ],
-    ),
-    (
-        "Marcador",
-        [
-            "Signet",
-            "Lesezeichen",
-            "Segnalibro",
-            "Закладка",
-            "ブックマーク",
-            "书签",
-        ],
-    ),
-    (
-        "Maleta",
-        [
-            "Mallette",
-            "Aktentasche",
-            "Valigetta",
-            "Портфель",
-            "ブリーフケース",
-            "公文包",
-        ],
-    ),
-    (
-        "Pessoa",
-        [
-            "Personne",
-            "Person",
-            "Persona",
-            "Пользователь",
-            "ユーザー",
-            "个人",
-        ],
-    ),
-    (
-        "Camadas",
-        ["Calques", "Ebenen", "Livelli", "Слои", "レイヤー", "图层"],
-    ),
-    (
-        "Paleta",
-        [
-            "Palette",
-            "Palette",
-            "Tavolozza",
-            "Палитра",
-            "パレット",
-            "调色板",
-        ],
-    ),
-    (
-        "Espadas",
-        ["Épées", "Schwerter", "Spade", "Мечи", "剣", "双剑"],
-    ),
-    (
-        "Código",
-        ["Code", "Code", "Codice", "Код", "コード", "代码"],
-    ),
-    (
-        "Quadro",
-        [
-            "Tableau",
-            "Kanban-Tafel",
-            "Bacheca",
-            "Доска",
-            "ボード",
-            "看板",
-        ],
-    ),
-    (
-        "Etiqueta",
-        ["Étiquette", "Tag", "Etichetta", "Метка", "タグ", "标签"],
-    ),
-    (
-        "Como você vê os arquivos",
-        [
-            "Comment vous voyez vos fichiers",
-            "Wie Sie Ihre Dateien sehen",
-            "Come vedi i file",
-            "Как вы видите файлы",
-            "ファイルの見え方",
-            "文件的显示方式",
-        ],
-    ),
-    (
-        "Ajustes do dia a dia. Tudo fica em Configurações para mudar depois.",
-        [
-            "Les réglages de tous les jours. Tout reste dans les Paramètres pour être changé plus tard.",
-            "Einstellungen für jeden Tag. Alles bleibt in den Einstellungen, um es später zu ändern.",
-            "Le impostazioni di tutti i giorni. Restano tutte nelle Impostazioni per cambiarle dopo.",
-            "Повседневные настройки. Все они остаются в Настройках, чтобы изменить их позже.",
-            "毎日使う設定です。すべてあとから設定で変更できます。",
-            "日常设置。之后都可以在设置中更改。",
-        ],
-    ),
-    (
-        "Dicas: Espaço mostra o arquivo grande, os botões laterais do mouse voltam e avançam, Ctrl+Shift+F busca no computador inteiro em qualquer programa, e Configurações › Atalhos muda qualquer tecla.",
-        [
-            "Astuces : Espace affiche le fichier en grand, les boutons latéraux de la souris reculent et avancent, Ctrl+Shift+F cherche dans tout l'ordinateur depuis n'importe quel programme, et Paramètres › Raccourcis change n'importe quelle touche.",
-            "Tipps: Leertaste zeigt die Datei groß, die Seitentasten der Maus gehen zurück und vor, Strg+Umschalt+F durchsucht den ganzen Computer aus jedem Programm, und Einstellungen › Tastenkürzel ändert jede Taste.",
-            "Suggerimenti: Spazio mostra il file in grande, i tasti laterali del mouse vanno avanti e indietro, Ctrl+Shift+F cerca in tutto il computer da qualsiasi programma, e Impostazioni › Scorciatoie cambia qualsiasi tasto.",
-            "Подсказки: Пробел показывает файл крупно, боковые кнопки мыши переходят назад и вперёд, Ctrl+Shift+F ищет по всему компьютеру из любой программы, а Настройки › Сочетания клавиш меняют любую клавишу.",
-            "ヒント: スペースでファイルを大きく表示、マウスのサイドボタンで戻る・進む、どのプログラムからでも Ctrl+Shift+F でコンピューター全体を検索、設定 › ショートカットでどのキーも変更できます。",
-            "提示：空格键放大显示文件，鼠标侧键后退和前进，Ctrl+Shift+F 可在任意程序中搜索整台电脑，设置 › 快捷键可更改任意按键。",
-        ],
-    ),
-    (
-        "Espaço",
-        [
-            "Espace",
-            "Leertaste",
-            "Spazio",
-            "Пробел",
-            "スペース",
-            "空格键",
-        ],
-    ),
-    (
-        "Visualização rápida",
-        [
-            "Aperçu rapide",
-            "Schnellansicht",
-            "Anteprima rapida",
-            "Быстрый просмотр",
-            "クイックルック",
-            "快速预览",
-        ],
-    ),
-    (
-        "Botões laterais do mouse",
-        [
-            "Boutons latéraux de la souris",
-            "Seitentasten der Maus",
-            "Tasti laterali del mouse",
-            "Боковые кнопки мыши",
-            "マウスのサイドボタン",
-            "鼠标侧键",
-        ],
-    ),
-    (
-        "Voltar e avançar",
-        [
-            "Reculer et avancer",
-            "Zurück und vor",
-            "Indietro e avanti",
-            "Назад и вперёд",
-            "戻る・進む",
-            "后退和前进",
-        ],
-    ),
-    (
-        "Indexação instantânea",
-        [
-            "Indexation instantanée",
-            "Sofortige Indexierung",
-            "Indicizzazione istantanea",
-            "Мгновенная индексация",
-            "インスタントインデックス",
-            "即时索引",
-        ],
-    ),
-    (
-        "Lê a tabela dos discos NTFS como o Everything: o índice do computador fica pronto em segundos, também depois de reiniciar. Instala um serviço do Windows, com permissão de administrador uma vez.",
-        [
-            "Lit la table des disques NTFS comme Everything : l'index de l'ordinateur est prêt en quelques secondes, même après un redémarrage. Installe un service Windows, avec l'autorisation d'administrateur une seule fois.",
-            "Liest die Dateitabelle der NTFS-Laufwerke wie Everything: Der Index des Computers ist in Sekunden fertig, auch nach einem Neustart. Installiert einen Windows-Dienst, einmalig mit Administratorrechten.",
-            "Legge la tabella dei dischi NTFS come Everything: l'indice del computer è pronto in pochi secondi, anche dopo un riavvio. Installa un servizio di Windows, con il permesso di amministratore una volta sola.",
-            "Читает таблицу файлов дисков NTFS, как Everything: индекс компьютера готов за секунды, в том числе после перезагрузки. Устанавливает службу Windows, один раз с правами администратора.",
-            "Everything と同じく NTFS ドライブのファイルテーブルを読み取ります。再起動後もコンピューターのインデックスが数秒で完成します。管理者の許可を一度だけ得て Windows サービスをインストールします。",
-            "像 Everything 一样读取 NTFS 磁盘的文件表：电脑的索引几秒内就绪，重启后也是如此。需要一次管理员权限来安装一个 Windows 服务。",
-        ],
-    ),
-    (
-        "Ativar",
-        [
-            "Activer",
-            "Aktivieren",
-            "Attiva",
-            "Включить",
-            "有効にする",
-            "启用",
-        ],
-    ),
-    (
-        "Desativar",
-        [
-            "Désactiver",
-            "Deaktivieren",
-            "Disattiva",
-            "Выключить",
-            "無効にする",
-            "停用",
-        ],
-    ),
-    (
-        "Ligada",
-        ["Activée", "Ein", "Attivata", "Включена", "オン", "开"],
-    ),
-    (
-        "Aguardando a permissão do Windows…",
-        [
-            "En attente de l'autorisation de Windows…",
-            "Warte auf die Erlaubnis von Windows…",
-            "In attesa del permesso di Windows…",
-            "Ожидание разрешения Windows…",
-            "Windows の許可を待っています…",
-            "正在等待 Windows 授权…",
-        ],
-    ),
-    (
-        "O serviço está instalado mas parado.",
-        [
-            "Le service est installé mais arrêté.",
-            "Der Dienst ist installiert, aber angehalten.",
-            "Il servizio è installato ma fermo.",
-            "Служба установлена, но остановлена.",
-            "サービスはインストールされていますが停止しています。",
-            "服务已安装但已停止。",
-        ],
-    ),
-    (
-        "Não deu certo: {error}",
-        [
-            "Ça n'a pas marché : {error}",
-            "Das hat nicht geklappt: {error}",
-            "Non ha funzionato: {error}",
-            "Не получилось: {error}",
-            "うまくいきませんでした: {error}",
-            "未成功：{error}",
-        ],
-    ),
-    (
-        "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; o índice é relido em segundo plano quando passa de 6 horas (30 minutos com a indexação instantânea). Nada sai do computador.",
-        [
-            "Les noms de tous les disques fixes sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; l'index est relu en arrière-plan quand il a plus de 6 heures (30 minutes avec l'indexation instantanée). Rien ne quitte l'ordinateur.",
-            "Die Namen aller festen Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; der Index wird im Hintergrund neu gelesen, wenn er älter als 6 Stunden ist (30 Minuten mit sofortiger Indexierung). Nichts verlässt den Computer.",
-            "I nomi di tutte le unità fisse restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; l'indice viene riletto in background quando supera le 6 ore (30 minuti con l'indicizzazione istantanea). Nulla lascia il computer.",
-            "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; индекс перечитывается в фоне, когда ему больше 6 часов (30 минут с мгновенной индексацией). Ничего не покидает компьютер.",
-            "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐに反映されます。インデックスは 6 時間（インスタントインデックスでは 30 分）を過ぎるとバックグラウンドで読み直されます。データがコンピューターの外に出ることはありません。",
-            "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；索引超过 6 小时（即时索引为 30 分钟）后会在后台重新读取。任何内容都不会离开电脑。",
-        ],
-    ),
-    (
-        "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; com o serviço, ele guarda os nomes e os relê a cada 30 minutos, e sem o serviço o índice deste processo é refeito quando passa de 6 horas. Nada sai do computador.",
-        [
-            "Les noms de tous les disques fixes sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; avec le service, il garde les noms et les relit toutes les 30 minutes, et sans lui l'index de ce processus est refait au-delà de 6 heures. Rien ne quitte l'ordinateur.",
-            "Die Namen aller festen Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; mit dem Dienst hält er die Namen und liest sie alle 30 Minuten neu, ohne ihn wird der Index dieses Prozesses nach 6 Stunden neu gebaut. Nichts verlässt den Computer.",
-            "I nomi di tutte le unità fisse restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; con il servizio, questo conserva i nomi e li rilegge ogni 30 minuti, e senza di esso l'indice di questo processo viene rifatto oltre le 6 ore. Nulla lascia il computer.",
-            "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; со службой она хранит имена и перечитывает их каждые 30 минут, а без неё индекс этого процесса перестраивается раз в 6 часов. Ничего не покидает компьютер.",
-            "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐ反映されます。サービスがある場合は 30 分ごとに読み直し、ない場合はこのプロセスの索引を 6 時間ごとに作り直します。データが外部に出ることはありません。",
-            "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；有索引服务时由它保存名称并每 30 分钟重读一次，没有服务时本进程的索引每 6 小时重建一次。任何内容都不会离开电脑。",
-        ],
-    ),
-    (
-        "índice de {age} atrás",
-        [
-            "index d'il y a {age}",
-            "Index von vor {age}",
-            "indice di {age} fa",
-            "индекс {age} назад",
-            "{age}前のインデックス",
-            "{age}前的索引",
-        ],
-    ),
     (
         "\"Mostrar na pasta\" abre aqui",
         [
@@ -447,6 +52,83 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "(não será salvo)",
+        [
+            "(non enregistré)",
+            "(wird nicht gespeichert)",
+            "(non verrà salvato)",
+            "(не сохранится)",
+            "（保存されません）",
+            "（不会保存）",
+        ],
+    ),
+    (
+        "*(O resto do documento não cabe na visualização.)*",
+        [
+            "*(La suite du document ne tient pas dans l'aperçu.)*",
+            "*(Der Rest des Dokuments passt nicht in die Vorschau.)*",
+            "*(Il resto del documento non entra nell'anteprima.)*",
+            "*(Остальная часть документа не помещается в просмотр.)*",
+            "*(文書の残りはプレビューに収まりません。)*",
+            "*(文档其余部分无法在预览中显示。)*",
+        ],
+    ),
+    (
+        "*.pdf; *.docx",
+        [
+            "*.pdf; *.docx",
+            "*.pdf; *.docx",
+            "*.pdf; *.docx",
+            "*.pdf; *.docx",
+            "*.pdf; *.docx",
+            "*.pdf; *.docx",
+        ],
+    ),
+    (
+        "*.tmp; *~",
+        [
+            "*.tmp; *~",
+            "*.tmp; *~",
+            "*.tmp; *~",
+            "*.tmp; *~",
+            "*.tmp; *~",
+            "*.tmp; *~",
+        ],
+    ),
+    (
+        "@ para a inicialização rápida",
+        [
+            "@ pour le démarrage rapide",
+            "@ für den Schnellstart",
+            "@ per l'avvio rapido",
+            "@ для быстрого запуска",
+            "@ でクイック起動",
+            "@ 快速启动",
+        ],
+    ),
+    (
+        "A altura de cada linha da lista de detalhes.",
+        [
+            "La hauteur de chaque ligne de la liste détaillée.",
+            "Die Höhe jeder Zeile in der Detailliste.",
+            "L'altezza di ogni riga dell'elenco dettagliato.",
+            "Высота каждой строки в списке с подробностями.",
+            "詳細リストの各行の高さです。",
+            "详细信息列表中每一行的高度。",
+        ],
+    ),
+    (
+        "A busca em todo o computador lê os nomes destas unidades. Uma unidade desmarcada sai dos resultados; o índice dela continua no disco.",
+        [
+            "La recherche dans tout l'ordinateur lit les noms de ces disques. Un disque décoché sort des résultats ; son index reste sur le disque.",
+            "Die Suche im ganzen Computer liest die Namen dieser Laufwerke. Ein abgewähltes Laufwerk fällt aus den Ergebnissen; sein Index bleibt auf dem Datenträger.",
+            "La ricerca in tutto il computer legge i nomi di queste unità. Un'unità deselezionata esce dai risultati; il suo indice resta sul disco.",
+            "Поиск по всему компьютеру читает имена на этих дисках. Снятый с выбора диск выпадает из результатов; его индекс остаётся на диске.",
+            "コンピューター全体の検索は、これらのドライブの名前を読み取ります。チェックを外したドライブは結果から外れますが、その索引はディスクに残ります。",
+            "整台电脑搜索会读取这些驱动器上的名称。取消勾选的驱动器不再出现在结果中，但它的索引仍保留在磁盘上。",
+        ],
+    ),
+    (
         "A busca falhou: {error}",
         [
             "La recherche a échoué : {error}",
@@ -458,6 +140,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "A faixa mostra a pasta atual e as abas abertas; clicar numa delas navega o diálogo do outro programa até a pasta.",
+        [
+            "La bande montre le dossier actuel et les onglets ouverts ; cliquer sur l'un déplace la fenêtre de l'autre programme vers ce dossier.",
+            "Der Streifen zeigt den aktuellen Ordner und die offenen Tabs; ein Klick bringt den Dialog des anderen Programms zu diesem Ordner.",
+            "La striscia mostra la cartella attuale e le schede aperte; un clic porta la finestra dell'altro programma in quella cartella.",
+            "Полоса показывает текущую папку и открытые вкладки; щелчок переносит диалог другой программы в эту папку.",
+            "帯には現在のフォルダーと開いているタブが表示されます。クリックすると他のプログラムのダイアログがそのフォルダーへ移動します。",
+            "横条显示当前文件夹和打开的标签；点击其中一个，就会把其他程序的对话框切换到该文件夹。",
+        ],
+    ),
+    (
+        "A fonte de todo o programa. O padrão é a do sistema.",
+        [
+            "La police de tout le programme. Par défaut, celle du système.",
+            "Die Schriftart des gesamten Programms. Standard ist die des Systems.",
+            "Il carattere di tutto il programma. Per impostazione predefinita, quello di sistema.",
+            "Шрифт всей программы. По умолчанию — системный.",
+            "プログラム全体のフォントです。既定はシステムのフォントです。",
+            "整个程序的字体。默认使用系统字体。",
+        ],
+    ),
+    (
+        "A linha com Nome, Tipo, Tamanho e Modificado fica no topo enquanto a lista rola.",
+        [
+            "La ligne avec Nom, Type, Taille et Modifié reste en haut pendant que la liste défile.",
+            "Die Zeile mit Name, Typ, Größe und Geändert bleibt beim Scrollen der Liste oben.",
+            "La riga con Nome, Tipo, Dimensione e Modificato resta in alto mentre l'elenco scorre.",
+            "Строка с «Имя», «Тип», «Размер» и «Изменён» остаётся вверху при прокрутке списка.",
+            "「名前・種類・サイズ・更新日時」の行が、リストをスクロールしても上部に残ります。",
+            "滚动列表时，「名称、类型、大小、修改时间」这一行始终留在顶部。",
+        ],
+    ),
+    (
         "A lista fica num cartão de cantos arredondados, com uma borda da cor da janela em volta, como no Zen.",
         [
             "La liste repose sur une carte aux coins arrondis, avec une bordure de la couleur de la fenêtre autour, comme dans Zen.",
@@ -466,6 +181,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Список лежит на карточке со скруглёнными углами и рамкой цвета окна вокруг, как в Zen.",
             "リストを角の丸いカードに載せ、周りにウィンドウ色の枠を付けます (Zen と同じ)。",
             "列表放在圆角卡片上，周围有窗口颜色的边框，与 Zen 相同。",
+        ],
+    ),
+    (
+        "A ordem dos cliques é a ordem de início.",
+        [
+            "L’ordre des clics est l’ordre de démarrage.",
+            "Die Reihenfolge der Klicks ist die Startreihenfolge.",
+            "L’ordine dei clic è l’ordine di avvio.",
+            "Порядок нажатий — это порядок запуска.",
+            "クリックした順に起動します。",
+            "点击顺序即启动顺序。",
+        ],
+    ),
+    (
+        "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
+        [
+            "L'étagère garde des chemins, pas des copies : les fichiers restent où ils sont.",
+            "Die Ablage speichert Pfade, keine Kopien: Die Dateien bleiben, wo sie sind.",
+            "Lo scaffale conserva percorsi, non copie: i file restano dove sono.",
+            "Полка хранит пути, а не копии: файлы остаются на месте.",
+            "シェルフはコピーではなくパスを保存します。ファイルは元の場所に残ります。",
+            "暂存架保存的是路径而不是副本，文件仍在原处。",
         ],
     ),
     (
@@ -502,6 +239,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Aba anterior",
+        [
+            "Onglet précédent",
+            "Vorheriger Tab",
+            "Scheda precedente",
+            "Предыдущая вкладка",
+            "前のタブ",
+            "上一个标签",
+        ],
+    ),
+    (
         "Abas",
         ["Onglets", "Tabs", "Schede", "Вкладки", "タブ", "标签页"],
     ),
@@ -528,6 +276,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abas horizontais",
+        [
+            "Onglets horizontaux",
+            "Horizontale Tabs",
+            "Schede orizzontali",
+            "Горизонтальные вкладки",
+            "横タブ",
+            "水平标签页",
+        ],
+    ),
+    (
+        "Abas verticais",
+        [
+            "Onglets verticaux",
+            "Vertikale Tabs",
+            "Schede verticali",
+            "Вертикальные вкладки",
+            "縦のタブ",
+            "垂直标签页",
+        ],
+    ),
+    (
         "Abre minimizado quando você entra no Windows, para que \"Mostrar na pasta\" de qualquer programa caia aqui na hora.",
         [
             "S'ouvre réduit à l'ouverture de session Windows, pour que « Afficher dans le dossier » de n'importe quel programme arrive ici tout de suite.",
@@ -547,6 +317,43 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Открытие…",
             "開いています…",
             "正在打开…",
+        ],
+    ),
+    (
+        "Abrir",
+        ["Ouvrir", "Öffnen", "Apri", "Открыть", "開く", "打开"],
+    ),
+    (
+        "Abrir a nova aba ao lado da atual",
+        [
+            "Ouvrir le nouvel onglet à côté de l'actuel",
+            "Neue Tabs neben dem aktuellen öffnen",
+            "Apri la nuova scheda accanto a quella attuale",
+            "Открывать новую вкладку рядом с текущей",
+            "新しいタブを現在のタブの隣に開く",
+            "在当前标签旁打开新标签",
+        ],
+    ),
+    (
+        "Abrir a pasta atual no painel à direita",
+        [
+            "Ouvrir le dossier actuel dans le volet de droite",
+            "Den aktuellen Ordner im rechten Bereich öffnen",
+            "Apri la cartella attuale nel pannello di destra",
+            "Открыть текущую папку на правой панели",
+            "現在のフォルダーを右のペインで開く",
+            "在右侧栏打开当前文件夹",
+        ],
+    ),
+    (
+        "Abrir a pasta atual no painel à esquerda",
+        [
+            "Ouvrir le dossier actuel dans le volet de gauche",
+            "Den aktuellen Ordner im linken Bereich öffnen",
+            "Apri la cartella attuale nel pannello di sinistra",
+            "Открыть текущую папку на левой панели",
+            "現在のフォルダーを左のペインで開く",
+            "在左侧栏打开当前文件夹",
         ],
     ),
     (
@@ -572,927 +379,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Abrir com",
-        [
-            "Ouvrir avec",
-            "Öffnen mit",
-            "Apri con",
-            "Открыть с помощью",
-            "プログラムから開く",
-            "打开方式",
-        ],
-    ),
-    (
-        "Abrir com o Total Commander",
-        [
-            "Ouvrir avec Total Commander",
-            "Mit Total Commander öffnen",
-            "Apri con Total Commander",
-            "Открыть в Total Commander",
-            "Total Commander で開く",
-            "用 Total Commander 打开",
-        ],
-    ),
-    (
-        "Abrir em nova aba",
-        [
-            "Ouvrir dans un nouvel onglet",
-            "In neuem Tab öffnen",
-            "Apri in una nuova scheda",
-            "Открыть в новой вкладке",
-            "新しいタブで開く",
-            "在新标签页打开",
-        ],
-    ),
-    (
-        "Abrir no Explorador do Windows",
-        [
-            "Ouvrir dans l'Explorateur Windows",
-            "Im Windows-Explorer öffnen",
-            "Apri in Esplora file",
-            "Открыть в Проводнике Windows",
-            "Windows エクスプローラーで開く",
-            "用资源管理器打开",
-        ],
-    ),
-    (
-        "Abrir o terminal aqui",
-        [
-            "Ouvrir le terminal ici",
-            "Terminal hier öffnen",
-            "Apri il terminale qui",
-            "Открыть терминал здесь",
-            "ここでターミナルを開く",
-            "在此处打开终端",
-        ],
-    ),
-    (
-        "Menu de contexto",
-        [
-            "Menu contextuel",
-            "Kontextmenü",
-            "Menu contestuale",
-            "Контекстное меню",
-            "右クリックメニュー",
-            "右键菜单",
-        ],
-    ),
-    (
-        "As linhas de cada menu, mostradas, escondidas e na ordem que você quiser.",
-        [
-            "Les lignes de chaque menu : affichées, masquées et dans l'ordre voulu.",
-            "Die Zeilen jedes Menüs: angezeigt, ausgeblendet und in der gewünschten Reihenfolge.",
-            "Le righe di ogni menu: mostrate, nascoste e nell'ordine che vuoi.",
-            "Строки каждого меню: показаны, скрыты и в нужном порядке.",
-            "各メニューの行を表示・非表示にし、順序を並べ替えます。",
-            "每种右键菜单的行：显示、隐藏和排序。",
-        ],
-    ),
-    (
-        "Espaço vazio",
-        [
-            "Espace vide",
-            "Leerer Bereich",
-            "Spazio vuoto",
-            "Пустое место",
-            "空白部分",
-            "空白处",
-        ],
-    ),
-    (
-        "Completo",
-        [
-            "Complet",
-            "Vollständig",
-            "Completo",
-            "Полное",
-            "すべて",
-            "完整",
-        ],
-    ),
-    (
-        "Simples",
-        [
-            "Simple",
-            "Einfach",
-            "Semplice",
-            "Простое",
-            "シンプル",
-            "精简",
-        ],
-    ),
-    (
-        "Standard",
-        [
-            "Standard",
-            "Standard",
-            "Standard",
-            "Стандартное",
-            "標準",
-            "标准",
-        ],
-    ),
-    (
-        "Submenu",
-        [
-            "Sous-menu",
-            "Untermenü",
-            "Sottomenu",
-            "Подменю",
-            "サブメニュー",
-            "子菜单",
-        ],
-    ),
-    (
-        "Personalizado",
-        [
-            "Personnalisé",
-            "Benutzerdefiniert",
-            "Personalizzato",
-            "Настраиваемое",
-            "カスタム",
-            "自定义",
-        ],
-    ),
-    (
-        "Renomear em lote",
-        [
-            "Renommer en lot",
-            "Stapelweise umbenennen",
-            "Rinomina in blocco",
-            "Пакетное переименование",
-            "一括名前変更",
-            "批量重命名",
-        ],
-    ),
-    (
-        "Desfazer",
-        [
-            "Annuler",
-            "Rückgängig",
-            "Annulla",
-            "Отменить",
-            "元に戻す",
-            "撤销",
-        ],
-    ),
-    (
-        "Refazer",
-        [
-            "Rétablir",
-            "Wiederholen",
-            "Ripeti",
-            "Повторить",
-            "やり直す",
-            "重做",
-        ],
-    ),
-    (
-        "Desfazer: {action}",
-        [
-            "Annuler : {action}",
-            "Rückgängig: {action}",
-            "Annulla: {action}",
-            "Отменить: {action}",
-            "{action} を取り消す",
-            "撤销：{action}",
-        ],
-    ),
-    (
-        "Refazer: {action}",
-        [
-            "Rétablir : {action}",
-            "Wiederholen: {action}",
-            "Ripeti: {action}",
-            "Повторить: {action}",
-            "{action} をやり直す",
-            "重做：{action}",
-        ],
-    ),
-    (
-        "Desfeito: {action}",
-        [
-            "Annulé : {action}",
-            "Rückgängig gemacht: {action}",
-            "Annullato: {action}",
-            "Отменено: {action}",
-            "{action} を取り消しました",
-            "已撤销：{action}",
-        ],
-    ),
-    (
-        "Refeito: {action}",
-        [
-            "Rétabli : {action}",
-            "Wiederholt: {action}",
-            "Ripetuto: {action}",
-            "Повторено: {action}",
-            "{action} をやり直しました",
-            "已重做：{action}",
-        ],
-    ),
-    (
-        "Nada para desfazer.",
-        [
-            "Rien à annuler.",
-            "Nichts rückgängig zu machen.",
-            "Niente da annullare.",
-            "Нечего отменять.",
-            "元に戻す操作はありません。",
-            "没有可撤销的操作。",
-        ],
-    ),
-    (
-        "Nada para refazer.",
-        [
-            "Rien à rétablir.",
-            "Nichts zu wiederholen.",
-            "Niente da ripetere.",
-            "Нечего повторять.",
-            "やり直す操作はありません。",
-            "没有可重做的操作。",
-        ],
-    ),
-    (
-        "Renomeação",
-        [
-            "Renommage",
-            "Umbenennung",
-            "Rinomina",
-            "Переименование",
-            "名前の変更",
-            "重命名",
-        ],
-    ),
-    (
-        "Criação",
-        [
-            "Création",
-            "Erstellung",
-            "Creazione",
-            "Создание",
-            "作成",
-            "新建",
-        ],
-    ),
-    (
-        "Cópia",
-        ["Copie", "Kopie", "Copia", "Копирование", "コピー", "复制"],
-    ),
-    (
-        "Movimentação",
-        [
-            "Déplacement",
-            "Verschieben",
-            "Spostamento",
-            "Перемещение",
-            "移動",
-            "移动",
-        ],
-    ),
-    (
-        "Exclusão",
-        [
-            "Suppression",
-            "Löschung",
-            "Eliminazione",
-            "Удаление",
-            "削除",
-            "删除",
-        ],
-    ),
-    (
-        "Não está mais na Lixeira: {name}",
-        [
-            "N'est plus dans la corbeille : {name}",
-            "Nicht mehr im Papierkorb: {name}",
-            "Non è più nel cestino: {name}",
-            "Больше нет в корзине: {name}",
-            "ごみ箱にありません: {name}",
-            "回收站里已没有：{name}",
-        ],
-    ),
-    (
-        "Lixeira",
-        [
-            "Corbeille",
-            "Papierkorb",
-            "Cestino",
-            "Корзина",
-            "ごみ箱",
-            "回收站",
-        ],
-    ),
-    (
-        "Restaurar",
-        [
-            "Restaurer",
-            "Wiederherstellen",
-            "Ripristina",
-            "Восстановить",
-            "復元",
-            "还原",
-        ],
-    ),
-    (
-        "Esvaziar a Lixeira",
-        [
-            "Vider la corbeille",
-            "Papierkorb leeren",
-            "Svuota il cestino",
-            "Очистить корзину",
-            "ごみ箱を空にする",
-            "清空回收站",
-        ],
-    ),
-    (
-        "Excluir definitivamente",
-        [
-            "Supprimer définitivement",
-            "Endgültig löschen",
-            "Elimina definitivamente",
-            "Удалить навсегда",
-            "完全に削除",
-            "永久删除",
-        ],
-    ),
-    (
-        "Local original",
-        [
-            "Emplacement d'origine",
-            "Ursprünglicher Ort",
-            "Posizione originale",
-            "Исходное расположение",
-            "元の場所",
-            "原位置",
-        ],
-    ),
-    (
-        "Data de exclusão",
-        [
-            "Date de suppression",
-            "Löschdatum",
-            "Data di eliminazione",
-            "Дата удаления",
-            "削除日時",
-            "删除时间",
-        ],
-    ),
-    (
-        "Nenhum item na Lixeira.",
-        [
-            "La corbeille est vide.",
-            "Der Papierkorb ist leer.",
-            "Il cestino è vuoto.",
-            "Корзина пуста.",
-            "ごみ箱は空です。",
-            "回收站是空的。",
-        ],
-    ),
-    (
-        "Restaurado: {name}",
-        [
-            "Restauré : {name}",
-            "Wiederhergestellt: {name}",
-            "Ripristinato: {name}",
-            "Восстановлено: {name}",
-            "{name} を復元しました",
-            "已还原：{name}",
-        ],
-    ),
-    (
-        "Excluído definitivamente: {name}",
-        [
-            "Supprimé définitivement : {name}",
-            "Endgültig gelöscht: {name}",
-            "Eliminato definitivamente: {name}",
-            "Удалено навсегда: {name}",
-            "{name} を完全に削除しました",
-            "已永久删除：{name}",
-        ],
-    ),
-    (
-        "Lixeira esvaziada.",
-        [
-            "Corbeille vidée.",
-            "Papierkorb geleert.",
-            "Cestino svuotato.",
-            "Корзина очищена.",
-            "ごみ箱を空にしました。",
-            "回收站已清空。",
-        ],
-    ),
-    (
-        "Pausar",
-        [
-            "Mettre en pause",
-            "Pausieren",
-            "Pausa",
-            "Пауза",
-            "一時停止",
-            "暂停",
-        ],
-    ),
-    (
-        "Continuar",
-        [
-            "Reprendre",
-            "Fortsetzen",
-            "Riprendi",
-            "Продолжить",
-            "再開",
-            "继续",
-        ],
-    ),
-    (
-        "Pausado",
-        [
-            "En pause",
-            "Pausiert",
-            "In pausa",
-            "На паузе",
-            "一時停止中",
-            "已暂停",
-        ],
-    ),
-    (
-        "Teste de velocidade",
-        [
-            "Test de vitesse",
-            "Geschwindigkeitstest",
-            "Test di velocità",
-            "Тест скорости",
-            "速度テスト",
-            "速度测试",
-        ],
-    ),
-    (
-        "Executar o teste",
-        [
-            "Lancer le test",
-            "Test starten",
-            "Esegui il test",
-            "Запустить тест",
-            "テストを実行",
-            "运行测试",
-        ],
-    ),
-    (
-        "O teste está rodando…",
-        [
-            "Le test est en cours…",
-            "Der Test läuft…",
-            "Il test è in corso…",
-            "Тест выполняется…",
-            "テストを実行中…",
-            "测试运行中…",
-        ],
-    ),
-    (
-        "Mede criar, listar e copiar arquivos e calcular um hash, numa pasta temporária apagada no fim.",
-        [
-            "Mesure la création, le listage et la copie de fichiers ainsi que le calcul d'un hachage, dans un dossier temporaire supprimé à la fin.",
-            "Misst das Erstellen, Auflisten und Kopieren von Dateien und das Berechnen eines Hashes in einem temporären Ordner, der danach gelöscht wird.",
-            "Misura creazione, elenco e copia di file e il calcolo di un hash, in una cartella temporanea cancellata alla fine.",
-            "Измеряет создание, перечисление и копирование файлов и вычисление хеша во временной папке, которая затем удаляется.",
-            "ファイルの作成・一覧表示・コピーとハッシュ計算の時間を、最後に削除される一時フォルダーで測ります。",
-            "测量创建、列出、复制文件和计算哈希的耗时，使用测试结束后删除的临时文件夹。",
-        ],
-    ),
-    (
-        "Criar arquivos",
-        [
-            "Créer des fichiers",
-            "Dateien erstellen",
-            "Crea file",
-            "Создать файлы",
-            "ファイルの作成",
-            "创建文件",
-        ],
-    ),
-    (
-        "Listar a pasta",
-        [
-            "Lister le dossier",
-            "Ordner auflisten",
-            "Elenca la cartella",
-            "Список папки",
-            "フォルダーの一覧表示",
-            "列出文件夹",
-        ],
-    ),
-    (
-        "Copiar arquivos",
-        [
-            "Copier des fichiers",
-            "Dateien kopieren",
-            "Copia file",
-            "Копировать файлы",
-            "ファイルのコピー",
-            "复制文件",
-        ],
-    ),
-    (
-        "Calcular um hash",
-        [
-            "Calculer un hachage",
-            "Hash berechnen",
-            "Calcola un hash",
-            "Вычислить хеш",
-            "ハッシュを計算",
-            "计算哈希",
-        ],
-    ),
-    (
-        "{n} por segundo",
-        [
-            "{n} par seconde",
-            "{n} pro Sekunde",
-            "{n} al secondo",
-            "{n} в секунду",
-            "秒あたり {n}",
-            "每秒 {n}",
-        ],
-    ),
-    (
-        "{n} MiB/s",
-        [
-            "{n} MiB/s",
-            "{n} MiB/s",
-            "{n} MiB/s",
-            "{n} МиБ/с",
-            "{n} MiB/s",
-            "{n} MiB/s",
-        ],
-    ),
-    (
-        "O teste falhou: {error}",
-        [
-            "Le test a échoué : {error}",
-            "Der Test ist fehlgeschlagen: {error}",
-            "Il test non è riuscito: {error}",
-            "Тест не удался: {error}",
-            "テストに失敗しました: {error}",
-            "测试失败：{error}",
-        ],
-    ),
-    (
-        "Não deu para abrir: {error}",
-        [
-            "Impossible d'ouvrir : {error}",
-            "Konnte nicht geöffnet werden: {error}",
-            "Impossibile aprire: {error}",
-            "Не удалось открыть: {error}",
-            "開けませんでした: {error}",
-            "无法打开：{error}",
-        ],
-    ),
-    (
-        "Mostrar a janela",
-        [
-            "Afficher la fenêtre",
-            "Fenster anzeigen",
-            "Mostra la finestra",
-            "Показать окно",
-            "ウィンドウを表示",
-            "显示窗口",
-        ],
-    ),
-    (
-        "Pesquisar no computador",
-        [
-            "Rechercher sur l'ordinateur",
-            "Computer durchsuchen",
-            "Cerca nel computer",
-            "Поиск по компьютеру",
-            "コンピューターを検索",
-            "搜索计算机",
-        ],
-    ),
-    (
-        "Início rápido",
-        [
-            "Lancement rapide",
-            "Schnellstart",
-            "Avvio rapido",
-            "Быстрый запуск",
-            "クイック起動",
-            "快速启动",
-        ],
-    ),
-    (
-        "Prateleira",
-        [
-            "Étagère",
-            "Ablage",
-            "Scaffale",
-            "Полка",
-            "シェルフ",
-            "暂存架",
-        ],
-    ),
-    (
-        "Enviar para a prateleira",
-        [
-            "Envoyer vers l'étagère",
-            "In die Ablage legen",
-            "Invia allo scaffale",
-            "Отправить на полку",
-            "シェルフに送る",
-            "发送到暂存架",
-        ],
-    ),
-    (
-        "Abrir a prateleira",
-        [
-            "Ouvrir l'étagère",
-            "Ablage öffnen",
-            "Apri lo scaffale",
-            "Открыть полку",
-            "シェルフを開く",
-            "打开暂存架",
-        ],
-    ),
-    (
-        "Nenhum item na prateleira.",
-        [
-            "L'étagère est vide.",
-            "Die Ablage ist leer.",
-            "Lo scaffale è vuoto.",
-            "На полке ничего нет.",
-            "シェルフに項目はありません。",
-            "暂存架是空的。",
-        ],
-    ),
-    (
-        "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
-        [
-            "L'étagère garde des chemins, pas des copies : les fichiers restent où ils sont.",
-            "Die Ablage speichert Pfade, keine Kopien: Die Dateien bleiben, wo sie sind.",
-            "Lo scaffale conserva percorsi, non copie: i file restano dove sono.",
-            "Полка хранит пути, а не копии: файлы остаются на месте.",
-            "シェルフはコピーではなくパスを保存します。ファイルは元の場所に残ります。",
-            "暂存架保存的是路径而不是副本，文件仍在原处。",
-        ],
-    ),
-    (
-        "Enviado para a prateleira: {n}",
-        [
-            "Envoyé vers l'étagère : {n}",
-            "In die Ablage gelegt: {n}",
-            "Inviato allo scaffale: {n}",
-            "Отправлено на полку: {n}",
-            "シェルフに送りました: {n}",
-            "已发送到暂存架：{n}",
-        ],
-    ),
-    (
-        "Já estava na prateleira: {n}",
-        [
-            "Déjà sur l'étagère : {n}",
-            "War schon in der Ablage: {n}",
-            "Era già nello scaffale: {n}",
-            "Уже было на полке: {n}",
-            "すでにシェルフにあります: {n}",
-            "已在暂存架中：{n}",
-        ],
-    ),
-    (
-        "Removido da prateleira: {name}",
-        [
-            "Retiré de l'étagère : {name}",
-            "Aus der Ablage entfernt: {name}",
-            "Rimosso dallo scaffale: {name}",
-            "Убрано с полки: {name}",
-            "シェルフから削除しました: {name}",
-            "已从暂存架移除：{name}",
-        ],
-    ),
-    (
-        "Prateleira limpa.",
-        [
-            "Étagère vidée.",
-            "Ablage geleert.",
-            "Scaffale svuotato.",
-            "Полка очищена.",
-            "シェルフを空にしました。",
-            "暂存架已清空。",
-        ],
-    ),
-    (
-        "Selecione um item para enviar à prateleira.",
-        [
-            "Sélectionnez un élément à envoyer vers l'étagère.",
-            "Wählen Sie ein Element für die Ablage aus.",
-            "Seleziona un elemento da inviare allo scaffale.",
-            "Выберите элемент, чтобы отправить его на полку.",
-            "シェルフに送る項目を選択してください。",
-            "请选择要发送到暂存架的项。",
-        ],
-    ),
-    (
-        "Limpar a prateleira",
-        [
-            "Vider l'étagère",
-            "Ablage leeren",
-            "Svuota lo scaffale",
-            "Очистить полку",
-            "シェルフを空にする",
-            "清空暂存架",
-        ],
-    ),
-    (
-        "Não está mais no disco: {path}",
-        [
-            "N'est plus sur le disque : {path}",
-            "Nicht mehr auf dem Datenträger: {path}",
-            "Non è più sul disco: {path}",
-            "Больше нет на диске: {path}",
-            "ディスク上にありません: {path}",
-            "已不在磁盘上：{path}",
-        ],
-    ),
-    (
-        "Paleta de comandos",
-        [
-            "Palette de commandes",
-            "Befehlspalette",
-            "Palette dei comandi",
-            "Палитра команд",
-            "コマンドパレット",
-            "命令面板",
-        ],
-    ),
-    (
-        "Digite um comando…",
-        [
-            "Tapez une commande…",
-            "Befehl eingeben…",
-            "Digita un comando…",
-            "Введите команду…",
-            "コマンドを入力…",
-            "输入命令…",
-        ],
-    ),
-    (
-        "Nenhum comando encontrado.",
-        [
-            "Aucune commande trouvée.",
-            "Kein Befehl gefunden.",
-            "Nessun comando trovato.",
-            "Команда не найдена.",
-            "コマンドが見つかりません。",
-            "没有找到命令。",
-        ],
-    ),
-    (
-        "Calcular hash",
-        [
-            "Calculer l'empreinte",
-            "Hash berechnen",
-            "Calcola l'hash",
-            "Вычислить хеш",
-            "ハッシュを計算",
-            "计算哈希",
-        ],
-    ),
-    (
-        "Selecione um arquivo para calcular o hash.",
-        [
-            "Sélectionnez un fichier pour calculer son empreinte.",
-            "Wählen Sie eine Datei, um ihren Hash zu berechnen.",
-            "Seleziona un file per calcolare l'hash.",
-            "Выберите файл, чтобы вычислить его хеш.",
-            "ハッシュを計算するファイルを選択してください。",
-            "请选择要计算哈希的文件。",
-        ],
-    ),
-    (
-        "Não foi possível calcular o hash: {error}",
-        [
-            "Impossible de calculer l'empreinte : {error}",
-            "Der Hash konnte nicht berechnet werden: {error}",
-            "Impossibile calcolare l'hash: {error}",
-            "Не удалось вычислить хеш: {error}",
-            "ハッシュを計算できませんでした: {error}",
-            "无法计算哈希：{error}",
-        ],
-    ),
-    (
-        "{n} hash copiado",
-        [
-            "{n} empreinte copiée",
-            "{n} Hash kopiert",
-            "{n} hash copiato",
-            "{n} хеш скопирован",
-            "{n} 個のハッシュをコピーしました",
-            "{n} 个哈希已复制",
-        ],
-    ),
-    (
-        "{n} hashes copiados",
-        [
-            "{n} empreintes copiées",
-            "{n} Hashes kopiert",
-            "{n} hash copiati",
-            "{n} хешей скопировано",
-            "{n} 個のハッシュをコピーしました",
-            "{n} 个哈希已复制",
-        ],
-    ),
-    (
-        "Extrair para uma pasta",
-        [
-            "Extraire dans un dossier",
-            "In einen Ordner entpacken",
-            "Estrai in una cartella",
-            "Извлечь в папку",
-            "フォルダーに展開",
-            "解压到同名文件夹",
-        ],
-    ),
-    (
-        "Modelo",
-        [
-            "Modèle",
-            "Vorlage",
-            "Modello",
-            "Шаблон",
-            "プリセット",
-            "方案",
-        ],
-    ),
-    (
-        "Superfície",
-        [
-            "Surface",
-            "Oberfläche",
-            "Superficie",
-            "Поверхность",
-            "場所",
-            "位置",
-        ],
-    ),
-    (
-        "Linhas",
-        ["Lignes", "Zeilen", "Righe", "Строки", "行", "行"],
-    ),
-    (
-        "Botão do meio",
-        [
-            "Clic du milieu",
-            "Mittlere Maustaste",
-            "Clic centrale",
-            "Средняя кнопка мыши",
-            "マウスの中ボタン",
-            "鼠标中键",
-        ],
-    ),
-    (
-        "Comprimir",
-        [
-            "Compresser",
-            "Komprimieren",
-            "Comprimi",
-            "Сжать",
-            "圧縮",
-            "压缩",
-        ],
-    ),
-    (
-        "Configurar a forma de abrir",
-        [
-            "Choisir comment ouvrir",
-            "Öffnen mit",
-            "Scegli come aprire",
-            "Выбрать способ открытия",
-            "開き方を選択",
-            "配置打开方式",
-        ],
-    ),
-    (
-        "Propriedades",
-        [
-            "Propriétés",
-            "Eigenschaften",
-            "Proprietà",
-            "Свойства",
-            "プロパティ",
-            "属性",
-        ],
-    ),
-    (
-        "Propriedades da pasta",
-        [
-            "Propriétés du dossier",
-            "Ordnereigenschaften",
-            "Proprietà cartella",
-            "Свойства папки",
-            "フォルダーのプロパティ",
-            "属性（当前文件夹）",
-        ],
-    ),
-    (
         "Abrir a pasta no PowerShell",
         [
             "Ouvrir le dossier dans PowerShell",
@@ -1515,6 +401,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir a prateleira",
+        [
+            "Ouvrir l'étagère",
+            "Ablage öffnen",
+            "Apri lo scaffale",
+            "Открыть полку",
+            "シェルフを開く",
+            "打开暂存架",
+        ],
+    ),
+    (
+        "Abrir a área de trabalho",
+        [
+            "Ouvrir le bureau",
+            "Den Desktop öffnen",
+            "Apri il desktop",
+            "Открыть рабочий стол",
+            "デスクトップを開く",
+            "打开桌面文件夹",
+        ],
+    ),
+    (
         "Abrir as pastas do Listary aqui",
         [
             "Ouvrir ici les dossiers de Listary",
@@ -1523,6 +431,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Открывать папки Listary здесь",
             "Listary のフォルダーをここで開く",
             "在此打开 Listary 的文件夹",
+        ],
+    ),
+    (
+        "Abrir com",
+        [
+            "Ouvrir avec",
+            "Öffnen mit",
+            "Apri con",
+            "Открыть с помощью",
+            "プログラムから開く",
+            "打开方式",
+        ],
+    ),
+    (
+        "Abrir com o Total Commander",
+        [
+            "Ouvrir avec Total Commander",
+            "Mit Total Commander öffnen",
+            "Apri con Total Commander",
+            "Открыть в Total Commander",
+            "Total Commander で開く",
+            "用 Total Commander 打开",
         ],
     ),
     (
@@ -1548,6 +478,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir em nova aba",
+        [
+            "Ouvrir dans un nouvel onglet",
+            "In neuem Tab öffnen",
+            "Apri in una nuova scheda",
+            "Открыть в новой вкладке",
+            "新しいタブで開く",
+            "在新标签页打开",
+        ],
+    ),
+    (
         "Abrir em outro programa",
         [
             "Ouvrir dans un autre programme",
@@ -1567,6 +508,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Открыть эту папку в",
             "このフォルダーを開くアプリ",
             "在以下程序中打开此文件夹",
+        ],
+    ),
+    (
+        "Abrir localização",
+        [
+            "Ouvrir l'emplacement",
+            "Speicherort öffnen",
+            "Apri percorso",
+            "Открыть расположение",
+            "場所を開く",
+            "打开所在位置",
+        ],
+    ),
+    (
+        "Abrir no Explorador do Windows",
+        [
+            "Ouvrir dans l'Explorateur Windows",
+            "Im Windows-Explorer öffnen",
+            "Apri in Esplora file",
+            "Открыть в Проводнике Windows",
+            "Windows エクスプローラーで開く",
+            "用资源管理器打开",
         ],
     ),
     (
@@ -1603,6 +566,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir o diálogo na pasta atual",
+        [
+            "Ouvrir la fenêtre dans le dossier actuel",
+            "Dialog im aktuellen Ordner öffnen",
+            "Apri la finestra nella cartella attuale",
+            "Открывать диалог в текущей папке",
+            "ダイアログを現在のフォルダーで開く",
+            "对话框打开时进入当前文件夹",
+        ],
+    ),
+    (
         "Abrir o lançador",
         [
             "Ouvrir le lanceur",
@@ -1614,6 +588,116 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir o terminal aqui",
+        [
+            "Ouvrir le terminal ici",
+            "Terminal hier öffnen",
+            "Apri il terminale qui",
+            "Открыть терминал здесь",
+            "ここでターミナルを開く",
+            "在此处打开终端",
+        ],
+    ),
+    (
+        "Abrir outra vez",
+        [
+            "Ouvrir une autre instance",
+            "Weitere Instanz öffnen",
+            "Apri un'altra istanza",
+            "Открыть ещё один экземпляр",
+            "別のインスタンスを開く",
+            "打开另一个实例",
+        ],
+    ),
+    (
+        "Acesso rápido",
+        [
+            "Accès rapide",
+            "Schnellzugriff",
+            "Accesso rapido",
+            "Быстрый доступ",
+            "クイック アクセス",
+            "快速访问",
+        ],
+    ),
+    (
+        "Adicionar ao espaço de trabalho",
+        [
+            "Ajouter à l'espace de travail",
+            "Zum Arbeitsbereich hinzufügen",
+            "Aggiungi allo spazio di lavoro",
+            "Добавить в рабочее пространство",
+            "ワークスペースに追加",
+            "添加到工作空间",
+        ],
+    ),
+    (
+        "Adicionar filtro…",
+        [
+            "Ajouter un filtre…",
+            "Filter hinzufügen…",
+            "Aggiungi filtro…",
+            "Добавить фильтр…",
+            "フィルターを追加…",
+            "添加筛选…",
+        ],
+    ),
+    (
+        "Adicionar local de rede",
+        [
+            "Ajouter un emplacement réseau",
+            "Netzwerkadresse hinzufügen",
+            "Aggiungi percorso di rete",
+            "Добавить сетевое расположение",
+            "ネットワークの場所を追加",
+            "添加网络位置",
+        ],
+    ),
+    (
+        "Adicionar pasta atual",
+        [
+            "Ajouter le dossier actuel",
+            "Aktuellen Ordner hinzufügen",
+            "Aggiungi cartella attuale",
+            "Добавить текущую папку",
+            "現在のフォルダーを追加",
+            "添加当前文件夹",
+        ],
+    ),
+    (
+        "Adicionar pastas ou arquivos",
+        [
+            "Ajouter des dossiers ou fichiers",
+            "Ordner oder Dateien hinzufügen",
+            "Aggiungi cartelle o file",
+            "Добавить папки или файлы",
+            "フォルダーやファイルを追加",
+            "添加文件夹或文件",
+        ],
+    ),
+    (
+        "Adicionar pasta…",
+        [
+            "Ajouter un dossier…",
+            "Ordner hinzufügen…",
+            "Aggiungi cartella…",
+            "Добавить папку…",
+            "フォルダーを追加…",
+            "添加文件夹…",
+        ],
+    ),
+    (
+        "Adicionar regra de cor",
+        [
+            "Ajouter une règle de couleur",
+            "Farberregel hinzufügen",
+            "Aggiungi regola colore",
+            "Добавить цветовое правило",
+            "色ルールを追加",
+            "添加颜色规则",
+        ],
+    ),
+    (
         "Agrupar por",
         [
             "Regrouper par",
@@ -1622,6 +706,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Группировать по",
             "グループ化",
             "分组依据",
+        ],
+    ),
+    (
+        "Aguardando a permissão do Windows…",
+        [
+            "En attente de l'autorisation de Windows…",
+            "Warte auf die Erlaubnis von Windows…",
+            "In attesa del permesso di Windows…",
+            "Ожидание разрешения Windows…",
+            "Windows の許可を待っています…",
+            "正在等待 Windows 授权…",
+        ],
+    ),
+    (
+        "Ainda não há regras de cor.",
+        [
+            "Aucune règle de couleur pour le moment.",
+            "Noch keine Farbregeln.",
+            "Nessuna regola colore.",
+            "Пока нет цветовых правил.",
+            "色ルールはまだありません。",
+            "还没有颜色规则。",
         ],
     ),
     (
@@ -1658,6 +764,109 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Ajuste automático",
+        [
+            "Ajustement automatique",
+            "Automatische Anpassung",
+            "Regolazione automatica",
+            "Автоподбор",
+            "自動調整",
+            "自动调整",
+        ],
+    ),
+    (
+        "Ajuste automático distribui o espaço; largura fixa mantém todas previsíveis.",
+        [
+            "Le réglage automatique répartit l’espace ; la largeur fixe garde des onglets prévisibles.",
+            "Die automatische Anpassung verteilt den Platz; eine feste Breite hält Tabs berechenbar.",
+            "La regolazione automatica distribuisce lo spazio; la larghezza fissa mantiene le schede prevedibili.",
+            "Автоподбор распределяет пространство; фиксированная ширина делает вкладки предсказуемыми.",
+            "自動調整は幅を均等に配分し、固定幅では各タブの幅を一定に保ちます。",
+            "自动分配空间；固定宽度让每个标签页宽度一致。",
+        ],
+    ),
+    (
+        "Ajustes do dia a dia. Tudo fica em Configurações para mudar depois.",
+        [
+            "Les réglages de tous les jours. Tout reste dans les Paramètres pour être changé plus tard.",
+            "Einstellungen für jeden Tag. Alles bleibt in den Einstellungen, um es später zu ändern.",
+            "Le impostazioni di tutti i giorni. Restano tutte nelle Impostazioni per cambiarle dopo.",
+            "Повседневные настройки. Все они остаются в Настройках, чтобы изменить их позже.",
+            "毎日使う設定です。すべてあとから設定で変更できます。",
+            "日常设置。之后都可以在设置中更改。",
+        ],
+    ),
+    (
+        "Alterado {ago}",
+        [
+            "Modifié {ago}",
+            "Geändert {ago}",
+            "Modificato {ago}",
+            "Изменено {ago}",
+            "{ago}に変更",
+            "{ago}修改",
+        ],
+    ),
+    (
+        "Alterar ícone",
+        [
+            "Changer l’icône",
+            "Symbol ändern",
+            "Cambia icona",
+            "Изменить значок",
+            "アイコンを変更",
+            "更换图标",
+        ],
+    ),
+    (
+        "Altura das linhas",
+        [
+            "Hauteur des lignes",
+            "Zeilenhöhe",
+            "Altezza delle righe",
+            "Высота строк",
+            "行の高さ",
+            "行高",
+        ],
+    ),
+    (
+        "Alça para mover painéis",
+        [
+            "Poignée pour déplacer les panneaux",
+            "Griff zum Verschieben von Panels",
+            "Maniglia per spostare i pannelli",
+            "Ручка для перемещения панелей",
+            "パネルを移動するハンドル",
+            "移动面板的手柄",
+        ],
+    ),
+    (
+        "Amarelo",
+        ["Jaune", "Gelb", "Giallo", "Жёлтый", "黄", "黄色"],
+    ),
+    (
+        "Ampla",
+        [
+            "Spacieuse",
+            "Geräumig",
+            "Ampia",
+            "Просторная",
+            "ゆったり",
+            "宽松",
+        ],
+    ),
+    (
+        "Analisando…",
+        [
+            "Analyse…",
+            "Wird analysiert…",
+            "Analisi…",
+            "Сканирование…",
+            "分析中…",
+            "正在分析…",
+        ],
+    ),
+    (
         "Animação",
         [
             "Animation",
@@ -1677,6 +886,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "В прошлом году",
             "昨年",
             "去年",
+        ],
+    ),
+    (
+        "Ao fechar a janela, o LumaFiles fica na bandeja e as cópias e outras tarefas continuam; abrir o LumaFiles de novo traz a janela de volta.",
+        [
+            "Fermer la fenêtre garde LumaFiles dans la zone de notification et les copies continuent ; relancer LumaFiles ramène la fenêtre.",
+            "Beim Schließen bleibt LumaFiles im Infobereich und Kopien und andere Aufgaben laufen weiter; erneutes Öffnen bringt das Fenster zurück.",
+            "Chiudere la finestra lascia LumaFiles nell'area di notifica e copie e altre attività continuano; riaprire LumaFiles riporta la finestra.",
+            "При закрытии окна LumaFiles остаётся в трее, копирование и другие задачи продолжаются; повторный запуск возвращает окно.",
+            "ウィンドウを閉じても LumaFiles はタスクトレイに残り、コピーなどの処理は続きます。もう一度起動するとウィンドウが戻ります。",
+            "关闭窗口后 LumaFiles 留在托盘，复制等任务继续；再次打开 LumaFiles 会恢复窗口。",
+        ],
+    ),
+    (
+        "Apagado",
+        [
+            "Supprimé",
+            "Gelöscht",
+            "Eliminato",
+            "Удалён",
+            "削除済み",
+            "已删除",
         ],
     ),
     (
@@ -1713,6 +944,50 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Aplicativo",
+        [
+            "Application",
+            "Anwendung",
+            "Applicazione",
+            "Приложение",
+            "アプリ",
+            "应用",
+        ],
+    ),
+    (
+        "Aplicativo UWP",
+        [
+            "Application UWP",
+            "UWP-App",
+            "App UWP",
+            "Приложение UWP",
+            "UWP アプリ",
+            "UWP 应用",
+        ],
+    ),
+    (
+        "Argumentos",
+        [
+            "Arguments",
+            "Argumente",
+            "Argomenti",
+            "Аргументы",
+            "引数",
+            "参数",
+        ],
+    ),
+    (
+        "Armazenamento",
+        [
+            "Stockage",
+            "Speicher",
+            "Archiviazione",
+            "Хранилище",
+            "保存先",
+            "存储",
+        ],
+    ),
+    (
         "Arquivo",
         ["Fichier", "Datei", "File", "Файл", "ファイル", "文件"],
     ),
@@ -1728,8 +1003,30 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Arquivo quicklaunch.toml",
+        [
+            "Fichier quicklaunch.toml",
+            "Datei quicklaunch.toml",
+            "File quicklaunch.toml",
+            "Файл quicklaunch.toml",
+            "quicklaunch.toml ファイル",
+            "quicklaunch.toml 文件",
+        ],
+    ),
+    (
         "Arquivos",
         ["Fichiers", "Dateien", "File", "Файлы", "ファイル", "文件"],
+    ),
+    (
+        "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
+        [
+            "Les fichiers d'une archive ne s'ouvrent pas encore : décompressez le dossier pour les ouvrir.",
+            "Dateien in einem Archiv öffnen sich noch nicht: Entpacken Sie den Ordner, um sie zu öffnen.",
+            "I file dentro un archivio non si aprono ancora: estrai la cartella per aprirli.",
+            "Файлы внутри архива пока не открываются: распакуйте папку, чтобы их открыть.",
+            "アーカイブ内のファイルはまだ開けません。展開してから開いてください。",
+            "压缩包内的文件暂不能打开：请先解压该文件夹后再打开。",
+        ],
     ),
     (
         "Arquivos e pastas",
@@ -1740,6 +1037,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Файлы и папки",
             "ファイルとフォルダー",
             "文件和文件夹",
+        ],
+    ),
+    (
+        "Arquivos e pastas de sistema",
+        [
+            "Fichiers et dossiers système",
+            "Systemdateien und -ordner",
+            "File e cartelle di sistema",
+            "Системные файлы и папки",
+            "システム ファイルとフォルダー",
+            "系统文件和文件夹",
         ],
     ),
     (
@@ -1754,6 +1062,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Arquivos e pastas ocultos",
+        [
+            "Fichiers et dossiers cachés",
+            "Versteckte Dateien und Ordner",
+            "File e cartelle nascosti",
+            "Скрытые файлы и папки",
+            "隠しファイルとフォルダー",
+            "隐藏文件和文件夹",
+        ],
+    ),
+    (
         "Arquivos primeiro, depois pastas",
         [
             "Fichiers d'abord, puis dossiers",
@@ -1762,6 +1081,116 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Сначала файлы, потом папки",
             "ファイルを先に、次にフォルダー",
             "先文件，后文件夹",
+        ],
+    ),
+    (
+        "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.",
+        [
+            "Glisser avec la souris copie les fichiers au lieu de les déplacer ; Maj continue de déplacer et Ctrl de copier.",
+            "Ziehen mit der Maus kopiert die Dateien, statt sie zu verschieben; Umschalt verschiebt weiterhin und Strg kopiert.",
+            "Trascinare con il mouse copia i file invece di spostarli; Maiusc continua a spostare e Ctrl a copiare.",
+            "Перетаскивание мышью копирует файлы вместо перемещения; Shift по-прежнему перемещает, Ctrl копирует.",
+            "マウスでドラッグすると移動ではなくコピーします。Shift は移動、Ctrl はコピーのままです。",
+            "用鼠标拖动时复制文件而不是移动；Shift 仍然是移动，Ctrl 仍然是复制。",
+        ],
+    ),
+    (
+        "Arraste no anel e na barra.",
+        [
+            "Faites glisser sur l'anneau et la barre.",
+            "Ziehen Sie auf dem Ring und dem Balken.",
+            "Trascina sull'anello e sulla barra.",
+            "Перетаскивайте по кольцу и полосе.",
+            "リングとバーをドラッグします。",
+            "在色环和亮度条上拖动。",
+        ],
+    ),
+    (
+        "Arraste pastas para cá",
+        [
+            "Déposez des dossiers ici",
+            "Ordner hierher ziehen",
+            "Trascina qui le cartelle",
+            "Перетащите папки сюда",
+            "ここにフォルダーをドラッグ",
+            "将文件夹拖到此处",
+        ],
+    ),
+    (
+        "As abas numa coluna ao lado da lista, como no Zen. Estreita, mostra só os ícones.",
+        [
+            "Les onglets dans une colonne à côté de la liste, comme dans Zen. Étroite, elle n'affiche que les icônes.",
+            "Tabs in einer Spalte neben der Liste, wie in Zen. Schmal zeigt sie nur die Symbole.",
+            "Le schede in una colonna accanto all'elenco, come in Zen. Stretta, mostra solo le icone.",
+            "Вкладки колонкой рядом со списком, как в Zen. В узком виде — только значки.",
+            "Zen のように一覧の横にタブを縦並べます。幅が狭いとアイコンだけを表示します。",
+            "标签以竖列显示在列表旁，类似 Zen。列窄时只显示图标。",
+        ],
+    ),
+    (
+        "As abas numa coluna à esquerda, como no Zen. Estreita, mostra só os ícones.",
+        [
+            "Les onglets dans une colonne à gauche, comme dans Zen. Étroite, elle n'affiche que les icônes.",
+            "Tabs in einer Spalte links, wie in Zen. Schmal zeigt sie nur die Symbole.",
+            "Le schede in una colonna a sinistra, come in Zen. Stretta, mostra solo le icone.",
+            "Вкладки в колонке слева, как в Zen. Узкая колонка показывает только значки.",
+            "タブを左の列に並べます (Zen と同様)。狭くするとアイコンだけになります。",
+            "标签页位于左侧一列，如 Zen。变窄时只显示图标。",
+        ],
+    ),
+    (
+        "As configurações gerais ficam aqui; aparência e busca usam arquivos separados. Alterações manuais são aplicadas na hora.",
+        [
+            "Les paramètres généraux restent ici ; l’apparence et la recherche utilisent des fichiers séparés. Les modifications manuelles s’appliquent immédiatement.",
+            "Allgemeine Einstellungen bleiben hier; Darstellung und Suche verwenden eigene Dateien. Manuelle Änderungen gelten sofort.",
+            "Le impostazioni generali restano qui; aspetto e ricerca usano file separati. Le modifiche manuali si applicano subito.",
+            "Общие настройки остаются здесь; оформление и поиск используют отдельные файлы. Ручные изменения применяются сразу.",
+            "一般設定はここに保存され、外観と検索は別ファイルを使います。手動編集はすぐ反映されます。",
+            "常规设置保存在此文件；外观和搜索分别使用独立文件。手动修改会立即生效。",
+        ],
+    ),
+    (
+        "As cores pintam o nome, o selo do tipo, o tamanho e a data. Use padrões sem diferenciar maiúsculas e minúsculas, separados por ponto e vírgula, como *.jpg;*.svg ou README*; as regras anteriores têm prioridade e o que nenhuma cobrir usa a paleta do programa.",
+        [
+            "Les couleurs peignent le nom, l’étiquette du type, la taille et la date. Utilisez des motifs insensibles à la casse, séparés par des points-virgules, comme *.jpg;*.svg ou README* ; les règles précédentes l’emportent et ce qu’aucune règle ne couvre prend la palette du programme.",
+            "Die Farben malen den Namen, die Typmarke, die Größe und das Datum. Verwende Muster ohne Rücksicht auf Groß-/Kleinschreibung, getrennt durch Semikolons, etwa *.jpg;*.svg oder README*; frühere Regeln haben Vorrang, und was keine Regel abdeckt, nimmt die Palette des Programms.",
+            "I colori dipingono il nome, il contrassegno del tipo, la dimensione e la data. Usa modelli senza distinzione tra maiuscole e minuscole, separati da punti e virgola, come *.jpg;*.svg o README*; le regole precedenti hanno la precedenza e ciò che nessuna regola copre usa la tavolozza del programma.",
+            "Цвета окрашивают имя, значок типа, размер и дату. Используйте шаблоны без учёта регистра, разделённые точкой с запятой, например *.jpg;*.svg или README*; более ранние правила важнее, а то, что не покрыто ни одним, берёт палитру программы.",
+            "名前・種類のタグ・サイズ・日付を色分けします。大文字小文字を区別しないパターンをセミコロンで区切って指定します（例: *.jpg;*.svg、README*）。上にあるルールが優先され、どのルールにも一致しないものはプログラム内蔵のパレットを使います。",
+            "颜色会应用到名称、类型标签、大小和修改时间。使用不区分大小写、以分号分隔的模式，例如 *.jpg;*.svg 或 README*；越靠前的规则越优先，没有规则覆盖的文件使用程序内置配色。",
+        ],
+    ),
+    (
+        "As linhas alternam um fundo levemente diferente, o que ajuda a seguir uma linha até as colunas da direita.",
+        [
+            "Les lignes alternent un fond légèrement différent, ce qui aide à suivre une ligne jusqu'aux colonnes de droite.",
+            "Die Zeilen wechseln sich mit einem leicht anderen Hintergrund ab, was hilft, einer Zeile bis zu den Spalten rechts zu folgen.",
+            "Le righe alternano uno sfondo leggermente diverso, il che aiuta a seguire una riga fino alle colonne di destra.",
+            "Строки чередуют слегка отличающийся фон, что помогает проследить строку до столбцов справа.",
+            "行ごとに背景色をわずかに変え、右側の列まで行をたどりやすくします。",
+            "隔行使用略有不同的底色，便于把一行内容对应到右侧的各列。",
+        ],
+    ),
+    (
+        "As linhas de cada menu, mostradas, escondidas e na ordem que você quiser.",
+        [
+            "Les lignes de chaque menu : affichées, masquées et dans l'ordre voulu.",
+            "Die Zeilen jedes Menüs: angezeigt, ausgeblendet und in der gewünschten Reihenfolge.",
+            "Le righe di ogni menu: mostrate, nascoste e nell'ordine che vuoi.",
+            "Строки каждого меню: показаны, скрыты и в нужном порядке.",
+            "各メニューの行を表示・非表示にし、順序を並べ替えます。",
+            "每种右键菜单的行：显示、隐藏和排序。",
+        ],
+    ),
+    (
+        "As pastas ficam na ordem do nome mesmo quando a lista está ordenada por data ou tamanho.",
+        [
+            "Les dossiers restent dans l’ordre du nom même quand la liste est triée par date ou taille.",
+            "Ordner behalten die Namensreihenfolge, auch wenn die Liste nach Datum oder Größe sortiert ist.",
+            "Le cartelle mantengono l'ordine per nome anche quando l'elenco è ordinato per data o dimensione.",
+            "Папки сохраняют порядок по имени, даже если список отсортирован по дате или размеру.",
+            "日付やサイズで並べ替えていても、フォルダーは名前順のままです。",
+            "即使列表按日期或大小排序，文件夹仍按名称排序。",
         ],
     ),
     (
@@ -1776,6 +1205,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
+        [
+            "Les disques, les dossiers et les noms exclus de la recherche se trouvent dans Index de recherche.",
+            "Laufwerke, Ordner und Namen, die die Suche auslässt, stehen unter Suchindex.",
+            "Le unità, le cartelle e i nomi esclusi dalla ricerca sono in Indice di ricerca.",
+            "Диски, папки и имена, которые поиск исключает, находятся в разделе «Индекс поиска».",
+            "検索から除外するドライブ、フォルダー、名前は「検索インデックス」にあります。",
+            "搜索会排除的驱动器、文件夹和名称位于“搜索索引”中。",
+        ],
+    ),
+    (
+        "As áreas de conteúdo. Qualquer cor em #rrggbb no config.toml vale; o texto se ajusta ao fundo.",
+        [
+            "Les zones de contenu. Toute couleur #rrggbb dans config.toml convient ; le texte s'adapte au fond.",
+            "Die Inhaltsflächen. Jede #rrggbb-Farbe in der config.toml ist möglich; der Text passt sich dem Hintergrund an.",
+            "Le aree di contenuto. Va bene qualsiasi colore #rrggbb nel config.toml; il testo si adatta allo sfondo.",
+            "Области содержимого. Подходит любой цвет #rrggbb в config.toml; текст подстраивается под фон.",
+            "内容領域の色です。config.toml に #rrggbb で任意の色を指定でき、文字色は背景に合わせて調整されます。",
+            "内容区域的颜色。config.toml 里任意 #rrggbb 都可用；文字颜色会随背景自动调整。",
+        ],
+    ),
+    (
         "Atalho",
         [
             "Raccourci",
@@ -1787,6 +1238,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Atalho global",
+        [
+            "Raccourci global",
+            "Globaler Kurzbefehl",
+            "Scorciatoia globale",
+            "Глобальное сочетание",
+            "グローバルショートカット",
+            "全局快捷键",
+        ],
+    ),
+    (
+        "Atalho global, aparência e os grupos da inicialização rápida.",
+        [
+            "Raccourci global, apparence et groupes du lancement rapide.",
+            "Globaler Kurzbefehl, Darstellung und Gruppen des Schnellstarts.",
+            "Scorciatoia globale, aspetto e gruppi dell'avvio rapido.",
+            "Глобальное сочетание, внешний вид и группы быстрого запуска.",
+            "グローバルショートカット、外観、クイック起動のグループ。",
+            "全局快捷键、外观和快速启动分组。",
+        ],
+    ),
+    (
         "Atalhos",
         [
             "Raccourcis",
@@ -1795,6 +1268,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Сочетания клавиш",
             "ショートカットキー",
             "快捷键",
+        ],
+    ),
+    (
+        "Ativar",
+        [
+            "Activer",
+            "Aktivieren",
+            "Attiva",
+            "Включить",
+            "有効にする",
+            "启用",
+        ],
+    ),
+    (
+        "Ativar lista de exclusão",
+        [
+            "Activer la liste d'exclusion",
+            "Ausschlussliste aktivieren",
+            "Attiva elenco esclusioni",
+            "Включить список исключений",
+            "除外リストを有効にする",
+            "启用排除列表",
         ],
     ),
     (
@@ -1886,6 +1381,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Automático segue a escala do monitor do diálogo; pequeno e grande partem dela.",
+        [
+            "Automatique suit l'échelle de l'écran de la fenêtre ; petit et grand s'en écartent.",
+            "Automatisch folgt der Skalierung des Dialogmonitors; klein und groß weichen davon ab.",
+            "Automatico segue la scala del monitor della finestra; piccolo e grande si discostano da essa.",
+            "Автоматически следует масштабу монитора диалога; малый и большой отклоняются от него.",
+            "自動はダイアログのモニターの拡大率に従います。小と大はそれを基準に調整します。",
+            "自动跟随对话框所在显示器的缩放；小号和大号在此基础上调整。",
+        ],
+    ),
+    (
         "Automático segue o formato regional do Windows (Hora e idioma › Região); neste computador, {language}.",
         [
             "Automatique suit le format régional de Windows (Heure et langue › Région) ; sur cet ordinateur, {language}.",
@@ -1905,6 +1411,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "«Автоматически» следует региональному формату Windows; на этом компьютере — {language}.",
             "「自動」は Windows の地域設定に従います。このコンピューターでは {language} です。",
             "“自动”跟随 Windows 区域格式；在这台电脑上为 {language}。",
+        ],
+    ),
+    (
+        "Avançado",
+        [
+            "Avancé",
+            "Erweitert",
+            "Avanzate",
+            "Дополнительно",
+            "詳細",
+            "高级",
         ],
     ),
     ("Azul", ["Bleu", "Blau", "Blu", "Синий", "青", "蓝色"]),
@@ -1953,6 +1470,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Barra de saltos sob o diálogo",
+        [
+            "Barre de sauts sous la fenêtre",
+            "Sprungleiste unter dem Dialog",
+            "Barra dei salti sotto la finestra",
+            "Панель переходов под диалогом",
+            "ダイアログ下のジャンプバー",
+            "对话框下方的跳转条",
+        ],
+    ),
+    (
         "Barra lateral",
         [
             "Barre latérale",
@@ -1976,6 +1504,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Добро пожаловать в LumaFiles",
             "LumaFiles へようこそ",
             "欢迎使用 轻寻文件",
+        ],
+    ),
+    (
+        "Botão do meio",
+        [
+            "Clic du milieu",
+            "Mittlere Maustaste",
+            "Clic centrale",
+            "Средняя кнопка мыши",
+            "マウスの中ボタン",
+            "鼠标中键",
+        ],
+    ),
+    (
+        "Botões laterais do mouse",
+        [
+            "Boutons latéraux de la souris",
+            "Seitentasten der Maus",
+            "Tasti laterali del mouse",
+            "Боковые кнопки мыши",
+            "マウスのサイドボタン",
+            "鼠标侧键",
+        ],
+    ),
+    (
+        "Brilho",
+        [
+            "Luminosité",
+            "Helligkeit",
+            "Luminosità",
+            "Яркость",
+            "明るさ",
+            "亮度",
         ],
     ),
     (
@@ -2020,6 +1581,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Buscar na pasta atual",
+        [
+            "Rechercher dans ce dossier",
+            "In diesem Ordner suchen",
+            "Cerca in questa cartella",
+            "Искать в этой папке",
+            "このフォルダー内を検索",
+            "在此文件夹中搜索",
+        ],
+    ),
+    (
         "Buscar nas subpastas",
         [
             "Rechercher dans les sous-dossiers",
@@ -2053,14 +1625,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Buscar na pasta atual",
+        "Buscar pastas…",
         [
-            "Rechercher dans ce dossier",
-            "In diesem Ordner suchen",
-            "Cerca in questa cartella",
-            "Искать в этой папке",
-            "このフォルダー内を検索",
-            "在此文件夹中搜索",
+            "Rechercher des dossiers…",
+            "Ordner suchen…",
+            "Cerca cartelle…",
+            "Поиск папок…",
+            "フォルダーを検索…",
+            "搜索文件夹…",
         ],
     ),
     (
@@ -2075,6 +1647,47 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Cabeçalho fixo",
+        [
+            "En-tête fixe",
+            "Feste Kopfzeile",
+            "Intestazione fissa",
+            "Закреплённая шапка",
+            "ヘッダーを固定",
+            "固定表头",
+        ],
+    ),
+    (
+        "Calcular hash",
+        [
+            "Calculer l'empreinte",
+            "Hash berechnen",
+            "Calcola l'hash",
+            "Вычислить хеш",
+            "ハッシュを計算",
+            "计算哈希",
+        ],
+    ),
+    (
+        "Calcular um hash",
+        [
+            "Calculer un hachage",
+            "Hash berechnen",
+            "Calcola un hash",
+            "Вычислить хеш",
+            "ハッシュを計算",
+            "计算哈希",
+        ],
+    ),
+    (
+        "Camadas",
+        ["Calques", "Ebenen", "Livelli", "Слои", "レイヤー", "图层"],
+    ),
+    (
+        "Caminho",
+        ["Chemin", "Pfad", "Percorso", "Путь", "パス", "路径"],
+    ),
+    (
         "Cancelar",
         [
             "Annuler",
@@ -2086,14 +1699,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Confirmar",
+        "Canto da lista",
         [
-            "Confirmer",
-            "Bestätigen",
-            "Conferma",
-            "Подтвердить",
-            "確定",
-            "确定",
+            "Coin de la liste",
+            "Ecke der Liste",
+            "Angolo dell'elenco",
+            "Угол списка",
+            "リストの隅",
+            "列表左上角",
         ],
     ),
     (
@@ -2123,6 +1736,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Clicar na aba ativa o painel",
+        [
+            "Cliquer sur l'onglet active son volet",
+            "Klick auf Tab aktiviert den Bereich",
+            "Cliccare la scheda attiva il pannello",
+            "Клик по вкладке активирует панель",
+            "タブをクリックでペインを有効化",
+            "单击标签激活所在面板",
+        ],
+    ),
+    (
         "Clique de novo para confirmar",
         [
             "Cliquez à nouveau pour confirmer",
@@ -2134,6 +1758,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Clique e aperte a combinação que abre a inicialização rápida de qualquer programa; Esc desiste.",
+        [
+            "Cliquez et appuyez sur la combinaison qui ouvre le lancement rapide depuis n’importe quel programme ; Échap annule.",
+            "Klicken Sie und drücken Sie die Kombination, die den Schnellstart aus jedem Programm öffnet; Esc bricht ab.",
+            "Fai clic e premi la combinazione che apre l'avvio rapido da qualsiasi programma; Esc annulla.",
+            "Щёлкните и нажмите сочетание, которое открывает быстрый запуск из любой программы; Esc отменяет.",
+            "クリックして、どのプログラムからでもクイック起動を開く組み合わせを押します。Esc で中止します。",
+            "点击后按下可从任何程序打开快速启动的组合键；Esc 取消。",
+        ],
+    ),
+    (
         "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, e um termo com \\ procura no caminho.",
         [
             "Cliquez sur la loupe de la barre du bas ou appuyez sur Ctrl+Shift+F dans n'importe quel programme et tapez une partie du nom. Plusieurs termes filtrent ensemble, * et ? fonctionnent, et un terme avec \\ cherche dans le chemin.",
@@ -2142,6 +1777,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Нажмите на лупу на нижней панели или нажмите Ctrl+Shift+F в любой программе и введите любую часть имени. Несколько слов фильтруют вместе, * и ? работают, а слово с \\ ищет в пути.",
             "下部バーの虫めがねをクリックするか、どのプログラムからでも Ctrl+Shift+F を押し、名前の一部を入力します。複数の語はすべてに一致するものに絞り込み、* と ? が使え、\\ を含む語はパスを検索します。",
             "单击底栏的放大镜，或在任意程序中按 Ctrl+Shift+F，然后输入名称的任意部分。多个词同时筛选，支持 * 和 ?，含 \\ 的词会搜索路径。",
+        ],
+    ),
+    (
+        "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, um termo com \\ procura no caminho e regex:expressão usa uma expressão regular.",
+        [
+            "Cliquez sur la loupe de la barre du bas ou appuyez sur Ctrl+Shift+F dans n'importe quel programme et tapez une partie du nom. Plusieurs termes filtrent ensemble, * et ? fonctionnent, un terme avec \\ cherche dans le chemin et regex:expression utilise une expression régulière.",
+            "Klicken Sie auf die Lupe in der unteren Leiste oder drücken Sie Ctrl+Shift+F in einem beliebigen Programm und tippen Sie einen Teil des Namens. Mehrere Begriffe filtern zusammen, * und ? funktionieren, ein Begriff mit \\ durchsucht den Pfad und regex:Ausdruck nutzt einen regulären Ausdruck.",
+            "Fai clic sulla lente nella barra in basso o premi Ctrl+Shift+F in qualsiasi programma e digita una parte del nome. Più termini filtrano insieme, * e ? funzionano, un termine con \\ cerca nel percorso e regex:espressione usa un'espressione regolare.",
+            "Щёлкните лупу на нижней панели или нажмите Ctrl+Shift+F в любой программе и введите часть имени. Несколько слов фильтруют вместе, * и ? работают, слово с \\ ищет в пути, а regex:выражение использует регулярное выражение.",
+            "下部バーの虫めがねをクリックするか、任意のプログラムで Ctrl+Shift+F を押して、名前の一部を入力します。複数の語は同時に絞り込み、* と ? が使え、\\ を含む語はパスを検索し、regex:式 は正規表現を使います。",
+            "点底部栏的放大镜，或在任何程序里按 Ctrl+Shift+F，输入名字的任意部分。多个词一起筛选，支持 * 和 ?，含 \\ 的词搜索路径，regex:表达式 使用正则表达式。",
         ],
     ),
     (
@@ -2164,6 +1810,43 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Вставить",
             "貼り付け",
             "粘贴",
+        ],
+    ),
+    (
+        "Colunas",
+        ["Colonnes", "Spalten", "Colonne", "Столбцы", "列", "列"],
+    ),
+    (
+        "Colunas da lista",
+        [
+            "Colonnes de la liste",
+            "Listenspalten",
+            "Colonne dell'elenco",
+            "Столбцы списка",
+            "リストの列",
+            "列表列数",
+        ],
+    ),
+    (
+        "Comando",
+        [
+            "Commande",
+            "Befehl",
+            "Comando",
+            "Команда",
+            "コマンド",
+            "命令",
+        ],
+    ),
+    (
+        "Comandos não podem ser executados como administrador",
+        [
+            "Les commandes ne peuvent pas s'exécuter en tant qu'administrateur",
+            "Befehle können nicht als Administrator ausgeführt werden",
+            "I comandi non possono essere eseguiti come amministratore",
+            "Команды нельзя запускать от имени администратора",
+            "コマンドは管理者として実行できません",
+            "命令无法以管理员身份运行",
         ],
     ),
     (
@@ -2233,6 +1916,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Como os nomes são comparados: pelos códigos dos caracteres (minúsculos ou maiúsculos) ou pela ordem do idioma do sistema; com números, 2 vem antes de 10.",
+        [
+            "Comment les noms sont comparés : par les codes des caractères (minuscules ou majuscules) ou selon l’ordre de la langue du système ; avec les nombres, 2 passe avant 10.",
+            "Wie Namen verglichen werden: nach Zeichencodes (klein- oder großgeschrieben) oder in der Reihenfolge der Systemsprache; mit Zahlen kommt 2 vor 10.",
+            "Come vengono confrontati i nomi: per codici dei caratteri (minuscoli o maiuscoli) o secondo l'ordine della lingua di sistema; con i numeri, 2 viene prima di 10.",
+            "Как сравниваются имена: по кодам символов (нижний или верхний регистр) или в порядке языка системы; с числами 2 идёт раньше 10.",
+            "名前の比較方法：文字コード（小文字または大文字）順、またはシステム言語の順。数字ありでは 2 が 10 より前に来ます。",
+            "名称的比较方式：按字符编码（小写或大写），或按系统语言的顺序；启用数字时 2 排在 10 前面。",
+        ],
+    ),
+    (
+        "Como você vê os arquivos",
+        [
+            "Comment vous voyez vos fichiers",
+            "Wie Sie Ihre Dateien sehen",
+            "Come vedi i file",
+            "Как вы видите файлы",
+            "ファイルの見え方",
+            "文件的显示方式",
+        ],
+    ),
+    (
+        "Compacta",
+        [
+            "Compacte",
+            "Kompakt",
+            "Compatta",
+            "Компактная",
+            "コンパクト",
+            "紧凑",
+        ],
+    ),
+    (
         "Compactados",
         [
             "Archives",
@@ -2244,6 +1960,61 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Completo",
+        [
+            "Complet",
+            "Vollständig",
+            "Completo",
+            "Полное",
+            "すべて",
+            "完整",
+        ],
+    ),
+    (
+        "Composições",
+        [
+            "Compositions",
+            "Kompositionen",
+            "Composizioni",
+            "Композиции",
+            "コンポジション",
+            "合成",
+        ],
+    ),
+    (
+        "Comprimir",
+        [
+            "Compresser",
+            "Komprimieren",
+            "Comprimi",
+            "Сжать",
+            "圧縮",
+            "压缩",
+        ],
+    ),
+    (
+        "Confiança",
+        [
+            "Confiance",
+            "Vertrauen",
+            "Fiducia",
+            "Доверие",
+            "信頼",
+            "信任",
+        ],
+    ),
+    (
+        "Configurar a forma de abrir",
+        [
+            "Choisir comment ouvrir",
+            "Öffnen mit",
+            "Scegli come aprire",
+            "Выбрать способ открытия",
+            "開き方を選択",
+            "配置打开方式",
+        ],
+    ),
+    (
         "Configuração inicial",
         [
             "Configuration initiale",
@@ -2252,6 +2023,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Начальная настройка",
             "初期設定",
             "初始设置",
+        ],
+    ),
+    (
+        "Configuração verde (portátil)",
+        [
+            "Configuration portable",
+            "Portable Konfiguration",
+            "Configurazione portatile",
+            "Портативная конфигурация",
+            "ポータブル設定",
+            "绿色配置模式",
         ],
     ),
     (
@@ -2288,6 +2070,61 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Confirmar",
+        [
+            "Confirmer",
+            "Bestätigen",
+            "Conferma",
+            "Подтвердить",
+            "確定",
+            "确定",
+        ],
+    ),
+    (
+        "Confirmar exclusão",
+        [
+            "Confirmer la suppression",
+            "Löschen bestätigen",
+            "Conferma eliminazione",
+            "Подтвердить удаление",
+            "削除を確認",
+            "确认删除",
+        ],
+    ),
+    (
+        "Confirmar exclusão permanente",
+        [
+            "Confirmer la suppression définitive",
+            "Endgültiges Löschen bestätigen",
+            "Conferma eliminazione definitiva",
+            "Подтверждать окончательное удаление",
+            "完全削除の確認",
+            "确认永久删除",
+        ],
+    ),
+    (
+        "Confiável",
+        [
+            "De confiance",
+            "Vertrauenswürdig",
+            "Affidabile",
+            "Доверенная",
+            "信頼済み",
+            "已信任",
+        ],
+    ),
+    (
+        "Conflita com o atalho do buscador.",
+        [
+            "Entre en conflit avec le raccourci du lanceur.",
+            "Steht im Konflikt mit dem Kurzbefehl des Launchers.",
+            "Va in conflitto con la scorciatoia del launcher.",
+            "Конфликтует с сочетанием поисковика.",
+            "検索ランチャーのショートカットと競合します。",
+            "与搜索启动器的快捷键冲突。",
+        ],
+    ),
+    (
         "Conteúdo",
         [
             "Contenu",
@@ -2296,6 +2133,61 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Содержимое",
             "内容",
             "内容",
+        ],
+    ),
+    (
+        "Continuar",
+        [
+            "Reprendre",
+            "Fortsetzen",
+            "Riprendi",
+            "Продолжить",
+            "再開",
+            "继续",
+        ],
+    ),
+    (
+        "Continuar em segundo plano",
+        [
+            "Continuer en arrière-plan",
+            "Im Hintergrund weiterlaufen",
+            "Continua in background",
+            "Продолжать работать в фоне",
+            "バックグラウンドで動作を続ける",
+            "在后台继续运行",
+        ],
+    ),
+    (
+        "Continuar em segundo plano ao fechar",
+        [
+            "Continuer après la fermeture",
+            "Nach dem Schließen weiterlaufen",
+            "Continua dopo la chiusura",
+            "Продолжать работу после закрытия",
+            "閉じても動作を続ける",
+            "关闭后继续运行",
+        ],
+    ),
+    (
+        "Contorno da seleção",
+        [
+            "Contour de la sélection",
+            "Auswahlrahmen",
+            "Contorno della selezione",
+            "Обводка выделения",
+            "選択の枠線",
+            "选中项描边",
+        ],
+    ),
+    (
+        "Copiado",
+        [
+            "Copié",
+            "Kopiert",
+            "Copiato",
+            "Скопирован",
+            "コピー済み",
+            "已复制",
         ],
     ),
     (
@@ -2310,6 +2202,117 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Copiar ao arrastar",
+        [
+            "Copier en glissant",
+            "Beim Ziehen kopieren",
+            "Copia trascinando",
+            "Копировать при перетаскивании",
+            "ドラッグでコピー",
+            "拖放时复制",
+        ],
+    ),
+    (
+        "Copiar arquivos",
+        [
+            "Copier des fichiers",
+            "Dateien kopieren",
+            "Copia file",
+            "Копировать файлы",
+            "ファイルのコピー",
+            "复制文件",
+        ],
+    ),
+    (
+        "Copiar as colunas personalizadas",
+        [
+            "Copier les colonnes personnalisées",
+            "Die benutzerdefinierten Spalten kopieren",
+            "Copia le colonne personalizzate",
+            "Копировать пользовательские столбцы",
+            "カスタム列をコピー",
+            "复制所有自定义列内容",
+        ],
+    ),
+    (
+        "Copiar caminho",
+        [
+            "Copier le chemin",
+            "Pfad kopieren",
+            "Copia percorso",
+            "Копировать путь",
+            "パスをコピー",
+            "复制路径",
+        ],
+    ),
+    (
+        "Copiar nome e caminho completo",
+        [
+            "Copier le nom et le chemin complet",
+            "Name und vollständigen Pfad kopieren",
+            "Copia nome e percorso completo",
+            "Копировать имя и полный путь",
+            "名前とフルパスをコピー",
+            "复制文件名和完整路径",
+        ],
+    ),
+    (
+        "Copiar o caminho do arquivo",
+        [
+            "Copier le chemin du fichier",
+            "Den Dateipfad kopieren",
+            "Copia il percorso del file",
+            "Копировать путь файла",
+            "ファイルパスをコピー",
+            "复制文件路径",
+        ],
+    ),
+    (
+        "Copiar o nome",
+        [
+            "Copier le nom",
+            "Den Namen kopieren",
+            "Copia il nome",
+            "Копировать имя",
+            "名前をコピー",
+            "复制文件名",
+        ],
+    ),
+    (
+        "Copiar o nome sem extensão",
+        [
+            "Copier le nom sans extension",
+            "Den Namen ohne Erweiterung kopieren",
+            "Copia il nome senza estensione",
+            "Копировать имя без расширения",
+            "拡張子なしの名前をコピー",
+            "复制文件名而不要扩展名",
+        ],
+    ),
+    (
+        "Copiar para o outro painel",
+        [
+            "Copier vers l'autre volet",
+            "In den anderen Bereich kopieren",
+            "Copia nell'altro pannello",
+            "Копировать на другую панель",
+            "反対側のペインへコピー",
+            "复制到另一栏",
+        ],
+    ),
+    ("Cor", ["Couleur", "Farbe", "Colore", "Цвет", "色", "颜色"]),
+    (
+        "Cor de cada faixa",
+        [
+            "Couleur de chaque plage",
+            "Farbe je Bereich",
+            "Colore di ogni fascia",
+            "Цвет каждой полосы",
+            "各範囲の色",
+            "每档颜色",
+        ],
+    ),
+    (
         "Cor de destaque",
         [
             "Couleur d'accentuation",
@@ -2318,6 +2321,61 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Цвет акцента",
             "アクセントカラー",
             "强调色",
+        ],
+    ),
+    (
+        "Cor de fundo",
+        [
+            "Couleur de fond",
+            "Hintergrundfarbe",
+            "Colore di sfondo",
+            "Цвет фона",
+            "背景色",
+            "背景颜色",
+        ],
+    ),
+    (
+        "Cor do cartão",
+        [
+            "Couleur de la carte",
+            "Kartenfarbe",
+            "Colore della scheda",
+            "Цвет карточки",
+            "カードの色",
+            "卡片颜色",
+        ],
+    ),
+    (
+        "Cor do item",
+        [
+            "Couleur de l’élément",
+            "Elementfarbe",
+            "Colore elemento",
+            "Цвет элемента",
+            "項目の色",
+            "项目颜色",
+        ],
+    ),
+    (
+        "Cor dos blocos",
+        [
+            "Couleur des blocs",
+            "Blockfarbe",
+            "Colore dei blocchi",
+            "Цвет блоков",
+            "ブロックの色",
+            "方块颜色",
+        ],
+    ),
+    (
+        "Cor por tipo de arquivo",
+        [
+            "Couleur par type de fichier",
+            "Farbe nach Dateityp",
+            "Colore per tipo di file",
+            "Цвет по типу файла",
+            "ファイルの種類ごとの色",
+            "按文件类型着色",
         ],
     ),
     (
@@ -2347,6 +2405,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Criar arquivos",
+        [
+            "Créer des fichiers",
+            "Dateien erstellen",
+            "Crea file",
+            "Создать файлы",
+            "ファイルの作成",
+            "创建文件",
+        ],
+    ),
+    (
+        "Criação",
+        [
+            "Création",
+            "Erstellung",
+            "Creazione",
+            "Создание",
+            "作成",
+            "新建",
+        ],
+    ),
+    (
+        "Ctrl+G: pasta atual",
+        [
+            "Ctrl+G : dossier actuel",
+            "Strg+G: aktueller Ordner",
+            "Ctrl+G: cartella attuale",
+            "Ctrl+G: текущая папка",
+            "Ctrl+G: 現在のフォルダー",
+            "Ctrl+G：当前文件夹",
+        ],
+    ),
+    (
         "Ctrl+roda do mouse",
         [
             "Ctrl+molette de la souris",
@@ -2373,6 +2464,58 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Código",
+        ["Code", "Code", "Codice", "Код", "コード", "代码"],
+    ),
+    (
+        "Código + números",
+        [
+            "Codes + nombres",
+            "Codes + Zahlen",
+            "Codici + numeri",
+            "Коды + числа",
+            "コード + 数字",
+            "编码 + 数字",
+        ],
+    ),
+    (
+        "Código maiúsculo",
+        [
+            "Codes majuscules",
+            "Großgeschriebene Codes",
+            "Codici maiuscoli",
+            "Коды в верхнем регистре",
+            "大文字コード",
+            "大写编码",
+        ],
+    ),
+    (
+        "Código minúsculo",
+        [
+            "Codes minuscules",
+            "Kleingeschriebene Codes",
+            "Codici minuscoli",
+            "Коды в нижнем регистре",
+            "小文字コード",
+            "小写编码",
+        ],
+    ),
+    (
+        "Cópia",
+        ["Copie", "Kopie", "Copia", "Копирование", "コピー", "复制"],
+    ),
+    (
+        "Data de exclusão",
+        [
+            "Date de suppression",
+            "Löschdatum",
+            "Data di eliminazione",
+            "Дата удаления",
+            "削除日時",
+            "删除时间",
+        ],
+    ),
+    (
         "Data de modificação",
         [
             "Date de modification",
@@ -2381,6 +2524,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Дата изменения",
             "更新日時",
             "修改日期",
+        ],
+    ),
+    (
+        "Data de modificação sem grupos",
+        [
+            "Date de modification (sans groupes)",
+            "Änderungsdatum (ohne Gruppen)",
+            "Data di modifica (senza gruppi)",
+            "Дата изменения (без групп)",
+            "更新日時（グループなし）",
+            "修改时间（不分组）",
+        ],
+    ),
+    (
+        "De onde vêm os nomes da busca em todo o computador. Com o Everything aberto, o índice dele serve e nada é criado aqui; o automático decide isso na primeira busca.",
+        [
+            "D'où viennent les noms de la recherche dans tout l'ordinateur. Avec Everything ouvert, son index sert et rien n'est créé ici ; Automatique le décide à la première recherche.",
+            "Woher die Namen für die Suche im ganzen Computer kommen. Ist Everything geöffnet, dient dessen Index und hier wird nichts angelegt; Automatisch entscheidet das bei der ersten Suche.",
+            "Da dove vengono i nomi della ricerca in tutto il computer. Con Everything aperto vale il suo indice e qui non viene creato nulla; Automatico lo decide alla prima ricerca.",
+            "Откуда берутся имена для поиска по всему компьютеру. Если Everything открыт, используется его индекс, и здесь ничего не создаётся; «Автоматически» решает это при первом поиске.",
+            "コンピューター全体の検索で使う名前の取得元です。Everything を開いているときはそのインデックスが使われ、ここでは何も作成されません。自動にすると最初の検索で判定します。",
+            "整台电脑搜索所用的文件名来自哪里。Everything 打开时使用它的索引，这里不会创建任何内容；“自动”会在第一次搜索时判断。",
+        ],
+    ),
+    (
+        "De que lado da janela fica a coluna das abas.",
+        [
+            "De quel côté de la fenêtre se trouve la colonne d'onglets.",
+            "Auf welcher Fensterseite die Tab-Spalte liegt.",
+            "Su quale lato della finestra sta la colonna delle schede.",
+            "С какой стороны окна находится колонка вкладок.",
+            "タブの列をウィンドウのどちら側に置くか。",
+            "标签列位于窗口的哪一侧。",
         ],
     ),
     (
@@ -2395,6 +2571,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Deixa de fora o que o Windows marca como oculto, com tudo o que houver dentro das pastas ocultas.",
+        [
+            "Exclut ce que Windows marque comme caché, avec tout ce que contiennent les dossiers cachés.",
+            "Lässt weg, was Windows als versteckt markiert, samt allem, was in versteckten Ordnern liegt.",
+            "Esclude ciò che Windows contrassegna come nascosto, con tutto quello che c'è nelle cartelle nascoste.",
+            "Исключает всё, что Windows помечает как скрытое, вместе со всем содержимым скрытых папок.",
+            "Windows が隠しとマークしたものと、隠しフォルダー内のすべてを除外します。",
+            "排除 Windows 标记为隐藏的内容，包括隐藏文件夹内的所有内容。",
+        ],
+    ),
+    (
+        "Deixa de fora o que o Windows marca como sistema, como as pastas e os arquivos protegidos.",
+        [
+            "Exclut ce que Windows marque comme système, comme les dossiers et fichiers protégés.",
+            "Lässt weg, was Windows als System markiert, etwa geschützte Ordner und Dateien.",
+            "Esclude ciò che Windows contrassegna come sistema, come le cartelle e i file protetti.",
+            "Исключает всё, что Windows помечает как системное, например защищённые папки и файлы.",
+            "Windows がシステムとマークしたもの (保護されたフォルダーやファイルなど) を除外します。",
+            "排除 Windows 标记为系统的内容，例如受保护的文件夹和文件。",
+        ],
+    ),
+    (
         "Deixe o mouse parado sobre um arquivo de som na lista para ouvi-lo; tirar o mouse para. Um som por vez, no volume do visualizador.",
         [
             "Laissez la souris immobile sur un fichier audio de la liste pour l'écouter ; l'éloigner l'arrête. Un son à la fois, au volume de l'aperçu.",
@@ -2403,6 +2601,83 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Задержите мышь на звуковом файле в списке, чтобы послушать; уведите — звук остановится. Один звук за раз, с громкостью предпросмотра.",
             "リストのサウンドファイルにマウスを置いたままにすると再生し、離すと止まります。同時に鳴るのは 1 つだけで、音量はプレビューと同じです。",
             "将鼠标停在列表中的音频文件上即可试听；移开即停止。同一时间只播放一个声音，音量与预览相同。",
+        ],
+    ),
+    (
+        "Depois de fechar a janela principal, o processo continua rodando para o atalho continuar funcionando.",
+        [
+            "Après la fermeture de la fenêtre principale, le processus continue de tourner pour que le raccourci fonctionne toujours.",
+            "Nach dem Schließen des Hauptfensters läuft der Prozess weiter, damit der Kurzbefehl weiter funktioniert.",
+            "Dopo la chiusura della finestra principale, il processo continua a funzionare così la scorciatoia resta attiva.",
+            "После закрытия главного окна процесс продолжает работать, чтобы сочетание продолжало действовать.",
+            "メインウィンドウを閉じてもプロセスは動作を続け、ショートカットが使えるままになります。",
+            "关闭主窗口后进程继续运行，快捷键仍然有效。",
+        ],
+    ),
+    (
+        "Desafixar",
+        [
+            "Détacher",
+            "Lösen",
+            "Sblocca",
+            "Открепить",
+            "固定を解除",
+            "解除锁定",
+        ],
+    ),
+    (
+        "Desativado por padrão. Reinicie para aplicar. Salva logs ao lado do aplicativo; podem conter caminhos de arquivos. Desativar não apaga logs existentes.",
+        [
+            "Désactivé par défaut. Redémarrez pour appliquer. Les journaux sont enregistrés à côté de l’application et peuvent contenir des chemins de fichiers. La désactivation ne supprime pas les journaux existants.",
+            "Standardmäßig deaktiviert. Neustart erforderlich. Protokolle werden neben der Anwendung gespeichert und können Dateipfade enthalten. Das Deaktivieren löscht keine vorhandenen Protokolle.",
+            "Disattivato per impostazione predefinita. Riavvia per applicare. I log vengono salvati accanto all’applicazione e possono contenere percorsi di file. La disattivazione non elimina i log esistenti.",
+            "По умолчанию выключено. Перезапустите для применения. Журналы сохраняются рядом с приложением и могут содержать пути к файлам. Отключение не удаляет существующие журналы.",
+            "既定ではオフです。反映には再起動が必要です。ログはアプリと同じフォルダーに保存され、ファイルパスを含む場合があります。オフにしても既存のログは削除されません。",
+            "默认关闭，重启软件后生效。日志保存在软件同级目录，可能包含文件路径；关闭不会删除已有日志。",
+        ],
+    ),
+    (
+        "Desativar",
+        [
+            "Désactiver",
+            "Deaktivieren",
+            "Disattiva",
+            "Выключить",
+            "無効にする",
+            "停用",
+        ],
+    ),
+    (
+        "Desfazer",
+        [
+            "Annuler",
+            "Rückgängig",
+            "Annulla",
+            "Отменить",
+            "元に戻す",
+            "撤销",
+        ],
+    ),
+    (
+        "Desfazer: {action}",
+        [
+            "Annuler : {action}",
+            "Rückgängig: {action}",
+            "Annulla: {action}",
+            "Отменить: {action}",
+            "{action} を取り消す",
+            "撤销：{action}",
+        ],
+    ),
+    (
+        "Desfeito: {action}",
+        [
+            "Annulé : {action}",
+            "Rückgängig gemacht: {action}",
+            "Annullato: {action}",
+            "Отменено: {action}",
+            "{action} を取り消しました",
+            "已撤销：{action}",
         ],
     ),
     (
@@ -2419,6 +2694,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Desligado",
         ["Désactivé", "Aus", "Disattivato", "Выключено", "オフ", "关"],
+    ),
+    (
+        "Desmarcar tudo",
+        [
+            "Tout désélectionner",
+            "Alles abwählen",
+            "Deseleziona tutto",
+            "Снять выделение",
+            "すべて選択解除",
+            "取消全选",
+        ],
     ),
     (
         "Detalhes",
@@ -2443,6 +2729,61 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Dicas: Espaço mostra o arquivo grande, os botões laterais do mouse voltam e avançam, Ctrl+Shift+F busca no computador inteiro em qualquer programa, e Configurações › Atalhos muda qualquer tecla.",
+        [
+            "Astuces : Espace affiche le fichier en grand, les boutons latéraux de la souris reculent et avancent, Ctrl+Shift+F cherche dans tout l'ordinateur depuis n'importe quel programme, et Paramètres › Raccourcis change n'importe quelle touche.",
+            "Tipps: Leertaste zeigt die Datei groß, die Seitentasten der Maus gehen zurück und vor, Strg+Umschalt+F durchsucht den ganzen Computer aus jedem Programm, und Einstellungen › Tastenkürzel ändert jede Taste.",
+            "Suggerimenti: Spazio mostra il file in grande, i tasti laterali del mouse vanno avanti e indietro, Ctrl+Shift+F cerca in tutto il computer da qualsiasi programma, e Impostazioni › Scorciatoie cambia qualsiasi tasto.",
+            "Подсказки: Пробел показывает файл крупно, боковые кнопки мыши переходят назад и вперёд, Ctrl+Shift+F ищет по всему компьютеру из любой программы, а Настройки › Сочетания клавиш меняют любую клавишу.",
+            "ヒント: スペースでファイルを大きく表示、マウスのサイドボタンで戻る・進む、どのプログラムからでも Ctrl+Shift+F でコンピューター全体を検索、設定 › ショートカットでどのキーも変更できます。",
+            "提示：空格键放大显示文件，鼠标侧键后退和前进，Ctrl+Shift+F 可在任意程序中搜索整台电脑，设置 › 快捷键可更改任意按键。",
+        ],
+    ),
+    (
+        "Digite o nome da nova pasta.",
+        [
+            "Saisissez le nom du nouveau dossier.",
+            "Geben Sie den Namen des neuen Ordners ein.",
+            "Inserisci il nome della nuova cartella.",
+            "Введите имя новой папки.",
+            "新しいフォルダーの名前を入力してください。",
+            "输入新文件夹的名称。",
+        ],
+    ),
+    (
+        "Digite padrões de nome separados por ponto e vírgula e uma cor #rrggbb para cada regra.",
+        [
+            "Saisissez des motifs de nom séparés par des points-virgules et une couleur #rrggbb pour chaque règle.",
+            "Geben Sie für jede Regel durch Semikolons getrennte Dateinamensmuster und eine #rrggbb-Farbe ein.",
+            "Inserisci modelli di nome separati da punto e virgola e un colore #rrggbb per ogni regola.",
+            "Введите разделённые точками с запятой шаблоны имён и цвет #rrggbb для каждого правила.",
+            "各ルールにセミコロン区切りのファイル名パターンと #rrggbb 形式の色を入力してください。",
+            "为每条规则输入用分号分隔的文件名模式和 #rrggbb 颜色。",
+        ],
+    ),
+    (
+        "Digite três tamanhos decrescentes em GB e quatro cores #rrggbb.",
+        [
+            "Saisissez trois tailles décroissantes en Go et quatre couleurs #rrggbb.",
+            "Geben Sie drei absteigende Größen in GB und vier #rrggbb-Farben ein.",
+            "Inserisci tre dimensioni decrescenti in GB e quattro colori #rrggbb.",
+            "Введите три убывающих размера в ГБ и четыре цвета #rrggbb.",
+            "GB 単位の降順のサイズ 3 つと #rrggbb の色 4 つを入力してください。",
+            "请输入三个递减的 GB 大小和四个 #rrggbb 颜色。",
+        ],
+    ),
+    (
+        "Digite um comando…",
+        [
+            "Tapez une commande…",
+            "Befehl eingeben…",
+            "Digita un comando…",
+            "Введите команду…",
+            "コマンドを入力…",
+            "输入命令…",
+        ],
+    ),
+    (
         "Diminuir o zoom",
         [
             "Zoom arrière",
@@ -2452,6 +2793,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "縮小",
             "缩小",
         ],
+    ),
+    (
+        "Direita",
+        ["Droite", "Rechts", "Destra", "Справа", "右", "右侧"],
     ),
     (
         "Direção da ordenação",
@@ -2509,6 +2854,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Do sistema",
+        [
+            "Du système",
+            "Vom System",
+            "Dal sistema",
+            "Из системы",
+            "システム",
+            "系统",
+        ],
+    ),
+    (
         "Documentos",
         [
             "Documents",
@@ -2517,6 +2873,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Документы",
             "ドキュメント",
             "文档",
+        ],
+    ),
+    (
+        "Duplo clique no espaço vazio",
+        [
+            "Double-clic sur l'espace vide",
+            "Doppelklick auf leerem Bereich",
+            "Doppio clic sullo spazio vuoto",
+            "Двойной щелчок по пустому месту",
+            "空白部分のダブルクリック",
+            "双击空白处",
         ],
     ),
     (
@@ -2546,6 +2913,43 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Editar",
+        [
+            "Modifier",
+            "Bearbeiten",
+            "Modifica",
+            "Изменить",
+            "編集",
+            "编辑",
+        ],
+    ),
+    (
+        "Editar item",
+        [
+            "Modifier l'élément",
+            "Element bearbeiten",
+            "Modifica elemento",
+            "Изменить элемент",
+            "項目を編集",
+            "编辑条目",
+        ],
+    ),
+    (
+        "Editar pela interface reescreve o arquivo e remove os comentários.",
+        [
+            "Modifier depuis l’interface réécrit le fichier et supprime les commentaires.",
+            "Bearbeiten über die Oberfläche schreibt die Datei neu und entfernt Kommentare.",
+            "Modificare dall'interfaccia riscrive il file e rimuove i commenti.",
+            "Изменение через интерфейс перезаписывает файл и удаляет комментарии.",
+            "画面から編集するとファイルが書き換えられ、コメントは削除されます。",
+            "通过界面编辑会重写文件并删除注释。",
+        ],
+    ),
+    (
+        "Em cima",
+        ["En haut", "Oben", "In alto", "Сверху", "上", "顶部"],
+    ),
+    (
         "Em cima e embaixo",
         [
             "En haut et en bas",
@@ -2555,6 +2959,21 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "上下",
             "上下",
         ],
+    ),
+    (
+        "Em conflito",
+        [
+            "En conflit",
+            "Im Konflikt",
+            "In conflitto",
+            "Конфликт",
+            "競合",
+            "冲突",
+        ],
+    ),
+    (
+        "Embaixo",
+        ["En bas", "Unten", "In basso", "Снизу", "下", "底部"],
     ),
     (
         "Empurrando",
@@ -2587,6 +3006,61 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Огромные (от 1 до 4 ГБ)",
             "巨大 (1～4 GB)",
             "巨大(1 到 4 GB)",
+        ],
+    ),
+    (
+        "Enviado para a prateleira: {n}",
+        [
+            "Envoyé vers l'étagère : {n}",
+            "In die Ablage gelegt: {n}",
+            "Inviato allo scaffale: {n}",
+            "Отправлено на полку: {n}",
+            "シェルフに送りました: {n}",
+            "已发送到暂存架：{n}",
+        ],
+    ),
+    (
+        "Enviar a aba ativa para o painel à direita",
+        [
+            "Envoyer l'onglet actif vers le volet de droite",
+            "Den aktiven Tab in den rechten Bereich senden",
+            "Invia la scheda attiva al pannello di destra",
+            "Отправить активную вкладку на правую панель",
+            "アクティブなタブを右のペインへ送る",
+            "把当前标签发送到右侧栏",
+        ],
+    ),
+    (
+        "Enviar a aba ativa para o painel à esquerda",
+        [
+            "Envoyer l'onglet actif vers le volet de gauche",
+            "Den aktiven Tab in den linken Bereich senden",
+            "Invia la scheda attiva al pannello di sinistra",
+            "Отправить активную вкладку на левую панель",
+            "アクティブなタブを左のペインへ送る",
+            "把当前标签发送到左侧栏",
+        ],
+    ),
+    (
+        "Enviar para a prateleira",
+        [
+            "Envoyer vers l'étagère",
+            "In die Ablage legen",
+            "Invia allo scaffale",
+            "Отправить на полку",
+            "シェルフに送る",
+            "发送到暂存架",
+        ],
+    ),
+    (
+        "Escolha a largura em pixels de cada aba horizontal.",
+        [
+            "Choisissez la largeur en pixels de chaque onglet horizontal.",
+            "Wählen Sie die Breite jedes horizontalen Tabs in Pixeln.",
+            "Scegli la larghezza in pixel di ogni scheda orizzontale.",
+            "Выберите ширину каждой горизонтальной вкладки в пикселях.",
+            "各横タブの幅をピクセル単位で選択します。",
+            "设置每个水平标签页的像素宽度。",
         ],
     ),
     (
@@ -2623,6 +3097,72 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Escolher a cor",
+        [
+            "Choisir la couleur",
+            "Farbe wählen",
+            "Scegli il colore",
+            "Выбор цвета",
+            "色を選ぶ",
+            "选择颜色",
+        ],
+    ),
+    (
+        "Escolher aplicativo…",
+        [
+            "Choisir une application…",
+            "App auswählen…",
+            "Scegli app…",
+            "Выбрать приложение…",
+            "アプリを選択…",
+            "选择应用…",
+        ],
+    ),
+    (
+        "Escolher arquivos nas janelas \"Abrir\" e \"Salvar\" de outros programas",
+        [
+            "Choisir des fichiers dans les fenêtres « Ouvrir » et « Enregistrer » des autres programmes",
+            "Dateien in den „Öffnen“- und „Speichern“-Dialogen anderer Programme auswählen",
+            "Scegli file nelle finestre \"Apri\" e \"Salva\" degli altri programmi",
+            "Выбирать файлы в диалогах «Открыть» и «Сохранить» других программ",
+            "他のプログラムの「開く」「保存」ダイアログでファイルを選ぶ",
+            "为其他程序的「打开」「保存」对话框挑选文件",
+        ],
+    ),
+    (
+        "Escolher um arquivo ou uma pasta",
+        [
+            "Choisir un fichier ou un dossier",
+            "Datei oder Ordner wählen",
+            "Scegli un file o una cartella",
+            "Выбрать файл или папку",
+            "ファイルまたはフォルダーを選択",
+            "选择文件或文件夹",
+        ],
+    ),
+    (
+        "Escolher um caminho",
+        [
+            "Choisir un chemin",
+            "Pfad wählen",
+            "Scegli un percorso",
+            "Выбрать путь",
+            "パスを選択",
+            "选择路径",
+        ],
+    ),
+    (
+        "Escolher uma pasta",
+        [
+            "Choisir un dossier",
+            "Ordner wählen",
+            "Scegli una cartella",
+            "Выбрать папку",
+            "フォルダーを選択",
+            "选择文件夹",
+        ],
+    ),
+    (
         "Esconda as barras e deixe só os arquivos na tela.",
         [
             "Masquez les barres et ne gardez que les fichiers à l'écran.",
@@ -2645,8 +3185,56 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Esconder ao perder o foco",
+        [
+            "Masquer à la perte du focus",
+            "Bei Fokusverlust ausblenden",
+            "Nascondi quando perde il focus",
+            "Скрывать при потере фокуса",
+            "フォーカスを失ったら隠す",
+            "失去焦点时隐藏",
+        ],
+    ),
+    (
         "Escuro",
         ["Sombre", "Dunkel", "Scuro", "Тёмная", "ダーク", "深色"],
+    ),
+    (
+        "Espadas",
+        ["Épées", "Schwerter", "Spade", "Мечи", "剣", "双剑"],
+    ),
+    (
+        "Espaço",
+        [
+            "Espace",
+            "Leertaste",
+            "Spazio",
+            "Пробел",
+            "スペース",
+            "空格键",
+        ],
+    ),
+    (
+        "Espaço vazio",
+        [
+            "Espace vide",
+            "Leerer Bereich",
+            "Spazio vuoto",
+            "Пустое место",
+            "空白部分",
+            "空白处",
+        ],
+    ),
+    (
+        "Espaços de trabalho",
+        [
+            "Espaces de travail",
+            "Arbeitsbereiche",
+            "Spazi di lavoro",
+            "Рабочие пространства",
+            "ワークスペース",
+            "工作空间",
+        ],
     ),
     (
         "Espera para aparecer",
@@ -2671,6 +3259,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Esquerda",
+        ["Gauche", "Links", "Sinistra", "Слева", "左", "左侧"],
+    ),
+    (
         "Esta cópia não foi instalada pelo instalador, então não se atualiza sozinha.",
         [
             "Cette copie n'a pas été installée par l'installateur, elle ne se met donc pas à jour seule.",
@@ -2690,6 +3282,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "На этой неделе",
             "今週",
             "本周",
+        ],
+    ),
+    (
+        "Estado do índice",
+        [
+            "État de l'index",
+            "Indexstatus",
+            "Stato dell'indice",
+            "Состояние индекса",
+            "インデックスの状態",
+            "索引状态",
+        ],
+    ),
+    (
+        "Estado dos arquivos",
+        [
+            "État des fichiers",
+            "Dateistatus",
+            "Stato dei file",
+            "Состояние файлов",
+            "ファイルの状態",
+            "文件状态",
         ],
     ),
     (
@@ -2715,6 +3329,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Este comando roda com as suas permissões. Confira o conteúdo antes de continuar.",
+        [
+            "Cette commande s’exécute avec vos autorisations. Vérifiez le contenu avant de continuer.",
+            "Dieser Befehl läuft mit Ihren Berechtigungen. Prüfen Sie den Inhalt, bevor Sie fortfahren.",
+            "Questo comando viene eseguito con i tuoi permessi. Controlla il contenuto prima di continuare.",
+            "Эта команда выполняется с вашими правами. Проверьте содержимое, прежде чем продолжить.",
+            "このコマンドはあなたの権限で実行されます。続行する前に内容を確認してください。",
+            "此命令将以你的权限运行。继续前请检查内容。",
+        ],
+    ),
+    (
+        "Este grupo não tem itens válidos.",
+        [
+            "Ce groupe n’a aucun élément valide.",
+            "Diese Gruppe hat keine gültigen Einträge.",
+            "Questo gruppo non ha elementi validi.",
+            "В этой группе нет допустимых элементов.",
+            "このグループには有効な項目がありません。",
+            "此分组没有有效的项目。",
+        ],
+    ),
+    (
         "Este mês",
         [
             "Ce mois-ci",
@@ -2726,8 +3362,93 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Este programa já está aberto.",
+        [
+            "Ce programme est déjà ouvert.",
+            "Dieses Programm ist bereits geöffnet.",
+            "Questo programma è già aperto.",
+            "Эта программа уже открыта.",
+            "このプログラムは既に開いています。",
+            "这个程序已经打开。",
+        ],
+    ),
+    (
+        "Esvaziar a Lixeira",
+        [
+            "Vider la corbeille",
+            "Papierkorb leeren",
+            "Svuota il cestino",
+            "Очистить корзину",
+            "ごみ箱を空にする",
+            "清空回收站",
+        ],
+    ),
+    (
+        "Etiqueta",
+        ["Étiquette", "Tag", "Etichetta", "Метка", "タグ", "标签"],
+    ),
+    (
+        "Etiquetas",
+        ["Étiquettes", "Schlagwörter", "Tag", "Метки", "タグ", "标签"],
+    ),
+    (
+        "Etiquetas (separadas por vírgula)",
+        [
+            "Étiquettes (séparées par des virgules)",
+            "Schlagwörter (durch Kommas getrennt)",
+            "Tag (separati da virgole)",
+            "Метки (через запятую)",
+            "タグ（カンマ区切り）",
+            "标签（用逗号分隔）",
+        ],
+    ),
+    (
         "Excluir",
         ["Supprimer", "Löschen", "Elimina", "Удалить", "削除", "删除"],
+    ),
+    (
+        "Excluir definitivamente",
+        [
+            "Supprimer définitivement",
+            "Endgültig löschen",
+            "Elimina definitivamente",
+            "Удалить навсегда",
+            "完全に削除",
+            "永久删除",
+        ],
+    ),
+    (
+        "Excluir espaço de trabalho",
+        [
+            "Supprimer l'espace de travail",
+            "Arbeitsbereich löschen",
+            "Elimina lo spazio di lavoro",
+            "Удалить рабочее пространство",
+            "ワークスペースを削除",
+            "删除工作空间",
+        ],
+    ),
+    (
+        "Excluir estes arquivos",
+        [
+            "Exclure ces fichiers",
+            "Diese Dateien ausschließen",
+            "Escludi questi file",
+            "Исключить эти файлы",
+            "これらのファイルを除外",
+            "排除这些文件",
+        ],
+    ),
+    (
+        "Excluir grupo",
+        [
+            "Supprimer le groupe",
+            "Gruppe löschen",
+            "Elimina gruppo",
+            "Удалить группу",
+            "グループを削除",
+            "删除分组",
+        ],
     ),
     (
         "Excluir para sempre",
@@ -2738,6 +3459,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Удалить навсегда",
             "完全に削除",
             "永久删除",
+        ],
+    ),
+    (
+        "Excluir tag",
+        [
+            "Supprimer l'étiquette",
+            "Tag löschen",
+            "Elimina tag",
+            "Удалить тег",
+            "タグを削除",
+            "删除标签",
         ],
     ),
     (
@@ -2763,19 +3495,107 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Exibir",
-        ["Affichage", "Ansicht", "Visualizza", "Вид", "表示", "查看"],
+        "Exclusão",
+        [
+            "Suppression",
+            "Löschung",
+            "Eliminazione",
+            "Удаление",
+            "削除",
+            "删除",
+        ],
     ),
     (
-        "Expandir diretórios",
+        "Exclusões",
         [
-            "Développer les répertoires",
-            "Verzeichnisse erweitern",
-            "Espandi directory",
-            "Развернуть каталоги",
-            "ディレクトリを展開",
-            "展开目录",
+            "Exclusions",
+            "Ausschlüsse",
+            "Esclusioni",
+            "Исключения",
+            "除外",
+            "排除项",
         ],
+    ),
+    (
+        "Excluído definitivamente: {name}",
+        [
+            "Supprimé définitivement : {name}",
+            "Endgültig gelöscht: {name}",
+            "Eliminato definitivamente: {name}",
+            "Удалено навсегда: {name}",
+            "{name} を完全に削除しました",
+            "已永久删除：{name}",
+        ],
+    ),
+    (
+        "Executar",
+        [
+            "Exécuter",
+            "Ausführen",
+            "Esegui",
+            "Выполнить",
+            "実行",
+            "运行",
+        ],
+    ),
+    (
+        "Executar como administrador",
+        [
+            "Exécuter en tant qu'administrateur",
+            "Als Administrator ausführen",
+            "Esegui come amministratore",
+            "Запуск от имени администратора",
+            "管理者として実行",
+            "以管理员身份运行",
+        ],
+    ),
+    (
+        "Executar este comando?",
+        [
+            "Exécuter cette commande ?",
+            "Diesen Befehl ausführen?",
+            "Eseguire questo comando?",
+            "Выполнить эту команду?",
+            "このコマンドを実行しますか？",
+            "运行此命令？",
+        ],
+    ),
+    (
+        "Executar estes comandos?",
+        [
+            "Exécuter ces commandes ?",
+            "Diese Befehle ausführen?",
+            "Eseguire questi comandi?",
+            "Выполнить эти команды?",
+            "これらのコマンドを実行しますか？",
+            "运行这些命令？",
+        ],
+    ),
+    (
+        "Executar o teste",
+        [
+            "Lancer le test",
+            "Test starten",
+            "Esegui il test",
+            "Запустить тест",
+            "テストを実行",
+            "运行测试",
+        ],
+    ),
+    (
+        "Executar sem janela",
+        [
+            "Exécuter sans fenêtre",
+            "Ohne Fenster ausführen",
+            "Esegui senza finestra",
+            "Выполнить без окна",
+            "ウィンドウなしで実行",
+            "无窗口运行",
+        ],
+    ),
+    (
+        "Exibir",
+        ["Affichage", "Ansicht", "Visualizza", "Вид", "表示", "查看"],
     ),
     (
         "Exibição",
@@ -2786,6 +3606,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Вид",
             "表示",
             "显示",
+        ],
+    ),
+    (
+        "Expandir diretórios",
+        [
+            "Développer les répertoires",
+            "Verzeichnisse erweitern",
+            "Espandi directory",
+            "Развернуть каталоги",
+            "ディレクトリを展開",
+            "展开目录",
         ],
     ),
     (
@@ -2811,6 +3642,32 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Extrair para uma pasta",
+        [
+            "Extraire dans un dossier",
+            "In einen Ordner entpacken",
+            "Estrai in una cartella",
+            "Извлечь в папку",
+            "フォルダーに展開",
+            "解压到同名文件夹",
+        ],
+    ),
+    (
+        "Fechar",
+        ["Fermer", "Schließen", "Chiudi", "Закрыть", "閉じる", "关闭"],
+    ),
+    (
+        "Fechar a aba com dois cliques",
+        [
+            "Fermer l'onglet par double-clic",
+            "Tab per Doppelklick schließen",
+            "Chiudi la scheda con doppio clic",
+            "Закрывать вкладку двойным щелчком",
+            "ダブルクリックでタブを閉じる",
+            "双击关闭标签",
+        ],
+    ),
+    (
         "Fechar aba",
         [
             "Fermer l'onglet",
@@ -2820,6 +3677,21 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "タブを閉じる",
             "关闭标签页",
         ],
+    ),
+    (
+        "Fechar depois de abrir",
+        [
+            "Fermer après ouverture",
+            "Nach dem Öffnen schließen",
+            "Chiudi dopo l'apertura",
+            "Закрывать после открытия",
+            "開いた後に閉じる",
+            "打开后关闭",
+        ],
+    ),
+    (
+        "Filtrar",
+        ["Filtrer", "Filtern", "Filtra", "Фильтр", "絞り込み", "过滤"],
     ),
     (
         "Filtrar a pasta",
@@ -2844,6 +3716,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Filtrar por tipo de arquivo",
+        [
+            "Filtrer par type de fichier",
+            "Nach Dateityp filtern",
+            "Filtra per tipo di file",
+            "Фильтр по типу файла",
+            "ファイルの種類で絞り込む",
+            "选择显示文件类型",
+        ],
+    ),
+    (
         "Filtrar {files} arquivos…",
         [
             "Filtrer {files} fichiers…",
@@ -2859,8 +3742,41 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Fine", "Schmal", "Sottile", "Тонкая", "細い", "细"],
     ),
     (
+        "Fixado neste dispositivo",
+        [
+            "Épinglé sur cet appareil",
+            "Auf diesem Gerät fixiert",
+            "Fissato su questo dispositivo",
+            "Закреплено на этом устройстве",
+            "このデバイスに固定",
+            "已固定到本机",
+        ],
+    ),
+    (
+        "Fixar: a janela não se esconde e fica na frente",
+        [
+            "Épingler : la fenêtre ne se masque pas et reste au premier plan",
+            "Anheften: Das Fenster bleibt sichtbar und im Vordergrund",
+            "Fissa: la finestra non si nasconde e resta in primo piano",
+            "Закрепить: окно не скрывается и остаётся поверх",
+            "固定: ウィンドウは非表示にならず、最前面に表示されます",
+            "锁定：窗口不会自动隐藏，并保持在最前",
+        ],
+    ),
+    (
         "Fixos",
         ["Fixes", "Fest", "Fissi", "Неизменяемые", "固定", "固定"],
+    ),
+    (
+        "Fonte da interface",
+        [
+            "Police de l'interface",
+            "Schriftart der Oberfläche",
+            "Carattere dell'interfaccia",
+            "Шрифт интерфейса",
+            "インターフェースのフォント",
+            "界面字体",
+        ],
     ),
     (
         "Forma de onda nos ícones",
@@ -2892,6 +3808,7 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         "Grade",
         ["Grille", "Raster", "Griglia", "Сетка", "グリッド", "网格"],
     ),
+    ("Grande", ["Grand", "Groß", "Grande", "Большой", "大", "大"]),
     (
         "Grandes (128 MB a 1 GB)",
         [
@@ -2904,12 +3821,64 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Grupo",
+        ["Groupe", "Gruppe", "Gruppo", "Группа", "グループ", "分组"],
+    ),
+    (
+        "Grupos",
+        ["Groupes", "Gruppen", "Gruppi", "Группы", "グループ", "分组"],
+    ),
+    (
+        "Guarda as configurações em userdata ao lado do programa. Reinicie para aplicar.",
+        [
+            "Enregistre les paramètres dans userdata à côté de l’application. Redémarrez pour appliquer.",
+            "Speichert Einstellungen in userdata neben der Anwendung. Neustart erforderlich.",
+            "Salva le impostazioni in userdata accanto all’app. Riavvia per applicare.",
+            "Сохраняет настройки в userdata рядом с приложением. Перезапустите для применения.",
+            "アプリと同じ場所の userdata に設定を保存します。反映には再起動が必要です。",
+            "将设置保存在软件同级的 userdata 文件夹中，重启后生效。",
+        ],
+    ),
+    (
+        "Histórico",
+        [
+            "Historique",
+            "Verlauf",
+            "Cronologia",
+            "История",
+            "履歴",
+            "输入历史",
+        ],
+    ),
+    (
         "Hoje",
         ["Aujourd'hui", "Heute", "Oggi", "Сегодня", "今日", "今天"],
     ),
     (
+        "ID do aplicativo",
+        [
+            "ID de l’application",
+            "App-ID",
+            "ID dell’app",
+            "Идентификатор приложения",
+            "アプリ ID",
+            "应用 ID",
+        ],
+    ),
+    (
         "Idioma",
         ["Langue", "Sprache", "Lingua", "Язык", "言語", "语言"],
+    ),
+    (
+        "Idioma + números",
+        [
+            "Langue + nombres",
+            "Sprache + Zahlen",
+            "Lingua + numeri",
+            "Язык + числа",
+            "言語 + 数字",
+            "语言 + 数字",
+        ],
     ),
     (
         "Idioma, abas e painéis.",
@@ -2942,6 +3911,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Изображения",
             "画像",
             "图片",
+        ],
+    ),
+    (
+        "Importante",
+        [
+            "Important",
+            "Wichtig",
+            "Importante",
+            "Важное",
+            "重要",
+            "重要",
+        ],
+    ),
+    (
+        "Incluir itens",
+        [
+            "Inclure des éléments",
+            "Einträge einschließen",
+            "Includi elementi",
+            "Включить элементы",
+            "含める項目",
+            "包含的项目",
+        ],
+    ),
+    (
+        "Incluir somente estes arquivos",
+        [
+            "Inclure uniquement ces fichiers",
+            "Nur diese Dateien einbeziehen",
+            "Includi solo questi file",
+            "Включать только эти файлы",
+            "これらのファイルのみを含める",
+            "仅包含这些文件",
         ],
     ),
     (
@@ -2978,6 +3980,50 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Indexação instantânea",
+        [
+            "Indexation instantanée",
+            "Sofortige Indexierung",
+            "Indicizzazione istantanea",
+            "Мгновенная индексация",
+            "インスタントインデックス",
+            "即时索引",
+        ],
+    ),
+    (
+        "Indisponível",
+        [
+            "Indisponible",
+            "Nicht verfügbar",
+            "Non disponibile",
+            "Недоступно",
+            "利用不可",
+            "不可用",
+        ],
+    ),
+    (
+        "Indisponível no modo residente",
+        [
+            "Indisponible en mode résident",
+            "Im Hintergrundmodus nicht verfügbar",
+            "Non disponibile in modalità residente",
+            "Недоступно в фоновом режиме",
+            "常駐モードでは使用できません",
+            "驻留模式下不可用",
+        ],
+    ),
+    (
+        "Inicialização rápida",
+        [
+            "Démarrage rapide",
+            "Schnellstart",
+            "Avvio rapido",
+            "Быстрый запуск",
+            "クイック起動",
+            "快速启动",
+        ],
+    ),
+    (
         "Iniciar com o Windows",
         [
             "Démarrer avec Windows",
@@ -2989,6 +4035,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Iniciar e outros programas",
+        [
+            "Démarrage et autres programmes",
+            "Start und andere Programme",
+            "Avvio e altri programmi",
+            "Запуск и другие программы",
+            "起動と他のプログラム",
+            "启动和其他程序",
+        ],
+    ),
+    (
         "Integração com o Windows",
         [
             "Intégration à Windows",
@@ -2997,6 +4054,50 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Интеграция с Windows",
             "Windows との連携",
             "Windows 集成",
+        ],
+    ),
+    (
+        "Inverter a seleção",
+        [
+            "Inverser la sélection",
+            "Auswahl umkehren",
+            "Inverti la selezione",
+            "Инвертировать выделение",
+            "選択を反転",
+            "反选",
+        ],
+    ),
+    (
+        "Início rápido",
+        [
+            "Lancement rapide",
+            "Schnellstart",
+            "Avvio rapido",
+            "Быстрый запуск",
+            "クイック起動",
+            "快速启动",
+        ],
+    ),
+    (
+        "Ir para a barra de endereço",
+        [
+            "Aller à la barre d'adresse",
+            "Zur Adressleiste gehen",
+            "Vai alla barra degli indirizzi",
+            "Перейти к адресной строке",
+            "アドレスバーへ移動",
+            "聚焦地址栏",
+        ],
+    ),
+    (
+        "Ir para ele",
+        [
+            "Basculer vers lui",
+            "Dorthin wechseln",
+            "Passa a esso",
+            "Переключиться на него",
+            "そちらに切り替える",
+            "切换到它",
         ],
     ),
     (
@@ -3044,6 +4145,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Itens",
+        [
+            "Éléments",
+            "Einträge",
+            "Elementi",
+            "Элементы",
+            "項目",
+            "条目",
+        ],
+    ),
+    (
+        "Itens gerados automaticamente; não podem ser editados.",
+        [
+            "Les éléments sont générés automatiquement ; ils ne peuvent pas être modifiés.",
+            "Die Einträge werden automatisch erzeugt; sie können nicht bearbeitet werden.",
+            "Gli elementi vengono generati automaticamente; non possono essere modificati.",
+            "Элементы создаются автоматически; их нельзя изменить.",
+            "項目は自動生成されるため編集できません。",
+            "项目为自动生成，无法编辑。",
+        ],
+    ),
+    (
         "Itens ocultos",
         [
             "Éléments cachés",
@@ -3055,6 +4178,50 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Janela",
+        [
+            "Fenêtre",
+            "Fenster",
+            "Finestra",
+            "Окно",
+            "ウィンドウ",
+            "窗口",
+        ],
+    ),
+    (
+        "Janela e bandeja",
+        [
+            "Fenêtre et zone de notification",
+            "Fenster und Infobereich",
+            "Finestra e area di notifica",
+            "Окно и трей",
+            "ウィンドウとタスクトレイ",
+            "窗口与托盘",
+        ],
+    ),
+    (
+        "Janelas de abrir e salvar",
+        [
+            "Fenêtres Ouvrir et Enregistrer",
+            "Öffnen- und Speichern-Dialoge",
+            "Finestre Apri e Salva",
+            "Диалоги «Открыть» и «Сохранить»",
+            "「開く」「保存」ダイアログ",
+            "「打开」和「保存」对话框",
+        ],
+    ),
+    (
+        "Já estava na prateleira: {n}",
+        [
+            "Déjà sur l'étagère : {n}",
+            "War schon in der Ablage: {n}",
+            "Era già nello scaffale: {n}",
+            "Уже было на полке: {n}",
+            "すでにシェルフにあります: {n}",
+            "已在暂存架中：{n}",
+        ],
+    ),
+    (
         "Lado a lado",
         [
             "Côte à côte",
@@ -3063,6 +4230,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Рядом",
             "左右",
             "左右",
+        ],
+    ),
+    (
+        "Lado das abas verticais",
+        [
+            "Côté des onglets verticaux",
+            "Seite der vertikalen Tabs",
+            "Lato delle schede verticali",
+            "Сторона вертикальных вкладок",
+            "垂直タブの位置",
+            "垂直标签页位置",
         ],
     ),
     (
@@ -3092,6 +4270,61 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Largura das abas",
+        [
+            "Largeur des onglets",
+            "Tabbreite",
+            "Larghezza delle schede",
+            "Ширина вкладок",
+            "タブ幅",
+            "标签页宽度",
+        ],
+    ),
+    (
+        "Largura fixa",
+        [
+            "Largeur fixe",
+            "Feste Breite",
+            "Larghezza fissa",
+            "Фиксированная ширина",
+            "固定幅",
+            "固定宽度",
+        ],
+    ),
+    (
+        "Largura máxima das colunas",
+        [
+            "Largeur maximale des colonnes",
+            "Maximale Spaltenbreite",
+            "Larghezza massima delle colonne",
+            "Максимальная ширина столбцов",
+            "列の最大幅",
+            "列宽上限",
+        ],
+    ),
+    (
+        "Largura, numeração e comportamento das abas.",
+        [
+            "Largeur, numérotation et comportement des onglets.",
+            "Tabbreite, Nummerierung und Verhalten.",
+            "Larghezza, numerazione e comportamento delle schede.",
+            "Ширина, нумерация и поведение вкладок.",
+            "タブの幅、番号、動作。",
+            "标签宽度、编号和行为。",
+        ],
+    ),
+    (
+        "Layout",
+        [
+            "Disposition",
+            "Layout",
+            "Layout",
+            "Расположение",
+            "レイアウト",
+            "布局",
+        ],
+    ),
+    (
         "Lendo o índice…",
         [
             "Lecture de l'index…",
@@ -3118,8 +4351,45 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Liga as pastas, os filtros e as máscaras abaixo. Os arquivos ocultos e de sistema têm o seu próprio interruptor.",
+        [
+            "Active les dossiers, les filtres et les masques ci-dessous. Les fichiers cachés et système ont leur propre interrupteur.",
+            "Schaltet die Ordner, Filter und Masken unten ein. Versteckte Dateien und Systemdateien haben ihren eigenen Schalter.",
+            "Attiva le cartelle, i filtri e le maschere qui sotto. I file nascosti e di sistema hanno il proprio interruttore.",
+            "Включает папки, фильтры и маски ниже. У скрытых и системных файлов есть собственный переключатель.",
+            "下のフォルダー、フィルター、マスクを有効にします。隠しファイルとシステム ファイルには専用のスイッチがあります。",
+            "启用下方的文件夹、筛选和掩码。隐藏文件和系统文件有各自的开关。",
+        ],
+    ),
+    (
+        "Ligada",
+        ["Activée", "Ein", "Attivata", "Включена", "オン", "开"],
+    ),
+    (
         "Ligado",
         ["Activé", "An", "Attivato", "Включено", "オン", "开"],
+    ),
+    (
+        "Limite de caracteres no título da aba",
+        [
+            "Limite de caractères du titre",
+            "Zeichenbegrenzung des Tab-Titels",
+            "Limite caratteri del titolo",
+            "Ограничение длины заголовка вкладки",
+            "タブタイトルの文字数制限",
+            "标签标题长度限制",
+        ],
+    ),
+    (
+        "Limpar a prateleira",
+        [
+            "Vider l'étagère",
+            "Ablage leeren",
+            "Svuota lo scaffale",
+            "Очистить полку",
+            "シェルフを空にする",
+            "清空暂存架",
+        ],
     ),
     (
         "Limpar a seleção ou o filtro",
@@ -3133,6 +4403,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Linhas",
+        ["Lignes", "Zeilen", "Righe", "Строки", "行", "行"],
+    ),
+    (
         "Linhas do nome nos ícones",
         [
             "Lignes du nom sous les icônes",
@@ -3144,12 +4418,100 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Linhas zebradas",
+        [
+            "Lignes zébrées",
+            "Zebrastreifen-Zeilen",
+            "Righe a zebra",
+            "Полосатые строки",
+            "縞模様の行",
+            "斑马纹行",
+        ],
+    ),
+    (
         "Lista",
         ["Liste", "Liste", "Elenco", "Список", "一覧", "列表"],
     ),
     (
+        "Lista de ignorados",
+        [
+            "Liste d’ignorés",
+            "Ignorierliste",
+            "Lista ignorati",
+            "Список игнорируемых",
+            "無視リスト",
+            "忽略列表",
+        ],
+    ),
+    (
+        "Listar a pasta",
+        [
+            "Lister le dossier",
+            "Ordner auflisten",
+            "Elenca la cartella",
+            "Список папки",
+            "フォルダーの一覧表示",
+            "列出文件夹",
+        ],
+    ),
+    (
+        "Lixeira",
+        [
+            "Corbeille",
+            "Papierkorb",
+            "Cestino",
+            "Корзина",
+            "ごみ箱",
+            "回收站",
+        ],
+    ),
+    (
+        "Lixeira esvaziada.",
+        [
+            "Corbeille vidée.",
+            "Papierkorb geleert.",
+            "Cestino svuotato.",
+            "Корзина очищена.",
+            "ごみ箱を空にしました。",
+            "回收站已清空。",
+        ],
+    ),
+    (
+        "Local original",
+        [
+            "Emplacement d'origine",
+            "Ursprünglicher Ort",
+            "Posizione originale",
+            "Исходное расположение",
+            "元の場所",
+            "原位置",
+        ],
+    ),
+    (
+        "Logs de execução",
+        [
+            "Journaux d’exécution",
+            "Laufzeitprotokolle",
+            "Log di esecuzione",
+            "Журналы работы",
+            "実行ログ",
+            "运行日志",
+        ],
+    ),
+    (
         "Longa",
         ["Longue", "Lang", "Lunga", "Длинная", "長い", "长"],
+    ),
+    (
+        "Lê a tabela dos discos NTFS como o Everything: o índice do computador fica pronto em segundos, também depois de reiniciar. Instala um serviço do Windows, com permissão de administrador uma vez.",
+        [
+            "Lit la table des disques NTFS comme Everything : l'index de l'ordinateur est prêt en quelques secondes, même après un redémarrage. Installe un service Windows, avec l'autorisation d'administrateur une seule fois.",
+            "Liest die Dateitabelle der NTFS-Laufwerke wie Everything: Der Index des Computers ist in Sekunden fertig, auch nach einem Neustart. Installiert einen Windows-Dienst, einmalig mit Administratorrechten.",
+            "Legge la tabella dei dischi NTFS come Everything: l'indice del computer è pronto in pochi secondi, anche dopo un riavvio. Installa un servizio di Windows, con il permesso di amministratore una volta sola.",
+            "Читает таблицу файлов дисков NTFS, как Everything: индекс компьютера готов за секунды, в том числе после перезагрузки. Устанавливает службу Windows, один раз с правами администратора.",
+            "Everything と同じく NTFS ドライブのファイルテーブルを読み取ります。再起動後もコンピューターのインデックスが数秒で完成します。管理者の許可を一度だけ得て Windows サービスをインストールします。",
+            "像 Everything 一样读取 NTFS 磁盘的文件表：电脑的索引几秒内就绪，重启后也是如此。需要一次管理员权限来安装一个 Windows 服务。",
+        ],
     ),
     (
         "Mais antigos",
@@ -3160,6 +4522,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Более старые",
             "それ以前",
             "更早",
+        ],
+    ),
+    (
+        "Mais usados",
+        [
+            "Les plus utilisés",
+            "Am häufigsten",
+            "Più usati",
+            "Чаще всего",
+            "よく使う",
+            "最常使用",
+        ],
+    ),
+    (
+        "Maleta",
+        [
+            "Mallette",
+            "Aktentasche",
+            "Valigetta",
+            "Портфель",
+            "ブリーフケース",
+            "公文包",
         ],
     ),
     (
@@ -3174,6 +4558,116 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Manter na frente",
+        [
+            "Garder au premier plan",
+            "Im Vordergrund halten",
+            "Mantieni in primo piano",
+            "Держать впереди",
+            "常に前面に表示",
+            "保持在最前",
+        ],
+    ),
+    (
+        "Manter o console aberto",
+        [
+            "Garder la console ouverte",
+            "Konsole geöffnet lassen",
+            "Mantieni aperta la console",
+            "Оставить консоль открытой",
+            "コンソールを開いたままにする",
+            "保持控制台打开",
+        ],
+    ),
+    (
+        "Mapa de espaço",
+        [
+            "Carte de l’espace",
+            "Speicherkarte",
+            "Mappa dello spazio",
+            "Карта пространства",
+            "スペースマップ",
+            "空间热力图",
+        ],
+    ),
+    (
+        "Marcador",
+        [
+            "Signet",
+            "Lesezeichen",
+            "Segnalibro",
+            "Закладка",
+            "ブックマーク",
+            "书签",
+        ],
+    ),
+    (
+        "Marcar abas bloqueadas com *",
+        [
+            "Marquer les onglets verrouillés avec *",
+            "Gesperrte Tabs mit * markieren",
+            "Segna le schede bloccate con *",
+            "Помечать закреплённые вкладки *",
+            "ロックしたタブに * を表示",
+            "用星号标记锁定的标签",
+        ],
+    ),
+    (
+        "Mede criar, listar e copiar arquivos e calcular um hash, numa pasta temporária apagada no fim.",
+        [
+            "Mesure la création, le listage et la copie de fichiers ainsi que le calcul d'un hachage, dans un dossier temporaire supprimé à la fin.",
+            "Misst das Erstellen, Auflisten und Kopieren von Dateien und das Berechnen eines Hashes in einem temporären Ordner, der danach gelöscht wird.",
+            "Misura creazione, elenco e copia di file e il calcolo di un hash, in una cartella temporanea cancellata alla fine.",
+            "Измеряет создание, перечисление и копирование файлов и вычисление хеша во временной папке, которая затем удаляется.",
+            "ファイルの作成・一覧表示・コピーとハッシュ計算の時間を、最後に削除される一時フォルダーで測ります。",
+            "测量创建、列出、复制文件和计算哈希的耗时，使用测试结束后删除的临时文件夹。",
+        ],
+    ),
+    (
+        "Menu da aba",
+        [
+            "Menu de l'onglet",
+            "Tab-Menü",
+            "Menu della scheda",
+            "Меню вкладки",
+            "タブメニュー",
+            "标签菜单",
+        ],
+    ),
+    (
+        "Menu das colunas",
+        [
+            "Menu des colonnes",
+            "Spaltenmenü",
+            "Menu delle colonne",
+            "Меню столбцов",
+            "列メニュー",
+            "自定义列菜单",
+        ],
+    ),
+    (
+        "Menu de contexto",
+        [
+            "Menu contextuel",
+            "Kontextmenü",
+            "Menu contestuale",
+            "Контекстное меню",
+            "右クリックメニュー",
+            "右键菜单",
+        ],
+    ),
+    (
+        "Menu de pastas favoritas",
+        [
+            "Menu des dossiers favoris",
+            "Menü der Lieblingsordner",
+            "Menu delle cartelle preferite",
+            "Меню избранных папок",
+            "お気に入りフォルダメニュー",
+            "常用目录菜单",
+        ],
+    ),
+    (
         "Minúsculos (até 16 KB)",
         [
             "Minuscules (jusqu'à 16 Ko)",
@@ -3182,6 +4676,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Крошечные (до 16 КБ)",
             "極小 (16 KB まで)",
             "极小(最多 16 KB)",
+        ],
+    ),
+    (
+        "Modelo",
+        [
+            "Modèle",
+            "Vorlage",
+            "Modello",
+            "Шаблон",
+            "プリセット",
+            "方案",
         ],
     ),
     (
@@ -3211,6 +4716,94 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Cadre", "Rahmen", "Cornice", "Рамка", "枠", "边框"],
     ),
     (
+        "Mostra as pastas fixadas e frequentes do Windows no começo da barra lateral.",
+        [
+            "Affiche les dossiers épinglés et fréquents de Windows au début de la barre latérale.",
+            "Zeigt die von Windows angehefteten und häufig genutzten Ordner am Anfang der Seitenleiste.",
+            "Mostra le cartelle fissate e frequenti di Windows all'inizio della barra laterale.",
+            "Показывает закреплённые и частые папки Windows в начале боковой панели.",
+            "Windows で固定されている、よく使うフォルダーをサイドバーの先頭に表示します。",
+            "在侧边栏开头显示 Windows 固定和常用的文件夹。",
+        ],
+    ),
+    (
+        "Mostra números nas dez primeiras abas; use Alt+número para alternar.",
+        [
+            "Affiche un numéro sur les dix premiers onglets ; utilisez Alt+numéro pour basculer.",
+            "Zeigt Nummern auf den ersten zehn Tabs; mit Alt+Zahl wechseln.",
+            "Mostra i numeri sulle prime dieci schede; usa Alt+numero per passare.",
+            "Показывает номера первых десяти вкладок; переключайтесь сочетанием Alt+цифра.",
+            "最初の10個のタブに番号を表示し、Alt+数字で切り替えます。",
+            "在前十个标签页前显示数字，可用 Alt+数字快速切换。",
+        ],
+    ),
+    (
+        "Mostrado na barra de título. Deixe vazio para usar o nome padrão; pressione Enter ou saia do campo para salvar.",
+        [
+            "Affiché dans la barre de titre. Laissez vide pour utiliser le nom par défaut ; appuyez sur Entrée ou quittez le champ pour enregistrer.",
+            "Wird in der Titelleiste angezeigt. Leer lassen, um den Standardnamen zu verwenden; mit Eingabe bestätigen oder das Feld verlassen, um zu speichern.",
+            "Mostrato nella barra del titolo. Lascia vuoto per usare il nome predefinito; premi Invio o esci dal campo per salvare.",
+            "Отображается в заголовке окна. Оставьте поле пустым, чтобы использовать имя по умолчанию; нажмите Enter или выйдите из поля для сохранения.",
+            "タイトルバーに表示されます。既定の名前を使うには空欄にします。Enter キーを押すか、入力欄から移動すると保存されます。",
+            "显示在标题栏中。留空使用默认名称；按 Enter 或离开输入框后保存。",
+        ],
+    ),
+    (
+        "Mostrar a janela",
+        [
+            "Afficher la fenêtre",
+            "Fenster anzeigen",
+            "Mostra la finestra",
+            "Показать окно",
+            "ウィンドウを表示",
+            "显示窗口",
+        ],
+    ),
+    (
+        "Mostrar a letra da unidade nas abas",
+        [
+            "Afficher la lettre du lecteur sur les onglets",
+            "Laufwerksbuchstaben auf Tabs anzeigen",
+            "Mostra la lettera dell'unità sulle schede",
+            "Показывать букву диска на вкладках",
+            "タブにドライブ文字を表示",
+            "在标签上显示驱动器号",
+        ],
+    ),
+    (
+        "Mostrar células",
+        [
+            "Afficher les cellules",
+            "Zellen anzeigen",
+            "Mostra le celle",
+            "Показывать ячейки",
+            "セルを表示",
+            "显示格子",
+        ],
+    ),
+    (
+        "Mostrar estado de sincronização",
+        [
+            "Afficher l'état de synchronisation",
+            "Synchronisierungsstatus anzeigen",
+            "Mostra stato di sincronizzazione",
+            "Показывать состояние синхронизации",
+            "同期状態を表示",
+            "显示同步状态",
+        ],
+    ),
+    (
+        "Mostrar estado do Git/SVN",
+        [
+            "Afficher l'état Git/SVN",
+            "Git-/SVN-Status anzeigen",
+            "Mostra stato Git/SVN",
+            "Показывать состояние Git/SVN",
+            "Git/SVN の状態を表示",
+            "显示 Git/SVN 状态",
+        ],
+    ),
+    (
         "Mostrar itens ocultos",
         [
             "Afficher les éléments cachés",
@@ -3219,6 +4812,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Показывать скрытые элементы",
             "隠しファイルを表示",
             "显示隐藏的项目",
+        ],
+    ),
+    (
+        "Mostrar janela",
+        [
+            "Afficher la fenêtre",
+            "Fenster anzeigen",
+            "Mostra finestra",
+            "Показать окно",
+            "ウィンドウを表示",
+            "显示窗口",
         ],
     ),
     (
@@ -3244,6 +4848,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Mostrar no LumaFiles",
+        [
+            "Afficher dans LumaFiles",
+            "In LumaFiles anzeigen",
+            "Mostra in LumaFiles",
+            "Показать в LumaFiles",
+            "LumaFiles で表示",
+            "在 LumaFiles 中显示",
+        ],
+    ),
+    (
+        "Mostrar numeração rápida",
+        [
+            "Afficher la numérotation rapide",
+            "Schnellnummerierung anzeigen",
+            "Mostra numerazione rapida",
+            "Показывать номера для быстрого перехода",
+            "クイック番号を表示",
+            "显示快捷编号",
+        ],
+    ),
+    (
         "Mostrar ou esconder a barra lateral",
         [
             "Afficher ou masquer la barre latérale",
@@ -3252,6 +4878,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Показать или скрыть боковую панель",
             "サイドバーの表示/非表示",
             "显示或隐藏侧边栏",
+        ],
+    ),
+    (
+        "Mostrar ou esconder o terminal da aba",
+        [
+            "Afficher ou masquer le terminal de l'onglet",
+            "Terminal des Tabs ein- oder ausblenden",
+            "Mostra o nascondi il terminale della scheda",
+            "Показать или скрыть терминал вкладки",
+            "タブのターミナルの表示/非表示",
+            "显示或隐藏标签页的终端",
         ],
     ),
     (
@@ -3266,14 +4903,69 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Mostrar ou esconder o terminal da aba",
+        "Mostrar ou esconder os arquivos ocultos",
         [
-            "Afficher ou masquer le terminal de l'onglet",
-            "Terminal des Tabs ein- oder ausblenden",
-            "Mostra o nascondi il terminale della scheda",
-            "Показать или скрыть терминал вкладки",
-            "タブのターミナルの表示/非表示",
-            "显示或隐藏标签页的终端",
+            "Afficher ou masquer les fichiers cachés",
+            "Versteckte Dateien anzeigen oder ausblenden",
+            "Mostra o nascondi i file nascosti",
+            "Показать или скрыть скрытые файлы",
+            "隠しファイルの表示を切り替え",
+            "显示所有文件",
+        ],
+    ),
+    (
+        "Mostrar todos os atalhos",
+        [
+            "Afficher tous les raccourcis",
+            "Alle Tastenkürzel anzeigen",
+            "Mostra tutte le scorciatoie",
+            "Показать все сочетания клавиш",
+            "すべてのショートカットを表示",
+            "显示所有快捷键",
+        ],
+    ),
+    (
+        "Mostrar ícones nas abas",
+        [
+            "Afficher les icônes sur les onglets",
+            "Symbole auf Tabs anzeigen",
+            "Mostra icone sulle schede",
+            "Показывать значки на вкладках",
+            "タブにアイコンを表示",
+            "在标签上显示图标",
+        ],
+    ),
+    (
+        "Mover para",
+        [
+            "Déplacer vers",
+            "Verschieben nach",
+            "Sposta in",
+            "Переместить в",
+            "移動先",
+            "移到",
+        ],
+    ),
+    (
+        "Mover para o outro painel",
+        [
+            "Déplacer vers l'autre volet",
+            "In den anderen Bereich verschieben",
+            "Sposta nell'altro pannello",
+            "Переместить на другую панель",
+            "反対側のペインへ移動",
+            "移动到另一栏",
+        ],
+    ),
+    (
+        "Movimentação",
+        [
+            "Déplacement",
+            "Verschieben",
+            "Spostamento",
+            "Перемещение",
+            "移動",
+            "移动",
         ],
     ),
     (
@@ -3310,6 +5002,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Máscaras de arquivo",
+        [
+            "Masques de fichiers",
+            "Dateimasken",
+            "Maschere file",
+            "Маски файлов",
+            "ファイル マスク",
+            "文件掩码",
+        ],
+    ),
+    (
         "Média",
         ["Moyenne", "Mittel", "Media", "Средняя", "中", "中"],
     ),
@@ -3325,6 +5028,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Método de ordenação",
+        [
+            "Méthode de tri",
+            "Sortiermethode",
+            "Metodo di ordinamento",
+            "Метод сортировки",
+            "並べ替え方法",
+            "排序方式",
+        ],
+    ),
+    (
         "Mídia",
         [
             "Médias",
@@ -3336,8 +5050,45 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Mídia usada",
+        [
+            "Médias utilisés",
+            "Verwendete Medien",
+            "Media usati",
+            "Используемые медиафайлы",
+            "使用中のメディア",
+            "使用的媒体",
+        ],
+    ),
+    (
         "Na hora",
         ["Immédiatement", "Sofort", "Subito", "Сразу", "すぐ", "立即"],
+    ),
+    (
+        "Nada",
+        ["Rien", "Nichts", "Niente", "Ничего", "なし", "不操作"],
+    ),
+    (
+        "Nada para desfazer.",
+        [
+            "Rien à annuler.",
+            "Nichts rückgängig zu machen.",
+            "Niente da annullare.",
+            "Нечего отменять.",
+            "元に戻す操作はありません。",
+            "没有可撤销的操作。",
+        ],
+    ),
+    (
+        "Nada para refazer.",
+        [
+            "Rien à rétablir.",
+            "Nichts zu wiederholen.",
+            "Niente da ripetere.",
+            "Нечего повторять.",
+            "やり直す操作はありません。",
+            "没有可重做的操作。",
+        ],
     ),
     (
         "Navegar num painel leva o outro para a mesma pasta.",
@@ -3363,8 +5114,74 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Nenhum comando encontrado.",
+        [
+            "Aucune commande trouvée.",
+            "Kein Befehl gefunden.",
+            "Nessun comando trovato.",
+            "Команда не найдена.",
+            "コマンドが見つかりません。",
+            "没有找到命令。",
+        ],
+    ),
+    (
+        "Nenhum item na Lixeira.",
+        [
+            "La corbeille est vide.",
+            "Der Papierkorb ist leer.",
+            "Il cestino è vuoto.",
+            "Корзина пуста.",
+            "ごみ箱は空です。",
+            "回收站是空的。",
+        ],
+    ),
+    (
+        "Nenhum item na prateleira.",
+        [
+            "L'étagère est vide.",
+            "Die Ablage ist leer.",
+            "Lo scaffale è vuoto.",
+            "На полке ничего нет.",
+            "シェルフに項目はありません。",
+            "暂存架是空的。",
+        ],
+    ),
+    (
+        "Nenhum item neste grupo",
+        [
+            "Aucun élément dans ce groupe",
+            "Keine Einträge in dieser Gruppe",
+            "Nessun elemento in questo gruppo",
+            "В этой группе нет элементов",
+            "このグループに項目はありません",
+            "此分组中没有项目",
+        ],
+    ),
+    (
+        "Nenhum item neste grupo.",
+        [
+            "Aucun élément dans ce groupe.",
+            "Keine Einträge in dieser Gruppe.",
+            "Nessun elemento in questo gruppo.",
+            "В этой группе нет элементов.",
+            "このグループには項目がありません。",
+            "此分组中没有条目。",
+        ],
+    ),
+    (
         "Nenhuma",
         ["Aucune", "Keine", "Nessuna", "Нет", "なし", "无"],
+    ),
+    (
+        "Nenhuma coluna da lista passa desta largura, nem arrastada.",
+        [
+            "Aucune colonne de la liste ne dépasse cette largeur, même en l’élargissant.",
+            "Keine Spalte der Liste wird breiter als dieser Wert, auch nicht durch Ziehen.",
+            "Nessuna colonna dell'elenco supera questa larghezza, nemmeno trascinandola.",
+            "Ни один столбец списка не становится шире этого значения, даже при перетаскивании.",
+            "リストの列はドラッグしてもこの幅を超えません。",
+            "列表的列即便拖动也不会超过此宽度。",
+        ],
     ),
     (
         "Nenhuma configuração com \"{query}\".",
@@ -3375,6 +5192,61 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Нет настроек, подходящих под «{query}».",
             "「{query}」に一致する設定はありません。",
             "没有与“{query}”匹配的设置。",
+        ],
+    ),
+    (
+        "Nenhuma pasta ou filtro na lista.",
+        [
+            "Aucun dossier ni filtre dans la liste.",
+            "Kein Ordner und kein Filter in der Liste.",
+            "Nessuna cartella o filtro nell'elenco.",
+            "В списке нет ни папок, ни фильтров.",
+            "リストにフォルダーやフィルターがありません。",
+            "列表中没有文件夹或筛选条件。",
+        ],
+    ),
+    (
+        "Nenhuma pasta visitada ainda",
+        [
+            "Aucun dossier visité pour l'instant",
+            "Noch kein Ordner besucht",
+            "Nessuna cartella visitata finora",
+            "Пока не было посещённых папок",
+            "まだフォルダーを開いていません",
+            "还没有访问过文件夹",
+        ],
+    ),
+    (
+        "Nenhuma unidade fixa encontrada.",
+        [
+            "Aucun disque fixe trouvé.",
+            "Kein festes Laufwerk gefunden.",
+            "Nessuna unità fissa trovata.",
+            "Не найдено ни одного несъёмного диска.",
+            "固定ドライブが見つかりません。",
+            "未找到固定驱动器。",
+        ],
+    ),
+    (
+        "Neste programa",
+        [
+            "Dans ce programme",
+            "In diesem Programm",
+            "In questo programma",
+            "В этой программе",
+            "このプログラム",
+            "本程序",
+        ],
+    ),
+    (
+        "No início da lista",
+        [
+            "Au début de la liste",
+            "Am Anfang der Liste",
+            "All'inizio dell'elenco",
+            "В начало списка",
+            "リストの先頭",
+            "列表顶部",
         ],
     ),
     (
@@ -3390,6 +5262,32 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     ),
     ("Nome", ["Nom", "Name", "Nome", "Имя", "名前", "名称"]),
     (
+        "Nome do aplicativo",
+        [
+            "Nom de l’application",
+            "Anwendungsname",
+            "Nome dell’applicazione",
+            "Название приложения",
+            "アプリ名",
+            "软件名称",
+        ],
+    ),
+    (
+        "Nomes e padrões ignorados",
+        [
+            "Noms et motifs ignorés",
+            "Ignorierte Namen und Muster",
+            "Nomi e modelli ignorati",
+            "Игнорируемые имена и шаблоны",
+            "無視する名前とパターン",
+            "忽略的名称和模式",
+        ],
+    ),
+    (
+        "Normal",
+        ["Normal", "Normal", "Normale", "Обычная", "通常", "普通"],
+    ),
+    (
         "Nova aba",
         [
             "Nouvel onglet",
@@ -3398,6 +5296,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Новая вкладка",
             "新しいタブ",
             "新建标签页",
+        ],
+    ),
+    (
+        "Nova divisão",
+        [
+            "Nouvelle division",
+            "Neue Teilung",
+            "Nuova divisione",
+            "Новое разделение",
+            "新しい分割",
+            "新拆分",
         ],
     ),
     (
@@ -3412,36 +5321,114 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Digite o nome da nova pasta.",
+        "Nova tag",
         [
-            "Saisissez le nom du nouveau dossier.",
-            "Geben Sie den Namen des neuen Ordners ein.",
-            "Inserisci il nome della nuova cartella.",
-            "Введите имя новой папки.",
-            "新しいフォルダーの名前を入力してください。",
-            "输入新文件夹的名称。",
+            "Nouvelle étiquette",
+            "Neuer Tag",
+            "Nuovo tag",
+            "Новый тег",
+            "新しいタグ",
+            "新标签",
         ],
     ),
     (
-        "O nome da pasta não pode ficar vazio.",
+        "Nova tag…",
         [
-            "Le nom du dossier ne peut pas être vide.",
-            "Der Ordnername darf nicht leer sein.",
-            "Il nome della cartella non può essere vuoto.",
-            "Имя папки не может быть пустым.",
-            "フォルダー名を空にすることはできません。",
-            "文件夹名称不能为空。",
+            "Nouvelle étiquette…",
+            "Neuer Tag…",
+            "Nuovo tag…",
+            "Новый тег…",
+            "新しいタグ…",
+            "新标签…",
+        ],
+    ),
+    ("Novo", ["Nouveau", "Neu", "Nuovo", "Новый", "新規", "新增"]),
+    (
+        "Novo espaço de trabalho",
+        [
+            "Nouvel espace de travail",
+            "Neuer Arbeitsbereich",
+            "Nuovo spazio di lavoro",
+            "Новое рабочее пространство",
+            "新しいワークスペース",
+            "新建工作空间",
         ],
     ),
     (
-        "O nome da pasta contém caracteres inválidos.",
+        "Novo espaço de trabalho…",
         [
-            "Le nom du dossier contient des caractères invalides.",
-            "Der Ordnername enthält ungültige Zeichen.",
-            "Il nome della cartella contiene caratteri non validi.",
-            "Имя папки содержит недопустимые символы.",
-            "フォルダー名に使用できない文字が含まれています。",
-            "文件夹名称包含无效字符。",
+            "Nouvel espace de travail…",
+            "Neuer Arbeitsbereich…",
+            "Nuovo spazio di lavoro…",
+            "Новое рабочее пространство…",
+            "新しいワークスペース…",
+            "新建工作空间…",
+        ],
+    ),
+    (
+        "Novo grupo",
+        [
+            "Nouveau groupe",
+            "Neue Gruppe",
+            "Nuovo gruppo",
+            "Новая группа",
+            "新しいグループ",
+            "新建分组",
+        ],
+    ),
+    (
+        "Novo item",
+        [
+            "Nouvel élément",
+            "Neues Element",
+            "Nuovo elemento",
+            "Новый элемент",
+            "新しい項目",
+            "新建条目",
+        ],
+    ),
+    (
+        "Novo item de pasta",
+        [
+            "Nouvel élément de dossier",
+            "Neues Ordner-Element",
+            "Nuovo elemento cartella",
+            "Новый элемент папки",
+            "新しいフォルダ項目",
+            "新建文件夹条目",
+        ],
+    ),
+    (
+        "Não confiável",
+        [
+            "Non fiable",
+            "Nicht vertrauenswürdig",
+            "Non affidabile",
+            "Не доверенная",
+            "未信頼",
+            "未信任",
+        ],
+    ),
+    (
+        "Não deu certo: {error}",
+        [
+            "Ça n'a pas marché : {error}",
+            "Das hat nicht geklappt: {error}",
+            "Non ha funzionato: {error}",
+            "Не получилось: {error}",
+            "うまくいきませんでした: {error}",
+            "未成功：{error}",
+        ],
+    ),
+    (
+        "Não deu para abrir: {error}",
+        [
+            "Impossible d'ouvrir : {error}",
+            "Konnte nicht geöffnet werden: {error}",
+            "Impossibile aprire: {error}",
+            "Не удалось открыть: {error}",
+            "開けませんでした: {error}",
+            "无法打开：{error}",
         ],
     ),
     (
@@ -3467,6 +5454,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não está mais na Lixeira: {name}",
+        [
+            "N'est plus dans la corbeille : {name}",
+            "Nicht mehr im Papierkorb: {name}",
+            "Non è più nel cestino: {name}",
+            "Больше нет в корзине: {name}",
+            "ごみ箱にありません: {name}",
+            "回收站里已没有：{name}",
+        ],
+    ),
+    (
+        "Não está mais no disco: {path}",
+        [
+            "N'est plus sur le disque : {path}",
+            "Nicht mehr auf dem Datenträger: {path}",
+            "Non è più sul disco: {path}",
+            "Больше нет на диске: {path}",
+            "ディスク上にありません: {path}",
+            "已不在磁盘上：{path}",
+        ],
+    ),
+    (
         "Não foi possível abrir a pasta: {error}",
         [
             "Impossible d'ouvrir le dossier : {error}",
@@ -3478,6 +5487,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível abrir as propriedades: {error}",
+        [
+            "Impossible d'ouvrir les propriétés : {error}",
+            "Eigenschaften konnten nicht geöffnet werden: {error}",
+            "Impossibile aprire le proprietà: {error}",
+            "Не удалось открыть свойства: {error}",
+            "プロパティを開けませんでした: {error}",
+            "无法打开属性：{error}",
+        ],
+    ),
+    (
         "Não foi possível abrir o PDF: {error}",
         [
             "Impossible d'ouvrir le PDF : {error}",
@@ -3486,6 +5506,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось открыть PDF: {error}",
             "PDF を開けませんでした: {error}",
             "无法打开 PDF：{error}",
+        ],
+    ),
+    (
+        "Não foi possível abrir o drive {letter}:",
+        [
+            "Impossible d'ouvrir le lecteur {letter} :",
+            "Laufwerk {letter} kann nicht geöffnet werden:",
+            "Impossibile aprire l'unità {letter}:",
+            "Не удалось открыть диск {letter}:",
+            "ドライブ {letter} を開けません:",
+            "无法打开 {letter} 盘驱动器",
         ],
     ),
     (
@@ -3511,14 +5542,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Não foi possível abrir as propriedades: {error}",
+        "Não foi possível abrir o quicklaunch.toml: {error}",
         [
-            "Impossible d'ouvrir les propriétés : {error}",
-            "Eigenschaften konnten nicht geöffnet werden: {error}",
-            "Impossibile aprire le proprietà: {error}",
-            "Не удалось открыть свойства: {error}",
-            "プロパティを開けませんでした: {error}",
-            "无法打开属性：{error}",
+            "Impossible d’ouvrir quicklaunch.toml : {error}",
+            "quicklaunch.toml konnte nicht geöffnet werden: {error}",
+            "Impossibile aprire quicklaunch.toml: {error}",
+            "Не удалось открыть quicklaunch.toml: {error}",
+            "quicklaunch.toml を開けませんでした: {error}",
+            "无法打开 quicklaunch.toml：{error}",
         ],
     ),
     (
@@ -3555,6 +5586,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível alterar o armazenamento da configuração: {error}",
+        [
+            "Impossible de modifier le stockage de la configuration : {error}",
+            "Konfigurationsspeicher konnte nicht geändert werden: {error}",
+            "Impossibile modificare la posizione della configurazione: {error}",
+            "Не удалось изменить место хранения настроек: {error}",
+            "設定の保存先を変更できませんでした: {error}",
+            "无法更改配置存储位置：{error}",
+        ],
+    ),
+    (
+        "Não foi possível analisar a pasta",
+        [
+            "Impossible d’analyser le dossier",
+            "Der Ordner konnte nicht analysiert werden",
+            "Impossibile analizzare la cartella",
+            "Не удалось проанализировать папку",
+            "フォルダーを分析できませんでした",
+            "无法分析该文件夹",
+        ],
+    ),
+    (
         "Não foi possível arrastar: {error}",
         [
             "Impossible de faire glisser : {error}",
@@ -3563,6 +5616,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось перетащить: {error}",
             "ドラッグできませんでした: {error}",
             "无法拖动：{error}",
+        ],
+    ),
+    (
+        "Não foi possível calcular o hash: {error}",
+        [
+            "Impossible de calculer l'empreinte : {error}",
+            "Der Hash konnte nicht berechnet werden: {error}",
+            "Impossibile calcolare l'hash: {error}",
+            "Не удалось вычислить хеш: {error}",
+            "ハッシュを計算できませんでした: {error}",
+            "无法计算哈希：{error}",
+        ],
+    ),
+    (
+        "Não foi possível copiar arquivos para a área de transferência: {error}",
+        [
+            "Impossible de copier les fichiers dans le presse-papiers : {error}",
+            "Dateien konnten nicht in die Zwischenablage kopiert werden: {error}",
+            "Impossibile copiare i file negli appunti: {error}",
+            "Не удалось скопировать файлы в буфер обмена: {error}",
+            "ファイルをクリップボードにコピーできませんでした: {error}",
+            "无法将文件复制到系统剪贴板：{error}",
         ],
     ),
     (
@@ -3588,6 +5663,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível iniciar {name}: {error}",
+        [
+            "Impossible de lancer {name} : {error}",
+            "{name} konnte nicht gestartet werden: {error}",
+            "Impossibile avviare {name}: {error}",
+            "Не удалось запустить {name}: {error}",
+            "{name} を起動できませんでした: {error}",
+            "无法启动 {name}：{error}",
+        ],
+    ),
+    (
+        "Não foi possível ler quicklaunch.toml: {error}",
+        [
+            "Impossible de lire quicklaunch.toml : {error}",
+            "quicklaunch.toml konnte nicht gelesen werden: {error}",
+            "Impossibile leggere quicklaunch.toml: {error}",
+            "Не удалось прочитать quicklaunch.toml: {error}",
+            "quicklaunch.toml を読み込めませんでした: {error}",
+            "无法读取 quicklaunch.toml：{error}",
+        ],
+    ),
+    (
+        "Não foi possível listar os aplicativos: {error}",
+        [
+            "Impossible de lister les applications : {error}",
+            "Die Anwendungen konnten nicht aufgelistet werden: {error}",
+            "Impossibile elencare le applicazioni: {error}",
+            "Не удалось получить список приложений: {error}",
+            "アプリの一覧を取得できませんでした: {error}",
+            "无法列出应用：{error}",
+        ],
+    ),
+    (
         "Não foi possível mudar o Listary: {error}",
         [
             "Impossible de modifier Listary : {error}",
@@ -3607,6 +5715,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось изменить реестр: {error}",
             "レジストリを変更できませんでした: {error}",
             "无法更改注册表：{error}",
+        ],
+    ),
+    (
+        "Não foi possível pedir a reconstrução do índice:",
+        [
+            "Impossible de demander la reconstruction de l’index :",
+            "Der Neuaufbau des Index konnte nicht angefordert werden:",
+            "Impossibile richiedere la ricostruzione dell’indice:",
+            "Не удалось запросить перестроение индекса:",
+            "インデックスの再構築を要求できませんでした:",
+            "无法请求重建索引：",
+        ],
+    ),
+    (
+        "Não foi possível registrar o atalho.",
+        [
+            "Impossible d’enregistrer le raccourci.",
+            "Der Kurzbefehl konnte nicht registriert werden.",
+            "Impossibile registrare la scorciatoia.",
+            "Не удалось зарегистрировать сочетание.",
+            "ショートカットを登録できませんでした。",
+            "无法注册该快捷键。",
         ],
     ),
     (
@@ -3632,6 +5762,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível salvar o comando. Confira o shell e o script.",
+        [
+            "Impossible d’enregistrer la commande. Vérifiez le shell et le script.",
+            "Der Befehl konnte nicht gespeichert werden. Prüfen Sie Shell und Skript.",
+            "Impossibile salvare il comando. Controlla la shell e lo script.",
+            "Не удалось сохранить команду. Проверьте оболочку и скрипт.",
+            "コマンドを保存できませんでした。シェルとスクリプトを確認してください。",
+            "无法保存命令。请检查 shell 和脚本。",
+        ],
+    ),
+    (
+        "Não foi possível salvar o grupo. Confira o nome e os itens.",
+        [
+            "Impossible d’enregistrer le groupe. Vérifiez le nom et les éléments.",
+            "Die Gruppe konnte nicht gespeichert werden. Prüfen Sie Name und Einträge.",
+            "Impossibile salvare il gruppo. Controlla il nome e gli elementi.",
+            "Не удалось сохранить группу. Проверьте имя и элементы.",
+            "グループを保存できませんでした。名前と項目を確認してください。",
+            "无法保存分组。请检查名称和项目。",
+        ],
+    ),
+    (
+        "Não foi possível salvar o item. Confira o nome e o caminho.",
+        [
+            "Impossible d’enregistrer l’élément. Vérifiez le nom et le chemin.",
+            "Der Eintrag konnte nicht gespeichert werden. Prüfen Sie Name und Pfad.",
+            "Impossibile salvare l'elemento. Controlla il nome e il percorso.",
+            "Не удалось сохранить элемент. Проверьте имя и путь.",
+            "項目を保存できませんでした。名前とパスを確認してください。",
+            "无法保存条目。请检查名称和路径。",
+        ],
+    ),
+    (
         "Não foi possível salvar os atalhos: {error}",
         [
             "Impossible d'enregistrer les raccourcis : {error}",
@@ -3654,6 +5817,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível salvar: {error}",
+        [
+            "Impossible d'enregistrer : {error}",
+            "Speichern nicht möglich: {error}",
+            "Impossibile salvare: {error}",
+            "Не удалось сохранить: {error}",
+            "保存できませんでした: {error}",
+            "无法保存：{error}",
+        ],
+    ),
+    (
         "Não instalado",
         [
             "Non installé",
@@ -3662,6 +5836,120 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не установлен",
             "未インストール",
             "未安装",
+        ],
+    ),
+    (
+        "Não mostrar",
+        ["Jamais", "Nie", "Mai", "Никогда", "表示しない", "不显示"],
+    ),
+    (
+        "Não versionado",
+        [
+            "Non suivi",
+            "Nicht versioniert",
+            "Non tracciato",
+            "Не отслеживается",
+            "未追跡",
+            "未跟踪",
+        ],
+    ),
+    (
+        "Não é um endereço de rede: {address}",
+        [
+            "Ce n'est pas une adresse réseau : {address}",
+            "Keine Netzwerkadresse: {address}",
+            "Non è un indirizzo di rete: {address}",
+            "Это не сетевой адрес: {address}",
+            "ネットワーク アドレスではありません: {address}",
+            "不是网络地址：{address}",
+        ],
+    ),
+    (
+        "O Everything está aberto como a instância {instance}. Esta busca só alcança a instância padrão do Everything.",
+        [
+            "Everything est ouvert en tant qu’instance {instance}. Cette recherche n’atteint que l’instance par défaut d’Everything.",
+            "Everything ist als Instanz {instance} geöffnet. Diese Suche erreicht nur die Standardinstanz von Everything.",
+            "Everything è aperto come istanza {instance}. Questa ricerca raggiunge solo l'istanza predefinita di Everything.",
+            "Everything открыт как экземпляр {instance}. Этот поиск обращается только к экземпляру Everything по умолчанию.",
+            "Everything はインスタンス {instance} として開かれています。この検索は既定の Everything インスタンスにのみ接続します。",
+            "Everything 以实例 {instance} 运行。此搜索只能访问 Everything 的默认实例。",
+        ],
+    ),
+    (
+        "O Everything está aberto como a instância {instance}; usando o índice deste programa.",
+        [
+            "Everything est ouvert en tant qu’instance {instance} ; utilisation de l’index de ce programme.",
+            "Everything ist als Instanz {instance} geöffnet; der Index dieses Programms wird verwendet.",
+            "Everything è aperto come istanza {instance}; uso l'indice di questo programma.",
+            "Everything открыт как экземпляр {instance}; используется индекс этой программы.",
+            "Everything はインスタンス {instance} として開かれているため、このプログラムのインデックスを使います。",
+            "Everything 以实例 {instance} 运行，改用本程序的索引。",
+        ],
+    ),
+    (
+        "O Everything está aberto; o índice dele ainda não foi lido.",
+        [
+            "Everything est ouvert ; son index n'a pas encore été lu.",
+            "Everything ist geöffnet; sein Index wurde noch nicht gelesen.",
+            "Everything è aperto; il suo indice non è ancora stato letto.",
+            "Everything открыт; его индекс ещё не прочитан.",
+            "Everything は開いていますが、そのインデックスはまだ読み込まれていません。",
+            "Everything 已打开，但尚未读取它的索引。",
+        ],
+    ),
+    (
+        "O Everything não está aberto. Abra-o para usar o índice dele.",
+        [
+            "Everything n'est pas ouvert. Ouvrez-le pour utiliser son index.",
+            "Everything ist nicht geöffnet. Öffnen Sie es, um seinen Index zu nutzen.",
+            "Everything non è aperto. Aprilo per usare il suo indice.",
+            "Everything не открыт. Откройте его, чтобы использовать его индекс.",
+            "Everything が開かれていません。開くとそのインデックスを使えます。",
+            "Everything 未打开。打开后即可使用它的索引。",
+        ],
+    ),
+    (
+        "O Everything não está aberto; usando o índice deste programa.",
+        [
+            "Everything n'est pas ouvert ; utilisation de l'index de ce programme.",
+            "Everything ist nicht geöffnet; der Index dieses Programms wird verwendet.",
+            "Everything non è aperto; uso l'indice di questo programma.",
+            "Everything не открыт; используется индекс этой программы.",
+            "Everything が開かれていないため、このプログラムのインデックスを使います。",
+            "Everything 未打开，改用本程序的索引。",
+        ],
+    ),
+    (
+        "O Everything não está respondendo.",
+        [
+            "Everything ne répond pas.",
+            "Everything antwortet nicht.",
+            "Everything non risponde.",
+            "Everything не отвечает.",
+            "Everything が応答していません。",
+            "Everything 没有响应。",
+        ],
+    ),
+    (
+        "O Everything não foi encontrado. Instale-o ou escolha outro índice.",
+        [
+            "Everything est introuvable. Installez-le ou choisissez un autre index.",
+            "Everything wurde nicht gefunden. Installieren Sie es oder wählen Sie einen anderen Index.",
+            "Everything non è stato trovato. Installalo o scegli un altro indice.",
+            "Everything не найден. Установите его или выберите другой индекс.",
+            "Everything が見つかりません。インストールするか、別のインデックスを選んでください。",
+            "未找到 Everything。请安装它，或选择其他索引。",
+        ],
+    ),
+    (
+        "O Everything não respondeu: {error}",
+        [
+            "Everything n'a pas répondu : {error}",
+            "Everything hat nicht geantwortet: {error}",
+            "Everything non ha risposto: {error}",
+            "Everything не ответил: {error}",
+            "Everything が応答しませんでした: {error}",
+            "Everything 没有响应：{error}",
         ],
     ),
     (
@@ -3720,6 +6008,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "O grupo deste item não existe mais.",
+        [
+            "Le groupe de cet élément n’existe plus.",
+            "Die Gruppe dieses Eintrags existiert nicht mehr.",
+            "Il gruppo di questo elemento non esiste più.",
+            "Группы этого элемента больше нет.",
+            "この項目のグループは存在しません。",
+            "该条目的分组已不存在。",
+        ],
+    ),
+    (
+        "O grupo e os itens dele serão excluídos.",
+        [
+            "Le groupe et ses éléments seront supprimés.",
+            "Die Gruppe und ihre Elemente werden gelöscht.",
+            "Il gruppo e i suoi elementi verranno eliminati.",
+            "Группа и её элементы будут удалены.",
+            "グループとその項目は削除されます。",
+            "分组及其条目将被删除。",
+        ],
+    ),
+    (
         "O modelo não tem triângulos",
         [
             "Le modèle n'a pas de triangles",
@@ -3728,6 +6038,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "В модели нет треугольников",
             "モデルに三角形がありません",
             "模型没有三角形",
+        ],
+    ),
+    (
+        "O nome da pasta contém caracteres inválidos.",
+        [
+            "Le nom du dossier contient des caractères invalides.",
+            "Der Ordnername enthält ungültige Zeichen.",
+            "Il nome della cartella contiene caratteri non validi.",
+            "Имя папки содержит недопустимые символы.",
+            "フォルダー名に使用できない文字が含まれています。",
+            "文件夹名称包含无效字符。",
+        ],
+    ),
+    (
+        "O nome da pasta não pode ficar vazio.",
+        [
+            "Le nom du dossier ne peut pas être vide.",
+            "Der Ordnername darf nicht leer sein.",
+            "Il nome della cartella non può essere vuoto.",
+            "Имя папки не может быть пустым.",
+            "フォルダー名を空にすることはできません。",
+            "文件夹名称不能为空。",
+        ],
+    ),
+    (
+        "O que a busca em todo o computador tem agora. Mudar as listas acima não refaz o índice: os resultados são filtrados na hora.",
+        [
+            "Ce que la recherche dans tout l'ordinateur contient actuellement. Modifier les listes ci-dessus ne refait pas l'index : les résultats sont filtrés à la volée.",
+            "Was die Suche im ganzen Computer gerade enthält. Die Listen oben zu ändern baut den Index nicht neu auf: die Ergebnisse werden sofort gefiltert.",
+            "Ciò che la ricerca in tutto il computer ha adesso. Cambiare gli elenchi sopra non ricrea l'indice: i risultati vengono filtrati al momento.",
+            "Что сейчас содержит поиск по всему компьютеру. Изменение списков выше не перестраивает индекс: результаты фильтруются на лету.",
+            "コンピューター全体の検索が現在持っている内容です。上のリストを変えても索引は作り直されず、結果はその場で絞り込まれます。",
+            "整台电脑搜索当前拥有的内容。更改上方的列表不会重建索引：结果会即时筛选。",
         ],
     ),
     (
@@ -3753,6 +6096,50 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "O que fazer ao clicar duas vezes num espaço vazio da lista.",
+        [
+            "Ce qu'il faut faire quand on double-clique sur un espace vide de la liste.",
+            "Was ein Doppelklick auf den leeren Bereich der Liste tun soll.",
+            "Cosa fare quando si fa doppio clic su uno spazio vuoto dell'elenco.",
+            "Что делать при двойном щелчке по пустому месту списка.",
+            "リストの空白部分をダブルクリックしたときの動作です。",
+            "双击列表空白处时执行的操作。",
+        ],
+    ),
+    (
+        "O serviço de indexação aceitou o pedido.",
+        [
+            "Le service d’indexation a accepté la demande.",
+            "Der Indizierungsdienst hat die Anfrage angenommen.",
+            "Il servizio di indicizzazione ha accettato la richiesta.",
+            "Служба индексации приняла запрос.",
+            "インデックスサービスが要求を受け付けました。",
+            "索引服务已接受重建请求",
+        ],
+    ),
+    (
+        "O serviço de indexação guarda os nomes e responde às buscas.",
+        [
+            "Le service d'indexation garde les noms et répond aux recherches.",
+            "Der Indizierungsdienst hält die Namen und beantwortet die Suchen.",
+            "Il servizio di indicizzazione conserva i nomi e risponde alle ricerche.",
+            "Служба индексации хранит имена и отвечает на запросы.",
+            "インデックスサービスが名前を保持し、検索に応答します。",
+            "索引服务保存文件名并响应搜索。",
+        ],
+    ),
+    (
+        "O serviço está instalado mas parado.",
+        [
+            "Le service est installé mais arrêté.",
+            "Der Dienst ist installiert, aber angehalten.",
+            "Il servizio è installato ma fermo.",
+            "Служба установлена, но остановлена.",
+            "サービスはインストールされていますが停止しています。",
+            "服务已安装但已停止。",
+        ],
+    ),
+    (
         "O seu explorador padrão",
         [
             "Votre explorateur par défaut",
@@ -3761,6 +6148,72 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Ваш проводник по умолчанию",
             "既定のエクスプローラー",
             "默认文件管理器",
+        ],
+    ),
+    (
+        "O teste está rodando…",
+        [
+            "Le test est en cours…",
+            "Der Test läuft…",
+            "Il test è in corso…",
+            "Тест выполняется…",
+            "テストを実行中…",
+            "测试运行中…",
+        ],
+    ),
+    (
+        "O teste falhou: {error}",
+        [
+            "Le test a échoué : {error}",
+            "Der Test ist fehlgeschlagen: {error}",
+            "Il test non è riuscito: {error}",
+            "Тест не удался: {error}",
+            "テストに失敗しました: {error}",
+            "测试失败：{error}",
+        ],
+    ),
+    (
+        "O ícone que o próprio arquivo tem no Windows (o programa, a miniatura), um ícone padrão de arquivo ou de pasta, ou nenhum.",
+        [
+            "L’icône que le fichier a sous Windows (son programme, sa vignette), une icône standard de fichier ou de dossier, ou aucune.",
+            "Das Symbol, das die Datei unter Windows selbst hat (ihr Programm, ihr Vorschaubild), ein Standardsymbol für Dateien oder Ordner, oder keines.",
+            "L'icona che il file ha in Windows (il suo programma, la sua anteprima), un'icona standard di file o cartella, oppure nessuna.",
+            "Значок, который файл имеет в Windows (программы, миниатюры), стандартный значок файла или папки, либо никакого.",
+            "Windows 上でそのファイル自身が持つアイコン（プログラム、サムネイル）、標準のファイル／フォルダーのアイコン、またはアイコンなしを選びます。",
+            "文件在 Windows 中自带的图标（程序图标、缩略图）、标准的文件/文件夹图标，或完全不显示。",
+        ],
+    ),
+    (
+        "O índice",
+        [
+            "L'index",
+            "Der Index",
+            "L'indice",
+            "Индекс",
+            "インデックス",
+            "索引",
+        ],
+    ),
+    (
+        "O índice do Everything: {n} itens.",
+        [
+            "L'index d'Everything : {n} éléments.",
+            "Everything-Index: {n} Elemente.",
+            "L'indice di Everything: {n} elementi.",
+            "Индекс Everything: {n} элементов.",
+            "Everything のインデックス: {n} 項目。",
+            "Everything 的索引：{n} 个项目。",
+        ],
+    ),
+    (
+        "O índice está sendo lido…",
+        [
+            "L'index est en cours de lecture…",
+            "Der Index wird gelesen…",
+            "L'indice è in lettura…",
+            "Индекс читается…",
+            "インデックスを読み込んでいます…",
+            "正在读取索引…",
         ],
     ),
     (
@@ -3774,10 +6227,87 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "索引会在第一次搜索时创建。",
         ],
     ),
+    (
+        "Onde as pastas abrem",
+        [
+            "Où s'ouvrent les dossiers",
+            "Wo Ordner geöffnet werden",
+            "Dove si aprono le cartelle",
+            "Где открываются папки",
+            "フォルダーを開く場所",
+            "文件夹在哪里打开",
+        ],
+    ),
+    (
+        "Onde o menu do Ctrl+D abre: sob o cursor, como um menu de contexto, ou no canto superior esquerdo da lista, sempre no mesmo lugar.",
+        [
+            "Où s’ouvre le menu Ctrl+D : sous le curseur, comme un menu contextuel, ou dans le coin supérieur gauche de la liste, toujours au même endroit.",
+            "Wo sich das Ctrl+D-Menü öffnet: unter dem Zeiger wie ein Kontextmenü oder in der oberen linken Ecke der Liste, immer an derselben Stelle.",
+            "Dove si apre il menu Ctrl+D: sotto il cursore, come un menu contestuale, oppure nell'angolo in alto a sinistra dell'elenco, sempre nello stesso punto.",
+            "Где открывается меню Ctrl+D: под курсором, как контекстное меню, или в левом верхнем углу списка, всегда на одном месте.",
+            "Ctrl+D メニューを開く位置：右クリックメニューのようにカーソル位置、またはリストの左上隅で常に同じ場所。",
+            "Ctrl+D 菜单的打开位置：跟随光标（像右键菜单），或固定在列表左上角、每次都在同一位置。",
+        ],
+    ),
     ("Onde:", ["Où :", "Wo:", "Dove:", "Где:", "場所:", "范围："]),
     (
         "Ontem",
         ["Hier", "Gestern", "Ieri", "Вчера", "昨日", "昨天"],
+    ),
+    (
+        "Operações",
+        [
+            "Opérations",
+            "Vorgänge",
+            "Operazioni",
+            "Операции",
+            "操作",
+            "操作",
+        ],
+    ),
+    (
+        "Ordenar por data",
+        [
+            "Trier par date",
+            "Nach Datum sortieren",
+            "Ordina per data",
+            "Сортировать по дате",
+            "日付で並べ替え",
+            "按时间排序",
+        ],
+    ),
+    (
+        "Ordenar por extensão",
+        [
+            "Trier par extension",
+            "Nach Erweiterung sortieren",
+            "Ordina per estensione",
+            "Сортировать по расширению",
+            "拡張子で並べ替え",
+            "按扩展名排序",
+        ],
+    ),
+    (
+        "Ordenar por nome",
+        [
+            "Trier par nom",
+            "Nach Name sortieren",
+            "Ordina per nome",
+            "Сортировать по имени",
+            "名前で並べ替え",
+            "按文件名排序",
+        ],
+    ),
+    (
+        "Ordenar por tamanho",
+        [
+            "Trier par taille",
+            "Nach Größe sortieren",
+            "Ordina per dimensione",
+            "Сортировать по размеру",
+            "サイズで並べ替え",
+            "按大小排序",
+        ],
     ),
     (
         "Ordenação padrão",
@@ -3791,6 +6321,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Os itens selecionados ganham uma borda na cor de destaque, além do fundo.",
+        [
+            "Les éléments sélectionnés reçoivent une bordure de la couleur d'accent, en plus du fond.",
+            "Die ausgewählten Elemente erhalten zusätzlich zum Hintergrund einen Rahmen in der Akzentfarbe.",
+            "Gli elementi selezionati ricevono un bordo nel colore d'accento, oltre allo sfondo.",
+            "Выбранные элементы получают рамку цвета акцента в дополнение к фону.",
+            "選択した項目に、背景色に加えてアクセントカラーの枠線を付けます。",
+            "选中的项目除底色外，再加一圈强调色描边。",
+        ],
+    ),
+    (
+        "Os nomes das unidades ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; com o serviço, ele guarda os nomes e os relê a cada 30 minutos, e sem o serviço o índice deste processo é refeito quando passa de 6 horas. Nada sai do computador.",
+        [
+            "Les noms des disques sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; avec le service, il garde les noms et les relit toutes les 30 minutes, et sans lui l'index de ce processus est refait au-delà de 6 heures. Rien ne quitte l'ordinateur.",
+            "Die Namen der Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; mit dem Dienst hält er die Namen und liest sie alle 30 Minuten neu, ohne ihn wird der Index dieses Prozesses nach 6 Stunden neu gebaut. Nichts verlässt den Computer.",
+            "I nomi delle unità restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; con il servizio, questo conserva i nomi e li rilegge ogni 30 minuti, e senza di esso l'indice di questo processo viene rifatto oltre le 6 ore. Nulla lascia il computer.",
+            "Имена на дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; со службой она хранит имена и перечитывает их каждые 30 минут, а без неё индекс этого процесса перестраивается раз в 6 часов. Ничего не покидает компьютер.",
+            "ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐに反映されます。サービスがある場合は 30 分ごとに名前を読み直し、ない場合はこのプロセスの索引を 6 時間ごとに作り直します。データが外部に出ることはありません。",
+            "驱动器上的名称保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；有索引服务时由它保存名称并每 30 分钟重读一次，没有服务时本进程的索引每 6 小时重建一次。任何内容都不会离开电脑。",
+        ],
+    ),
+    (
         "Os nomes de todas as unidades fixas ficam guardados neste computador e são relidos em segundo plano quando a busca abre e o índice tem mais de 10 minutos. Nada sai do computador.",
         [
             "Les noms de tous les disques fixes sont conservés sur cet ordinateur et relus en arrière-plan quand la recherche s'ouvre et que l'index a plus de 10 minutes. Rien ne quitte l'ordinateur.",
@@ -3799,6 +6351,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Имена со всех встроенных дисков хранятся на этом компьютере и перечитываются в фоне, когда открывается поиск, а индексу больше 10 минут. Ничего не покидает компьютер.",
             "すべての固定ドライブの名前をこのコンピューターに保存し、検索を開いたときにインデックスが 10 分より古ければバックグラウンドで読み直します。外部には何も送りません。",
             "所有固定磁盘的名称保存在这台电脑上，打开搜索且索引超过 10 分钟时会在后台重新读取。任何数据都不会离开电脑。",
+        ],
+    ),
+    (
+        "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; com o serviço, ele guarda os nomes e os relê a cada 30 minutos, e sem o serviço o índice deste processo é refeito quando passa de 6 horas. Nada sai do computador.",
+        [
+            "Les noms de tous les disques fixes sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; avec le service, il garde les noms et les relit toutes les 30 minutes, et sans lui l'index de ce processus est refait au-delà de 6 heures. Rien ne quitte l'ordinateur.",
+            "Die Namen aller festen Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; mit dem Dienst hält er die Namen und liest sie alle 30 Minuten neu, ohne ihn wird der Index dieses Prozesses nach 6 Stunden neu gebaut. Nichts verlässt den Computer.",
+            "I nomi di tutte le unità fisse restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; con il servizio, questo conserva i nomi e li rilegge ogni 30 minuti, e senza di esso l'indice di questo processo viene rifatto oltre le 6 ore. Nulla lascia il computer.",
+            "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; со службой она хранит имена и перечитывает их каждые 30 минут, а без неё индекс этого процесса перестраивается раз в 6 часов. Ничего не покидает компьютер.",
+            "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐ反映されます。サービスがある場合は 30 分ごとに読み直し、ない場合はこのプロセスの索引を 6 時間ごとに作り直します。データが外部に出ることはありません。",
+            "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；有索引服务时由它保存名称并每 30 分钟重读一次，没有服务时本进程的索引每 6 小时重建一次。任何内容都不会离开电脑。",
+        ],
+    ),
+    (
+        "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; o índice é relido em segundo plano quando passa de 6 horas (30 minutos com a indexação instantânea). Nada sai do computador.",
+        [
+            "Les noms de tous les disques fixes sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; l'index est relu en arrière-plan quand il a plus de 6 heures (30 minutes avec l'indexation instantanée). Rien ne quitte l'ordinateur.",
+            "Die Namen aller festen Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; der Index wird im Hintergrund neu gelesen, wenn er älter als 6 Stunden ist (30 Minuten mit sofortiger Indexierung). Nichts verlässt den Computer.",
+            "I nomi di tutte le unità fisse restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; l'indice viene riletto in background quando supera le 6 ore (30 minuti con l'indicizzazione istantanea). Nulla lascia il computer.",
+            "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; индекс перечитывается в фоне, когда ему больше 6 часов (30 минут с мгновенной индексацией). Ничего не покидает компьютер.",
+            "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐに反映されます。インデックスは 6 時間（インスタントインデックスでは 30 分）を過ぎるとバックグラウンドで読み直されます。データがコンピューターの外に出ることはありません。",
+            "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；索引超过 6 小时（即时索引为 30 分钟）后会在后台重新读取。任何内容都不会离开电脑。",
         ],
     ),
     (
@@ -3850,6 +6424,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Padrão",
+        [
+            "Par défaut",
+            "Standard",
+            "Predefinito",
+            "По умолчанию",
+            "既定",
+            "默认",
+        ],
+    ),
+    (
+        "Padrão para excluir, como *.tmp",
+        [
+            "Motif à exclure, comme *.tmp",
+            "Muster zum Ausschließen, z. B. *.tmp",
+            "Modello da escludere, come *.tmp",
+            "Шаблон для исключения, например *.tmp",
+            "除外するパターン (例: *.tmp)",
+            "要排除的模式，例如 *.tmp",
+        ],
+    ),
+    (
         "Painel anterior",
         [
             "Volet précédent",
@@ -3872,6 +6468,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Paleta",
+        [
+            "Palette",
+            "Palette",
+            "Tavolozza",
+            "Палитра",
+            "パレット",
+            "调色板",
+        ],
+    ),
+    (
+        "Paleta de comandos",
+        [
+            "Palette de commandes",
+            "Befehlspalette",
+            "Palette dei comandi",
+            "Палитра команд",
+            "コマンドパレット",
+            "命令面板",
+        ],
+    ),
+    (
         "Para onde Ctrl+\\ divide a janela.",
         [
             "Dans quel sens Ctrl+\\ divise la fenêtre.",
@@ -3891,6 +6509,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Папка",
             "フォルダー",
             "文件夹",
+        ],
+    ),
+    (
+        "Pasta de trabalho",
+        [
+            "Dossier de travail",
+            "Arbeitsverzeichnis",
+            "Cartella di lavoro",
+            "Рабочая папка",
+            "作業ディレクトリ",
+            "工作目录",
+        ],
+    ),
+    (
+        "Pasta não encontrada",
+        [
+            "Dossier introuvable",
+            "Ordner nicht gefunden",
+            "Cartella non trovata",
+            "Папка не найдена",
+            "フォルダーが見つかりません",
+            "找不到文件夹",
         ],
     ),
     (
@@ -3960,6 +6600,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pastas e filtros",
+        [
+            "Dossiers et filtres",
+            "Ordner und Filter",
+            "Cartelle e filtri",
+            "Папки и фильтры",
+            "フォルダーとフィルター",
+            "文件夹和筛选",
+        ],
+    ),
+    (
+        "Pastas favoritas",
+        [
+            "Dossiers favoris",
+            "Lieblingsordner",
+            "Cartelle preferite",
+            "Избранные папки",
+            "お気に入りフォルダ",
+            "常用目录",
+        ],
+    ),
+    (
+        "Pastas pelo nome",
+        [
+            "Dossiers par nom",
+            "Ordner nach Name",
+            "Cartelle per nome",
+            "Папки по имени",
+            "フォルダーを名前順",
+            "文件夹按名称",
+        ],
+    ),
+    (
         "Pastas primeiro, depois arquivos",
         [
             "Dossiers d'abord, puis fichiers",
@@ -3968,6 +6641,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Сначала папки, потом файлы",
             "フォルダーを先に、次にファイル",
             "先文件夹，后文件",
+        ],
+    ),
+    (
+        "Pastas recentes",
+        [
+            "Dossiers récents",
+            "Zuletzt verwendete Ordner",
+            "Cartelle recenti",
+            "Недавние папки",
+            "最近使ったフォルダー",
+            "最近访问",
         ],
     ),
     (
@@ -4015,6 +6699,43 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pausado",
+        [
+            "En pause",
+            "Pausiert",
+            "In pausa",
+            "На паузе",
+            "一時停止中",
+            "已暂停",
+        ],
+    ),
+    (
+        "Pausar",
+        [
+            "Mettre en pause",
+            "Pausieren",
+            "Pausa",
+            "Пауза",
+            "一時停止",
+            "暂停",
+        ],
+    ),
+    (
+        "Pedindo para reconstruir o índice…",
+        [
+            "Demande de reconstruction de l’index…",
+            "Index wird neu erstellt…",
+            "Richiesta ricostruzione indice…",
+            "Запрашивается перестроение индекса…",
+            "インデックスの再構築を要求中…",
+            "正在请求重建索引…",
+        ],
+    ),
+    (
+        "Pequeno",
+        ["Petit", "Klein", "Piccolo", "Малый", "小", "小"],
+    ),
+    (
         "Pequenos (16 KB a 1 MB)",
         [
             "Petits (16 Ko à 1 Mo)",
@@ -4024,6 +6745,76 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "小 (16 KB～1 MB)",
             "小(16 KB 到 1 MB)",
         ],
+    ),
+    (
+        "Perguntar antes de apagar para sempre. Desligado, a exclusão permanente acontece na hora.",
+        [
+            "Demander avant de supprimer pour de bon. Désactivé, la suppression définitive se fait aussitôt.",
+            "Vor dem endgültigen Löschen fragen. Ausgeschaltet wird sofort gelöscht.",
+            "Chiedi prima di eliminare definitivamente. Disattivato, l'eliminazione avviene subito.",
+            "Спрашивать перед окончательным удалением. Если выключено, удаление выполняется сразу.",
+            "完全に削除する前に確認します。オフにすると即座に削除します。",
+            "永久删除前询问。关闭后立即永久删除。",
+        ],
+    ),
+    (
+        "Perguntar sempre",
+        [
+            "Toujours demander",
+            "Immer fragen",
+            "Chiedi sempre",
+            "Всегда спрашивать",
+            "毎回確認する",
+            "每次询问",
+        ],
+    ),
+    (
+        "Personalizada",
+        [
+            "Personnalisée",
+            "Eigene",
+            "Personalizzato",
+            "Свой цвет",
+            "カスタム",
+            "自定义",
+        ],
+    ),
+    (
+        "Personalizado",
+        [
+            "Personnalisé",
+            "Benutzerdefiniert",
+            "Personalizzato",
+            "Настраиваемое",
+            "カスタム",
+            "自定义",
+        ],
+    ),
+    (
+        "Pesquisar no computador",
+        [
+            "Rechercher sur l'ordinateur",
+            "Computer durchsuchen",
+            "Cerca nel computer",
+            "Поиск по компьютеру",
+            "コンピューターを検索",
+            "搜索计算机",
+        ],
+    ),
+    (
+        "Pessoa",
+        [
+            "Personne",
+            "Person",
+            "Persona",
+            "Пользователь",
+            "ユーザー",
+            "个人",
+        ],
+    ),
+    (
+        "Pessoal",
+        ["Personnel", "Privat", "Personale", "Личное", "個人", "个人"],
     ),
     (
         "Por cima",
@@ -4038,6 +6829,72 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Поверх списка, не сдвигая его, или сдвигая список, чтобы освободить место и ничего не закрывать.",
             "リストの上に重ねて動かさないか、リストを押しのけて場所を空け、何も隠さないか。",
             "覆盖在列表上而不移动它，或推开列表腾出空间，不遮挡任何内容。",
+        ],
+    ),
+    (
+        "Por tamanho",
+        [
+            "Par taille",
+            "Nach Größe",
+            "Per dimensione",
+            "По размеру",
+            "サイズ順",
+            "按大小",
+        ],
+    ),
+    (
+        "Por tamanho pinta cada bloco pela faixa em que ele cai; por tipo pinta pelo que ele contém.",
+        [
+            "Par taille colore chaque bloc selon sa tranche ; par type, selon son contenu.",
+            "Nach Größe färbt jeden Block nach seinem Bereich; nach Typ nach seinem Inhalt.",
+            "Per dimensione colora ogni blocco in base alla fascia; per tipo in base a ciò che contiene.",
+            "По размеру красит блок по его диапазону; по типу — по содержимому.",
+            "サイズは各ブロックを範囲で塗り分け、種類は中身で塗り分けます。",
+            "按大小依据方块所在的区间上色；按类型依据内容上色。",
+        ],
+    ),
+    (
+        "Por tipo",
+        [
+            "Par type",
+            "Nach Typ",
+            "Per tipo",
+            "По типу",
+            "種類順",
+            "按类型",
+        ],
+    ),
+    (
+        "Posição do menu de favoritos",
+        [
+            "Position du menu des favoris",
+            "Position des Favoritenmenüs",
+            "Posizione del menu dei preferiti",
+            "Положение меню избранного",
+            "お気に入りメニューの位置",
+            "收藏夹菜单位置",
+        ],
+    ),
+    (
+        "Prateleira",
+        [
+            "Étagère",
+            "Ablage",
+            "Scaffale",
+            "Полка",
+            "シェルフ",
+            "暂存架",
+        ],
+    ),
+    (
+        "Prateleira limpa.",
+        [
+            "Étagère vidée.",
+            "Ablage geleert.",
+            "Scaffale svuotato.",
+            "Полка очищена.",
+            "シェルフを空にしました。",
+            "暂存架已清空。",
         ],
     ),
     (
@@ -4129,6 +6986,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Procurar…",
+        [
+            "Parcourir…",
+            "Durchsuchen…",
+            "Sfoglia…",
+            "Обзор…",
+            "参照…",
+            "浏览…",
+        ],
+    ),
+    (
         "Programas",
         [
             "Programmes",
@@ -4140,6 +7008,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Projeto do After Effects",
+        [
+            "Projet After Effects",
+            "After-Effects-Projekt",
+            "Progetto di After Effects",
+            "Проект After Effects",
+            "After Effects プロジェクト",
+            "After Effects 项目",
+        ],
+    ),
+    (
+        "Projeto do Premiere Pro",
+        [
+            "Projet Premiere Pro",
+            "Premiere-Pro-Projekt",
+            "Progetto di Premiere Pro",
+            "Проект Premiere Pro",
+            "Premiere Pro プロジェクト",
+            "Premiere Pro 项目",
+        ],
+    ),
+    (
+        "Projetos",
+        [
+            "Projets",
+            "Projekte",
+            "Progetti",
+            "Проекты",
+            "プロジェクト",
+            "项目",
+        ],
+    ),
+    (
         "Prompt de Comando",
         [
             "Invite de commandes",
@@ -4148,6 +7049,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Командная строка",
             "コマンド プロンプト",
             "命令提示符",
+        ],
+    ),
+    (
+        "Propriedades",
+        [
+            "Propriétés",
+            "Eigenschaften",
+            "Proprietà",
+            "Свойства",
+            "プロパティ",
+            "属性",
+        ],
+    ),
+    (
+        "Propriedades da pasta",
+        [
+            "Propriétés du dossier",
+            "Ordnereigenschaften",
+            "Proprietà cartella",
+            "Свойства папки",
+            "フォルダーのプロパティ",
+            "属性（当前文件夹）",
+        ],
+    ),
+    (
+        "Próxima aba",
+        [
+            "Onglet suivant",
+            "Nächster Tab",
+            "Scheda successiva",
+            "Следующая вкладка",
+            "次のタブ",
+            "下一个标签",
         ],
     ),
     (
@@ -4177,6 +7111,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Quadro",
+        [
+            "Tableau",
+            "Kanban-Tafel",
+            "Bacheca",
+            "Доска",
+            "ボード",
+            "看板",
+        ],
+    ),
+    (
+        "Quais unidades, pastas e nomes a busca em todo o computador encontra.",
+        [
+            "Quels disques, dossiers et noms la recherche dans tout l'ordinateur trouve.",
+            "Welche Laufwerke, Ordner und Namen die Suche im ganzen Computer findet.",
+            "Quali unità, cartelle e nomi trova la ricerca in tutto il computer.",
+            "Какие диски, папки и имена находит поиск по всему компьютеру.",
+            "コンピューター全体の検索で見つかるドライブ、フォルダー、名前。",
+            "整台电脑搜索会找到哪些驱动器、文件夹和名称。",
+        ],
+    ),
+    (
         "Qualquer letra",
         [
             "N'importe quelle lettre",
@@ -4185,6 +7141,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Любая буква",
             "任意の文字",
             "任意字母",
+        ],
+    ),
+    (
+        "Quando o programa já está aberto",
+        [
+            "Lorsque le programme est déjà ouvert",
+            "Wenn das Programm bereits läuft",
+            "Quando il programma è già aperto",
+            "Когда программа уже запущена",
+            "プログラムが既に開いている場合",
+            "当程序已经打开时",
         ],
     ),
     (
@@ -4247,6 +7214,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Recentes",
+        [
+            "Récents",
+            "Zuletzt verwendet",
+            "Recenti",
+            "Недавние",
+            "最近使用",
+            "最近使用",
+        ],
+    ),
+    (
         "Recortar",
         [
             "Couper",
@@ -4255,6 +7233,65 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Вырезать",
             "切り取り",
             "剪切",
+        ],
+    ),
+    (
+        "Rede",
+        ["Réseau", "Netzwerk", "Rete", "Сеть", "ネットワーク", "网络"],
+    ),
+    (
+        "Refazer",
+        [
+            "Rétablir",
+            "Wiederholen",
+            "Ripeti",
+            "Повторить",
+            "やり直す",
+            "重做",
+        ],
+    ),
+    (
+        "Refazer: {action}",
+        [
+            "Rétablir : {action}",
+            "Wiederholen: {action}",
+            "Ripeti: {action}",
+            "Повторить: {action}",
+            "{action} をやり直す",
+            "重做：{action}",
+        ],
+    ),
+    (
+        "Refeito: {action}",
+        [
+            "Rétabli : {action}",
+            "Wiederholt: {action}",
+            "Ripetuto: {action}",
+            "Повторено: {action}",
+            "{action} をやり直しました",
+            "已重做：{action}",
+        ],
+    ),
+    (
+        "Registrado",
+        [
+            "Enregistré",
+            "Registriert",
+            "Registrata",
+            "Зарегистрировано",
+            "登録済み",
+            "已注册",
+        ],
+    ),
+    (
+        "Regras de cor por tipo de arquivo",
+        [
+            "Règles de couleur par type de fichier",
+            "Farbregeln nach Dateityp",
+            "Regole colore per tipo di file",
+            "Цветовые правила по типу файла",
+            "ファイルの種類ごとの色ルール",
+            "文件类型颜色规则",
         ],
     ),
     (
@@ -4269,91 +7306,40 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "{n} 个索引条目，正在重建",
+        "Remover",
+        ["Retirer", "Entfernen", "Rimuovi", "Убрать", "削除", "移除"],
+    ),
+    (
+        "Remover das pastas favoritas",
         [
-            "{n} éléments indexés, reconstruction en cours",
-            "{n} indexierte Einträge, Neuaufbau läuft",
-            "{n} voci indicizzate, ricostruzione in corso",
-            "{n} записей в индексе, перестроение",
-            "{n} 件をインデックス済み、再構築中",
-            "{n} 个索引条目，正在重建",
+            "Retirer des dossiers favoris",
+            "Aus Lieblingsordnern entfernen",
+            "Rimuovi dalle cartelle preferite",
+            "Убрать из избранных папок",
+            "お気に入りフォルダから削除",
+            "从常用目录移除",
         ],
     ),
     (
-        "{n} 个索引条目，已就绪",
+        "Remover do espaço de trabalho",
         [
-            "{n} éléments indexés, prêt",
-            "{n} indexierte Einträge, bereit",
-            "{n} voci indicizzate, pronto",
-            "{n} записей в индексе, готово",
-            "{n} 件をインデックス済み、準備完了",
-            "{n} 个索引条目，已就绪",
+            "Retirer de l'espace de travail",
+            "Aus dem Arbeitsbereich entfernen",
+            "Rimuovi dallo spazio di lavoro",
+            "Убрать из рабочего пространства",
+            "ワークスペースから削除",
+            "从工作空间移除",
         ],
     ),
     (
-        "索引服务正在建立索引…",
+        "Remover dos locais de rede",
         [
-            "Le service d’indexation crée l’index…",
-            "Der Indizierungsdienst erstellt den Index…",
-            "Il servizio di indicizzazione sta creando l’indice…",
-            "Служба индексации создаёт индекс…",
-            "インデックスサービスが作成中…",
-            "索引服务正在建立索引…",
-        ],
-    ),
-    (
-        "无法读取索引服务状态：",
-        [
-            "Impossible de lire l’état du service d’indexation :",
-            "Der Status des Indizierungsdienstes konnte nicht gelesen werden:",
-            "Impossibile leggere lo stato del servizio di indicizzazione:",
-            "Не удалось прочитать состояние службы индексации:",
-            "インデックスサービスの状態を読み取れませんでした:",
-            "无法读取索引服务状态：",
-        ],
-    ),
-    (
-        "当前索引服务版本不支持数量查询，请更新索引服务。",
-        [
-            "Cette version du service ne fournit pas le nombre d’éléments. Mettez le service à jour.",
-            "Diese Dienstversion kann keine Anzahl melden. Aktualisieren Sie den Indizierungsdienst.",
-            "Questa versione del servizio non comunica il numero. Aggiorna il servizio.",
-            "Эта версия службы не сообщает количество. Обновите службу индексации.",
-            "このインデックスサービスは件数を報告できません。サービスを更新してください。",
-            "当前索引服务版本不支持数量查询，请更新索引服务。",
-        ],
-    ),
-    (
-        "Pedindo para reconstruir o índice…",
-        [
-            "Demande de reconstruction de l’index…",
-            "Index wird neu erstellt…",
-            "Richiesta ricostruzione indice…",
-            "Запрашивается перестроение индекса…",
-            "インデックスの再構築を要求中…",
-            "正在请求重建索引…",
-        ],
-    ),
-    (
-        "O serviço de indexação aceitou o pedido.",
-        [
-            "Le service d’indexation a accepté la demande.",
-            "Der Indizierungsdienst hat die Anfrage angenommen.",
-            "Il servizio di indicizzazione ha accettato la richiesta.",
-            "Служба индексации приняла запрос.",
-            "インデックスサービスが要求を受け付けました。",
-            "索引服务已接受重建请求",
-        ],
-    ),
-    (
-        "Não foi possível pedir a reconstrução do índice:",
-        [
-            "Impossible de demander la reconstruction de l’index :",
-            "Der Neuaufbau des Index konnte nicht angefordert werden:",
-            "Impossibile richiedere la ricostruzione dell’indice:",
-            "Не удалось запросить перестроение индекса:",
-            "インデックスの再構築を要求できませんでした:",
-            "无法请求重建索引：",
+            "Retirer des emplacements réseau",
+            "Aus den Netzwerkadressen entfernen",
+            "Rimuovi dai percorsi di rete",
+            "Убрать из сетевых расположений",
+            "ネットワークの場所から削除",
+            "从网络位置中移除",
         ],
     ),
     (
@@ -4365,6 +7351,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Удалить сочетание",
             "ショートカットを削除",
             "删除快捷键",
+        ],
+    ),
+    (
+        "Removido da prateleira: {name}",
+        [
+            "Retiré de l'étagère : {name}",
+            "Aus der Ablage entfernt: {name}",
+            "Rimosso dallo scaffale: {name}",
+            "Убрано с полки: {name}",
+            "シェルフから削除しました: {name}",
+            "已从暂存架移除：{name}",
+        ],
+    ),
+    (
+        "Renomeado",
+        [
+            "Renommé",
+            "Umbenannt",
+            "Rinominato",
+            "Переименован",
+            "名前変更",
+            "已重命名",
         ],
     ),
     (
@@ -4390,6 +7398,50 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Renomear em lote",
+        [
+            "Renommer en lot",
+            "Stapelweise umbenennen",
+            "Rinomina in blocco",
+            "Пакетное переименование",
+            "一括名前変更",
+            "批量重命名",
+        ],
+    ),
+    (
+        "Renomeação",
+        [
+            "Renommage",
+            "Umbenennung",
+            "Rinomina",
+            "Переименование",
+            "名前の変更",
+            "重命名",
+        ],
+    ),
+    (
+        "Restaurado: {name}",
+        [
+            "Restauré : {name}",
+            "Wiederhergestellt: {name}",
+            "Ripristinato: {name}",
+            "Восстановлено: {name}",
+            "{name} を復元しました",
+            "已还原：{name}",
+        ],
+    ),
+    (
+        "Restaurar",
+        [
+            "Restaurer",
+            "Wiederherstellen",
+            "Ripristina",
+            "Восстановить",
+            "復元",
+            "还原",
+        ],
+    ),
+    (
         "Restaurar padrão",
         [
             "Restaurer les valeurs par défaut",
@@ -4409,6 +7461,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Восстановить все",
             "すべて元に戻す",
             "全部恢复",
+        ],
+    ),
+    (
+        "Revogar confiança",
+        [
+            "Révoquer la confiance",
+            "Vertrauen entziehen",
+            "Revoca la fiducia",
+            "Отозвать доверие",
+            "信頼を取り消す",
+            "撤销信任",
         ],
     ),
     (
@@ -4435,6 +7498,124 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Rapide", "Schnell", "Veloce", "Быстрая", "速い", "快"],
     ),
     (
+        "Sair",
+        ["Quitter", "Beenden", "Esci", "Выход", "終了", "退出"],
+    ),
+    (
+        "Sair do LumaFiles",
+        [
+            "Quitter LumaFiles",
+            "LumaFiles beenden",
+            "Esci da LumaFiles",
+            "Выйти из LumaFiles",
+            "LumaFiles を終了",
+            "退出 LumaFiles",
+        ],
+    ),
+    (
+        "Salvar",
+        [
+            "Enregistrer",
+            "Speichern",
+            "Salva",
+            "Сохранить",
+            "保存",
+            "保存",
+        ],
+    ),
+    (
+        "Salvar (Ctrl+S)",
+        [
+            "Enregistrer (Ctrl+S)",
+            "Speichern (Strg+S)",
+            "Salva (Ctrl+S)",
+            "Сохранить (Ctrl+S)",
+            "保存 (Ctrl+S)",
+            "保存 (Ctrl+S)",
+        ],
+    ),
+    (
+        "Salvar cores",
+        [
+            "Enregistrer les couleurs",
+            "Farben speichern",
+            "Salva colori",
+            "Сохранить цвета",
+            "色を保存",
+            "保存颜色",
+        ],
+    ),
+    (
+        "Salvar lista",
+        [
+            "Enregistrer la liste",
+            "Liste speichern",
+            "Salva elenco",
+            "Сохранить список",
+            "リストを保存",
+            "保存列表",
+        ],
+    ),
+    (
+        "Salvar regras de cor",
+        [
+            "Enregistrer les règles de couleur",
+            "Farbregeln speichern",
+            "Salva regole colore",
+            "Сохранить цветовые правила",
+            "色ルールを保存",
+            "保存颜色规则",
+        ],
+    ),
+    (
+        "Salvo: {name}",
+        [
+            "Enregistré : {name}",
+            "Gespeichert: {name}",
+            "Salvato: {name}",
+            "Сохранено: {name}",
+            "保存しました: {name}",
+            "已保存：{name}",
+        ],
+    ),
+    (
+        "Script",
+        ["Script", "Skript", "Script", "Скрипт", "スクリプト", "脚本"],
+    ),
+    (
+        "Seguir a cor do espaço de trabalho",
+        [
+            "Suivre la couleur de l’espace de travail",
+            "Arbeitsbereichsfarbe verwenden",
+            "Segui il colore dell’area di lavoro",
+            "Использовать цвет рабочего пространства",
+            "ワークスペースの色に合わせる",
+            "跟随工作空间颜色",
+        ],
+    ),
+    (
+        "Seguir a regra de cor do tipo de arquivo",
+        [
+            "Suivre la règle de couleur du type de fichier",
+            "Farbregel des Dateityps folgen",
+            "Segui la regola colore del tipo di file",
+            "Следовать правилу цвета типа файла",
+            "ファイル種類の色ルールに従う",
+            "遵循文件类型颜色规则",
+        ],
+    ),
+    (
+        "Selecionar os de mesma extensão",
+        [
+            "Sélectionner les fichiers de même extension",
+            "Dateien mit gleicher Erweiterung auswählen",
+            "Seleziona i file con la stessa estensione",
+            "Выбрать файлы с тем же расширением",
+            "同じ拡張子のファイルを選択",
+            "选择相同扩展名的文件",
+        ],
+    ),
+    (
         "Selecionar tudo",
         [
             "Tout sélectionner",
@@ -4443,6 +7624,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Выделить всё",
             "すべて選択",
             "全选",
+        ],
+    ),
+    (
+        "Selecione um arquivo para calcular o hash.",
+        [
+            "Sélectionnez un fichier pour calculer son empreinte.",
+            "Wählen Sie eine Datei, um ihren Hash zu berechnen.",
+            "Seleziona un file per calcolare l'hash.",
+            "Выберите файл, чтобы вычислить его хеш.",
+            "ハッシュを計算するファイルを選択してください。",
+            "请选择要计算哈希的文件。",
+        ],
+    ),
+    (
+        "Selecione um item para editar.",
+        [
+            "Sélectionnez un élément à modifier.",
+            "Wählen Sie einen Eintrag zum Bearbeiten.",
+            "Seleziona un elemento da modificare.",
+            "Выберите элемент для изменения.",
+            "編集する項目を選択してください。",
+            "选择要编辑的条目。",
+        ],
+    ),
+    (
+        "Selecione um item para enviar à prateleira.",
+        [
+            "Sélectionnez un élément à envoyer vers l'étagère.",
+            "Wählen Sie ein Element für die Ablage aus.",
+            "Seleziona un elemento da inviare allo scaffale.",
+            "Выберите элемент, чтобы отправить его на полку.",
+            "シェルフに送る項目を選択してください。",
+            "请选择要发送到暂存架的项。",
         ],
     ),
     (
@@ -4469,6 +7683,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     ),
     ("Sem", ["Aucun", "Ohne", "Nessuna", "Без", "なし", "无"]),
     (
+        "Sem armazenamento: a confirmação vale até fechar o programa.",
+        [
+            "Sans stockage : la confirmation vaut jusqu’à la fermeture du programme.",
+            "Ohne Speicher: Die Bestätigung gilt bis zum Schließen des Programms.",
+            "Senza archiviazione: la conferma vale fino alla chiusura del programma.",
+            "Без хранилища: подтверждение действует до закрытия программы.",
+            "保存領域がないため、確認はプログラムを終了するまで有効です。",
+            "无存储：确认在关闭程序前有效。",
+        ],
+    ),
+    (
         "Sem data",
         [
             "Sans date",
@@ -4491,6 +7716,98 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Sem resposta do índice:",
+        [
+            "Pas de réponse de l'index :",
+            "Keine Antwort vom Index:",
+            "Nessuna risposta dall'indice:",
+            "Нет ответа от индекса:",
+            "インデックスから応答がありません:",
+            "索引没有响应：",
+        ],
+    ),
+    (
+        "Sempre visível",
+        [
+            "Toujours",
+            "Immer",
+            "Sempre",
+            "Всегда",
+            "常に表示",
+            "始终显示",
+        ],
+    ),
+    (
+        "Sempre visível, só enquanto a janela está oculta, ou nunca.",
+        [
+            "Toujours, seulement quand la fenêtre est masquée, ou jamais.",
+            "Immer, nur während das Fenster ausgeblendet ist, oder nie.",
+            "Sempre, solo mentre la finestra è nascosta, oppure mai.",
+            "Всегда, только когда окно скрыто, или никогда.",
+            "常に表示、ウィンドウが隠れているときだけ、または表示しない。",
+            "始终显示、仅窗口隐藏时显示，或不显示。",
+        ],
+    ),
+    (
+        "Separe com ponto e vírgula, como *.docx; *.pdf. Vazio inclui todos os arquivos. Aperte Enter para salvar.",
+        [
+            "Séparez avec des points-virgules, comme *.docx; *.pdf. Vide inclut tous les fichiers. Appuyez sur Entrée pour enregistrer.",
+            "Mit Semikolons trennen, etwa *.docx; *.pdf. Leer schließt alle Dateien ein. Zum Speichern Enter drücken.",
+            "Separa con punti e virgola, come *.docx; *.pdf. Vuoto include tutti i file. Premi Invio per salvare.",
+            "Разделяйте точками с запятой, например *.docx; *.pdf. Пустое поле включает все файлы. Нажмите Enter, чтобы сохранить.",
+            "*.docx; *.pdf のようにセミコロンで区切ります。空欄はすべてのファイルを含みます。Enter キーで保存します。",
+            "用分号分隔，例如 *.docx; *.pdf。留空则包含所有文件。按 Enter 保存。",
+        ],
+    ),
+    (
+        "Separe com ponto e vírgula, como *.tmp; *~. Aperte Enter para salvar.",
+        [
+            "Séparez avec des points-virgules, comme *.tmp; *~. Appuyez sur Entrée pour enregistrer.",
+            "Mit Semikolons trennen, etwa *.tmp; *~. Zum Speichern Enter drücken.",
+            "Separa con punti e virgola, come *.tmp; *~. Premi Invio per salvare.",
+            "Разделяйте точками с запятой, например *.tmp; *~. Нажмите Enter, чтобы сохранить.",
+            "*.tmp; *~ のようにセミコロンで区切ります。Enter キーで保存します。",
+            "用分号分隔，例如 *.tmp; *~。按 Enter 保存。",
+        ],
+    ),
+    (
+        "Sequências",
+        [
+            "Séquences",
+            "Sequenzen",
+            "Sequenze",
+            "Эпизоды",
+            "シーケンス",
+            "序列",
+        ],
+    ),
+    (
+        "Shell",
+        ["Shell", "Shell", "Shell", "Оболочка", "シェル", "Shell"],
+    ),
+    (
+        "Simples",
+        [
+            "Simple",
+            "Einfach",
+            "Semplice",
+            "Простое",
+            "シンプル",
+            "精简",
+        ],
+    ),
+    (
+        "Sob o cursor",
+        [
+            "Sous le curseur",
+            "Unter dem Zeiger",
+            "Sotto il cursore",
+            "Под курсором",
+            "カーソル位置",
+            "跟随光标",
+        ],
+    ),
+    (
         "Sobre",
         [
             "À propos",
@@ -4502,8 +7819,52 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Solte mais para dentro",
+        [
+            "Relâchez plus à l'intérieur",
+            "Weiter innen loslassen",
+            "Rilascia più all'interno",
+            "Отпустите дальше от края",
+            "もっと内側で離してください",
+            "再往里一点松开",
+        ],
+    ),
+    (
+        "Somente leitura",
+        [
+            "Lecture seule",
+            "Nur lesen",
+            "Sola lettura",
+            "Только чтение",
+            "読み取り専用",
+            "只读",
+        ],
+    ),
+    (
+        "Standard",
+        [
+            "Standard",
+            "Standard",
+            "Standard",
+            "Стандартное",
+            "標準",
+            "标准",
+        ],
+    ),
+    (
         "Suave",
         ["Fluide", "Weich", "Fluida", "Плавная", "なめらか", "平滑"],
+    ),
+    (
+        "Suba ou desça para escolher",
+        [
+            "Montez ou descendez pour choisir",
+            "Nach oben oder unten bewegen zum Auswählen",
+            "Sali o scendi per scegliere",
+            "Двигайте вверх или вниз, чтобы выбрать",
+            "上下に動かして選択",
+            "上下移动以选择",
+        ],
     ),
     (
         "Subir para a pasta de cima",
@@ -4514,6 +7875,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Перейти в родительскую папку",
             "親フォルダーへ",
             "转到上一级文件夹",
+        ],
+    ),
+    (
+        "Subir um nível",
+        [
+            "Monter d'un niveau",
+            "Eine Ebene höher",
+            "Sali di un livello",
+            "На уровень выше",
+            "1 つ上の階層へ",
+            "向上一级",
+        ],
+    ),
+    (
+        "Submenu",
+        [
+            "Sous-menu",
+            "Untermenü",
+            "Sottomenu",
+            "Подменю",
+            "サブメニュー",
+            "子菜单",
         ],
     ),
     (
@@ -4528,6 +7911,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Superfície",
+        [
+            "Surface",
+            "Oberfläche",
+            "Superficie",
+            "Поверхность",
+            "場所",
+            "位置",
+        ],
+    ),
+    (
         "Só FBX binário é suportado (este parece ser FBX em texto)",
         [
             "Seul le FBX binaire est pris en charge (celui-ci semble être du FBX texte)",
@@ -4539,8 +7933,111 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Só em segundo plano",
+        [
+            "Seulement en arrière-plan",
+            "Nur im Hintergrund",
+            "Solo in background",
+            "Только в фоне",
+            "バックグラウンドのみ",
+            "仅后台运行时",
+        ],
+    ),
+    (
+        "Só na nuvem",
+        [
+            "Uniquement dans le cloud",
+            "Nur in der Cloud",
+            "Solo nel cloud",
+            "Только в облаке",
+            "クラウドのみ",
+            "仅在云端",
+        ],
+    ),
+    (
+        "Só o nome pode ser alterado aqui; edite os outros campos na página de configurações.",
+        [
+            "Seul le nom peut être modifié ici ; modifiez les autres champs dans la page de configuration.",
+            "Hier kann nur der Name geändert werden; die anderen Felder werden auf der Einstellungsseite bearbeitet.",
+            "Qui si può cambiare solo il nome; modifica gli altri campi nella pagina delle impostazioni.",
+            "Здесь можно изменить только имя; остальные поля изменяются на странице настроек.",
+            "ここでは名前だけを変更できます。その他の項目は設定ページで編集してください。",
+            "此处只能修改名称；其他字段请在设置页面中编辑。",
+        ],
+    ),
+    (
+        "Tags",
+        ["Étiquettes", "Tags", "Tag", "Теги", "タグ", "标签"],
+    ),
+    (
         "Tamanho",
         ["Taille", "Größe", "Dimensione", "Размер", "サイズ", "大小"],
+    ),
+    (
+        "Tamanho (GB), do maior para o menor",
+        [
+            "Taille (Go), du plus grand au plus petit",
+            "Größe (GB), absteigend",
+            "Dimensione (GB), dalla più grande",
+            "Размер (ГБ), по убыванию",
+            "サイズ (GB)、大きい順",
+            "大小 (GB)，从大到小",
+        ],
+    ),
+    (
+        "Tamanho da barra de saltos",
+        [
+            "Taille de la barre de sauts",
+            "Größe der Sprungleiste",
+            "Dimensione della barra dei salti",
+            "Размер панели переходов",
+            "ジャンプバーのサイズ",
+            "跳转条大小",
+        ],
+    ),
+    (
+        "Tamanho da célula",
+        [
+            "Taille des cellules",
+            "Zellengröße",
+            "Dimensione cella",
+            "Размер ячейки",
+            "セルのサイズ",
+            "单元格大小",
+        ],
+    ),
+    (
+        "Tamanho do ícone",
+        [
+            "Taille des icônes",
+            "Symbolgröße",
+            "Dimensione icona",
+            "Размер значка",
+            "アイコンのサイズ",
+            "图标大小",
+        ],
+    ),
+    (
+        "Também dá para puxar uma borda da lista e soltar na bolha do painel.",
+        [
+            "Vous pouvez aussi tirer un bord de la liste et relâcher sur la bulle du panneau.",
+            "Sie können auch einen Rand der Liste ziehen und auf der Blase des Panels loslassen.",
+            "Puoi anche tirare un bordo dell'elenco e rilasciare sulla bolla del pannello.",
+            "Можно также потянуть край списка и отпустить на пузыре панели.",
+            "一覧の端を引っ張り、パネルのバブルで離すこともできます。",
+            "也可以拉动列表的边缘，在面板的气泡上松开。",
+        ],
+    ),
+    (
+        "Tecla não suportada como atalho global.",
+        [
+            "Cette touche ne peut pas être un raccourci global.",
+            "Diese Taste kann kein globaler Kurzbefehl sein.",
+            "Questo tasto non può essere una scorciatoia globale.",
+            "Эта клавиша не подходит для глобального сочетания.",
+            "このキーはグローバルショートカットに使えません。",
+            "该按键无法用作全局快捷键。",
+        ],
     ),
     (
         "Tela de boas-vindas",
@@ -4595,6 +8092,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Terminal",
+        [
+            "Terminal",
+            "Terminal",
+            "Terminale",
+            "Терминал",
+            "ターミナル",
+            "终端",
+        ],
+    ),
+    (
         "Terminal encerrado — Enter abre outro",
         [
             "Terminal fermé — Entrée en ouvre un autre",
@@ -4605,7 +8113,29 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "终端已退出 — 按 Enter 打开新的",
         ],
     ),
+    (
+        "Teste de velocidade",
+        [
+            "Test de vitesse",
+            "Geschwindigkeitstest",
+            "Test di velocità",
+            "Тест скорости",
+            "速度テスト",
+            "速度测试",
+        ],
+    ),
     ("Tipo", ["Type", "Typ", "Tipo", "Тип", "種類", "类型"]),
+    (
+        "Tipo não suportado",
+        [
+            "Type non pris en charge",
+            "Nicht unterstützter Typ",
+            "Tipo non supportato",
+            "Неподдерживаемый тип",
+            "未対応の種類",
+            "不支持的类型",
+        ],
+    ),
     (
         "Tipo:",
         ["Type :", "Typ:", "Tipo:", "Тип:", "種類:", "类型："],
@@ -4644,6 +8174,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Todos os atalhos",
+        [
+            "Tous les raccourcis",
+            "Alle Tastenkürzel",
+            "Tutte le scorciatoie",
+            "Все сочетания клавиш",
+            "すべてのショートカット",
+            "全部快捷键",
+        ],
+    ),
+    (
         "Todos os atalhos voltaram ao padrão.",
         [
             "Tous les raccourcis sont revenus par défaut.",
@@ -4655,6 +8196,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Trabalho",
+        ["Travail", "Arbeit", "Lavoro", "Работа", "仕事", "工作"],
+    ),
+    (
         "Troca o arquivo pelo padrão; o atual fica guardado ao lado.",
         [
             "Remplace le fichier par celui par défaut ; l'actuel est conservé à côté.",
@@ -4663,6 +8208,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Заменяет файл настроек стандартным; текущий сохраняется рядом.",
             "ファイルを既定のものに置き換えます。現在のファイルは隣に保存されます。",
             "用默认文件替换当前文件；当前文件会保存在旁边。",
+        ],
+    ),
+    (
+        "Trocar os painéis de lugar",
+        [
+            "Échanger les deux volets",
+            "Die beiden Bereiche vertauschen",
+            "Scambia i due pannelli",
+            "Поменять панели местами",
+            "左右のペインを入れ替える",
+            "左右栏互换",
         ],
     ),
     ("Tudo", ["Tout", "Alle", "Tutto", "Все", "すべて", "全部"]),
@@ -4689,6 +8245,18 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Turquesa",
+        [
+            "Turquoise",
+            "Türkis",
+            "Turchese",
+            "Бирюзовый",
+            "ターコイズ",
+            "青绿色",
+        ],
+    ),
+    ("URL", ["URL", "URL", "URL", "URL", "URL", "URL"]),
+    (
         "Um explorador de arquivos rápido para o Windows. Vamos deixá-lo do seu jeito em menos de um minuto.",
         [
             "Un explorateur de fichiers rapide pour Windows. Personnalisons-le en moins d'une minute.",
@@ -4697,6 +8265,83 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Быстрый проводник для Windows. Настроим его под вас меньше чем за минуту.",
             "Windows 向けの高速なファイルエクスプローラー。1 分もかからずに自分好みにしましょう。",
             "一款适用于 Windows 的快速文件管理器。一分钟内按你的习惯设置好。",
+        ],
+    ),
+    (
+        "Um nome de arquivo ou de pasta; a pasta sai com tudo o que há dentro. Vários separados por ponto e vírgula, como .git; .svn; temp; *.tmp.",
+        [
+            "Un nom de fichier ou de dossier ; le dossier part avec tout son contenu. Séparez-en plusieurs par des points-virgules, comme .git; .svn; temp; *.tmp.",
+            "Ein Datei- oder Ordnername; ein Ordner verschwindet mitsamt seinem Inhalt. Mehrere mit Semikolons trennen, etwa .git; .svn; temp; *.tmp.",
+            "Un nome di file o cartella; la cartella sparisce con tutto ciò che contiene. Separa più voci con punti e virgola, come .git; .svn; temp; *.tmp.",
+            "Имя файла или папки; папка исключается вместе со всем содержимым. Несколько имён разделяйте точками с запятой, например .git; .svn; temp; *.tmp.",
+            "ファイル名またはフォルダー名。フォルダーは中身ごと除外されます。複数はセミコロンで区切ります (例: .git; .svn; temp; *.tmp)。",
+            "文件名或文件夹名；文件夹会连同里面的一切一起排除。多个用分号分隔，例如 .git; .svn; temp; *.tmp。",
+        ],
+    ),
+    (
+        "Um nome ou padrão por linha",
+        [
+            "Un nom ou motif par ligne",
+            "Ein Name oder Muster pro Zeile",
+            "Un nome o modello per riga",
+            "Имя или шаблон в строке",
+            "1 行に 1 つの名前またはパターン",
+            "每行一个名称或模式",
+        ],
+    ),
+    (
+        "Um por linha. Estes nomes nunca aparecem na lista, mesmo com os arquivos ocultos à mostra; * e ? valem como curingas.",
+        [
+            "Un par ligne. Ces noms n’apparaissent jamais dans la liste, même avec les fichiers cachés affichés ; * et ? servent de jokers.",
+            "Einer pro Zeile. Diese Namen erscheinen nie in der Liste, auch nicht bei sichtbaren versteckten Dateien; * und ? sind Platzhalter.",
+            "Uno per riga. Questi nomi non compaiono mai nell'elenco, nemmeno mostrando i file nascosti; * e ? valgono come jolly.",
+            "По одному в строке. Эти имена никогда не показываются в списке, даже при показе скрытых файлов; * и ? — подстановочные знаки.",
+            "1 行に 1 つ。これらの名前は隠しファイルを表示していても一覧に出ません。* と ? はワイルドカードです。",
+            "每行一个。这些名称即使在显示隐藏文件时也不会出现在列表中；* 和 ? 作为通配符。",
+        ],
+    ),
+    (
+        "Uma alça no meio da borda de cada painel, para arrastá-lo até outro lado.",
+        [
+            "Une poignée au milieu du bord de chaque panneau, pour le faire glisser vers un autre côté.",
+            "Ein Griff in der Mitte des Rands jedes Panels, um es auf eine andere Seite zu ziehen.",
+            "Una maniglia al centro del bordo di ogni pannello, per trascinarlo su un altro lato.",
+            "Ручка посередине края каждой панели, чтобы перетащить её на другую сторону.",
+            "各パネルの端の中央にあるハンドルで、別の側へドラッグできます。",
+            "每个面板边缘中间的手柄，可将其拖到另一侧。",
+        ],
+    ),
+    (
+        "Uma faixa logo abaixo do diálogo de outro programa mostra a pasta atual e as abas abertas do LumaFiles; clicar leva o diálogo até elas, e Ctrl+G vai à pasta atual. Desligado, tudo volta ao normal.",
+        [
+            "Une bande juste sous la fenêtre d'un autre programme montre le dossier actuel et les onglets ouverts dans LumaFiles ; cliquer les y amène la fenêtre, et Ctrl+G va au dossier actuel. Désactivé, tout redevient normal.",
+            "Ein Streifen direkt unter dem Dialog eines anderen Programms zeigt den aktuellen Ordner und die in LumaFiles geöffneten Tabs; ein Klick bringt den Dialog dorthin, Strg+G geht zum aktuellen Ordner. Ausgeschaltet bleibt alles wie gewohnt.",
+            "Una striscia appena sotto la finestra di un altro programma mostra la cartella attuale e le schede aperte in LumaFiles; un clic porta la finestra lì, e Ctrl+G va alla cartella attuale. Disattivato, tutto torna come prima.",
+            "Полоса прямо под диалогом другой программы показывает текущую папку и открытые в LumaFiles вкладки; щелчок переносит диалог туда, а Ctrl+G ведёт в текущую папку. При выключении всё возвращается как было.",
+            "他のプログラムのダイアログのすぐ下に、現在のフォルダーと LumaFiles で開いているタブを表示する帯が出ます。クリックするとダイアログがその場所へ移動し、Ctrl+G で現在のフォルダーへ移動します。オフにすると元どおりになります。",
+            "对话框正下方会显示一条横条，列出当前文件夹和 LumaFiles 打开的标签；点击即可让对话框转到对应文件夹，Ctrl+G 跳到当前文件夹。关闭后一切恢复原样。",
+        ],
+    ),
+    (
+        "Uma letra colorida ao lado do nome mostra o estado do arquivo no Git ou no SVN da pasta: modificado, novo, apagado ou em conflito.",
+        [
+            "Une lettre colorée à côté du nom indique l'état du fichier dans le Git ou le SVN du dossier : modifié, nouveau, supprimé ou en conflit.",
+            "Ein farbiger Buchstabe neben dem Namen zeigt den Zustand der Datei im Git oder SVN des Ordners: geändert, neu, gelöscht oder im Konflikt.",
+            "Una lettera colorata accanto al nome mostra lo stato del file nel Git o SVN della cartella: modificato, nuovo, eliminato o in conflitto.",
+            "Цветная буква рядом с именем показывает состояние файла в Git или SVN папки: изменён, новый, удалён или конфликт.",
+            "名前の横の色付きの文字は、フォルダーの Git または SVN での状態（変更・新規・削除・競合）を示します。",
+            "名称旁的彩色字母显示文件在所在文件夹的 Git 或 SVN 中的状态：已修改、新增、已删除或冲突。",
+        ],
+    ),
+    (
+        "Uma marca ao lado do nome mostra se o arquivo está só na nuvem ou fixado neste dispositivo (OneDrive e serviços parecidos).",
+        [
+            "Une marque à côté du nom indique si le fichier est uniquement dans le cloud ou épinglé sur cet appareil (OneDrive et services similaires).",
+            "Eine Markierung neben dem Namen zeigt, ob die Datei nur in der Cloud liegt oder auf diesem Gerät fixiert ist (OneDrive und ähnliche Dienste).",
+            "Un contrassegno accanto al nome indica se il file è solo nel cloud o fissato su questo dispositivo (OneDrive e servizi simili).",
+            "Значок рядом с именем показывает, что файл только в облаке или закреплён на этом устройстве (OneDrive и подобные сервисы).",
+            "名前の横のマークは、ファイルがクラウドのみか、このデバイスに固定されているかを示します（OneDrive など）。",
+            "名称旁的小标记显示文件是仅在云端，还是已固定到本机（OneDrive 及类似服务）。",
         ],
     ),
     (
@@ -4711,6 +8356,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Uma vez, quando o diálogo aparece; depois de mudar de pasta à mão, não mexe mais.",
+        [
+            "Une fois, à l'apparition de la fenêtre ; après un changement manuel, elle n'est plus touchée.",
+            "Einmal beim Öffnen des Dialogs; nach einem manuellen Wechsel wird nicht mehr eingegriffen.",
+            "Una volta, quando appare la finestra; dopo un cambio manuale non interviene più.",
+            "Один раз при появлении диалога; после ручного перехода больше не вмешивается.",
+            "ダイアログが開いたときに一度だけ。手動で移動した後は干渉しません。",
+            "只在对话框打开时跳一次；之后手动切换后不再干预。",
+        ],
+    ),
+    (
+        "Unidades",
+        [
+            "Disques",
+            "Laufwerke",
+            "Unità",
+            "Диски",
+            "ドライブ",
+            "驱动器",
+        ],
+    ),
+    (
         "Unidades e armazenamento",
         [
             "Disques et stockage",
@@ -4719,6 +8386,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Диски и хранилище",
             "ドライブとストレージ",
             "驱动器和存储",
+        ],
+    ),
+    (
+        "Unidades fixas",
+        [
+            "Disques fixes",
+            "Feste Laufwerke",
+            "Unità fisse",
+            "Несъёмные диски",
+            "固定ドライブ",
+            "固定驱动器",
         ],
     ),
     (
@@ -4732,7 +8410,29 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "将 轻寻文件 设为默认文件管理器",
         ],
     ),
+    (
+        "Vai rodar em segundo plano, sem janela visível.",
+        [
+            "Il s’exécutera en arrière-plan, sans fenêtre visible.",
+            "Er läuft im Hintergrund, ohne sichtbares Fenster.",
+            "Verrà eseguito in background, senza finestra visibile.",
+            "Он запустится в фоне, без видимого окна.",
+            "バックグラウンドで実行され、ウィンドウは表示されません。",
+            "将在后台运行，看不到窗口。",
+        ],
+    ),
     ("Vazios", ["Vides", "Leer", "Vuoti", "Пустые", "空", "空"]),
+    (
+        "Ver formatado",
+        [
+            "Afficher la mise en forme",
+            "Formatiert anzeigen",
+            "Mostra formattato",
+            "Показать с форматированием",
+            "整形して表示",
+            "显示格式化内容",
+        ],
+    ),
     ("Verde", ["Vert", "Grün", "Verde", "Зелёный", "緑", "绿色"]),
     (
         "Verde-água",
@@ -4743,6 +8443,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Бирюзовый",
             "ティール",
             "青色",
+        ],
+    ),
+    (
+        "Verificando o Everything…",
+        [
+            "Vérification d'Everything…",
+            "Everything wird geprüft…",
+            "Verifica di Everything…",
+            "Проверка Everything…",
+            "Everything を確認しています…",
+            "正在检查 Everything…",
         ],
     ),
     (
@@ -4783,6 +8494,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Versão do arquivo {version}",
+        [
+            "Version du fichier {version}",
+            "Dateiversion {version}",
+            "Versione del file {version}",
+            "Версия файла {version}",
+            "ファイル バージョン {version}",
+            "文件版本 {version}",
+        ],
+    ),
+    (
         "Versão, atualizações e o arquivo de configuração.",
         [
             "Version, mises à jour et fichier de configuration.",
@@ -4813,6 +8535,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Предпросмотр и значки",
             "プレビューとアイコン",
             "预览和图标",
+        ],
+    ),
+    (
+        "Visualização rápida",
+        [
+            "Aperçu rapide",
+            "Schnellansicht",
+            "Anteprima rapida",
+            "Быстрый просмотр",
+            "クイックルック",
+            "快速预览",
         ],
     ),
     (
@@ -4875,6 +8608,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Voltar e avançar",
+        [
+            "Reculer et avancer",
+            "Zurück und vor",
+            "Indietro e avanti",
+            "Назад и вперёд",
+            "戻る・進む",
+            "后退和前进",
+        ],
+    ),
+    (
+        "Vá para os lados para escolher",
+        [
+            "Allez sur les côtés pour choisir",
+            "Seitwärts bewegen zum Auswählen",
+            "Spostati ai lati per scegliere",
+            "Двигайте в стороны, чтобы выбрать",
+            "左右に動かして選択",
+            "左右移动以选择",
+        ],
+    ),
+    (
         "Vêm das releases do LumaFiles no GitHub; cada instalador é conferido pelo SHA256SUMS.txt antes de rodar.",
         [
             "Elles viennent des versions de LumaFiles sur GitHub ; chaque installateur est vérifié avec SHA256SUMS.txt avant de s'exécuter.",
@@ -4934,6 +8689,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "\\\\servidor\\pasta ou smb://servidor/pasta",
+        [
+            "\\\\serveur\\dossier ou smb://serveur/dossier",
+            "\\\\server\\ordner oder smb://server/ordner",
+            "\\\\server\\cartella o smb://server/cartella",
+            "\\\\сервер\\папка или smb://сервер/папка",
+            "\\\\サーバー\\フォルダー または smb://サーバー/フォルダー",
+            "\\\\服务器\\文件夹 或 smb://服务器/文件夹",
+        ],
+    ),
+    (
         "a cópia do original guardada em {backup} não pôde ser removida depois de substituir {destination}: {error}",
         [
             "la copie de l'original conservée dans {backup} n'a pas pu être supprimée après avoir remplacé {destination} : {error}",
@@ -4953,6 +8719,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "в последнем релизе нет установщика или SHA256SUMS.txt",
             "最新のリリースにインストーラーまたは SHA256SUMS.txt がありません",
             "最新发布中没有安装程序或 SHA256SUMS.txt",
+        ],
+    ),
+    (
+        "agora",
+        [
+            "à l'instant",
+            "gerade eben",
+            "adesso",
+            "только что",
+            "たった今",
+            "刚刚",
         ],
     ),
     (
@@ -5099,6 +8876,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{failed} de {total} falharam: {reason}",
+        [
+            "{failed} sur {total} ont échoué : {reason}",
+            "{failed} von {total} fehlgeschlagen: {reason}",
+            "{failed} su {total} non riusciti: {reason}",
+            "{failed} из {total} не удалось: {reason}",
+            "{total} 件中 {failed} 件失敗: {reason}",
+            "{total} 个中有 {failed} 个失败：{reason}",
+        ],
+    ),
+    (
+        "{failed} de {total} itens não iniciaram: {names}",
+        [
+            "{failed} sur {total} éléments n’ont pas démarré : {names}",
+            "{failed} von {total} Einträgen wurden nicht gestartet: {names}",
+            "{failed} di {total} elementi non sono stati avviati: {names}",
+            "Не запущено элементов: {failed} из {total}: {names}",
+            "{total} 件中 {failed} 件が起動しませんでした: {names}",
+            "{total} 个项目中有 {failed} 个未启动：{names}",
+        ],
+    ),
+    (
         "{folders} · {files} · {size} descompactado",
         [
             "{folders} · {files} · {size} décompressé",
@@ -5132,6 +8931,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{items} · {size}",
+        [
+            "{items} · {size}",
+            "{items} · {size}",
+            "{items} · {size}",
+            "{items} · {size}",
+            "{items} · {size}",
+            "{items} · {size}",
+        ],
+    ),
+    (
         "{keys} agora: {command}.",
         [
             "{keys} maintenant : {command}.",
@@ -5154,6 +8964,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{n} MiB/s",
+        [
+            "{n} MiB/s",
+            "{n} MiB/s",
+            "{n} MiB/s",
+            "{n} МиБ/с",
+            "{n} MiB/s",
+            "{n} MiB/s",
+        ],
+    ),
+    (
         "{n} arquivo",
         [
             "{n} fichier",
@@ -5162,6 +8983,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "{n} файл",
             "{n} 個のファイル",
             "{n} 个文件",
+        ],
+    ),
+    (
+        "{n} arquivo não encontrado no disco",
+        [
+            "{n} fichier introuvable sur le disque",
+            "{n} Datei nicht auf dem Datenträger gefunden",
+            "{n} file non trovato sul disco",
+            "Файлов не найдено на диске: {n}",
+            "ディスクに見つからないファイル: {n} 件",
+            "磁盘上找不到 {n} 个文件",
         ],
     ),
     (
@@ -5187,6 +9019,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{n} arquivos não encontrados no disco",
+        [
+            "{n} fichiers introuvables sur le disque",
+            "{n} Dateien nicht auf dem Datenträger gefunden",
+            "{n} file non trovati sul disco",
+            "Файлов не найдено на диске: {n}",
+            "ディスクに見つからないファイル: {n} 件",
+            "磁盘上找不到 {n} 个文件",
+        ],
+    ),
+    (
+        "{n} dia",
+        [
+            "{n} jour",
+            "{n} Tag",
+            "{n} giorno",
+            "{n} день",
+            "{n} 日",
+            "{n} 天",
+        ],
+    ),
+    (
+        "{n} dias",
+        [
+            "{n} jours",
+            "{n} Tage",
+            "{n} giorni",
+            "{n} дней",
+            "{n} 日",
+            "{n} 天",
+        ],
+    ),
+    (
         "{n} encontrados",
         [
             "{n} trouvés",
@@ -5195,6 +9060,50 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Найдено: {n}",
             "{n} 件見つかりました",
             "找到 {n} 个",
+        ],
+    ),
+    (
+        "{n} hash copiado",
+        [
+            "{n} empreinte copiée",
+            "{n} Hash kopiert",
+            "{n} hash copiato",
+            "{n} хеш скопирован",
+            "{n} 個のハッシュをコピーしました",
+            "{n} 个哈希已复制",
+        ],
+    ),
+    (
+        "{n} hashes copiados",
+        [
+            "{n} empreintes copiées",
+            "{n} Hashes kopiert",
+            "{n} hash copiati",
+            "{n} хешей скопировано",
+            "{n} 個のハッシュをコピーしました",
+            "{n} 个哈希已复制",
+        ],
+    ),
+    (
+        "{n} hora",
+        [
+            "{n} heure",
+            "{n} Stunde",
+            "{n} ora",
+            "{n} час",
+            "{n} 時間",
+            "{n} 小时",
+        ],
+    ),
+    (
+        "{n} horas",
+        [
+            "{n} heures",
+            "{n} Stunden",
+            "{n} ore",
+            "{n} часов",
+            "{n} 時間",
+            "{n} 小时",
         ],
     ),
     (
@@ -5363,139 +9272,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "{n} pasta",
+        "{n} meses",
         [
-            "{n} dossier",
-            "{n} Ordner",
-            "{n} cartella",
-            "{n} папка",
-            "{n} 個のフォルダー",
-            "{n} 个文件夹",
-        ],
-    ),
-    (
-        "Abrir",
-        ["Ouvrir", "Öffnen", "Apri", "Открыть", "開く", "打开"],
-    ),
-    (
-        "{items} · {size}",
-        [
-            "{items} · {size}",
-            "{items} · {size}",
-            "{items} · {size}",
-            "{items} · {size}",
-            "{items} · {size}",
-            "{items} · {size}",
-        ],
-    ),
-    (
-        "Espaços de trabalho",
-        [
-            "Espaces de travail",
-            "Arbeitsbereiche",
-            "Spazi di lavoro",
-            "Рабочие пространства",
-            "ワークスペース",
-            "工作空间",
-        ],
-    ),
-    (
-        "Novo espaço de trabalho",
-        [
-            "Nouvel espace de travail",
-            "Neuer Arbeitsbereich",
-            "Nuovo spazio di lavoro",
-            "Новое рабочее пространство",
-            "新しいワークスペース",
-            "新建工作空间",
-        ],
-    ),
-    (
-        "Novo espaço de trabalho…",
-        [
-            "Nouvel espace de travail…",
-            "Neuer Arbeitsbereich…",
-            "Nuovo spazio di lavoro…",
-            "Новое рабочее пространство…",
-            "新しいワークスペース…",
-            "新建工作空间…",
-        ],
-    ),
-    (
-        "Excluir espaço de trabalho",
-        [
-            "Supprimer l'espace de travail",
-            "Arbeitsbereich löschen",
-            "Elimina lo spazio di lavoro",
-            "Удалить рабочее пространство",
-            "ワークスペースを削除",
-            "删除工作空间",
-        ],
-    ),
-    (
-        "Remover do espaço de trabalho",
-        [
-            "Retirer de l'espace de travail",
-            "Aus dem Arbeitsbereich entfernen",
-            "Rimuovi dallo spazio di lavoro",
-            "Убрать из рабочего пространства",
-            "ワークスペースから削除",
-            "从工作空间移除",
-        ],
-    ),
-    (
-        "Adicionar ao espaço de trabalho",
-        [
-            "Ajouter à l'espace de travail",
-            "Zum Arbeitsbereich hinzufügen",
-            "Aggiungi allo spazio di lavoro",
-            "Добавить в рабочее пространство",
-            "ワークスペースに追加",
-            "添加到工作空间",
-        ],
-    ),
-    (
-        "Adicionar pastas ou arquivos",
-        [
-            "Ajouter des dossiers ou fichiers",
-            "Ordner oder Dateien hinzufügen",
-            "Aggiungi cartelle o file",
-            "Добавить папки или файлы",
-            "フォルダーやファイルを追加",
-            "添加文件夹或文件",
-        ],
-    ),
-    (
-        "Arraste pastas para cá",
-        [
-            "Déposez des dossiers ici",
-            "Ordner hierher ziehen",
-            "Trascina qui le cartelle",
-            "Перетащите папки сюда",
-            "ここにフォルダーをドラッグ",
-            "将文件夹拖到此处",
-        ],
-    ),
-    (
-        "Alterado {ago}",
-        [
-            "Modifié {ago}",
-            "Geändert {ago}",
-            "Modificato {ago}",
-            "Изменено {ago}",
-            "{ago}に変更",
-            "{ago}修改",
-        ],
-    ),
-    (
-        "agora",
-        [
-            "à l'instant",
-            "gerade eben",
-            "adesso",
-            "только что",
-            "たった今",
-            "刚刚",
+            "{n} mois",
+            "{n} Monate",
+            "{n} mesi",
+            "{n} месяцев",
+            "{n} か月",
+            "{n} 个月",
         ],
     ),
     (
@@ -5521,50 +9305,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "{n} hora",
-        [
-            "{n} heure",
-            "{n} Stunde",
-            "{n} ora",
-            "{n} час",
-            "{n} 時間",
-            "{n} 小时",
-        ],
-    ),
-    (
-        "{n} horas",
-        [
-            "{n} heures",
-            "{n} Stunden",
-            "{n} ore",
-            "{n} часов",
-            "{n} 時間",
-            "{n} 小时",
-        ],
-    ),
-    (
-        "{n} dia",
-        [
-            "{n} jour",
-            "{n} Tag",
-            "{n} giorno",
-            "{n} день",
-            "{n} 日",
-            "{n} 天",
-        ],
-    ),
-    (
-        "{n} dias",
-        [
-            "{n} jours",
-            "{n} Tage",
-            "{n} giorni",
-            "{n} дней",
-            "{n} 日",
-            "{n} 天",
-        ],
-    ),
-    (
         "{n} mês",
         [
             "{n} mois",
@@ -5576,14 +9316,47 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "{n} meses",
+        "{n} nomes neste índice",
         [
-            "{n} mois",
-            "{n} Monate",
-            "{n} mesi",
-            "{n} месяцев",
-            "{n} か月",
-            "{n} 个月",
+            "{n} noms dans cet index",
+            "{n} Namen in diesem Index",
+            "{n} nomi in questo indice",
+            "Имён в этом индексе: {n}",
+            "この索引に {n} 件の名前",
+            "此索引中有 {n} 个名称",
+        ],
+    ),
+    (
+        "{n} nomes no índice",
+        [
+            "{n} noms dans l'index",
+            "{n} Namen im Index",
+            "{n} nomi nell'indice",
+            "Имён в индексе: {n}",
+            "索引に {n} 件の名前",
+            "索引中有 {n} 个名称",
+        ],
+    ),
+    (
+        "{n} nomes, reconstruindo",
+        [
+            "{n} noms, reconstruction",
+            "{n} Namen, wird neu aufgebaut",
+            "{n} nomi, ricostruzione",
+            "Имён: {n}, перестроение",
+            "{n} 件の名前、再構築中",
+            "{n} 个名称，正在重建",
+        ],
+    ),
+    (
+        "{n} pasta",
+        [
+            "{n} dossier",
+            "{n} Ordner",
+            "{n} cartella",
+            "{n} папка",
+            "{n} 個のフォルダー",
+            "{n} 个文件夹",
         ],
     ),
     (
@@ -5598,14 +9371,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Escolher uma pasta",
+        "{n} por segundo",
         [
-            "Choisir un dossier",
-            "Ordner wählen",
-            "Scegli una cartella",
-            "Выбрать папку",
-            "フォルダーを選択",
-            "选择文件夹",
+            "{n} par seconde",
+            "{n} pro Sekunde",
+            "{n} al secondo",
+            "{n} в секунду",
+            "秒あたり {n}",
+            "每秒 {n}",
         ],
     ),
     (
@@ -5664,6 +9437,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{n} 个索引条目，已就绪",
+        [
+            "{n} éléments indexés, prêt",
+            "{n} indexierte Einträge, bereit",
+            "{n} voci indicizzate, pronto",
+            "{n} записей в индексе, готово",
+            "{n} 件をインデックス済み、準備完了",
+            "{n} 个索引条目，已就绪",
+        ],
+    ),
+    (
+        "{n} 个索引条目，正在重建",
+        [
+            "{n} éléments indexés, reconstruction en cours",
+            "{n} indexierte Einträge, Neuaufbau läuft",
+            "{n} voci indicizzate, ricostruzione in corso",
+            "{n} записей в индексе, перестроение",
+            "{n} 件をインデックス済み、再構築中",
+            "{n} 个索引条目，正在重建",
+        ],
+    ),
+    (
         "{path} já existe e não dá para numerar o nome",
         [
             "{path} est déjà pris et son nom ne peut pas être numéroté",
@@ -5675,6 +9470,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{share} em {server}",
+        [
+            "{share} sur {server}",
+            "{share} auf {server}",
+            "{share} su {server}",
+            "{share} на {server}",
+            "{server} の {share}",
+            "{server} 上的 {share}",
+        ],
+    ),
+    (
         "{shown} de {total}",
         [
             "{shown} sur {total}",
@@ -5683,6 +9489,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "{shown} из {total}",
             "{total} 中 {shown}",
             "{total} 中的 {shown}",
+        ],
+    ),
+    (
+        "{skipped} itens do grupo excedem o limite de {limit} e não serão iniciados.",
+        [
+            "{skipped} éléments du groupe dépassent la limite de {limit} et ne démarreront pas.",
+            "{skipped} Einträge der Gruppe überschreiten das Limit von {limit} und werden nicht gestartet.",
+            "{skipped} elementi del gruppo superano il limite di {limit} e non verranno avviati.",
+            "Элементов группы сверх лимита {limit}: {skipped}; они не будут запущены.",
+            "グループの項目が上限 {limit} を超えるため、{skipped} 件は起動しません。",
+            "分组有 {skipped} 个项目超出 {limit} 的限制，不会启动。",
         ],
     ),
     (
@@ -5760,6 +9577,21 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Ícone",
+        ["Icône", "Symbol", "Icona", "Значок", "アイコン", "图标"],
+    ),
+    (
+        "Ícone na bandeja",
+        [
+            "Icône dans la zone de notification",
+            "Symbol im Infobereich",
+            "Icona nell'area di notifica",
+            "Значок в трее",
+            "タスクトレイのアイコン",
+            "托盘图标",
+        ],
+    ),
+    (
         "Ícones",
         ["Icônes", "Symbole", "Icone", "Значки", "アイコン", "图标"],
     ),
@@ -5808,6 +9640,32 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Ícones dos arquivos",
+        [
+            "Icônes des fichiers",
+            "Dateisymbole",
+            "Icone dei file",
+            "Значки файлов",
+            "ファイルのアイコン",
+            "文件图标",
+        ],
+    ),
+    (
+        "Índice",
+        ["Index", "Index", "Indice", "Индекс", "インデックス", "索引"],
+    ),
+    (
+        "Índice de busca",
+        [
+            "Index de recherche",
+            "Suchindex",
+            "Indice di ricerca",
+            "Индекс поиска",
+            "検索インデックス",
+            "搜索索引",
+        ],
+    ),
+    (
         "Índice de busca indisponível; filtrando só pelo nome na pasta atual",
         [
             "Index de recherche indisponible ; filtrage du dossier actuel par nom uniquement",
@@ -5816,813 +9674,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Индекс поиска недоступен; фильтрация текущей папки только по имени",
             "検索インデックスを利用できません。現在のフォルダーを名前だけで絞り込みます",
             "搜索索引不可用；仅按名称筛选当前文件夹",
-        ],
-    ),
-    (
-        "“{name}” já existe em “{folder}”",
-        [
-            "« {name} » existe déjà dans « {folder} »",
-            "„{name}“ existiert bereits in „{folder}“",
-            "«{name}» esiste già in «{folder}»",
-            "«{name}» уже есть в «{folder}»",
-            "「{name}」は「{folder}」に既に存在します",
-            "“{name}”已存在于“{folder}”中",
-        ],
-    ),
-    (
-        "*(O resto do documento não cabe na visualização.)*",
-        [
-            "*(La suite du document ne tient pas dans l'aperçu.)*",
-            "*(Der Rest des Dokuments passt nicht in die Vorschau.)*",
-            "*(Il resto del documento non entra nell'anteprima.)*",
-            "*(Остальная часть документа не помещается в просмотр.)*",
-            "*(文書の残りはプレビューに収まりません。)*",
-            "*(文档其余部分无法在预览中显示。)*",
-        ],
-    ),
-    (
-        "Abas verticais",
-        [
-            "Onglets verticaux",
-            "Vertikale Tabs",
-            "Schede verticali",
-            "Вертикальные вкладки",
-            "縦のタブ",
-            "垂直标签页",
-        ],
-    ),
-    (
-        "Acesso rápido",
-        [
-            "Accès rapide",
-            "Schnellzugriff",
-            "Accesso rapido",
-            "Быстрый доступ",
-            "クイック アクセス",
-            "快速访问",
-        ],
-    ),
-    (
-        "Adicionar local de rede",
-        [
-            "Ajouter un emplacement réseau",
-            "Netzwerkadresse hinzufügen",
-            "Aggiungi percorso di rete",
-            "Добавить сетевое расположение",
-            "ネットワークの場所を追加",
-            "添加网络位置",
-        ],
-    ),
-    (
-        "Amarelo",
-        ["Jaune", "Gelb", "Giallo", "Жёлтый", "黄", "黄色"],
-    ),
-    (
-        "As abas numa coluna à esquerda, como no Zen. Estreita, mostra só os ícones.",
-        [
-            "Les onglets dans une colonne à gauche, comme dans Zen. Étroite, elle n'affiche que les icônes.",
-            "Tabs in einer Spalte links, wie in Zen. Schmal zeigt sie nur die Symbole.",
-            "Le schede in una colonna a sinistra, come in Zen. Stretta, mostra solo le icone.",
-            "Вкладки в колонке слева, как в Zen. Узкая колонка показывает только значки.",
-            "タブを左の列に並べます (Zen と同様)。狭くするとアイコンだけになります。",
-            "标签页位于左侧一列，如 Zen。变窄时只显示图标。",
-        ],
-    ),
-    (
-        "Composições",
-        [
-            "Compositions",
-            "Kompositionen",
-            "Composizioni",
-            "Композиции",
-            "コンポジション",
-            "合成",
-        ],
-    ),
-    ("Cor", ["Couleur", "Farbe", "Colore", "Цвет", "色", "颜色"]),
-    (
-        "Direita",
-        ["Droite", "Rechts", "Destra", "Справа", "右", "右侧"],
-    ),
-    (
-        "Editar",
-        [
-            "Modifier",
-            "Bearbeiten",
-            "Modifica",
-            "Изменить",
-            "編集",
-            "编辑",
-        ],
-    ),
-    (
-        "Em cima",
-        ["En haut", "Oben", "In alto", "Сверху", "上", "顶部"],
-    ),
-    (
-        "Embaixo",
-        ["En bas", "Unten", "In basso", "Снизу", "下", "底部"],
-    ),
-    (
-        "Esquerda",
-        ["Gauche", "Links", "Sinistra", "Слева", "左", "左侧"],
-    ),
-    (
-        "Excluir tag",
-        [
-            "Supprimer l'étiquette",
-            "Tag löschen",
-            "Elimina tag",
-            "Удалить тег",
-            "タグを削除",
-            "删除标签",
-        ],
-    ),
-    (
-        "Importante",
-        [
-            "Important",
-            "Wichtig",
-            "Importante",
-            "Важное",
-            "重要",
-            "重要",
-        ],
-    ),
-    (
-        "Layout",
-        [
-            "Disposition",
-            "Layout",
-            "Layout",
-            "Расположение",
-            "レイアウト",
-            "布局",
-        ],
-    ),
-    (
-        "Mídia usada",
-        [
-            "Médias utilisés",
-            "Verwendete Medien",
-            "Media usati",
-            "Используемые медиафайлы",
-            "使用中のメディア",
-            "使用的媒体",
-        ],
-    ),
-    (
-        "Nova tag",
-        [
-            "Nouvelle étiquette",
-            "Neuer Tag",
-            "Nuovo tag",
-            "Новый тег",
-            "新しいタグ",
-            "新标签",
-        ],
-    ),
-    (
-        "Nova tag…",
-        [
-            "Nouvelle étiquette…",
-            "Neuer Tag…",
-            "Nuovo tag…",
-            "Новый тег…",
-            "新しいタグ…",
-            "新标签…",
-        ],
-    ),
-    (
-        "Não foi possível salvar: {error}",
-        [
-            "Impossible d'enregistrer : {error}",
-            "Speichern nicht möglich: {error}",
-            "Impossibile salvare: {error}",
-            "Не удалось сохранить: {error}",
-            "保存できませんでした: {error}",
-            "无法保存：{error}",
-        ],
-    ),
-    (
-        "Não é um endereço de rede: {address}",
-        [
-            "Ce n'est pas une adresse réseau : {address}",
-            "Keine Netzwerkadresse: {address}",
-            "Non è un indirizzo di rete: {address}",
-            "Это не сетевой адрес: {address}",
-            "ネットワーク アドレスではありません: {address}",
-            "不是网络地址：{address}",
-        ],
-    ),
-    (
-        "Pessoal",
-        ["Personnel", "Privat", "Personale", "Личное", "個人", "个人"],
-    ),
-    (
-        "Projeto do After Effects",
-        [
-            "Projet After Effects",
-            "After-Effects-Projekt",
-            "Progetto di After Effects",
-            "Проект After Effects",
-            "After Effects プロジェクト",
-            "After Effects 项目",
-        ],
-    ),
-    (
-        "Projeto do Premiere Pro",
-        [
-            "Projet Premiere Pro",
-            "Premiere-Pro-Projekt",
-            "Progetto di Premiere Pro",
-            "Проект Premiere Pro",
-            "Premiere Pro プロジェクト",
-            "Premiere Pro 项目",
-        ],
-    ),
-    (
-        "Projetos",
-        [
-            "Projets",
-            "Projekte",
-            "Progetti",
-            "Проекты",
-            "プロジェクト",
-            "项目",
-        ],
-    ),
-    (
-        "Rede",
-        ["Réseau", "Netzwerk", "Rete", "Сеть", "ネットワーク", "网络"],
-    ),
-    (
-        "Remover dos locais de rede",
-        [
-            "Retirer des emplacements réseau",
-            "Aus den Netzwerkadressen entfernen",
-            "Rimuovi dai percorsi di rete",
-            "Убрать из сетевых расположений",
-            "ネットワークの場所から削除",
-            "从网络位置中移除",
-        ],
-    ),
-    (
-        "Salvar (Ctrl+S)",
-        [
-            "Enregistrer (Ctrl+S)",
-            "Speichern (Strg+S)",
-            "Salva (Ctrl+S)",
-            "Сохранить (Ctrl+S)",
-            "保存 (Ctrl+S)",
-            "保存 (Ctrl+S)",
-        ],
-    ),
-    (
-        "Salvo: {name}",
-        [
-            "Enregistré : {name}",
-            "Gespeichert: {name}",
-            "Salvato: {name}",
-            "Сохранено: {name}",
-            "保存しました: {name}",
-            "已保存：{name}",
-        ],
-    ),
-    (
-        "Sequências",
-        [
-            "Séquences",
-            "Sequenzen",
-            "Sequenze",
-            "Эпизоды",
-            "シーケンス",
-            "序列",
-        ],
-    ),
-    (
-        "Tags",
-        ["Étiquettes", "Tags", "Tag", "Теги", "タグ", "标签"],
-    ),
-    (
-        "Terminal",
-        [
-            "Terminal",
-            "Terminal",
-            "Terminale",
-            "Терминал",
-            "ターミナル",
-            "终端",
-        ],
-    ),
-    (
-        "Trabalho",
-        ["Travail", "Arbeit", "Lavoro", "Работа", "仕事", "工作"],
-    ),
-    (
-        "Turquesa",
-        [
-            "Turquoise",
-            "Türkis",
-            "Turchese",
-            "Бирюзовый",
-            "ターコイズ",
-            "青绿色",
-        ],
-    ),
-    (
-        "Ver formatado",
-        [
-            "Afficher la mise en forme",
-            "Formatiert anzeigen",
-            "Mostra formattato",
-            "Показать с форматированием",
-            "整形して表示",
-            "显示格式化内容",
-        ],
-    ),
-    (
-        "Versão do arquivo {version}",
-        [
-            "Version du fichier {version}",
-            "Dateiversion {version}",
-            "Versione del file {version}",
-            "Версия файла {version}",
-            "ファイル バージョン {version}",
-            "文件版本 {version}",
-        ],
-    ),
-    (
-        "\\\\servidor\\pasta ou smb://servidor/pasta",
-        [
-            "\\\\serveur\\dossier ou smb://serveur/dossier",
-            "\\\\server\\ordner oder smb://server/ordner",
-            "\\\\server\\cartella o smb://server/cartella",
-            "\\\\сервер\\папка или smb://сервер/папка",
-            "\\\\サーバー\\フォルダー または smb://サーバー/フォルダー",
-            "\\\\服务器\\文件夹 或 smb://服务器/文件夹",
-        ],
-    ),
-    (
-        "{n} arquivos não encontrados no disco",
-        [
-            "{n} fichiers introuvables sur le disque",
-            "{n} Dateien nicht auf dem Datenträger gefunden",
-            "{n} file non trovati sul disco",
-            "Файлов не найдено на диске: {n}",
-            "ディスクに見つからないファイル: {n} 件",
-            "磁盘上找不到 {n} 个文件",
-        ],
-    ),
-    (
-        "{share} em {server}",
-        [
-            "{share} sur {server}",
-            "{share} auf {server}",
-            "{share} su {server}",
-            "{share} на {server}",
-            "{server} の {share}",
-            "{server} 上的 {share}",
-        ],
-    ),
-    (
-        "… e mais {n}",
-        [
-            "… et {n} de plus",
-            "… und {n} weitere",
-            "… e altri {n}",
-            "… и ещё {n}",
-            "… ほか {n} 件",
-            "… 以及另外 {n} 个",
-        ],
-    ),
-    (
-        "{n} arquivo não encontrado no disco",
-        [
-            "{n} fichier introuvable sur le disque",
-            "{n} Datei nicht auf dem Datenträger gefunden",
-            "{n} file non trovato sul disco",
-            "Файлов не найдено на диске: {n}",
-            "ディスクに見つからないファイル: {n} 件",
-            "磁盘上找不到 {n} 个文件",
-        ],
-    ),
-    (
-        "Nova divisão",
-        [
-            "Nouvelle division",
-            "Neue Teilung",
-            "Nuova divisione",
-            "Новое разделение",
-            "新しい分割",
-            "新拆分",
-        ],
-    ),
-    (
-        "Solte mais para dentro",
-        [
-            "Relâchez plus à l'intérieur",
-            "Weiter innen loslassen",
-            "Rilascia più all'interno",
-            "Отпустите дальше от края",
-            "もっと内側で離してください",
-            "再往里一点松开",
-        ],
-    ),
-    (
-        "Suba ou desça para escolher",
-        [
-            "Montez ou descendez pour choisir",
-            "Nach oben oder unten bewegen zum Auswählen",
-            "Sali o scendi per scegliere",
-            "Двигайте вверх или вниз, чтобы выбрать",
-            "上下に動かして選択",
-            "上下移动以选择",
-        ],
-    ),
-    (
-        "Vá para os lados para escolher",
-        [
-            "Allez sur les côtés pour choisir",
-            "Seitwärts bewegen zum Auswählen",
-            "Spostati ai lati per scegliere",
-            "Двигайте в стороны, чтобы выбрать",
-            "左右に動かして選択",
-            "左右移动以选择",
-        ],
-    ),
-    (
-        "Alça para mover painéis",
-        [
-            "Poignée pour déplacer les panneaux",
-            "Griff zum Verschieben von Panels",
-            "Maniglia per spostare i pannelli",
-            "Ручка для перемещения панелей",
-            "パネルを移動するハンドル",
-            "移动面板的手柄",
-        ],
-    ),
-    (
-        "Uma alça no meio da borda de cada painel, para arrastá-lo até outro lado.",
-        [
-            "Une poignée au milieu du bord de chaque panneau, pour le faire glisser vers un autre côté.",
-            "Ein Griff in der Mitte des Rands jedes Panels, um es auf eine andere Seite zu ziehen.",
-            "Una maniglia al centro del bordo di ogni pannello, per trascinarlo su un altro lato.",
-            "Ручка посередине края каждой панели, чтобы перетащить её на другую сторону.",
-            "各パネルの端の中央にあるハンドルで、別の側へドラッグできます。",
-            "每个面板边缘中间的手柄，可将其拖到另一侧。",
-        ],
-    ),
-    (
-        "Também dá para puxar uma borda da lista e soltar na bolha do painel.",
-        [
-            "Vous pouvez aussi tirer un bord de la liste et relâcher sur la bulle du panneau.",
-            "Sie können auch einen Rand der Liste ziehen und auf der Blase des Panels loslassen.",
-            "Puoi anche tirare un bordo dell'elenco e rilasciare sulla bolla del pannello.",
-            "Можно также потянуть край списка и отпустить на пузыре панели.",
-            "一覧の端を引っ張り、パネルのバブルで離すこともできます。",
-            "也可以拉动列表的边缘，在面板的气泡上松开。",
-        ],
-    ),
-    (
-        "Pastas favoritas",
-        [
-            "Dossiers favoris",
-            "Lieblingsordner",
-            "Cartelle preferite",
-            "Избранные папки",
-            "お気に入りフォルダ",
-            "常用目录",
-        ],
-    ),
-    (
-        "Adicionar pasta atual",
-        [
-            "Ajouter le dossier actuel",
-            "Aktuellen Ordner hinzufügen",
-            "Aggiungi cartella attuale",
-            "Добавить текущую папку",
-            "現在のフォルダーを追加",
-            "添加当前文件夹",
-        ],
-    ),
-    (
-        "Remover das pastas favoritas",
-        [
-            "Retirer des dossiers favoris",
-            "Aus Lieblingsordnern entfernen",
-            "Rimuovi dalle cartelle preferite",
-            "Убрать из избранных папок",
-            "お気に入りフォルダから削除",
-            "从常用目录移除",
-        ],
-    ),
-    (
-        "Mostra as pastas fixadas e frequentes do Windows no começo da barra lateral.",
-        [
-            "Affiche les dossiers épinglés et fréquents de Windows au début de la barre latérale.",
-            "Zeigt die von Windows angehefteten und häufig genutzten Ordner am Anfang der Seitenleiste.",
-            "Mostra le cartelle fissate e frequenti di Windows all'inizio della barra laterale.",
-            "Показывает закреплённые и частые папки Windows в начале боковой панели.",
-            "Windows で固定されている、よく使うフォルダーをサイドバーの先頭に表示します。",
-            "在侧边栏开头显示 Windows 固定和常用的文件夹。",
-        ],
-    ),
-    (
-        "Menu de pastas favoritas",
-        [
-            "Menu des dossiers favoris",
-            "Menü der Lieblingsordner",
-            "Menu delle cartelle preferite",
-            "Меню избранных папок",
-            "お気に入りフォルダメニュー",
-            "常用目录菜单",
-        ],
-    ),
-    (
-        "No início da lista",
-        [
-            "Au début de la liste",
-            "Am Anfang der Liste",
-            "All'inizio dell'elenco",
-            "В начало списка",
-            "リストの先頭",
-            "列表顶部",
-        ],
-    ),
-    (
-        "Cor de fundo",
-        [
-            "Couleur de fond",
-            "Hintergrundfarbe",
-            "Colore di sfondo",
-            "Цвет фона",
-            "背景色",
-            "背景颜色",
-        ],
-    ),
-    (
-        "As áreas de conteúdo. Qualquer cor em #rrggbb no config.toml vale; o texto se ajusta ao fundo.",
-        [
-            "Les zones de contenu. Toute couleur #rrggbb dans config.toml convient ; le texte s'adapte au fond.",
-            "Die Inhaltsflächen. Jede #rrggbb-Farbe in der config.toml ist möglich; der Text passt sich dem Hintergrund an.",
-            "Le aree di contenuto. Va bene qualsiasi colore #rrggbb nel config.toml; il testo si adatta allo sfondo.",
-            "Области содержимого. Подходит любой цвет #rrggbb в config.toml; текст подстраивается под фон.",
-            "内容領域の色です。config.toml に #rrggbb で任意の色を指定でき、文字色は背景に合わせて調整されます。",
-            "内容区域的颜色。config.toml 里任意 #rrggbb 都可用；文字颜色会随背景自动调整。",
-        ],
-    ),
-    (
-        "Lado das abas verticais",
-        [
-            "Côté des onglets verticaux",
-            "Seite der vertikalen Tabs",
-            "Lato delle schede verticali",
-            "Сторона вертикальных вкладок",
-            "垂直タブの位置",
-            "垂直标签页位置",
-        ],
-    ),
-    (
-        "De que lado da janela fica a coluna das abas.",
-        [
-            "De quel côté de la fenêtre se trouve la colonne d'onglets.",
-            "Auf welcher Fensterseite die Tab-Spalte liegt.",
-            "Su quale lato della finestra sta la colonna delle schede.",
-            "С какой стороны окна находится колонка вкладок.",
-            "タブの列をウィンドウのどちら側に置くか。",
-            "标签列位于窗口的哪一侧。",
-        ],
-    ),
-    (
-        "As abas numa coluna ao lado da lista, como no Zen. Estreita, mostra só os ícones.",
-        [
-            "Les onglets dans une colonne à côté de la liste, comme dans Zen. Étroite, elle n'affiche que les icônes.",
-            "Tabs in einer Spalte neben der Liste, wie in Zen. Schmal zeigt sie nur die Symbole.",
-            "Le schede in una colonna accanto all'elenco, come in Zen. Stretta, mostra solo le icone.",
-            "Вкладки колонкой рядом со списком, как в Zen. В узком виде — только значки.",
-            "Zen のように一覧の横にタブを縦並べます。幅が狭いとアイコンだけを表示します。",
-            "标签以竖列显示在列表旁，类似 Zen。列窄时只显示图标。",
-        ],
-    ),
-    (
-        "Personalizada",
-        [
-            "Personnalisée",
-            "Eigene",
-            "Personalizzato",
-            "Свой цвет",
-            "カスタム",
-            "自定义",
-        ],
-    ),
-    (
-        "Brilho",
-        [
-            "Luminosité",
-            "Helligkeit",
-            "Luminosità",
-            "Яркость",
-            "明るさ",
-            "亮度",
-        ],
-    ),
-    (
-        "Escolher a cor",
-        [
-            "Choisir la couleur",
-            "Farbe wählen",
-            "Scegli il colore",
-            "Выбор цвета",
-            "色を選ぶ",
-            "选择颜色",
-        ],
-    ),
-    (
-        "Arraste no anel e na barra.",
-        [
-            "Faites glisser sur l'anneau et la barre.",
-            "Ziehen Sie auf dem Ring und dem Balken.",
-            "Trascina sull'anello e sulla barra.",
-            "Перетаскивайте по кольцу и полосе.",
-            "リングとバーをドラッグします。",
-            "在色环和亮度条上拖动。",
-        ],
-    ),
-    (
-        "Fonte da interface",
-        [
-            "Police de l'interface",
-            "Schriftart der Oberfläche",
-            "Carattere dell'interfaccia",
-            "Шрифт интерфейса",
-            "インターフェースのフォント",
-            "界面字体",
-        ],
-    ),
-    (
-        "A fonte de todo o programa. O padrão é a do sistema.",
-        [
-            "La police de tout le programme. Par défaut, celle du système.",
-            "Die Schriftart des gesamten Programms. Standard ist die des Systems.",
-            "Il carattere di tutto il programma. Per impostazione predefinita, quello di sistema.",
-            "Шрифт всей программы. По умолчанию — системный.",
-            "プログラム全体のフォントです。既定はシステムのフォントです。",
-            "整个程序的字体。默认使用系统字体。",
-        ],
-    ),
-    (
-        "Padrão",
-        [
-            "Par défaut",
-            "Standard",
-            "Predefinito",
-            "По умолчанию",
-            "既定",
-            "默认",
-        ],
-    ),
-    (
-        "Pastas recentes",
-        [
-            "Dossiers récents",
-            "Zuletzt verwendete Ordner",
-            "Cartelle recenti",
-            "Недавние папки",
-            "最近使ったフォルダー",
-            "最近访问",
-        ],
-    ),
-    (
-        "Nenhuma pasta visitada ainda",
-        [
-            "Aucun dossier visité pour l'instant",
-            "Noch kein Ordner besucht",
-            "Nessuna cartella visitata finora",
-            "Пока не было посещённых папок",
-            "まだフォルダーを開いていません",
-            "还没有访问过文件夹",
-        ],
-    ),
-    (
-        "O serviço de indexação guarda os nomes e responde às buscas.",
-        [
-            "Le service d'indexation garde les noms et répond aux recherches.",
-            "Der Indizierungsdienst hält die Namen und beantwortet die Suchen.",
-            "Il servizio di indicizzazione conserva i nomi e risponde alle ricerche.",
-            "Служба индексации хранит имена и отвечает на запросы.",
-            "インデックスサービスが名前を保持し、検索に応答します。",
-            "索引服务保存文件名并响应搜索。",
-        ],
-    ),
-    (
-        "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
-        [
-            "Les fichiers d'une archive ne s'ouvrent pas encore : décompressez le dossier pour les ouvrir.",
-            "Dateien in einem Archiv öffnen sich noch nicht: Entpacken Sie den Ordner, um sie zu öffnen.",
-            "I file dentro un archivio non si aprono ancora: estrai la cartella per aprirli.",
-            "Файлы внутри архива пока не открываются: распакуйте папку, чтобы их открыть.",
-            "アーカイブ内のファイルはまだ開けません。展開してから開いてください。",
-            "压缩包内的文件暂不能打开：请先解压该文件夹后再打开。",
-        ],
-    ),
-    (
-        "De onde vêm os nomes da busca em todo o computador. Com o Everything aberto, o índice dele serve e nada é criado aqui; o automático decide isso na primeira busca.",
-        [
-            "D'où viennent les noms de la recherche dans tout l'ordinateur. Avec Everything ouvert, son index sert et rien n'est créé ici ; Automatique le décide à la première recherche.",
-            "Woher die Namen für die Suche im ganzen Computer kommen. Ist Everything geöffnet, dient dessen Index und hier wird nichts angelegt; Automatisch entscheidet das bei der ersten Suche.",
-            "Da dove vengono i nomi della ricerca in tutto il computer. Con Everything aperto vale il suo indice e qui non viene creato nulla; Automatico lo decide alla prima ricerca.",
-            "Откуда берутся имена для поиска по всему компьютеру. Если Everything открыт, используется его индекс, и здесь ничего не создаётся; «Автоматически» решает это при первом поиске.",
-            "コンピューター全体の検索で使う名前の取得元です。Everything を開いているときはそのインデックスが使われ、ここでは何も作成されません。自動にすると最初の検索で判定します。",
-            "整台电脑搜索所用的文件名来自哪里。Everything 打开时使用它的索引，这里不会创建任何内容；“自动”会在第一次搜索时判断。",
-        ],
-    ),
-    (
-        "Neste programa",
-        [
-            "Dans ce programme",
-            "In diesem Programm",
-            "In questo programma",
-            "В этой программе",
-            "このプログラム",
-            "本程序",
-        ],
-    ),
-    (
-        "O Everything está aberto; o índice dele ainda não foi lido.",
-        [
-            "Everything est ouvert ; son index n'a pas encore été lu.",
-            "Everything ist geöffnet; sein Index wurde noch nicht gelesen.",
-            "Everything è aperto; il suo indice non è ancora stato letto.",
-            "Everything открыт; его индекс ещё не прочитан.",
-            "Everything は開いていますが、そのインデックスはまだ読み込まれていません。",
-            "Everything 已打开，但尚未读取它的索引。",
-        ],
-    ),
-    (
-        "O Everything não está aberto. Abra-o para usar o índice dele.",
-        [
-            "Everything n'est pas ouvert. Ouvrez-le pour utiliser son index.",
-            "Everything ist nicht geöffnet. Öffnen Sie es, um seinen Index zu nutzen.",
-            "Everything non è aperto. Aprilo per usare il suo indice.",
-            "Everything не открыт. Откройте его, чтобы использовать его индекс.",
-            "Everything が開かれていません。開くとそのインデックスを使えます。",
-            "Everything 未打开。打开后即可使用它的索引。",
-        ],
-    ),
-    (
-        "O Everything não está aberto; usando o índice deste programa.",
-        [
-            "Everything n'est pas ouvert ; utilisation de l'index de ce programme.",
-            "Everything ist nicht geöffnet; der Index dieses Programms wird verwendet.",
-            "Everything non è aperto; uso l'indice di questo programma.",
-            "Everything не открыт; используется индекс этой программы.",
-            "Everything が開かれていないため、このプログラムのインデックスを使います。",
-            "Everything 未打开，改用本程序的索引。",
-        ],
-    ),
-    (
-        "O Everything não foi encontrado. Instale-o ou escolha outro índice.",
-        [
-            "Everything est introuvable. Installez-le ou choisissez un autre index.",
-            "Everything wurde nicht gefunden. Installieren Sie es oder wählen Sie einen anderen Index.",
-            "Everything non è stato trovato. Installalo o scegli un altro indice.",
-            "Everything не найден. Установите его или выберите другой индекс.",
-            "Everything が見つかりません。インストールするか、別のインデックスを選んでください。",
-            "未找到 Everything。请安装它，或选择其他索引。",
-        ],
-    ),
-    (
-        "O Everything não respondeu: {error}",
-        [
-            "Everything n'a pas répondu : {error}",
-            "Everything hat nicht geantwortet: {error}",
-            "Everything non ha risposto: {error}",
-            "Everything не ответил: {error}",
-            "Everything が応答しませんでした: {error}",
-            "Everything 没有响应：{error}",
-        ],
-    ),
-    (
-        "O índice do Everything: {n} itens.",
-        [
-            "L'index d'Everything : {n} éléments.",
-            "Everything-Index: {n} Elemente.",
-            "L'indice di Everything: {n} elementi.",
-            "Индекс Everything: {n} элементов.",
-            "Everything のインデックス: {n} 項目。",
-            "Everything 的索引：{n} 个项目。",
-        ],
-    ),
-    (
-        "Verificando o Everything…",
-        [
-            "Vérification d'Everything…",
-            "Everything wird geprüft…",
-            "Verifica di Everything…",
-            "Проверка Everything…",
-            "Everything を確認しています…",
-            "正在检查 Everything…",
         ],
     ),
     (
@@ -6637,2801 +9688,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "O Everything está aberto como a instância {instance}. Esta busca só alcança a instância padrão do Everything.",
-        [
-            "Everything est ouvert en tant qu’instance {instance}. Cette recherche n’atteint que l’instance par défaut d’Everything.",
-            "Everything ist als Instanz {instance} geöffnet. Diese Suche erreicht nur die Standardinstanz von Everything.",
-            "Everything è aperto come istanza {instance}. Questa ricerca raggiunge solo l'istanza predefinita di Everything.",
-            "Everything открыт как экземпляр {instance}. Этот поиск обращается только к экземпляру Everything по умолчанию.",
-            "Everything はインスタンス {instance} として開かれています。この検索は既定の Everything インスタンスにのみ接続します。",
-            "Everything 以实例 {instance} 运行。此搜索只能访问 Everything 的默认实例。",
-        ],
-    ),
-    (
-        "O Everything está aberto como a instância {instance}; usando o índice deste programa.",
-        [
-            "Everything est ouvert en tant qu’instance {instance} ; utilisation de l’index de ce programme.",
-            "Everything ist als Instanz {instance} geöffnet; der Index dieses Programms wird verwendet.",
-            "Everything è aperto come istanza {instance}; uso l'indice di questo programma.",
-            "Everything открыт как экземпляр {instance}; используется индекс этой программы.",
-            "Everything はインスタンス {instance} として開かれているため、このプログラムのインデックスを使います。",
-            "Everything 以实例 {instance} 运行，改用本程序的索引。",
-        ],
-    ),
-    (
-        "O Everything não está respondendo.",
-        [
-            "Everything ne répond pas.",
-            "Everything antwortet nicht.",
-            "Everything non risponde.",
-            "Everything не отвечает.",
-            "Everything が応答していません。",
-            "Everything 没有响应。",
-        ],
-    ),
-    (
-        "Aplicativo",
-        [
-            "Application",
-            "Anwendung",
-            "Applicazione",
-            "Приложение",
-            "アプリ",
-            "应用",
-        ],
-    ),
-    (
-        "Nome do aplicativo",
-        [
-            "Nom de l’application",
-            "Anwendungsname",
-            "Nome dell’applicazione",
-            "Название приложения",
-            "アプリ名",
-            "软件名称",
-        ],
-    ),
-    (
-        "Mostrado na barra de título. Deixe vazio para usar o nome padrão; pressione Enter ou saia do campo para salvar.",
-        [
-            "Affiché dans la barre de titre. Laissez vide pour utiliser le nom par défaut ; appuyez sur Entrée ou quittez le champ pour enregistrer.",
-            "Wird in der Titelleiste angezeigt. Leer lassen, um den Standardnamen zu verwenden; mit Eingabe bestätigen oder das Feld verlassen, um zu speichern.",
-            "Mostrato nella barra del titolo. Lascia vuoto per usare il nome predefinito; premi Invio o esci dal campo per salvare.",
-            "Отображается в заголовке окна. Оставьте поле пустым, чтобы использовать имя по умолчанию; нажмите Enter или выйдите из поля для сохранения.",
-            "タイトルバーに表示されます。既定の名前を使うには空欄にします。Enter キーを押すか、入力欄から移動すると保存されます。",
-            "显示在标题栏中。留空使用默认名称；按 Enter 或离开输入框后保存。",
-        ],
-    ),
-    (
-        "Cor por tipo de arquivo",
-        [
-            "Couleur par type de fichier",
-            "Farbe nach Dateityp",
-            "Colore per tipo di file",
-            "Цвет по типу файла",
-            "ファイルの種類ごとの色",
-            "按文件类型着色",
-        ],
-    ),
-    (
-        "Cor do cartão",
-        [
-            "Couleur de la carte",
-            "Kartenfarbe",
-            "Colore della scheda",
-            "Цвет карточки",
-            "カードの色",
-            "卡片颜色",
-        ],
-    ),
-    (
-        "Digite padrões de nome separados por ponto e vírgula e uma cor #rrggbb para cada regra.",
-        [
-            "Saisissez des motifs de nom séparés par des points-virgules et une couleur #rrggbb pour chaque règle.",
-            "Geben Sie für jede Regel durch Semikolons getrennte Dateinamensmuster und eine #rrggbb-Farbe ein.",
-            "Inserisci modelli di nome separati da punto e virgola e un colore #rrggbb per ogni regola.",
-            "Введите разделённые точками с запятой шаблоны имён и цвет #rrggbb для каждого правила.",
-            "各ルールにセミコロン区切りのファイル名パターンと #rrggbb 形式の色を入力してください。",
-            "为每条规则输入用分号分隔的文件名模式和 #rrggbb 颜色。",
-        ],
-    ),
-    (
-        "Adicionar regra de cor",
-        [
-            "Ajouter une règle de couleur",
-            "Farberregel hinzufügen",
-            "Aggiungi regola colore",
-            "Добавить цветовое правило",
-            "色ルールを追加",
-            "添加颜色规则",
-        ],
-    ),
-    (
-        "Regras de cor por tipo de arquivo",
-        [
-            "Règles de couleur par type de fichier",
-            "Farbregeln nach Dateityp",
-            "Regole colore per tipo di file",
-            "Цветовые правила по типу файла",
-            "ファイルの種類ごとの色ルール",
-            "文件类型颜色规则",
-        ],
-    ),
-    (
-        "Salvar regras de cor",
-        [
-            "Enregistrer les règles de couleur",
-            "Farbregeln speichern",
-            "Salva regole colore",
-            "Сохранить цветовые правила",
-            "色ルールを保存",
-            "保存颜色规则",
-        ],
-    ),
-    (
-        "Seguir a cor do espaço de trabalho",
-        [
-            "Suivre la couleur de l’espace de travail",
-            "Arbeitsbereichsfarbe verwenden",
-            "Segui il colore dell’area di lavoro",
-            "Использовать цвет рабочего пространства",
-            "ワークスペースの色に合わせる",
-            "跟随工作空间颜色",
-        ],
-    ),
-    (
-        "Ainda não há regras de cor.",
-        [
-            "Aucune règle de couleur pour le moment.",
-            "Noch keine Farbregeln.",
-            "Nessuna regola colore.",
-            "Пока нет цветовых правил.",
-            "色ルールはまだありません。",
-            "还没有颜色规则。",
-        ],
-    ),
-    (
-        "As cores pintam o nome, o selo do tipo, o tamanho e a data. Use padrões sem diferenciar maiúsculas e minúsculas, separados por ponto e vírgula, como *.jpg;*.svg ou README*; as regras anteriores têm prioridade e o que nenhuma cobrir usa a paleta do programa.",
-        [
-            "Les couleurs peignent le nom, l’étiquette du type, la taille et la date. Utilisez des motifs insensibles à la casse, séparés par des points-virgules, comme *.jpg;*.svg ou README* ; les règles précédentes l’emportent et ce qu’aucune règle ne couvre prend la palette du programme.",
-            "Die Farben malen den Namen, die Typmarke, die Größe und das Datum. Verwende Muster ohne Rücksicht auf Groß-/Kleinschreibung, getrennt durch Semikolons, etwa *.jpg;*.svg oder README*; frühere Regeln haben Vorrang, und was keine Regel abdeckt, nimmt die Palette des Programms.",
-            "I colori dipingono il nome, il contrassegno del tipo, la dimensione e la data. Usa modelli senza distinzione tra maiuscole e minuscole, separati da punti e virgola, come *.jpg;*.svg o README*; le regole precedenti hanno la precedenza e ciò che nessuna regola copre usa la tavolozza del programma.",
-            "Цвета окрашивают имя, значок типа, размер и дату. Используйте шаблоны без учёта регистра, разделённые точкой с запятой, например *.jpg;*.svg или README*; более ранние правила важнее, а то, что не покрыто ни одним, берёт палитру программы.",
-            "名前・種類のタグ・サイズ・日付を色分けします。大文字小文字を区別しないパターンをセミコロンで区切って指定します（例: *.jpg;*.svg、README*）。上にあるルールが優先され、どのルールにも一致しないものはプログラム内蔵のパレットを使います。",
-            "颜色会应用到名称、类型标签、大小和修改时间。使用不区分大小写、以分号分隔的模式，例如 *.jpg;*.svg 或 README*；越靠前的规则越优先，没有规则覆盖的文件使用程序内置配色。",
-        ],
-    ),
-    (
-        "Histórico",
-        [
-            "Historique",
-            "Verlauf",
-            "Cronologia",
-            "История",
-            "履歴",
-            "输入历史",
-        ],
-    ),
-    (
-        "Mapa de espaço",
-        [
-            "Carte de l’espace",
-            "Speicherkarte",
-            "Mappa dello spazio",
-            "Карта пространства",
-            "スペースマップ",
-            "空间热力图",
-        ],
-    ),
-    (
-        "Analisando…",
-        [
-            "Analyse…",
-            "Wird analysiert…",
-            "Analisi…",
-            "Сканирование…",
-            "分析中…",
-            "正在分析…",
-        ],
-    ),
-    (
-        "Fechar",
-        ["Fermer", "Schließen", "Chiudi", "Закрыть", "閉じる", "关闭"],
-    ),
-    (
-        "Não foi possível analisar a pasta",
-        [
-            "Impossible d’analyser le dossier",
-            "Der Ordner konnte nicht analysiert werden",
-            "Impossibile analizzare la cartella",
-            "Не удалось проанализировать папку",
-            "フォルダーを分析できませんでした",
-            "无法分析该文件夹",
-        ],
-    ),
-    (
-        "Índice",
-        ["Index", "Index", "Indice", "Индекс", "インデックス", "索引"],
-    ),
-    (
-        "Cor dos blocos",
-        [
-            "Couleur des blocs",
-            "Blockfarbe",
-            "Colore dei blocchi",
-            "Цвет блоков",
-            "ブロックの色",
-            "方块颜色",
-        ],
-    ),
-    (
-        "Por tamanho",
-        [
-            "Par taille",
-            "Nach Größe",
-            "Per dimensione",
-            "По размеру",
-            "サイズ順",
-            "按大小",
-        ],
-    ),
-    (
-        "Por tipo",
-        [
-            "Par type",
-            "Nach Typ",
-            "Per tipo",
-            "По типу",
-            "種類順",
-            "按类型",
-        ],
-    ),
-    (
-        "Por tamanho pinta cada bloco pela faixa em que ele cai; por tipo pinta pelo que ele contém.",
-        [
-            "Par taille colore chaque bloc selon sa tranche ; par type, selon son contenu.",
-            "Nach Größe färbt jeden Block nach seinem Bereich; nach Typ nach seinem Inhalt.",
-            "Per dimensione colora ogni blocco in base alla fascia; per tipo in base a ciò che contiene.",
-            "По размеру красит блок по его диапазону; по типу — по содержимому.",
-            "サイズは各ブロックを範囲で塗り分け、種類は中身で塗り分けます。",
-            "按大小依据方块所在的区间上色；按类型依据内容上色。",
-        ],
-    ),
-    (
-        "Tamanho (GB), do maior para o menor",
-        [
-            "Taille (Go), du plus grand au plus petit",
-            "Größe (GB), absteigend",
-            "Dimensione (GB), dalla più grande",
-            "Размер (ГБ), по убыванию",
-            "サイズ (GB)、大きい順",
-            "大小 (GB)，从大到小",
-        ],
-    ),
-    (
-        "Cor de cada faixa",
-        [
-            "Couleur de chaque plage",
-            "Farbe je Bereich",
-            "Colore di ogni fascia",
-            "Цвет каждой полосы",
-            "各範囲の色",
-            "每档颜色",
-        ],
-    ),
-    (
-        "Salvar cores",
-        [
-            "Enregistrer les couleurs",
-            "Farben speichern",
-            "Salva colori",
-            "Сохранить цвета",
-            "色を保存",
-            "保存颜色",
-        ],
-    ),
-    (
-        "Digite três tamanhos decrescentes em GB e quatro cores #rrggbb.",
-        [
-            "Saisissez trois tailles décroissantes en Go et quatre couleurs #rrggbb.",
-            "Geben Sie drei absteigende Größen in GB und vier #rrggbb-Farben ein.",
-            "Inserisci tre dimensioni decrescenti in GB e quattro colori #rrggbb.",
-            "Введите три убывающих размера в ГБ и четыре цвета #rrggbb.",
-            "GB 単位の降順のサイズ 3 つと #rrggbb の色 4 つを入力してください。",
-            "请输入三个递减的 GB 大小和四个 #rrggbb 颜色。",
-        ],
-    ),
-    (
-        "Largura, numeração e comportamento das abas.",
-        [
-            "Largeur, numérotation et comportement des onglets.",
-            "Tabbreite, Nummerierung und Verhalten.",
-            "Larghezza, numerazione e comportamento delle schede.",
-            "Ширина, нумерация и поведение вкладок.",
-            "タブの幅、番号、動作。",
-            "标签宽度、编号和行为。",
-        ],
-    ),
-    (
-        "Abas horizontais",
-        [
-            "Onglets horizontaux",
-            "Horizontale Tabs",
-            "Schede orizzontali",
-            "Горизонтальные вкладки",
-            "横タブ",
-            "水平标签页",
-        ],
-    ),
-    (
-        "Largura das abas",
-        [
-            "Largeur des onglets",
-            "Tabbreite",
-            "Larghezza delle schede",
-            "Ширина вкладок",
-            "タブ幅",
-            "标签页宽度",
-        ],
-    ),
-    (
-        "Ajuste automático distribui o espaço; largura fixa mantém todas previsíveis.",
-        [
-            "Le réglage automatique répartit l’espace ; la largeur fixe garde des onglets prévisibles.",
-            "Die automatische Anpassung verteilt den Platz; eine feste Breite hält Tabs berechenbar.",
-            "La regolazione automatica distribuisce lo spazio; la larghezza fissa mantiene le schede prevedibili.",
-            "Автоподбор распределяет пространство; фиксированная ширина делает вкладки предсказуемыми.",
-            "自動調整は幅を均等に配分し、固定幅では各タブの幅を一定に保ちます。",
-            "自动分配空间；固定宽度让每个标签页宽度一致。",
-        ],
-    ),
-    (
-        "Ajuste automático",
-        [
-            "Ajustement automatique",
-            "Automatische Anpassung",
-            "Regolazione automatica",
-            "Автоподбор",
-            "自動調整",
-            "自动调整",
-        ],
-    ),
-    (
-        "Largura fixa",
-        [
-            "Largeur fixe",
-            "Feste Breite",
-            "Larghezza fissa",
-            "Фиксированная ширина",
-            "固定幅",
-            "固定宽度",
-        ],
-    ),
-    (
-        "Escolha a largura em pixels de cada aba horizontal.",
-        [
-            "Choisissez la largeur en pixels de chaque onglet horizontal.",
-            "Wählen Sie die Breite jedes horizontalen Tabs in Pixeln.",
-            "Scegli la larghezza in pixel di ogni scheda orizzontale.",
-            "Выберите ширину каждой горизонтальной вкладки в пикселях.",
-            "各横タブの幅をピクセル単位で選択します。",
-            "设置每个水平标签页的像素宽度。",
-        ],
-    ),
-    (
-        "Mostrar numeração rápida",
-        [
-            "Afficher la numérotation rapide",
-            "Schnellnummerierung anzeigen",
-            "Mostra numerazione rapida",
-            "Показывать номера для быстрого перехода",
-            "クイック番号を表示",
-            "显示快捷编号",
-        ],
-    ),
-    (
-        "Mostra números nas dez primeiras abas; use Alt+número para alternar.",
-        [
-            "Affiche un numéro sur les dix premiers onglets ; utilisez Alt+numéro pour basculer.",
-            "Zeigt Nummern auf den ersten zehn Tabs; mit Alt+Zahl wechseln.",
-            "Mostra i numeri sulle prime dieci schede; usa Alt+numero per passare.",
-            "Показывает номера первых десяти вкладок; переключайтесь сочетанием Alt+цифра.",
-            "最初の10個のタブに番号を表示し、Alt+数字で切り替えます。",
-            "在前十个标签页前显示数字，可用 Alt+数字快速切换。",
-        ],
-    ),
-    (
-        "Data de modificação sem grupos",
-        [
-            "Date de modification (sans groupes)",
-            "Änderungsdatum (ohne Gruppen)",
-            "Data di modifica (senza gruppi)",
-            "Дата изменения (без групп)",
-            "更新日時（グループなし）",
-            "修改时间（不分组）",
-        ],
-    ),
-    (
-        "Escolher arquivos nas janelas \"Abrir\" e \"Salvar\" de outros programas",
-        [
-            "Choisir des fichiers dans les fenêtres « Ouvrir » et « Enregistrer » des autres programmes",
-            "Dateien in den „Öffnen“- und „Speichern“-Dialogen anderer Programme auswählen",
-            "Scegli file nelle finestre \"Apri\" e \"Salva\" degli altri programmi",
-            "Выбирать файлы в диалогах «Открыть» и «Сохранить» других программ",
-            "他のプログラムの「開く」「保存」ダイアログでファイルを選ぶ",
-            "为其他程序的「打开」「保存」对话框挑选文件",
-        ],
-    ),
-    (
-        "Uma faixa logo abaixo do diálogo de outro programa mostra a pasta atual e as abas abertas do LumaFiles; clicar leva o diálogo até elas, e Ctrl+G vai à pasta atual. Desligado, tudo volta ao normal.",
-        [
-            "Une bande juste sous la fenêtre d'un autre programme montre le dossier actuel et les onglets ouverts dans LumaFiles ; cliquer les y amène la fenêtre, et Ctrl+G va au dossier actuel. Désactivé, tout redevient normal.",
-            "Ein Streifen direkt unter dem Dialog eines anderen Programms zeigt den aktuellen Ordner und die in LumaFiles geöffneten Tabs; ein Klick bringt den Dialog dorthin, Strg+G geht zum aktuellen Ordner. Ausgeschaltet bleibt alles wie gewohnt.",
-            "Una striscia appena sotto la finestra di un altro programma mostra la cartella attuale e le schede aperte in LumaFiles; un clic porta la finestra lì, e Ctrl+G va alla cartella attuale. Disattivato, tutto torna come prima.",
-            "Полоса прямо под диалогом другой программы показывает текущую папку и открытые в LumaFiles вкладки; щелчок переносит диалог туда, а Ctrl+G ведёт в текущую папку. При выключении всё возвращается как было.",
-            "他のプログラムのダイアログのすぐ下に、現在のフォルダーと LumaFiles で開いているタブを表示する帯が出ます。クリックするとダイアログがその場所へ移動し、Ctrl+G で現在のフォルダーへ移動します。オフにすると元どおりになります。",
-            "对话框正下方会显示一条横条，列出当前文件夹和 LumaFiles 打开的标签；点击即可让对话框转到对应文件夹，Ctrl+G 跳到当前文件夹。关闭后一切恢复原样。",
-        ],
-    ),
-    (
-        "Ctrl+G: pasta atual",
-        [
-            "Ctrl+G : dossier actuel",
-            "Strg+G: aktueller Ordner",
-            "Ctrl+G: cartella attuale",
-            "Ctrl+G: текущая папка",
-            "Ctrl+G: 現在のフォルダー",
-            "Ctrl+G：当前文件夹",
-        ],
-    ),
-    (
-        "Barra de saltos sob o diálogo",
-        [
-            "Barre de sauts sous la fenêtre",
-            "Sprungleiste unter dem Dialog",
-            "Barra dei salti sotto la finestra",
-            "Панель переходов под диалогом",
-            "ダイアログ下のジャンプバー",
-            "对话框下方的跳转条",
-        ],
-    ),
-    (
-        "A faixa mostra a pasta atual e as abas abertas; clicar numa delas navega o diálogo do outro programa até a pasta.",
-        [
-            "La bande montre le dossier actuel et les onglets ouverts ; cliquer sur l'un déplace la fenêtre de l'autre programme vers ce dossier.",
-            "Der Streifen zeigt den aktuellen Ordner und die offenen Tabs; ein Klick bringt den Dialog des anderen Programms zu diesem Ordner.",
-            "La striscia mostra la cartella attuale e le schede aperte; un clic porta la finestra dell'altro programma in quella cartella.",
-            "Полоса показывает текущую папку и открытые вкладки; щелчок переносит диалог другой программы в эту папку.",
-            "帯には現在のフォルダーと開いているタブが表示されます。クリックすると他のプログラムのダイアログがそのフォルダーへ移動します。",
-            "横条显示当前文件夹和打开的标签；点击其中一个，就会把其他程序的对话框切换到该文件夹。",
-        ],
-    ),
-    (
-        "Abrir o diálogo na pasta atual",
-        [
-            "Ouvrir la fenêtre dans le dossier actuel",
-            "Dialog im aktuellen Ordner öffnen",
-            "Apri la finestra nella cartella attuale",
-            "Открывать диалог в текущей папке",
-            "ダイアログを現在のフォルダーで開く",
-            "对话框打开时进入当前文件夹",
-        ],
-    ),
-    (
-        "Uma vez, quando o diálogo aparece; depois de mudar de pasta à mão, não mexe mais.",
-        [
-            "Une fois, à l'apparition de la fenêtre ; après un changement manuel, elle n'est plus touchée.",
-            "Einmal beim Öffnen des Dialogs; nach einem manuellen Wechsel wird nicht mehr eingegriffen.",
-            "Una volta, quando appare la finestra; dopo un cambio manuale non interviene più.",
-            "Один раз при появлении диалога; после ручного перехода больше не вмешивается.",
-            "ダイアログが開いたときに一度だけ。手動で移動した後は干渉しません。",
-            "只在对话框打开时跳一次；之后手动切换后不再干预。",
-        ],
-    ),
-    (
-        "Buscar pastas…",
-        [
-            "Rechercher des dossiers…",
-            "Ordner suchen…",
-            "Cerca cartelle…",
-            "Поиск папок…",
-            "フォルダーを検索…",
-            "搜索文件夹…",
-        ],
-    ),
-    (
-        "Janelas de abrir e salvar",
-        [
-            "Fenêtres Ouvrir et Enregistrer",
-            "Öffnen- und Speichern-Dialoge",
-            "Finestre Apri e Salva",
-            "Диалоги «Открыть» и «Сохранить»",
-            "「開く」「保存」ダイアログ",
-            "「打开」和「保存」对话框",
-        ],
-    ),
-    (
-        "Onde as pastas abrem",
-        [
-            "Où s'ouvrent les dossiers",
-            "Wo Ordner geöffnet werden",
-            "Dove si aprono le cartelle",
-            "Где открываются папки",
-            "フォルダーを開く場所",
-            "文件夹在哪里打开",
-        ],
-    ),
-    (
-        "Iniciar e outros programas",
-        [
-            "Démarrage et autres programmes",
-            "Start und andere Programme",
-            "Avvio e altri programmi",
-            "Запуск и другие программы",
-            "起動と他のプログラム",
-            "启动和其他程序",
-        ],
-    ),
-    (
-        "Tamanho da barra de saltos",
-        [
-            "Taille de la barre de sauts",
-            "Größe der Sprungleiste",
-            "Dimensione della barra dei salti",
-            "Размер панели переходов",
-            "ジャンプバーのサイズ",
-            "跳转条大小",
-        ],
-    ),
-    (
-        "Automático segue a escala do monitor do diálogo; pequeno e grande partem dela.",
-        [
-            "Automatique suit l'échelle de l'écran de la fenêtre ; petit et grand s'en écartent.",
-            "Automatisch folgt der Skalierung des Dialogmonitors; klein und groß weichen davon ab.",
-            "Automatico segue la scala del monitor della finestra; piccolo e grande si discostano da essa.",
-            "Автоматически следует масштабу монитора диалога; малый и большой отклоняются от него.",
-            "自動はダイアログのモニターの拡大率に従います。小と大はそれを基準に調整します。",
-            "自动跟随对话框所在显示器的缩放；小号和大号在此基础上调整。",
-        ],
-    ),
-    (
-        "Pequeno",
-        ["Petit", "Klein", "Piccolo", "Малый", "小", "小"],
-    ),
-    ("Grande", ["Grand", "Groß", "Grande", "Большой", "大", "大"]),
-    (
-        "Janela e bandeja",
-        [
-            "Fenêtre et zone de notification",
-            "Fenster und Infobereich",
-            "Finestra e area di notifica",
-            "Окно и трей",
-            "ウィンドウとタスクトレイ",
-            "窗口与托盘",
-        ],
-    ),
-    (
-        "Continuar em segundo plano ao fechar",
-        [
-            "Continuer après la fermeture",
-            "Nach dem Schließen weiterlaufen",
-            "Continua dopo la chiusura",
-            "Продолжать работу после закрытия",
-            "閉じても動作を続ける",
-            "关闭后继续运行",
-        ],
-    ),
-    (
-        "Ao fechar a janela, o LumaFiles fica na bandeja e as cópias e outras tarefas continuam; abrir o LumaFiles de novo traz a janela de volta.",
-        [
-            "Fermer la fenêtre garde LumaFiles dans la zone de notification et les copies continuent ; relancer LumaFiles ramène la fenêtre.",
-            "Beim Schließen bleibt LumaFiles im Infobereich und Kopien und andere Aufgaben laufen weiter; erneutes Öffnen bringt das Fenster zurück.",
-            "Chiudere la finestra lascia LumaFiles nell'area di notifica e copie e altre attività continuano; riaprire LumaFiles riporta la finestra.",
-            "При закрытии окна LumaFiles остаётся в трее, копирование и другие задачи продолжаются; повторный запуск возвращает окно.",
-            "ウィンドウを閉じても LumaFiles はタスクトレイに残り、コピーなどの処理は続きます。もう一度起動するとウィンドウが戻ります。",
-            "关闭窗口后 LumaFiles 留在托盘，复制等任务继续；再次打开 LumaFiles 会恢复窗口。",
-        ],
-    ),
-    (
-        "Ícone na bandeja",
-        [
-            "Icône dans la zone de notification",
-            "Symbol im Infobereich",
-            "Icona nell'area di notifica",
-            "Значок в трее",
-            "タスクトレイのアイコン",
-            "托盘图标",
-        ],
-    ),
-    (
-        "Sempre visível, só enquanto a janela está oculta, ou nunca.",
-        [
-            "Toujours, seulement quand la fenêtre est masquée, ou jamais.",
-            "Immer, nur während das Fenster ausgeblendet ist, oder nie.",
-            "Sempre, solo mentre la finestra è nascosta, oppure mai.",
-            "Всегда, только когда окно скрыто, или никогда.",
-            "常に表示、ウィンドウが隠れているときだけ、または表示しない。",
-            "始终显示、仅窗口隐藏时显示，或不显示。",
-        ],
-    ),
-    (
-        "Sempre visível",
-        [
-            "Toujours",
-            "Immer",
-            "Sempre",
-            "Всегда",
-            "常に表示",
-            "始终显示",
-        ],
-    ),
-    (
-        "Só em segundo plano",
-        [
-            "Seulement en arrière-plan",
-            "Nur im Hintergrund",
-            "Solo in background",
-            "Только в фоне",
-            "バックグラウンドのみ",
-            "仅后台运行时",
-        ],
-    ),
-    (
-        "Não mostrar",
-        ["Jamais", "Nie", "Mai", "Никогда", "表示しない", "不显示"],
-    ),
-    (
-        "Mostrar janela",
-        [
-            "Afficher la fenêtre",
-            "Fenster anzeigen",
-            "Mostra finestra",
-            "Показать окно",
-            "ウィンドウを表示",
-            "显示窗口",
-        ],
-    ),
-    (
-        "Sair",
-        ["Quitter", "Beenden", "Esci", "Выход", "終了", "退出"],
-    ),
-    (
-        "Enviar a aba ativa para o painel à direita",
-        [
-            "Envoyer l'onglet actif vers le volet de droite",
-            "Den aktiven Tab in den rechten Bereich senden",
-            "Invia la scheda attiva al pannello di destra",
-            "Отправить активную вкладку на правую панель",
-            "アクティブなタブを右のペインへ送る",
-            "把当前标签发送到右侧栏",
-        ],
-    ),
-    (
-        "Enviar a aba ativa para o painel à esquerda",
-        [
-            "Envoyer l'onglet actif vers le volet de gauche",
-            "Den aktiven Tab in den linken Bereich senden",
-            "Invia la scheda attiva al pannello di sinistra",
-            "Отправить активную вкладку на левую панель",
-            "アクティブなタブを左のペインへ送る",
-            "把当前标签发送到左侧栏",
-        ],
-    ),
-    (
-        "Abrir a pasta atual no painel à direita",
-        [
-            "Ouvrir le dossier actuel dans le volet de droite",
-            "Den aktuellen Ordner im rechten Bereich öffnen",
-            "Apri la cartella attuale nel pannello di destra",
-            "Открыть текущую папку на правой панели",
-            "現在のフォルダーを右のペインで開く",
-            "在右侧栏打开当前文件夹",
-        ],
-    ),
-    (
-        "Abrir a pasta atual no painel à esquerda",
-        [
-            "Ouvrir le dossier actuel dans le volet de gauche",
-            "Den aktuellen Ordner im linken Bereich öffnen",
-            "Apri la cartella attuale nel pannello di sinistra",
-            "Открыть текущую папку на левой панели",
-            "現在のフォルダーを左のペインで開く",
-            "在左侧栏打开当前文件夹",
-        ],
-    ),
-    (
-        "Trocar os painéis de lugar",
-        [
-            "Échanger les deux volets",
-            "Die beiden Bereiche vertauschen",
-            "Scambia i due pannelli",
-            "Поменять панели местами",
-            "左右のペインを入れ替える",
-            "左右栏互换",
-        ],
-    ),
-    (
-        "Desmarcar tudo",
-        [
-            "Tout désélectionner",
-            "Alles abwählen",
-            "Deseleziona tutto",
-            "Снять выделение",
-            "すべて選択解除",
-            "取消全选",
-        ],
-    ),
-    (
-        "Inverter a seleção",
-        [
-            "Inverser la sélection",
-            "Auswahl umkehren",
-            "Inverti la selezione",
-            "Инвертировать выделение",
-            "選択を反転",
-            "反选",
-        ],
-    ),
-    (
-        "Selecionar os de mesma extensão",
-        [
-            "Sélectionner les fichiers de même extension",
-            "Dateien mit gleicher Erweiterung auswählen",
-            "Seleziona i file con la stessa estensione",
-            "Выбрать файлы с тем же расширением",
-            "同じ拡張子のファイルを選択",
-            "选择相同扩展名的文件",
-        ],
-    ),
-    (
-        "Copiar para o outro painel",
-        [
-            "Copier vers l'autre volet",
-            "In den anderen Bereich kopieren",
-            "Copia nell'altro pannello",
-            "Копировать на другую панель",
-            "反対側のペインへコピー",
-            "复制到另一栏",
-        ],
-    ),
-    (
-        "Mover para o outro painel",
-        [
-            "Déplacer vers l'autre volet",
-            "In den anderen Bereich verschieben",
-            "Sposta nell'altro pannello",
-            "Переместить на другую панель",
-            "反対側のペインへ移動",
-            "移动到另一栏",
-        ],
-    ),
-    (
-        "Copiar nome e caminho completo",
-        [
-            "Copier le nom et le chemin complet",
-            "Name und vollständigen Pfad kopieren",
-            "Copia nome e percorso completo",
-            "Копировать имя и полный путь",
-            "名前とフルパスをコピー",
-            "复制文件名和完整路径",
-        ],
-    ),
-    (
-        "Copiar o nome",
-        [
-            "Copier le nom",
-            "Den Namen kopieren",
-            "Copia il nome",
-            "Копировать имя",
-            "名前をコピー",
-            "复制文件名",
-        ],
-    ),
-    (
-        "Copiar o nome sem extensão",
-        [
-            "Copier le nom sans extension",
-            "Den Namen ohne Erweiterung kopieren",
-            "Copia il nome senza estensione",
-            "Копировать имя без расширения",
-            "拡張子なしの名前をコピー",
-            "复制文件名而不要扩展名",
-        ],
-    ),
-    (
-        "Copiar o caminho do arquivo",
-        [
-            "Copier le chemin du fichier",
-            "Den Dateipfad kopieren",
-            "Copia il percorso del file",
-            "Копировать путь файла",
-            "ファイルパスをコピー",
-            "复制文件路径",
-        ],
-    ),
-    (
-        "Copiar as colunas personalizadas",
-        [
-            "Copier les colonnes personnalisées",
-            "Die benutzerdefinierten Spalten kopieren",
-            "Copia le colonne personalizzate",
-            "Копировать пользовательские столбцы",
-            "カスタム列をコピー",
-            "复制所有自定义列内容",
-        ],
-    ),
-    (
-        "Ir para a barra de endereço",
-        [
-            "Aller à la barre d'adresse",
-            "Zur Adressleiste gehen",
-            "Vai alla barra degli indirizzi",
-            "Перейти к адресной строке",
-            "アドレスバーへ移動",
-            "聚焦地址栏",
-        ],
-    ),
-    (
-        "Abrir a área de trabalho",
-        [
-            "Ouvrir le bureau",
-            "Den Desktop öffnen",
-            "Apri il desktop",
-            "Открыть рабочий стол",
-            "デスクトップを開く",
-            "打开桌面文件夹",
-        ],
-    ),
-    (
-        "Mostrar ou esconder os arquivos ocultos",
-        [
-            "Afficher ou masquer les fichiers cachés",
-            "Versteckte Dateien anzeigen oder ausblenden",
-            "Mostra o nascondi i file nascosti",
-            "Показать или скрыть скрытые файлы",
-            "隠しファイルの表示を切り替え",
-            "显示所有文件",
-        ],
-    ),
-    (
-        "Filtrar por tipo de arquivo",
-        [
-            "Filtrer par type de fichier",
-            "Nach Dateityp filtern",
-            "Filtra per tipo di file",
-            "Фильтр по типу файла",
-            "ファイルの種類で絞り込む",
-            "选择显示文件类型",
-        ],
-    ),
-    (
-        "Ordenar por nome",
-        [
-            "Trier par nom",
-            "Nach Name sortieren",
-            "Ordina per nome",
-            "Сортировать по имени",
-            "名前で並べ替え",
-            "按文件名排序",
-        ],
-    ),
-    (
-        "Ordenar por extensão",
-        [
-            "Trier par extension",
-            "Nach Erweiterung sortieren",
-            "Ordina per estensione",
-            "Сортировать по расширению",
-            "拡張子で並べ替え",
-            "按扩展名排序",
-        ],
-    ),
-    (
-        "Ordenar por tamanho",
-        [
-            "Trier par taille",
-            "Nach Größe sortieren",
-            "Ordina per dimensione",
-            "Сортировать по размеру",
-            "サイズで並べ替え",
-            "按大小排序",
-        ],
-    ),
-    (
-        "Ordenar por data",
-        [
-            "Trier par date",
-            "Nach Datum sortieren",
-            "Ordina per data",
-            "Сортировать по дате",
-            "日付で並べ替え",
-            "按时间排序",
-        ],
-    ),
-    (
-        "Próxima aba",
-        [
-            "Onglet suivant",
-            "Nächster Tab",
-            "Scheda successiva",
-            "Следующая вкладка",
-            "次のタブ",
-            "下一个标签",
-        ],
-    ),
-    (
-        "Aba anterior",
-        [
-            "Onglet précédent",
-            "Vorheriger Tab",
-            "Scheda precedente",
-            "Предыдущая вкладка",
-            "前のタブ",
-            "上一个标签",
-        ],
-    ),
-    (
-        "Menu da aba",
-        [
-            "Menu de l'onglet",
-            "Tab-Menü",
-            "Menu della scheda",
-            "Меню вкладки",
-            "タブメニュー",
-            "标签菜单",
-        ],
-    ),
-    (
-        "Menu das colunas",
-        [
-            "Menu des colonnes",
-            "Spaltenmenü",
-            "Menu delle colonne",
-            "Меню столбцов",
-            "列メニュー",
-            "自定义列菜单",
-        ],
-    ),
-    (
-        "Não foi possível abrir o drive {letter}:",
-        [
-            "Impossible d'ouvrir le lecteur {letter} :",
-            "Laufwerk {letter} kann nicht geöffnet werden:",
-            "Impossibile aprire l'unità {letter}:",
-            "Не удалось открыть диск {letter}:",
-            "ドライブ {letter} を開けません:",
-            "无法打开 {letter} 盘驱动器",
-        ],
-    ),
-    (
-        "Mostrar todos os atalhos",
-        [
-            "Afficher tous les raccourcis",
-            "Alle Tastenkürzel anzeigen",
-            "Mostra tutte le scorciatoie",
-            "Показать все сочетания клавиш",
-            "すべてのショートカットを表示",
-            "显示所有快捷键",
-        ],
-    ),
-    (
-        "Todos os atalhos",
-        [
-            "Tous les raccourcis",
-            "Alle Tastenkürzel",
-            "Tutte le scorciatoie",
-            "Все сочетания клавиш",
-            "すべてのショートカット",
-            "全部快捷键",
-        ],
-    ),
-    (
-        "Limite de caracteres no título da aba",
-        [
-            "Limite de caractères du titre",
-            "Zeichenbegrenzung des Tab-Titels",
-            "Limite caratteri del titolo",
-            "Ограничение длины заголовка вкладки",
-            "タブタイトルの文字数制限",
-            "标签标题长度限制",
-        ],
-    ),
-    (
-        "Fechar a aba com dois cliques",
-        [
-            "Fermer l'onglet par double-clic",
-            "Tab per Doppelklick schließen",
-            "Chiudi la scheda con doppio clic",
-            "Закрывать вкладку двойным щелчком",
-            "ダブルクリックでタブを閉じる",
-            "双击关闭标签",
-        ],
-    ),
-    (
-        "Clicar na aba ativa o painel",
-        [
-            "Cliquer sur l'onglet active son volet",
-            "Klick auf Tab aktiviert den Bereich",
-            "Cliccare la scheda attiva il pannello",
-            "Клик по вкладке активирует панель",
-            "タブをクリックでペインを有効化",
-            "单击标签激活所在面板",
-        ],
-    ),
-    (
-        "Mostrar ícones nas abas",
-        [
-            "Afficher les icônes sur les onglets",
-            "Symbole auf Tabs anzeigen",
-            "Mostra icone sulle schede",
-            "Показывать значки на вкладках",
-            "タブにアイコンを表示",
-            "在标签上显示图标",
-        ],
-    ),
-    (
-        "Marcar abas bloqueadas com *",
-        [
-            "Marquer les onglets verrouillés avec *",
-            "Gesperrte Tabs mit * markieren",
-            "Segna le schede bloccate con *",
-            "Помечать закреплённые вкладки *",
-            "ロックしたタブに * を表示",
-            "用星号标记锁定的标签",
-        ],
-    ),
-    (
-        "Mostrar a letra da unidade nas abas",
-        [
-            "Afficher la lettre du lecteur sur les onglets",
-            "Laufwerksbuchstaben auf Tabs anzeigen",
-            "Mostra la lettera dell'unità sulle schede",
-            "Показывать букву диска на вкладках",
-            "タブにドライブ文字を表示",
-            "在标签上显示驱动器号",
-        ],
-    ),
-    (
-        "Abrir a nova aba ao lado da atual",
-        [
-            "Ouvrir le nouvel onglet à côté de l'actuel",
-            "Neue Tabs neben dem aktuellen öffnen",
-            "Apri la nuova scheda accanto a quella attuale",
-            "Открывать новую вкладку рядом с текущей",
-            "新しいタブを現在のタブの隣に開く",
-            "在当前标签旁打开新标签",
-        ],
-    ),
-    (
-        "Altura das linhas",
-        [
-            "Hauteur des lignes",
-            "Zeilenhöhe",
-            "Altezza delle righe",
-            "Высота строк",
-            "行の高さ",
-            "行高",
-        ],
-    ),
-    (
-        "A altura de cada linha da lista de detalhes.",
-        [
-            "La hauteur de chaque ligne de la liste détaillée.",
-            "Die Höhe jeder Zeile in der Detailliste.",
-            "L'altezza di ogni riga dell'elenco dettagliato.",
-            "Высота каждой строки в списке с подробностями.",
-            "詳細リストの各行の高さです。",
-            "详细信息列表中每一行的高度。",
-        ],
-    ),
-    (
-        "Compacta",
-        [
-            "Compacte",
-            "Kompakt",
-            "Compatta",
-            "Компактная",
-            "コンパクト",
-            "紧凑",
-        ],
-    ),
-    (
-        "Ampla",
-        [
-            "Spacieuse",
-            "Geräumig",
-            "Ampia",
-            "Просторная",
-            "ゆったり",
-            "宽松",
-        ],
-    ),
-    (
-        "Linhas zebradas",
-        [
-            "Lignes zébrées",
-            "Zebrastreifen-Zeilen",
-            "Righe a zebra",
-            "Полосатые строки",
-            "縞模様の行",
-            "斑马纹行",
-        ],
-    ),
-    (
-        "As linhas alternam um fundo levemente diferente, o que ajuda a seguir uma linha até as colunas da direita.",
-        [
-            "Les lignes alternent un fond légèrement différent, ce qui aide à suivre une ligne jusqu'aux colonnes de droite.",
-            "Die Zeilen wechseln sich mit einem leicht anderen Hintergrund ab, was hilft, einer Zeile bis zu den Spalten rechts zu folgen.",
-            "Le righe alternano uno sfondo leggermente diverso, il che aiuta a seguire una riga fino alle colonne di destra.",
-            "Строки чередуют слегка отличающийся фон, что помогает проследить строку до столбцов справа.",
-            "行ごとに背景色をわずかに変え、右側の列まで行をたどりやすくします。",
-            "隔行使用略有不同的底色，便于把一行内容对应到右侧的各列。",
-        ],
-    ),
-    (
-        "Contorno da seleção",
-        [
-            "Contour de la sélection",
-            "Auswahlrahmen",
-            "Contorno della selezione",
-            "Обводка выделения",
-            "選択の枠線",
-            "选中项描边",
-        ],
-    ),
-    (
-        "Os itens selecionados ganham uma borda na cor de destaque, além do fundo.",
-        [
-            "Les éléments sélectionnés reçoivent une bordure de la couleur d'accent, en plus du fond.",
-            "Die ausgewählten Elemente erhalten zusätzlich zum Hintergrund einen Rahmen in der Akzentfarbe.",
-            "Gli elementi selezionati ricevono un bordo nel colore d'accento, oltre allo sfondo.",
-            "Выбранные элементы получают рамку цвета акцента в дополнение к фону.",
-            "選択した項目に、背景色に加えてアクセントカラーの枠線を付けます。",
-            "选中的项目除底色外，再加一圈强调色描边。",
-        ],
-    ),
-    (
-        "Duplo clique no espaço vazio",
-        [
-            "Double-clic sur l'espace vide",
-            "Doppelklick auf leerem Bereich",
-            "Doppio clic sullo spazio vuoto",
-            "Двойной щелчок по пустому месту",
-            "空白部分のダブルクリック",
-            "双击空白处",
-        ],
-    ),
-    (
-        "O que fazer ao clicar duas vezes num espaço vazio da lista.",
-        [
-            "Ce qu'il faut faire quand on double-clique sur un espace vide de la liste.",
-            "Was ein Doppelklick auf den leeren Bereich der Liste tun soll.",
-            "Cosa fare quando si fa doppio clic su uno spazio vuoto dell'elenco.",
-            "Что делать при двойном щелчке по пустому месту списка.",
-            "リストの空白部分をダブルクリックしたときの動作です。",
-            "双击列表空白处时执行的操作。",
-        ],
-    ),
-    (
-        "Nada",
-        ["Rien", "Nichts", "Niente", "Ничего", "なし", "不操作"],
-    ),
-    (
-        "Subir um nível",
-        [
-            "Monter d'un niveau",
-            "Eine Ebene höher",
-            "Sali di un livello",
-            "На уровень выше",
-            "1 つ上の階層へ",
-            "向上一级",
-        ],
-    ),
-    (
-        "Estado dos arquivos",
-        [
-            "État des fichiers",
-            "Dateistatus",
-            "Stato dei file",
-            "Состояние файлов",
-            "ファイルの状態",
-            "文件状态",
-        ],
-    ),
-    (
-        "Mostrar estado de sincronização",
-        [
-            "Afficher l'état de synchronisation",
-            "Synchronisierungsstatus anzeigen",
-            "Mostra stato di sincronizzazione",
-            "Показывать состояние синхронизации",
-            "同期状態を表示",
-            "显示同步状态",
-        ],
-    ),
-    (
-        "Uma marca ao lado do nome mostra se o arquivo está só na nuvem ou fixado neste dispositivo (OneDrive e serviços parecidos).",
-        [
-            "Une marque à côté du nom indique si le fichier est uniquement dans le cloud ou épinglé sur cet appareil (OneDrive et services similaires).",
-            "Eine Markierung neben dem Namen zeigt, ob die Datei nur in der Cloud liegt oder auf diesem Gerät fixiert ist (OneDrive und ähnliche Dienste).",
-            "Un contrassegno accanto al nome indica se il file è solo nel cloud o fissato su questo dispositivo (OneDrive e servizi simili).",
-            "Значок рядом с именем показывает, что файл только в облаке или закреплён на этом устройстве (OneDrive и подобные сервисы).",
-            "名前の横のマークは、ファイルがクラウドのみか、このデバイスに固定されているかを示します（OneDrive など）。",
-            "名称旁的小标记显示文件是仅在云端，还是已固定到本机（OneDrive 及类似服务）。",
-        ],
-    ),
-    (
-        "Mostrar estado do Git/SVN",
-        [
-            "Afficher l'état Git/SVN",
-            "Git-/SVN-Status anzeigen",
-            "Mostra stato Git/SVN",
-            "Показывать состояние Git/SVN",
-            "Git/SVN の状態を表示",
-            "显示 Git/SVN 状态",
-        ],
-    ),
-    (
-        "Uma letra colorida ao lado do nome mostra o estado do arquivo no Git ou no SVN da pasta: modificado, novo, apagado ou em conflito.",
-        [
-            "Une lettre colorée à côté du nom indique l'état du fichier dans le Git ou le SVN du dossier : modifié, nouveau, supprimé ou en conflit.",
-            "Ein farbiger Buchstabe neben dem Namen zeigt den Zustand der Datei im Git oder SVN des Ordners: geändert, neu, gelöscht oder im Konflikt.",
-            "Una lettera colorata accanto al nome mostra lo stato del file nel Git o SVN della cartella: modificato, nuovo, eliminato o in conflitto.",
-            "Цветная буква рядом с именем показывает состояние файла в Git или SVN папки: изменён, новый, удалён или конфликт.",
-            "名前の横の色付きの文字は、フォルダーの Git または SVN での状態（変更・新規・削除・競合）を示します。",
-            "名称旁的彩色字母显示文件在所在文件夹的 Git 或 SVN 中的状态：已修改、新增、已删除或冲突。",
-        ],
-    ),
-    (
-        "Só na nuvem",
-        [
-            "Uniquement dans le cloud",
-            "Nur in der Cloud",
-            "Solo nel cloud",
-            "Только в облаке",
-            "クラウドのみ",
-            "仅在云端",
-        ],
-    ),
-    (
-        "Fixado neste dispositivo",
-        [
-            "Épinglé sur cet appareil",
-            "Auf diesem Gerät fixiert",
-            "Fissato su questo dispositivo",
-            "Закреплено на этом устройстве",
-            "このデバイスに固定",
-            "已固定到本机",
-        ],
-    ),
-    ("Novo", ["Nouveau", "Neu", "Nuovo", "Новый", "新規", "新增"]),
-    (
-        "Não versionado",
-        [
-            "Non suivi",
-            "Nicht versioniert",
-            "Non tracciato",
-            "Не отслеживается",
-            "未追跡",
-            "未跟踪",
-        ],
-    ),
-    (
-        "Apagado",
-        [
-            "Supprimé",
-            "Gelöscht",
-            "Eliminato",
-            "Удалён",
-            "削除済み",
-            "已删除",
-        ],
-    ),
-    (
-        "Em conflito",
-        [
-            "En conflit",
-            "Im Konflikt",
-            "In conflitto",
-            "Конфликт",
-            "競合",
-            "冲突",
-        ],
-    ),
-    (
-        "Renomeado",
-        [
-            "Renommé",
-            "Umbenannt",
-            "Rinominato",
-            "Переименован",
-            "名前変更",
-            "已重命名",
-        ],
-    ),
-    (
-        "Copiado",
-        [
-            "Copié",
-            "Kopiert",
-            "Copiato",
-            "Скопирован",
-            "コピー済み",
-            "已复制",
-        ],
-    ),
-    (
-        "Cabeçalho fixo",
-        [
-            "En-tête fixe",
-            "Feste Kopfzeile",
-            "Intestazione fissa",
-            "Закреплённая шапка",
-            "ヘッダーを固定",
-            "固定表头",
-        ],
-    ),
-    (
-        "A linha com Nome, Tipo, Tamanho e Modificado fica no topo enquanto a lista rola.",
-        [
-            "La ligne avec Nom, Type, Taille et Modifié reste en haut pendant que la liste défile.",
-            "Die Zeile mit Name, Typ, Größe und Geändert bleibt beim Scrollen der Liste oben.",
-            "La riga con Nome, Tipo, Dimensione e Modificato resta in alto mentre l'elenco scorre.",
-            "Строка с «Имя», «Тип», «Размер» и «Изменён» остаётся вверху при прокрутке списка.",
-            "「名前・種類・サイズ・更新日時」の行が、リストをスクロールしても上部に残ります。",
-            "滚动列表时，「名称、类型、大小、修改时间」这一行始终留在顶部。",
-        ],
-    ),
-    (
-        "Ícones dos arquivos",
-        [
-            "Icônes des fichiers",
-            "Dateisymbole",
-            "Icone dei file",
-            "Значки файлов",
-            "ファイルのアイコン",
-            "文件图标",
-        ],
-    ),
-    (
-        "O ícone que o próprio arquivo tem no Windows (o programa, a miniatura), um ícone padrão de arquivo ou de pasta, ou nenhum.",
-        [
-            "L’icône que le fichier a sous Windows (son programme, sa vignette), une icône standard de fichier ou de dossier, ou aucune.",
-            "Das Symbol, das die Datei unter Windows selbst hat (ihr Programm, ihr Vorschaubild), ein Standardsymbol für Dateien oder Ordner, oder keines.",
-            "L'icona che il file ha in Windows (il suo programma, la sua anteprima), un'icona standard di file o cartella, oppure nessuna.",
-            "Значок, который файл имеет в Windows (программы, миниатюры), стандартный значок файла или папки, либо никакого.",
-            "Windows 上でそのファイル自身が持つアイコン（プログラム、サムネイル）、標準のファイル／フォルダーのアイコン、またはアイコンなしを選びます。",
-            "文件在 Windows 中自带的图标（程序图标、缩略图）、标准的文件/文件夹图标，或完全不显示。",
-        ],
-    ),
-    (
-        "Do sistema",
-        [
-            "Du système",
-            "Vom System",
-            "Dal sistema",
-            "Из системы",
-            "システム",
-            "系统",
-        ],
-    ),
-    (
-        "Largura máxima das colunas",
-        [
-            "Largeur maximale des colonnes",
-            "Maximale Spaltenbreite",
-            "Larghezza massima delle colonne",
-            "Максимальная ширина столбцов",
-            "列の最大幅",
-            "列宽上限",
-        ],
-    ),
-    (
-        "Nenhuma coluna da lista passa desta largura, nem arrastada.",
-        [
-            "Aucune colonne de la liste ne dépasse cette largeur, même en l’élargissant.",
-            "Keine Spalte der Liste wird breiter als dieser Wert, auch nicht durch Ziehen.",
-            "Nessuna colonna dell'elenco supera questa larghezza, nemmeno trascinandola.",
-            "Ни один столбец списка не становится шире этого значения, даже при перетаскивании.",
-            "リストの列はドラッグしてもこの幅を超えません。",
-            "列表的列即便拖动也不会超过此宽度。",
-        ],
-    ),
-    (
-        "Método de ordenação",
-        [
-            "Méthode de tri",
-            "Sortiermethode",
-            "Metodo di ordinamento",
-            "Метод сортировки",
-            "並べ替え方法",
-            "排序方式",
-        ],
-    ),
-    (
-        "Como os nomes são comparados: pelos códigos dos caracteres (minúsculos ou maiúsculos) ou pela ordem do idioma do sistema; com números, 2 vem antes de 10.",
-        [
-            "Comment les noms sont comparés : par les codes des caractères (minuscules ou majuscules) ou selon l’ordre de la langue du système ; avec les nombres, 2 passe avant 10.",
-            "Wie Namen verglichen werden: nach Zeichencodes (klein- oder großgeschrieben) oder in der Reihenfolge der Systemsprache; mit Zahlen kommt 2 vor 10.",
-            "Come vengono confrontati i nomi: per codici dei caratteri (minuscoli o maiuscoli) o secondo l'ordine della lingua di sistema; con i numeri, 2 viene prima di 10.",
-            "Как сравниваются имена: по кодам символов (нижний или верхний регистр) или в порядке языка системы; с числами 2 идёт раньше 10.",
-            "名前の比較方法：文字コード（小文字または大文字）順、またはシステム言語の順。数字ありでは 2 が 10 より前に来ます。",
-            "名称的比较方式：按字符编码（小写或大写），或按系统语言的顺序；启用数字时 2 排在 10 前面。",
-        ],
-    ),
-    (
-        "Código minúsculo",
-        [
-            "Codes minuscules",
-            "Kleingeschriebene Codes",
-            "Codici minuscoli",
-            "Коды в нижнем регистре",
-            "小文字コード",
-            "小写编码",
-        ],
-    ),
-    (
-        "Código maiúsculo",
-        [
-            "Codes majuscules",
-            "Großgeschriebene Codes",
-            "Codici maiuscoli",
-            "Коды в верхнем регистре",
-            "大文字コード",
-            "大写编码",
-        ],
-    ),
-    (
-        "Código + números",
-        [
-            "Codes + nombres",
-            "Codes + Zahlen",
-            "Codici + numeri",
-            "Коды + числа",
-            "コード + 数字",
-            "编码 + 数字",
-        ],
-    ),
-    (
-        "Idioma + números",
-        [
-            "Langue + nombres",
-            "Sprache + Zahlen",
-            "Lingua + numeri",
-            "Язык + числа",
-            "言語 + 数字",
-            "语言 + 数字",
-        ],
-    ),
-    (
-        "Pastas pelo nome",
-        [
-            "Dossiers par nom",
-            "Ordner nach Name",
-            "Cartelle per nome",
-            "Папки по имени",
-            "フォルダーを名前順",
-            "文件夹按名称",
-        ],
-    ),
-    (
-        "As pastas ficam na ordem do nome mesmo quando a lista está ordenada por data ou tamanho.",
-        [
-            "Les dossiers restent dans l’ordre du nom même quand la liste est triée par date ou taille.",
-            "Ordner behalten die Namensreihenfolge, auch wenn die Liste nach Datum oder Größe sortiert ist.",
-            "Le cartelle mantengono l'ordine per nome anche quando l'elenco è ordinato per data o dimensione.",
-            "Папки сохраняют порядок по имени, даже если список отсортирован по дате или размеру.",
-            "日付やサイズで並べ替えていても、フォルダーは名前順のままです。",
-            "即使列表按日期或大小排序，文件夹仍按名称排序。",
-        ],
-    ),
-    (
-        "Lista de ignorados",
-        [
-            "Liste d’ignorés",
-            "Ignorierliste",
-            "Lista ignorati",
-            "Список игнорируемых",
-            "無視リスト",
-            "忽略列表",
-        ],
-    ),
-    (
-        "Nomes e padrões ignorados",
-        [
-            "Noms et motifs ignorés",
-            "Ignorierte Namen und Muster",
-            "Nomi e modelli ignorati",
-            "Игнорируемые имена и шаблоны",
-            "無視する名前とパターン",
-            "忽略的名称和模式",
-        ],
-    ),
-    (
-        "Um por linha. Estes nomes nunca aparecem na lista, mesmo com os arquivos ocultos à mostra; * e ? valem como curingas.",
-        [
-            "Un par ligne. Ces noms n’apparaissent jamais dans la liste, même avec les fichiers cachés affichés ; * et ? servent de jokers.",
-            "Einer pro Zeile. Diese Namen erscheinen nie in der Liste, auch nicht bei sichtbaren versteckten Dateien; * und ? sind Platzhalter.",
-            "Uno per riga. Questi nomi non compaiono mai nell'elenco, nemmeno mostrando i file nascosti; * e ? valgono come jolly.",
-            "По одному в строке. Эти имена никогда не показываются в списке, даже при показе скрытых файлов; * и ? — подстановочные знаки.",
-            "1 行に 1 つ。これらの名前は隠しファイルを表示していても一覧に出ません。* と ? はワイルドカードです。",
-            "每行一个。这些名称即使在显示隐藏文件时也不会出现在列表中；* 和 ? 作为通配符。",
-        ],
-    ),
-    (
-        "Um nome ou padrão por linha",
-        [
-            "Un nom ou motif par ligne",
-            "Ein Name oder Muster pro Zeile",
-            "Un nome o modello per riga",
-            "Имя или шаблон в строке",
-            "1 行に 1 つの名前またはパターン",
-            "每行一个名称或模式",
-        ],
-    ),
-    (
-        "Salvar lista",
-        [
-            "Enregistrer la liste",
-            "Liste speichern",
-            "Salva elenco",
-            "Сохранить список",
-            "リストを保存",
-            "保存列表",
-        ],
-    ),
-    (
-        "Operações",
-        [
-            "Opérations",
-            "Vorgänge",
-            "Operazioni",
-            "Операции",
-            "操作",
-            "操作",
-        ],
-    ),
-    (
-        "Copiar ao arrastar",
-        [
-            "Copier en glissant",
-            "Beim Ziehen kopieren",
-            "Copia trascinando",
-            "Копировать при перетаскивании",
-            "ドラッグでコピー",
-            "拖放时复制",
-        ],
-    ),
-    (
-        "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.",
-        [
-            "Glisser avec la souris copie les fichiers au lieu de les déplacer ; Maj continue de déplacer et Ctrl de copier.",
-            "Ziehen mit der Maus kopiert die Dateien, statt sie zu verschieben; Umschalt verschiebt weiterhin und Strg kopiert.",
-            "Trascinare con il mouse copia i file invece di spostarli; Maiusc continua a spostare e Ctrl a copiare.",
-            "Перетаскивание мышью копирует файлы вместо перемещения; Shift по-прежнему перемещает, Ctrl копирует.",
-            "マウスでドラッグすると移動ではなくコピーします。Shift は移動、Ctrl はコピーのままです。",
-            "用鼠标拖动时复制文件而不是移动；Shift 仍然是移动，Ctrl 仍然是复制。",
-        ],
-    ),
-    (
-        "Confirmar exclusão permanente",
-        [
-            "Confirmer la suppression définitive",
-            "Endgültiges Löschen bestätigen",
-            "Conferma eliminazione definitiva",
-            "Подтверждать окончательное удаление",
-            "完全削除の確認",
-            "确认永久删除",
-        ],
-    ),
-    (
-        "Perguntar antes de apagar para sempre. Desligado, a exclusão permanente acontece na hora.",
-        [
-            "Demander avant de supprimer pour de bon. Désactivé, la suppression définitive se fait aussitôt.",
-            "Vor dem endgültigen Löschen fragen. Ausgeschaltet wird sofort gelöscht.",
-            "Chiedi prima di eliminare definitivamente. Disattivato, l'eliminazione avviene subito.",
-            "Спрашивать перед окончательным удалением. Если выключено, удаление выполняется сразу.",
-            "完全に削除する前に確認します。オフにすると即座に削除します。",
-            "永久删除前询问。关闭后立即永久删除。",
-        ],
-    ),
-    (
-        "Posição do menu de favoritos",
-        [
-            "Position du menu des favoris",
-            "Position des Favoritenmenüs",
-            "Posizione del menu dei preferiti",
-            "Положение меню избранного",
-            "お気に入りメニューの位置",
-            "收藏夹菜单位置",
-        ],
-    ),
-    (
-        "Onde o menu do Ctrl+D abre: sob o cursor, como um menu de contexto, ou no canto superior esquerdo da lista, sempre no mesmo lugar.",
-        [
-            "Où s’ouvre le menu Ctrl+D : sous le curseur, comme un menu contextuel, ou dans le coin supérieur gauche de la liste, toujours au même endroit.",
-            "Wo sich das Ctrl+D-Menü öffnet: unter dem Zeiger wie ein Kontextmenü oder in der oberen linken Ecke der Liste, immer an derselben Stelle.",
-            "Dove si apre il menu Ctrl+D: sotto il cursore, come un menu contestuale, oppure nell'angolo in alto a sinistra dell'elenco, sempre nello stesso punto.",
-            "Где открывается меню Ctrl+D: под курсором, как контекстное меню, или в левом верхнем углу списка, всегда на одном месте.",
-            "Ctrl+D メニューを開く位置：右クリックメニューのようにカーソル位置、またはリストの左上隅で常に同じ場所。",
-            "Ctrl+D 菜单的打开位置：跟随光标（像右键菜单），或固定在列表左上角、每次都在同一位置。",
-        ],
-    ),
-    (
-        "Sob o cursor",
-        [
-            "Sous le curseur",
-            "Unter dem Zeiger",
-            "Sotto il cursore",
-            "Под курсором",
-            "カーソル位置",
-            "跟随光标",
-        ],
-    ),
-    (
-        "Canto da lista",
-        [
-            "Coin de la liste",
-            "Ecke der Liste",
-            "Angolo dell'elenco",
-            "Угол списка",
-            "リストの隅",
-            "列表左上角",
-        ],
-    ),
-    (
-        "Inicialização rápida",
-        [
-            "Démarrage rapide",
-            "Schnellstart",
-            "Avvio rapido",
-            "Быстрый запуск",
-            "クイック起動",
-            "快速启动",
-        ],
-    ),
-    (
-        "Sair do LumaFiles",
-        [
-            "Quitter LumaFiles",
-            "LumaFiles beenden",
-            "Esci da LumaFiles",
-            "Выйти из LumaFiles",
-            "LumaFiles を終了",
-            "退出 LumaFiles",
-        ],
-    ),
-    (
-        "Nenhum item neste grupo",
-        [
-            "Aucun élément dans ce groupe",
-            "Keine Einträge in dieser Gruppe",
-            "Nessun elemento in questo gruppo",
-            "В этой группе нет элементов",
-            "このグループに項目はありません",
-            "此分组中没有项目",
-        ],
-    ),
-    (
-        "Não foi possível iniciar {name}: {error}",
-        [
-            "Impossible de lancer {name} : {error}",
-            "{name} konnte nicht gestartet werden: {error}",
-            "Impossibile avviare {name}: {error}",
-            "Не удалось запустить {name}: {error}",
-            "{name} を起動できませんでした: {error}",
-            "无法启动 {name}：{error}",
-        ],
-    ),
-    (
-        "Não foi possível ler quicklaunch.toml: {error}",
-        [
-            "Impossible de lire quicklaunch.toml : {error}",
-            "quicklaunch.toml konnte nicht gelesen werden: {error}",
-            "Impossibile leggere quicklaunch.toml: {error}",
-            "Не удалось прочитать quicklaunch.toml: {error}",
-            "quicklaunch.toml を読み込めませんでした: {error}",
-            "无法读取 quicklaunch.toml：{error}",
-        ],
-    ),
-    (
-        "Tipo não suportado",
-        [
-            "Type non pris en charge",
-            "Nicht unterstützter Typ",
-            "Tipo non supportato",
-            "Неподдерживаемый тип",
-            "未対応の種類",
-            "不支持的类型",
-        ],
-    ),
-    (
-        "Abrir localização",
-        [
-            "Ouvrir l'emplacement",
-            "Speicherort öffnen",
-            "Apri percorso",
-            "Открыть расположение",
-            "場所を開く",
-            "打开所在位置",
-        ],
-    ),
-    (
-        "Argumentos",
-        [
-            "Arguments",
-            "Argumente",
-            "Argomenti",
-            "Аргументы",
-            "引数",
-            "参数",
-        ],
-    ),
-    (
-        "Caminho",
-        ["Chemin", "Pfad", "Percorso", "Путь", "パス", "路径"],
-    ),
-    (
-        "Copiar caminho",
-        [
-            "Copier le chemin",
-            "Pfad kopieren",
-            "Copia percorso",
-            "Копировать путь",
-            "パスをコピー",
-            "复制路径",
-        ],
-    ),
-    (
-        "Editar item",
-        [
-            "Modifier l'élément",
-            "Element bearbeiten",
-            "Modifica elemento",
-            "Изменить элемент",
-            "項目を編集",
-            "编辑条目",
-        ],
-    ),
-    (
-        "Escolher um arquivo ou uma pasta",
-        [
-            "Choisir un fichier ou un dossier",
-            "Datei oder Ordner wählen",
-            "Scegli un file o una cartella",
-            "Выбрать файл или папку",
-            "ファイルまたはフォルダーを選択",
-            "选择文件或文件夹",
-        ],
-    ),
-    (
-        "Escolher um caminho",
-        [
-            "Choisir un chemin",
-            "Pfad wählen",
-            "Scegli un percorso",
-            "Выбрать путь",
-            "パスを選択",
-            "选择路径",
-        ],
-    ),
-    (
-        "Excluir grupo",
-        [
-            "Supprimer le groupe",
-            "Gruppe löschen",
-            "Elimina gruppo",
-            "Удалить группу",
-            "グループを削除",
-            "删除分组",
-        ],
-    ),
-    (
-        "Executar como administrador",
-        [
-            "Exécuter en tant qu'administrateur",
-            "Als Administrator ausführen",
-            "Esegui come amministratore",
-            "Запуск от имени администратора",
-            "管理者として実行",
-            "以管理员身份运行",
-        ],
-    ),
-    (
-        "Comandos não podem ser executados como administrador",
-        [
-            "Les commandes ne peuvent pas s'exécuter en tant qu'administrateur",
-            "Befehle können nicht als Administrator ausgeführt werden",
-            "I comandi non possono essere eseguiti come amministratore",
-            "Команды нельзя запускать от имени администратора",
-            "コマンドは管理者として実行できません",
-            "命令无法以管理员身份运行",
-        ],
-    ),
-    (
-        "Filtrar",
-        ["Filtrer", "Filtern", "Filtra", "Фильтр", "絞り込み", "过滤"],
-    ),
-    (
-        "Indisponível",
-        [
-            "Indisponible",
-            "Nicht verfügbar",
-            "Non disponibile",
-            "Недоступно",
-            "利用不可",
-            "不可用",
-        ],
-    ),
-    (
-        "Mover para",
-        [
-            "Déplacer vers",
-            "Verschieben nach",
-            "Sposta in",
-            "Переместить в",
-            "移動先",
-            "移到",
-        ],
-    ),
-    (
-        "Novo grupo",
-        [
-            "Nouveau groupe",
-            "Neue Gruppe",
-            "Nuovo gruppo",
-            "Новая группа",
-            "新しいグループ",
-            "新建分组",
-        ],
-    ),
-    (
-        "Novo item",
-        [
-            "Nouvel élément",
-            "Neues Element",
-            "Nuovo elemento",
-            "Новый элемент",
-            "新しい項目",
-            "新建条目",
-        ],
-    ),
-    (
-        "O grupo e os itens dele serão excluídos.",
-        [
-            "Le groupe et ses éléments seront supprimés.",
-            "Die Gruppe und ihre Elemente werden gelöscht.",
-            "Il gruppo e i suoi elementi verranno eliminati.",
-            "Группа и её элементы будут удалены.",
-            "グループとその項目は削除されます。",
-            "分组及其条目将被删除。",
-        ],
-    ),
-    (
-        "Procurar…",
-        [
-            "Parcourir…",
-            "Durchsuchen…",
-            "Sfoglia…",
-            "Обзор…",
-            "参照…",
-            "浏览…",
-        ],
-    ),
-    (
-        "Fixar: a janela não se esconde e fica na frente",
-        [
-            "Épingler : la fenêtre ne se masque pas et reste au premier plan",
-            "Anheften: Das Fenster bleibt sichtbar und im Vordergrund",
-            "Fissa: la finestra non si nasconde e resta in primo piano",
-            "Закрепить: окно не скрывается и остаётся поверх",
-            "固定: ウィンドウは非表示にならず、最前面に表示されます",
-            "锁定：窗口不会自动隐藏，并保持在最前",
-        ],
-    ),
-    (
-        "Desafixar",
-        [
-            "Détacher",
-            "Lösen",
-            "Sblocca",
-            "Открепить",
-            "固定を解除",
-            "解除锁定",
-        ],
-    ),
-    (
-        "(não será salvo)",
-        [
-            "(non enregistré)",
-            "(wird nicht gespeichert)",
-            "(non verrà salvato)",
-            "(не сохранится)",
-            "（保存されません）",
-            "（不会保存）",
-        ],
-    ),
-    (
-        "Janela",
-        [
-            "Fenêtre",
-            "Fenster",
-            "Finestra",
-            "Окно",
-            "ウィンドウ",
-            "窗口",
-        ],
-    ),
-    (
-        "Atalho global",
-        [
-            "Raccourci global",
-            "Globaler Kurzbefehl",
-            "Scorciatoia globale",
-            "Глобальное сочетание",
-            "グローバルショートカット",
-            "全局快捷键",
-        ],
-    ),
-    (
-        "Clique e aperte a combinação que abre a inicialização rápida de qualquer programa; Esc desiste.",
-        [
-            "Cliquez et appuyez sur la combinaison qui ouvre le lancement rapide depuis n’importe quel programme ; Échap annule.",
-            "Klicken Sie und drücken Sie die Kombination, die den Schnellstart aus jedem Programm öffnet; Esc bricht ab.",
-            "Fai clic e premi la combinazione che apre l'avvio rapido da qualsiasi programma; Esc annulla.",
-            "Щёлкните и нажмите сочетание, которое открывает быстрый запуск из любой программы; Esc отменяет.",
-            "クリックして、どのプログラムからでもクイック起動を開く組み合わせを押します。Esc で中止します。",
-            "点击后按下可从任何程序打开快速启动的组合键；Esc 取消。",
-        ],
-    ),
-    (
-        "Registrado",
-        [
-            "Enregistré",
-            "Registriert",
-            "Registrata",
-            "Зарегистрировано",
-            "登録済み",
-            "已注册",
-        ],
-    ),
-    (
-        "Não foi possível registrar o atalho.",
-        [
-            "Impossible d’enregistrer le raccourci.",
-            "Der Kurzbefehl konnte nicht registriert werden.",
-            "Impossibile registrare la scorciatoia.",
-            "Не удалось зарегистрировать сочетание.",
-            "ショートカットを登録できませんでした。",
-            "无法注册该快捷键。",
-        ],
-    ),
-    (
-        "Conflita com o atalho do buscador.",
-        [
-            "Entre en conflit avec le raccourci du lanceur.",
-            "Steht im Konflikt mit dem Kurzbefehl des Launchers.",
-            "Va in conflitto con la scorciatoia del launcher.",
-            "Конфликтует с сочетанием поисковика.",
-            "検索ランチャーのショートカットと競合します。",
-            "与搜索启动器的快捷键冲突。",
-        ],
-    ),
-    (
-        "Tecla não suportada como atalho global.",
-        [
-            "Cette touche ne peut pas être un raccourci global.",
-            "Diese Taste kann kein globaler Kurzbefehl sein.",
-            "Questo tasto non può essere una scorciatoia globale.",
-            "Эта клавиша не подходит для глобального сочетания.",
-            "このキーはグローバルショートカットに使えません。",
-            "该按键无法用作全局快捷键。",
-        ],
-    ),
-    (
-        "Colunas",
-        ["Colonnes", "Spalten", "Colonne", "Столбцы", "列", "列"],
-    ),
-    (
-        "Tamanho da célula",
-        [
-            "Taille des cellules",
-            "Zellengröße",
-            "Dimensione cella",
-            "Размер ячейки",
-            "セルのサイズ",
-            "单元格大小",
-        ],
-    ),
-    (
-        "Tamanho do ícone",
-        [
-            "Taille des icônes",
-            "Symbolgröße",
-            "Dimensione icona",
-            "Размер значка",
-            "アイコンのサイズ",
-            "图标大小",
-        ],
-    ),
-    (
-        "Colunas da lista",
-        [
-            "Colonnes de la liste",
-            "Listenspalten",
-            "Colonne dell'elenco",
-            "Столбцы списка",
-            "リストの列",
-            "列表列数",
-        ],
-    ),
-    (
-        "Esconder ao perder o foco",
-        [
-            "Masquer à la perte du focus",
-            "Bei Fokusverlust ausblenden",
-            "Nascondi quando perde il focus",
-            "Скрывать при потере фокуса",
-            "フォーカスを失ったら隠す",
-            "失去焦点时隐藏",
-        ],
-    ),
-    (
-        "Fechar depois de abrir",
-        [
-            "Fermer après ouverture",
-            "Nach dem Öffnen schließen",
-            "Chiudi dopo l'apertura",
-            "Закрывать после открытия",
-            "開いた後に閉じる",
-            "打开后关闭",
-        ],
-    ),
-    (
-        "Manter na frente",
-        [
-            "Garder au premier plan",
-            "Im Vordergrund halten",
-            "Mantieni in primo piano",
-            "Держать впереди",
-            "常に前面に表示",
-            "保持在最前",
-        ],
-    ),
-    (
-        "Quando o programa já está aberto",
-        [
-            "Lorsque le programme est déjà ouvert",
-            "Wenn das Programm bereits läuft",
-            "Quando il programma è già aperto",
-            "Когда программа уже запущена",
-            "プログラムが既に開いている場合",
-            "当程序已经打开时",
-        ],
-    ),
-    (
-        "Abrir outra vez",
-        [
-            "Ouvrir une autre instance",
-            "Weitere Instanz öffnen",
-            "Apri un'altra istanza",
-            "Открыть ещё один экземпляр",
-            "別のインスタンスを開く",
-            "打开另一个实例",
-        ],
-    ),
-    (
-        "Continuar em segundo plano",
-        [
-            "Continuer en arrière-plan",
-            "Im Hintergrund weiterlaufen",
-            "Continua in background",
-            "Продолжать работать в фоне",
-            "バックグラウンドで動作を続ける",
-            "在后台继续运行",
-        ],
-    ),
-    (
-        "Depois de fechar a janela principal, o processo continua rodando para o atalho continuar funcionando.",
-        [
-            "Après la fermeture de la fenêtre principale, le processus continue de tourner pour que le raccourci fonctionne toujours.",
-            "Nach dem Schließen des Hauptfensters läuft der Prozess weiter, damit der Kurzbefehl weiter funktioniert.",
-            "Dopo la chiusura della finestra principale, il processo continua a funzionare così la scorciatoia resta attiva.",
-            "После закрытия главного окна процесс продолжает работать, чтобы сочетание продолжало действовать.",
-            "メインウィンドウを閉じてもプロセスは動作を続け、ショートカットが使えるままになります。",
-            "关闭主窗口后进程继续运行，快捷键仍然有效。",
-        ],
-    ),
-    (
-        "Grupos",
-        ["Groupes", "Gruppen", "Gruppi", "Группы", "グループ", "分组"],
-    ),
-    (
-        "Grupo",
-        ["Groupe", "Gruppe", "Gruppo", "Группа", "グループ", "分组"],
-    ),
-    (
-        "Confirmar exclusão",
-        [
-            "Confirmer la suppression",
-            "Löschen bestätigen",
-            "Conferma eliminazione",
-            "Подтвердить удаление",
-            "削除を確認",
-            "确认删除",
-        ],
-    ),
-    (
-        "Salvar",
-        [
-            "Enregistrer",
-            "Speichern",
-            "Salva",
-            "Сохранить",
-            "保存",
-            "保存",
-        ],
-    ),
-    (
-        "Itens",
-        [
-            "Éléments",
-            "Einträge",
-            "Elementi",
-            "Элементы",
-            "項目",
-            "条目",
-        ],
-    ),
-    (
-        "Nenhum item neste grupo.",
-        [
-            "Aucun élément dans ce groupe.",
-            "Keine Einträge in dieser Gruppe.",
-            "Nessun elemento in questo gruppo.",
-            "В этой группе нет элементов.",
-            "このグループには項目がありません。",
-            "此分组中没有条目。",
-        ],
-    ),
-    (
-        "Selecione um item para editar.",
-        [
-            "Sélectionnez un élément à modifier.",
-            "Wählen Sie einen Eintrag zum Bearbeiten.",
-            "Seleziona un elemento da modificare.",
-            "Выберите элемент для изменения.",
-            "編集する項目を選択してください。",
-            "选择要编辑的条目。",
-        ],
-    ),
-    (
-        "Ícone",
-        ["Icône", "Symbol", "Icona", "Значок", "アイコン", "图标"],
-    ),
-    (
-        "Pasta de trabalho",
-        [
-            "Dossier de travail",
-            "Arbeitsverzeichnis",
-            "Cartella di lavoro",
-            "Рабочая папка",
-            "作業ディレクトリ",
-            "工作目录",
-        ],
-    ),
-    ("URL", ["URL", "URL", "URL", "URL", "URL", "URL"]),
-    (
-        "Etiquetas",
-        ["Étiquettes", "Schlagwörter", "Tag", "Метки", "タグ", "标签"],
-    ),
-    (
-        "Etiquetas (separadas por vírgula)",
-        [
-            "Étiquettes (séparées par des virgules)",
-            "Schlagwörter (durch Kommas getrennt)",
-            "Tag (separati da virgole)",
-            "Метки (через запятую)",
-            "タグ（カンマ区切り）",
-            "标签（用逗号分隔）",
-        ],
-    ),
-    (
-        "Não foi possível salvar o item. Confira o nome e o caminho.",
-        [
-            "Impossible d’enregistrer l’élément. Vérifiez le nom et le chemin.",
-            "Der Eintrag konnte nicht gespeichert werden. Prüfen Sie Name und Pfad.",
-            "Impossibile salvare l'elemento. Controlla il nome e il percorso.",
-            "Не удалось сохранить элемент. Проверьте имя и путь.",
-            "項目を保存できませんでした。名前とパスを確認してください。",
-            "无法保存条目。请检查名称和路径。",
-        ],
-    ),
-    (
-        "O grupo deste item não existe mais.",
-        [
-            "Le groupe de cet élément n’existe plus.",
-            "Die Gruppe dieses Eintrags existiert nicht mehr.",
-            "Il gruppo di questo elemento non esiste più.",
-            "Группы этого элемента больше нет.",
-            "この項目のグループは存在しません。",
-            "该条目的分组已不存在。",
-        ],
-    ),
-    (
-        "Arquivo quicklaunch.toml",
-        [
-            "Fichier quicklaunch.toml",
-            "Datei quicklaunch.toml",
-            "File quicklaunch.toml",
-            "Файл quicklaunch.toml",
-            "quicklaunch.toml ファイル",
-            "quicklaunch.toml 文件",
-        ],
-    ),
-    (
-        "Editar pela interface reescreve o arquivo e remove os comentários.",
-        [
-            "Modifier depuis l’interface réécrit le fichier et supprime les commentaires.",
-            "Bearbeiten über die Oberfläche schreibt die Datei neu und entfernt Kommentare.",
-            "Modificare dall'interfaccia riscrive il file e rimuove i commenti.",
-            "Изменение через интерфейс перезаписывает файл и удаляет комментарии.",
-            "画面から編集するとファイルが書き換えられ、コメントは削除されます。",
-            "通过界面编辑会重写文件并删除注释。",
-        ],
-    ),
-    (
-        "Mostrar no LumaFiles",
-        [
-            "Afficher dans LumaFiles",
-            "In LumaFiles anzeigen",
-            "Mostra in LumaFiles",
-            "Показать в LumaFiles",
-            "LumaFiles で表示",
-            "在 LumaFiles 中显示",
-        ],
-    ),
-    (
-        "Somente leitura",
-        [
-            "Lecture seule",
-            "Nur lesen",
-            "Sola lettura",
-            "Только чтение",
-            "読み取り専用",
-            "只读",
-        ],
-    ),
-    (
-        "Não foi possível abrir o quicklaunch.toml: {error}",
-        [
-            "Impossible d’ouvrir quicklaunch.toml : {error}",
-            "quicklaunch.toml konnte nicht geöffnet werden: {error}",
-            "Impossibile aprire quicklaunch.toml: {error}",
-            "Не удалось открыть quicklaunch.toml: {error}",
-            "quicklaunch.toml を開けませんでした: {error}",
-            "无法打开 quicklaunch.toml：{error}",
-        ],
-    ),
-    (
-        "Atalho global, aparência e os grupos da inicialização rápida.",
-        [
-            "Raccourci global, apparence et groupes du lancement rapide.",
-            "Globaler Kurzbefehl, Darstellung und Gruppen des Schnellstarts.",
-            "Scorciatoia globale, aspetto e gruppi dell'avvio rapido.",
-            "Глобальное сочетание, внешний вид и группы быстрого запуска.",
-            "グローバルショートカット、外観、クイック起動のグループ。",
-            "全局快捷键、外观和快速启动分组。",
-        ],
-    ),
-    (
-        "@ para a inicialização rápida",
-        [
-            "@ pour le démarrage rapide",
-            "@ für den Schnellstart",
-            "@ per l'avvio rapido",
-            "@ для быстрого запуска",
-            "@ でクイック起動",
-            "@ 快速启动",
-        ],
-    ),
-    (
-        "Aplicativo UWP",
-        [
-            "Application UWP",
-            "UWP-App",
-            "App UWP",
-            "Приложение UWP",
-            "UWP アプリ",
-            "UWP 应用",
-        ],
-    ),
-    (
-        "ID do aplicativo",
-        [
-            "ID de l’application",
-            "App-ID",
-            "ID dell’app",
-            "Идентификатор приложения",
-            "アプリ ID",
-            "应用 ID",
-        ],
-    ),
-    (
-        "Escolher aplicativo…",
-        [
-            "Choisir une application…",
-            "App auswählen…",
-            "Scegli app…",
-            "Выбрать приложение…",
-            "アプリを選択…",
-            "选择应用…",
-        ],
-    ),
-    (
-        "Não foi possível listar os aplicativos: {error}",
-        [
-            "Impossible de lister les applications : {error}",
-            "Die Anwendungen konnten nicht aufgelistet werden: {error}",
-            "Impossibile elencare le applicazioni: {error}",
-            "Не удалось получить список приложений: {error}",
-            "アプリの一覧を取得できませんでした: {error}",
-            "无法列出应用：{error}",
-        ],
-    ),
-    (
-        "Executar este comando?",
-        [
-            "Exécuter cette commande ?",
-            "Diesen Befehl ausführen?",
-            "Eseguire questo comando?",
-            "Выполнить эту команду?",
-            "このコマンドを実行しますか？",
-            "运行此命令？",
-        ],
-    ),
-    (
-        "Este comando roda com as suas permissões. Confira o conteúdo antes de continuar.",
-        [
-            "Cette commande s’exécute avec vos autorisations. Vérifiez le contenu avant de continuer.",
-            "Dieser Befehl läuft mit Ihren Berechtigungen. Prüfen Sie den Inhalt, bevor Sie fortfahren.",
-            "Questo comando viene eseguito con i tuoi permessi. Controlla il contenuto prima di continuare.",
-            "Эта команда выполняется с вашими правами. Проверьте содержимое, прежде чем продолжить.",
-            "このコマンドはあなたの権限で実行されます。続行する前に内容を確認してください。",
-            "此命令将以你的权限运行。继续前请检查内容。",
-        ],
-    ),
-    (
-        "Sem armazenamento: a confirmação vale até fechar o programa.",
-        [
-            "Sans stockage : la confirmation vaut jusqu’à la fermeture du programme.",
-            "Ohne Speicher: Die Bestätigung gilt bis zum Schließen des Programms.",
-            "Senza archiviazione: la conferma vale fino alla chiusura del programma.",
-            "Без хранилища: подтверждение действует до закрытия программы.",
-            "保存領域がないため、確認はプログラムを終了するまで有効です。",
-            "无存储：确认在关闭程序前有效。",
-        ],
-    ),
-    (
-        "Vai rodar em segundo plano, sem janela visível.",
-        [
-            "Il s’exécutera en arrière-plan, sans fenêtre visible.",
-            "Er läuft im Hintergrund, ohne sichtbares Fenster.",
-            "Verrà eseguito in background, senza finestra visibile.",
-            "Он запустится в фоне, без видимого окна.",
-            "バックグラウンドで実行され、ウィンドウは表示されません。",
-            "将在后台运行，看不到窗口。",
-        ],
-    ),
-    (
-        "Executar",
-        [
-            "Exécuter",
-            "Ausführen",
-            "Esegui",
-            "Выполнить",
-            "実行",
-            "运行",
-        ],
-    ),
-    (
-        "Shell",
-        ["Shell", "Shell", "Shell", "Оболочка", "シェル", "Shell"],
-    ),
-    (
-        "Script",
-        ["Script", "Skript", "Script", "Скрипт", "スクリプト", "脚本"],
-    ),
-    (
-        "Comando",
-        [
-            "Commande",
-            "Befehl",
-            "Comando",
-            "Команда",
-            "コマンド",
-            "命令",
-        ],
-    ),
-    (
-        "Executar sem janela",
-        [
-            "Exécuter sans fenêtre",
-            "Ohne Fenster ausführen",
-            "Esegui senza finestra",
-            "Выполнить без окна",
-            "ウィンドウなしで実行",
-            "无窗口运行",
-        ],
-    ),
-    (
-        "Manter o console aberto",
-        [
-            "Garder la console ouverte",
-            "Konsole geöffnet lassen",
-            "Mantieni aperta la console",
-            "Оставить консоль открытой",
-            "コンソールを開いたままにする",
-            "保持控制台打开",
-        ],
-    ),
-    (
-        "Confiança",
-        [
-            "Confiance",
-            "Vertrauen",
-            "Fiducia",
-            "Доверие",
-            "信頼",
-            "信任",
-        ],
-    ),
-    (
-        "Confiável",
-        [
-            "De confiance",
-            "Vertrauenswürdig",
-            "Affidabile",
-            "Доверенная",
-            "信頼済み",
-            "已信任",
-        ],
-    ),
-    (
-        "Não confiável",
-        [
-            "Non fiable",
-            "Nicht vertrauenswürdig",
-            "Non affidabile",
-            "Не доверенная",
-            "未信頼",
-            "未信任",
-        ],
-    ),
-    (
-        "Revogar confiança",
-        [
-            "Révoquer la confiance",
-            "Vertrauen entziehen",
-            "Revoca la fiducia",
-            "Отозвать доверие",
-            "信頼を取り消す",
-            "撤销信任",
-        ],
-    ),
-    (
-        "Não foi possível salvar o comando. Confira o shell e o script.",
-        [
-            "Impossible d’enregistrer la commande. Vérifiez le shell et le script.",
-            "Der Befehl konnte nicht gespeichert werden. Prüfen Sie Shell und Skript.",
-            "Impossibile salvare il comando. Controlla la shell e lo script.",
-            "Не удалось сохранить команду. Проверьте оболочку и скрипт.",
-            "コマンドを保存できませんでした。シェルとスクリプトを確認してください。",
-            "无法保存命令。请检查 shell 和脚本。",
-        ],
-    ),
-    (
-        "Executar estes comandos?",
-        [
-            "Exécuter ces commandes ?",
-            "Diese Befehle ausführen?",
-            "Eseguire questi comandi?",
-            "Выполнить эти команды?",
-            "これらのコマンドを実行しますか？",
-            "运行这些命令？",
-        ],
-    ),
-    (
-        "Este grupo não tem itens válidos.",
-        [
-            "Ce groupe n’a aucun élément valide.",
-            "Diese Gruppe hat keine gültigen Einträge.",
-            "Questo gruppo non ha elementi validi.",
-            "В этой группе нет допустимых элементов.",
-            "このグループには有効な項目がありません。",
-            "此分组没有有效的项目。",
-        ],
-    ),
-    (
-        "{failed} de {total} itens não iniciaram: {names}",
-        [
-            "{failed} sur {total} éléments n’ont pas démarré : {names}",
-            "{failed} von {total} Einträgen wurden nicht gestartet: {names}",
-            "{failed} di {total} elementi non sono stati avviati: {names}",
-            "Не запущено элементов: {failed} из {total}: {names}",
-            "{total} 件中 {failed} 件が起動しませんでした: {names}",
-            "{total} 个项目中有 {failed} 个未启动：{names}",
-        ],
-    ),
-    (
-        "{skipped} itens do grupo excedem o limite de {limit} e não serão iniciados.",
-        [
-            "{skipped} éléments du groupe dépassent la limite de {limit} et ne démarreront pas.",
-            "{skipped} Einträge der Gruppe überschreiten das Limit von {limit} und werden nicht gestartet.",
-            "{skipped} elementi del gruppo superano il limite di {limit} e non verranno avviati.",
-            "Элементов группы сверх лимита {limit}: {skipped}; они не будут запущены.",
-            "グループの項目が上限 {limit} を超えるため、{skipped} 件は起動しません。",
-            "分组有 {skipped} 个项目超出 {limit} 的限制，不会启动。",
-        ],
-    ),
-    (
-        "Só o nome pode ser alterado aqui; edite os outros campos na página de configurações.",
-        [
-            "Seul le nom peut être modifié ici ; modifiez les autres champs dans la page de configuration.",
-            "Hier kann nur der Name geändert werden; die anderen Felder werden auf der Einstellungsseite bearbeitet.",
-            "Qui si può cambiare solo il nome; modifica gli altri campi nella pagina delle impostazioni.",
-            "Здесь можно изменить только имя; остальные поля изменяются на странице настроек.",
-            "ここでは名前だけを変更できます。その他の項目は設定ページで編集してください。",
-            "此处只能修改名称；其他字段请在设置页面中编辑。",
-        ],
-    ),
-    (
-        "Incluir itens",
-        [
-            "Inclure des éléments",
-            "Einträge einschließen",
-            "Includi elementi",
-            "Включить элементы",
-            "含める項目",
-            "包含的项目",
-        ],
-    ),
-    (
-        "A ordem dos cliques é a ordem de início.",
-        [
-            "L’ordre des clics est l’ordre de démarrage.",
-            "Die Reihenfolge der Klicks ist die Startreihenfolge.",
-            "L’ordine dei clic è l’ordine di avvio.",
-            "Порядок нажатий — это порядок запуска.",
-            "クリックした順に起動します。",
-            "点击顺序即启动顺序。",
-        ],
-    ),
-    (
-        "Não foi possível salvar o grupo. Confira o nome e os itens.",
-        [
-            "Impossible d’enregistrer le groupe. Vérifiez le nom et les éléments.",
-            "Die Gruppe konnte nicht gespeichert werden. Prüfen Sie Name und Einträge.",
-            "Impossibile salvare il gruppo. Controlla il nome e gli elementi.",
-            "Не удалось сохранить группу. Проверьте имя и элементы.",
-            "グループを保存できませんでした。名前と項目を確認してください。",
-            "无法保存分组。请检查名称和项目。",
-        ],
-    ),
-    (
-        "Perguntar sempre",
-        [
-            "Toujours demander",
-            "Immer fragen",
-            "Chiedi sempre",
-            "Всегда спрашивать",
-            "毎回確認する",
-            "每次询问",
-        ],
-    ),
-    (
-        "Este programa já está aberto.",
-        [
-            "Ce programme est déjà ouvert.",
-            "Dieses Programm ist bereits geöffnet.",
-            "Questo programma è già aperto.",
-            "Эта программа уже открыта.",
-            "このプログラムは既に開いています。",
-            "这个程序已经打开。",
-        ],
-    ),
-    (
-        "Ir para ele",
-        [
-            "Basculer vers lui",
-            "Dorthin wechseln",
-            "Passa a esso",
-            "Переключиться на него",
-            "そちらに切り替える",
-            "切换到它",
-        ],
-    ),
-    (
-        "Pasta não encontrada",
-        [
-            "Dossier introuvable",
-            "Ordner nicht gefunden",
-            "Cartella non trovata",
-            "Папка не найдена",
-            "フォルダーが見つかりません",
-            "找不到文件夹",
-        ],
-    ),
-    (
-        "Indisponível no modo residente",
-        [
-            "Indisponible en mode résident",
-            "Im Hintergrundmodus nicht verfügbar",
-            "Non disponibile in modalità residente",
-            "Недоступно в фоновом режиме",
-            "常駐モードでは使用できません",
-            "驻留模式下不可用",
-        ],
-    ),
-    (
-        "Itens gerados automaticamente; não podem ser editados.",
-        [
-            "Les éléments sont générés automatiquement ; ils ne peuvent pas être modifiés.",
-            "Die Einträge werden automatisch erzeugt; sie können nicht bearbeitet werden.",
-            "Gli elementi vengono generati automaticamente; non possono essere modificati.",
-            "Элементы создаются автоматически; их нельзя изменить.",
-            "項目は自動生成されるため編集できません。",
-            "项目为自动生成，无法编辑。",
-        ],
-    ),
-    (
-        "Normal",
-        ["Normal", "Normal", "Normale", "Обычная", "通常", "普通"],
-    ),
-    (
-        "Recentes",
-        [
-            "Récents",
-            "Zuletzt verwendet",
-            "Recenti",
-            "Недавние",
-            "最近使用",
-            "最近使用",
-        ],
-    ),
-    (
-        "Mais usados",
-        [
-            "Les plus utilisés",
-            "Am häufigsten",
-            "Più usati",
-            "Чаще всего",
-            "よく使う",
-            "最常使用",
-        ],
-    ),
-    (
-        "Novo item de pasta",
-        [
-            "Nouvel élément de dossier",
-            "Neues Ordner-Element",
-            "Nuovo elemento cartella",
-            "Новый элемент папки",
-            "新しいフォルダ項目",
-            "新建文件夹条目",
-        ],
-    ),
-    (
-        "Mostrar células",
-        [
-            "Afficher les cellules",
-            "Zellen anzeigen",
-            "Mostra le celle",
-            "Показывать ячейки",
-            "セルを表示",
-            "显示格子",
-        ],
-    ),
-    (
-        "Índice de busca",
-        [
-            "Index de recherche",
-            "Suchindex",
-            "Indice di ricerca",
-            "Индекс поиска",
-            "検索インデックス",
-            "搜索索引",
-        ],
-    ),
-    (
-        "Quais unidades, pastas e nomes a busca em todo o computador encontra.",
-        [
-            "Quels disques, dossiers et noms la recherche dans tout l'ordinateur trouve.",
-            "Welche Laufwerke, Ordner und Namen die Suche im ganzen Computer findet.",
-            "Quali unità, cartelle e nomi trova la ricerca in tutto il computer.",
-            "Какие диски, папки и имена находит поиск по всему компьютеру.",
-            "コンピューター全体の検索で見つかるドライブ、フォルダー、名前。",
-            "整台电脑搜索会找到哪些驱动器、文件夹和名称。",
-        ],
-    ),
-    (
-        "O índice",
-        [
-            "L'index",
-            "Der Index",
-            "L'indice",
-            "Индекс",
-            "インデックス",
-            "索引",
-        ],
-    ),
-    (
-        "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
-        [
-            "Les disques, les dossiers et les noms exclus de la recherche se trouvent dans Index de recherche.",
-            "Laufwerke, Ordner und Namen, die die Suche auslässt, stehen unter Suchindex.",
-            "Le unità, le cartelle e i nomi esclusi dalla ricerca sono in Indice di ricerca.",
-            "Диски, папки и имена, которые поиск исключает, находятся в разделе «Индекс поиска».",
-            "検索から除外するドライブ、フォルダー、名前は「検索インデックス」にあります。",
-            "搜索会排除的驱动器、文件夹和名称位于“搜索索引”中。",
-        ],
-    ),
-    (
-        "Unidades",
-        [
-            "Disques",
-            "Laufwerke",
-            "Unità",
-            "Диски",
-            "ドライブ",
-            "驱动器",
-        ],
-    ),
-    (
-        "Unidades fixas",
-        [
-            "Disques fixes",
-            "Feste Laufwerke",
-            "Unità fisse",
-            "Несъёмные диски",
-            "固定ドライブ",
-            "固定驱动器",
-        ],
-    ),
-    (
-        "A busca em todo o computador lê os nomes destas unidades. Uma unidade desmarcada sai dos resultados; o índice dela continua no disco.",
-        [
-            "La recherche dans tout l'ordinateur lit les noms de ces disques. Un disque décoché sort des résultats ; son index reste sur le disque.",
-            "Die Suche im ganzen Computer liest die Namen dieser Laufwerke. Ein abgewähltes Laufwerk fällt aus den Ergebnissen; sein Index bleibt auf dem Datenträger.",
-            "La ricerca in tutto il computer legge i nomi di queste unità. Un'unità deselezionata esce dai risultati; il suo indice resta sul disco.",
-            "Поиск по всему компьютеру читает имена на этих дисках. Снятый с выбора диск выпадает из результатов; его индекс остаётся на диске.",
-            "コンピューター全体の検索は、これらのドライブの名前を読み取ります。チェックを外したドライブは結果から外れますが、その索引はディスクに残ります。",
-            "整台电脑搜索会读取这些驱动器上的名称。取消勾选的驱动器不再出现在结果中，但它的索引仍保留在磁盘上。",
-        ],
-    ),
-    (
-        "Nenhuma unidade fixa encontrada.",
-        [
-            "Aucun disque fixe trouvé.",
-            "Kein festes Laufwerk gefunden.",
-            "Nessuna unità fissa trovata.",
-            "Не найдено ни одного несъёмного диска.",
-            "固定ドライブが見つかりません。",
-            "未找到固定驱动器。",
-        ],
-    ),
-    (
-        "{n} nomes neste índice",
-        [
-            "{n} noms dans cet index",
-            "{n} Namen in diesem Index",
-            "{n} nomi in questo indice",
-            "Имён в этом индексе: {n}",
-            "この索引に {n} 件の名前",
-            "此索引中有 {n} 个名称",
-        ],
-    ),
-    (
         "Índice do serviço de indexação",
         [
             "Index du service d'indexation",
@@ -9443,337 +9699,84 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "{n} nomes, reconstruindo",
+        "índice de {age} atrás",
         [
-            "{n} noms, reconstruction",
-            "{n} Namen, wird neu aufgebaut",
-            "{n} nomi, ricostruzione",
-            "Имён: {n}, перестроение",
-            "{n} 件の名前、再構築中",
-            "{n} 个名称，正在重建",
+            "index d'il y a {age}",
+            "Index von vor {age}",
+            "indice di {age} fa",
+            "индекс {age} назад",
+            "{age}前のインデックス",
+            "{age}前的索引",
         ],
     ),
     (
-        "{n} nomes no índice",
+        "“{name}” já existe em “{folder}”",
         [
-            "{n} noms dans l'index",
-            "{n} Namen im Index",
-            "{n} nomi nell'indice",
-            "Имён в индексе: {n}",
-            "索引に {n} 件の名前",
-            "索引中有 {n} 个名称",
+            "« {name} » existe déjà dans « {folder} »",
+            "„{name}“ existiert bereits in „{folder}“",
+            "«{name}» esiste già in «{folder}»",
+            "«{name}» уже есть в «{folder}»",
+            "「{name}」は「{folder}」に既に存在します",
+            "“{name}”已存在于“{folder}”中",
         ],
     ),
     (
-        "O índice está sendo lido…",
+        "… e mais {n}",
         [
-            "L'index est en cours de lecture…",
-            "Der Index wird gelesen…",
-            "L'indice è in lettura…",
-            "Индекс читается…",
-            "インデックスを読み込んでいます…",
-            "正在读取索引…",
+            "… et {n} de plus",
+            "… und {n} weitere",
+            "… e altri {n}",
+            "… и ещё {n}",
+            "… ほか {n} 件",
+            "… 以及另外 {n} 个",
         ],
     ),
     (
-        "Sem resposta do índice:",
+        "删除",
+        ["Supprimer", "Löschen", "Elimina", "Удалить", "削除", "删除"],
+    ),
+    (
+        "当前索引服务版本不支持数量查询，请更新索引服务。",
         [
-            "Pas de réponse de l'index :",
-            "Keine Antwort vom Index:",
-            "Nessuna risposta dall'indice:",
-            "Нет ответа от индекса:",
-            "インデックスから応答がありません:",
-            "索引没有响应：",
+            "Cette version du service ne fournit pas le nombre d’éléments. Mettez le service à jour.",
+            "Diese Dienstversion kann keine Anzahl melden. Aktualisieren Sie den Indizierungsdienst.",
+            "Questa versione del servizio non comunica il numero. Aggiorna il servizio.",
+            "Эта версия службы не сообщает количество. Обновите службу индексации.",
+            "このインデックスサービスは件数を報告できません。サービスを更新してください。",
+            "当前索引服务版本不支持数量查询，请更新索引服务。",
         ],
     ),
     (
-        "Exclusões",
+        "打开所在位置",
         [
-            "Exclusions",
-            "Ausschlüsse",
-            "Esclusioni",
-            "Исключения",
-            "除外",
-            "排除项",
+            "Ouvrir l’emplacement",
+            "Speicherort öffnen",
+            "Apri percorso",
+            "Открыть расположение",
+            "保存場所を開く",
+            "打开所在位置",
         ],
     ),
     (
-        "Arquivos e pastas ocultos",
+        "无法读取索引服务状态：",
         [
-            "Fichiers et dossiers cachés",
-            "Versteckte Dateien und Ordner",
-            "File e cartelle nascosti",
-            "Скрытые файлы и папки",
-            "隠しファイルとフォルダー",
-            "隐藏文件和文件夹",
+            "Impossible de lire l’état du service d’indexation :",
+            "Der Status des Indizierungsdienstes konnte nicht gelesen werden:",
+            "Impossibile leggere lo stato del servizio di indicizzazione:",
+            "Не удалось прочитать состояние службы индексации:",
+            "インデックスサービスの状態を読み取れませんでした:",
+            "无法读取索引服务状态：",
         ],
     ),
     (
-        "Arquivos e pastas de sistema",
+        "索引服务正在建立索引…",
         [
-            "Fichiers et dossiers système",
-            "Systemdateien und -ordner",
-            "File e cartelle di sistema",
-            "Системные файлы и папки",
-            "システム ファイルとフォルダー",
-            "系统文件和文件夹",
-        ],
-    ),
-    (
-        "Ativar lista de exclusão",
-        [
-            "Activer la liste d'exclusion",
-            "Ausschlussliste aktivieren",
-            "Attiva elenco esclusioni",
-            "Включить список исключений",
-            "除外リストを有効にする",
-            "启用排除列表",
-        ],
-    ),
-    (
-        "Deixa de fora o que o Windows marca como oculto, com tudo o que houver dentro das pastas ocultas.",
-        [
-            "Exclut ce que Windows marque comme caché, avec tout ce que contiennent les dossiers cachés.",
-            "Lässt weg, was Windows als versteckt markiert, samt allem, was in versteckten Ordnern liegt.",
-            "Esclude ciò che Windows contrassegna come nascosto, con tutto quello che c'è nelle cartelle nascoste.",
-            "Исключает всё, что Windows помечает как скрытое, вместе со всем содержимым скрытых папок.",
-            "Windows が隠しとマークしたものと、隠しフォルダー内のすべてを除外します。",
-            "排除 Windows 标记为隐藏的内容，包括隐藏文件夹内的所有内容。",
-        ],
-    ),
-    (
-        "Deixa de fora o que o Windows marca como sistema, como as pastas e os arquivos protegidos.",
-        [
-            "Exclut ce que Windows marque comme système, comme les dossiers et fichiers protégés.",
-            "Lässt weg, was Windows als System markiert, etwa geschützte Ordner und Dateien.",
-            "Esclude ciò che Windows contrassegna come sistema, come le cartelle e i file protetti.",
-            "Исключает всё, что Windows помечает как системное, например защищённые папки и файлы.",
-            "Windows がシステムとマークしたもの (保護されたフォルダーやファイルなど) を除外します。",
-            "排除 Windows 标记为系统的内容，例如受保护的文件夹和文件。",
-        ],
-    ),
-    (
-        "Liga as pastas, os filtros e as máscaras abaixo. Os arquivos ocultos e de sistema têm o seu próprio interruptor.",
-        [
-            "Active les dossiers, les filtres et les masques ci-dessous. Les fichiers cachés et système ont leur propre interrupteur.",
-            "Schaltet die Ordner, Filter und Masken unten ein. Versteckte Dateien und Systemdateien haben ihren eigenen Schalter.",
-            "Attiva le cartelle, i filtri e le maschere qui sotto. I file nascosti e di sistema hanno il proprio interruttore.",
-            "Включает папки, фильтры и маски ниже. У скрытых и системных файлов есть собственный переключатель.",
-            "下のフォルダー、フィルター、マスクを有効にします。隠しファイルとシステム ファイルには専用のスイッチがあります。",
-            "启用下方的文件夹、筛选和掩码。隐藏文件和系统文件有各自的开关。",
-        ],
-    ),
-    (
-        "Nenhuma pasta ou filtro na lista.",
-        [
-            "Aucun dossier ni filtre dans la liste.",
-            "Kein Ordner und kein Filter in der Liste.",
-            "Nessuna cartella o filtro nell'elenco.",
-            "В списке нет ни папок, ни фильтров.",
-            "リストにフォルダーやフィルターがありません。",
-            "列表中没有文件夹或筛选条件。",
-        ],
-    ),
-    (
-        "Adicionar pasta…",
-        [
-            "Ajouter un dossier…",
-            "Ordner hinzufügen…",
-            "Aggiungi cartella…",
-            "Добавить папку…",
-            "フォルダーを追加…",
-            "添加文件夹…",
-        ],
-    ),
-    (
-        "Adicionar filtro…",
-        [
-            "Ajouter un filtre…",
-            "Filter hinzufügen…",
-            "Aggiungi filtro…",
-            "Добавить фильтр…",
-            "フィルターを追加…",
-            "添加筛选…",
-        ],
-    ),
-    (
-        "Padrão para excluir, como *.tmp",
-        [
-            "Motif à exclure, comme *.tmp",
-            "Muster zum Ausschließen, z. B. *.tmp",
-            "Modello da escludere, come *.tmp",
-            "Шаблон для исключения, например *.tmp",
-            "除外するパターン (例: *.tmp)",
-            "要排除的模式，例如 *.tmp",
-        ],
-    ),
-    (
-        "Pastas e filtros",
-        [
-            "Dossiers et filtres",
-            "Ordner und Filter",
-            "Cartelle e filtri",
-            "Папки и фильтры",
-            "フォルダーとフィルター",
-            "文件夹和筛选",
-        ],
-    ),
-    (
-        "Remover",
-        ["Retirer", "Entfernen", "Rimuovi", "Убрать", "削除", "移除"],
-    ),
-    (
-        "Máscaras de arquivo",
-        [
-            "Masques de fichiers",
-            "Dateimasken",
-            "Maschere file",
-            "Маски файлов",
-            "ファイル マスク",
-            "文件掩码",
-        ],
-    ),
-    (
-        "Incluir somente estes arquivos",
-        [
-            "Inclure uniquement ces fichiers",
-            "Nur diese Dateien einbeziehen",
-            "Includi solo questi file",
-            "Включать только эти файлы",
-            "これらのファイルのみを含める",
-            "仅包含这些文件",
-        ],
-    ),
-    (
-        "*.pdf; *.docx",
-        [
-            "*.pdf; *.docx",
-            "*.pdf; *.docx",
-            "*.pdf; *.docx",
-            "*.pdf; *.docx",
-            "*.pdf; *.docx",
-            "*.pdf; *.docx",
-        ],
-    ),
-    (
-        "Separe com ponto e vírgula, como *.docx; *.pdf. Vazio inclui todos os arquivos. Aperte Enter para salvar.",
-        [
-            "Séparez avec des points-virgules, comme *.docx; *.pdf. Vide inclut tous les fichiers. Appuyez sur Entrée pour enregistrer.",
-            "Mit Semikolons trennen, etwa *.docx; *.pdf. Leer schließt alle Dateien ein. Zum Speichern Enter drücken.",
-            "Separa con punti e virgola, come *.docx; *.pdf. Vuoto include tutti i file. Premi Invio per salvare.",
-            "Разделяйте точками с запятой, например *.docx; *.pdf. Пустое поле включает все файлы. Нажмите Enter, чтобы сохранить.",
-            "*.docx; *.pdf のようにセミコロンで区切ります。空欄はすべてのファイルを含みます。Enter キーで保存します。",
-            "用分号分隔，例如 *.docx; *.pdf。留空则包含所有文件。按 Enter 保存。",
-        ],
-    ),
-    (
-        "Excluir estes arquivos",
-        [
-            "Exclure ces fichiers",
-            "Diese Dateien ausschließen",
-            "Escludi questi file",
-            "Исключить эти файлы",
-            "これらのファイルを除外",
-            "排除这些文件",
-        ],
-    ),
-    (
-        "*.tmp; *~",
-        [
-            "*.tmp; *~",
-            "*.tmp; *~",
-            "*.tmp; *~",
-            "*.tmp; *~",
-            "*.tmp; *~",
-            "*.tmp; *~",
-        ],
-    ),
-    (
-        "Separe com ponto e vírgula, como *.tmp; *~. Aperte Enter para salvar.",
-        [
-            "Séparez avec des points-virgules, comme *.tmp; *~. Appuyez sur Entrée pour enregistrer.",
-            "Mit Semikolons trennen, etwa *.tmp; *~. Zum Speichern Enter drücken.",
-            "Separa con punti e virgola, come *.tmp; *~. Premi Invio per salvare.",
-            "Разделяйте точками с запятой, например *.tmp; *~. Нажмите Enter, чтобы сохранить.",
-            "*.tmp; *~ のようにセミコロンで区切ります。Enter キーで保存します。",
-            "用分号分隔，例如 *.tmp; *~。按 Enter 保存。",
-        ],
-    ),
-    (
-        "Avançado",
-        [
-            "Avancé",
-            "Erweitert",
-            "Avanzate",
-            "Дополнительно",
-            "詳細",
-            "高级",
-        ],
-    ),
-    (
-        "Estado do índice",
-        [
-            "État de l'index",
-            "Indexstatus",
-            "Stato dell'indice",
-            "Состояние индекса",
-            "インデックスの状態",
-            "索引状态",
-        ],
-    ),
-    (
-        "O que a busca em todo o computador tem agora. Mudar as listas acima não refaz o índice: os resultados são filtrados na hora.",
-        [
-            "Ce que la recherche dans tout l'ordinateur contient actuellement. Modifier les listes ci-dessus ne refait pas l'index : les résultats sont filtrés à la volée.",
-            "Was die Suche im ganzen Computer gerade enthält. Die Listen oben zu ändern baut den Index nicht neu auf: die Ergebnisse werden sofort gefiltert.",
-            "Ciò che la ricerca in tutto il computer ha adesso. Cambiare gli elenchi sopra non ricrea l'indice: i risultati vengono filtrati al momento.",
-            "Что сейчас содержит поиск по всему компьютеру. Изменение списков выше не перестраивает индекс: результаты фильтруются на лету.",
-            "コンピューター全体の検索が現在持っている内容です。上のリストを変えても索引は作り直されず、結果はその場で絞り込まれます。",
-            "整台电脑搜索当前拥有的内容。更改上方的列表不会重建索引：结果会即时筛选。",
-        ],
-    ),
-    (
-        "Os nomes das unidades ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; com o serviço, ele guarda os nomes e os relê a cada 30 minutos, e sem o serviço o índice deste processo é refeito quando passa de 6 horas. Nada sai do computador.",
-        [
-            "Les noms des disques sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; avec le service, il garde les noms et les relit toutes les 30 minutes, et sans lui l'index de ce processus est refait au-delà de 6 heures. Rien ne quitte l'ordinateur.",
-            "Die Namen der Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; mit dem Dienst hält er die Namen und liest sie alle 30 Minuten neu, ohne ihn wird der Index dieses Prozesses nach 6 Stunden neu gebaut. Nichts verlässt den Computer.",
-            "I nomi delle unità restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; con il servizio, questo conserva i nomi e li rilegge ogni 30 minuti, e senza di esso l'indice di questo processo viene rifatto oltre le 6 ore. Nulla lascia il computer.",
-            "Имена на дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; со службой она хранит имена и перечитывает их каждые 30 минут, а без неё индекс этого процесса перестраивается раз в 6 часов. Ничего не покидает компьютер.",
-            "ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐに反映されます。サービスがある場合は 30 分ごとに名前を読み直し、ない場合はこのプロセスの索引を 6 時間ごとに作り直します。データが外部に出ることはありません。",
-            "驱动器上的名称保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；有索引服务时由它保存名称并每 30 分钟重读一次，没有服务时本进程的索引每 6 小时重建一次。任何内容都不会离开电脑。",
-        ],
-    ),
-    (
-        "Um nome de arquivo ou de pasta; a pasta sai com tudo o que há dentro. Vários separados por ponto e vírgula, como .git; .svn; temp; *.tmp.",
-        [
-            "Un nom de fichier ou de dossier ; le dossier part avec tout son contenu. Séparez-en plusieurs par des points-virgules, comme .git; .svn; temp; *.tmp.",
-            "Ein Datei- oder Ordnername; ein Ordner verschwindet mitsamt seinem Inhalt. Mehrere mit Semikolons trennen, etwa .git; .svn; temp; *.tmp.",
-            "Un nome di file o cartella; la cartella sparisce con tutto ciò che contiene. Separa più voci con punti e virgola, come .git; .svn; temp; *.tmp.",
-            "Имя файла или папки; папка исключается вместе со всем содержимым. Несколько имён разделяйте точками с запятой, например .git; .svn; temp; *.tmp.",
-            "ファイル名またはフォルダー名。フォルダーは中身ごと除外されます。複数はセミコロンで区切ります (例: .git; .svn; temp; *.tmp)。",
-            "文件名或文件夹名；文件夹会连同里面的一切一起排除。多个用分号分隔，例如 .git; .svn; temp; *.tmp。",
-        ],
-    ),
-    (
-        "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, um termo com \\ procura no caminho e regex:expressão usa uma expressão regular.",
-        [
-            "Cliquez sur la loupe de la barre du bas ou appuyez sur Ctrl+Shift+F dans n'importe quel programme et tapez une partie du nom. Plusieurs termes filtrent ensemble, * et ? fonctionnent, un terme avec \\ cherche dans le chemin et regex:expression utilise une expression régulière.",
-            "Klicken Sie auf die Lupe in der unteren Leiste oder drücken Sie Ctrl+Shift+F in einem beliebigen Programm und tippen Sie einen Teil des Namens. Mehrere Begriffe filtern zusammen, * und ? funktionieren, ein Begriff mit \\ durchsucht den Pfad und regex:Ausdruck nutzt einen regulären Ausdruck.",
-            "Fai clic sulla lente nella barra in basso o premi Ctrl+Shift+F in qualsiasi programma e digita una parte del nome. Più termini filtrano insieme, * e ? funzionano, un termine con \\ cerca nel percorso e regex:espressione usa un'espressione regolare.",
-            "Щёлкните лупу на нижней панели или нажмите Ctrl+Shift+F в любой программе и введите часть имени. Несколько слов фильтруют вместе, * и ? работают, слово с \\ ищет в пути, а regex:выражение использует регулярное выражение.",
-            "下部バーの虫めがねをクリックするか、任意のプログラムで Ctrl+Shift+F を押して、名前の一部を入力します。複数の語は同時に絞り込み、* と ? が使え、\\ を含む語はパスを検索し、regex:式 は正規表現を使います。",
-            "点底部栏的放大镜，或在任何程序里按 Ctrl+Shift+F，输入名字的任意部分。多个词一起筛选，支持 * 和 ?，含 \\ 的词搜索路径，regex:表达式 使用正则表达式。",
-        ],
-    ),
-    (
-        "{failed} de {total} falharam: {reason}",
-        [
-            "{failed} sur {total} ont échoué : {reason}",
-            "{failed} von {total} fehlgeschlagen: {reason}",
-            "{failed} su {total} non riusciti: {reason}",
-            "{failed} из {total} не удалось: {reason}",
-            "{total} 件中 {failed} 件失敗: {reason}",
-            "{total} 个中有 {failed} 个失败：{reason}",
+            "Le service d’indexation crée l’index…",
+            "Der Indizierungsdienst erstellt den Index…",
+            "Il servizio di indicizzazione sta creando l’indice…",
+            "Служба индексации создаёт индекс…",
+            "インデックスサービスが作成中…",
+            "索引服务正在建立索引…",
         ],
     ),
 ];
