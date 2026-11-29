@@ -342,6 +342,10 @@ pub struct SettingsPage {
     listary: Option<crate::listary::State>,
     updater: Entity<crate::updater::Updater>,
     index_status_task: Option<Task<()>>,
+    /// The speed test's readings, once one has run.
+    speed_test: Option<Vec<std::result::Result<speed_test::Reading, String>>>,
+    /// Whether the speed test is running now.
+    speed_test_running: bool,
     // The search field, made on the first render (it needs a `Window`).
     search: Option<Entity<InputState>>,
     // Window title field, committed when the user presses Enter or leaves it.
@@ -426,6 +430,8 @@ impl SettingsPage {
             listary: None,
             updater,
             index_status_task: None,
+            speed_test: None,
+            speed_test_running: false,
             search: None,
             app_name: None,
             _app_name_subscription: None,
@@ -3422,7 +3428,94 @@ impl SettingsPage {
                     ),
                 ],
             ),
+        Group::titled(t!("Teste de velocidade"), self.speed_test_rows(cx)),
         ]
+    }
+
+    /// The speed test's rows: the button (or a note while it runs), then one
+    /// reading per phase from the last run.
+    fn speed_test_rows(&self, cx: &mut Context<Self>) -> Vec<Row> {
+        use speed_test::Phase;
+        let mut rows = vec![Row::hint(
+            t!("Teste de velocidade"),
+            t!(
+                "Mede criar, listar e copiar arquivos e calcular um hash, numa pasta temporária apagada no fim."
+            ),
+            div()
+                .flex()
+                .items_center()
+                .when(self.speed_test_running, |row| {
+                    row.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(theme::muted()))
+                            .child(t!("O teste está rodando…")),
+                    )
+                })
+                .when(!self.speed_test_running, |row| {
+                    row.child(
+                        button("run-speed-test", t!("Executar o teste"), false).on_click(
+                            cx.listener(|page, _event, _window, cx| page.run_speed_test(cx)),
+                        ),
+                    )
+                }),
+        )];
+        let Some(results) = &self.speed_test else {
+            return rows;
+        };
+        for result in results {
+            match result {
+                Ok(reading) => rows.push(Row::new(
+                    match reading.phase {
+                        Phase::Create => t!("Criar arquivos"),
+                        Phase::List => t!("Listar a pasta"),
+                        Phase::Copy => t!("Copiar arquivos"),
+                        Phase::Hash => t!("Calcular um hash"),
+                    },
+                    None,
+                    div()
+                        .text_sm()
+                        .text_color(rgb(theme::fg()))
+                        .child(match reading.phase {
+                            Phase::Hash => tf!(
+                                "{n} MiB/s",
+                                n = format!("{:.1}", reading.per_second / (1024.0 * 1024.0))
+                            ),
+                            _ => tf!("{n} por segundo", n = format!("{:.0}", reading.per_second)),
+                        }),
+                )),
+                Err(error) => rows.push(Row::new(
+                    t!("Teste de velocidade"),
+                    None,
+                    div()
+                        .text_xs()
+                        .text_color(rgb(theme::danger()))
+                        .child(tf!("O teste falhou: {error}", error = error.clone())),
+                )),
+            }
+        }
+        rows
+    }
+
+    /// Runs the benchmark off the UI thread and keeps its readings.
+    fn run_speed_test(&mut self, cx: &mut Context<Self>) {
+        if self.speed_test_running {
+            return;
+        }
+        self.speed_test_running = true;
+        self.speed_test = None;
+        cx.notify();
+        let task = cx.background_spawn(async { speed_test::run() });
+        cx.spawn(async move |this, cx| {
+            let results = task.await;
+            this.update(cx, |page, cx| {
+                page.speed_test = Some(results);
+                page.speed_test_running = false;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn updates_row(&self, cx: &mut Context<Self>) -> Row {
@@ -4556,6 +4649,7 @@ fn pointer_events(page: Entity<SettingsPage>, part: WheelPart) -> AnyElement {
 
 mod index;
 mod quick_launch;
+mod speed_test;
 
 #[cfg(test)]
 #[path = "settings/tests.rs"]

@@ -1016,6 +1016,127 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Teste de velocidade",
+        [
+            "Test de vitesse",
+            "Geschwindigkeitstest",
+            "Test di velocità",
+            "Тест скорости",
+            "速度テスト",
+            "速度测试",
+        ],
+    ),
+    (
+        "Executar o teste",
+        [
+            "Lancer le test",
+            "Test starten",
+            "Esegui il test",
+            "Запустить тест",
+            "テストを実行",
+            "运行测试",
+        ],
+    ),
+    (
+        "O teste está rodando…",
+        [
+            "Le test est en cours…",
+            "Der Test läuft…",
+            "Il test è in corso…",
+            "Тест выполняется…",
+            "テストを実行中…",
+            "测试运行中…",
+        ],
+    ),
+    (
+        "Mede criar, listar e copiar arquivos e calcular um hash, numa pasta temporária apagada no fim.",
+        [
+            "Mesure la création, le listage et la copie de fichiers ainsi que le calcul d'un hachage, dans un dossier temporaire supprimé à la fin.",
+            "Misst das Erstellen, Auflisten und Kopieren von Dateien und das Berechnen eines Hashes in einem temporären Ordner, der danach gelöscht wird.",
+            "Misura creazione, elenco e copia di file e il calcolo di un hash, in una cartella temporanea cancellata alla fine.",
+            "Измеряет создание, перечисление и копирование файлов и вычисление хеша во временной папке, которая затем удаляется.",
+            "ファイルの作成・一覧表示・コピーとハッシュ計算の時間を、最後に削除される一時フォルダーで測ります。",
+            "测量创建、列出、复制文件和计算哈希的耗时，使用测试结束后删除的临时文件夹。",
+        ],
+    ),
+    (
+        "Criar arquivos",
+        [
+            "Créer des fichiers",
+            "Dateien erstellen",
+            "Crea file",
+            "Создать файлы",
+            "ファイルの作成",
+            "创建文件",
+        ],
+    ),
+    (
+        "Listar a pasta",
+        [
+            "Lister le dossier",
+            "Ordner auflisten",
+            "Elenca la cartella",
+            "Список папки",
+            "フォルダーの一覧表示",
+            "列出文件夹",
+        ],
+    ),
+    (
+        "Copiar arquivos",
+        [
+            "Copier des fichiers",
+            "Dateien kopieren",
+            "Copia file",
+            "Копировать файлы",
+            "ファイルのコピー",
+            "复制文件",
+        ],
+    ),
+    (
+        "Calcular um hash",
+        [
+            "Calculer un hachage",
+            "Hash berechnen",
+            "Calcola un hash",
+            "Вычислить хеш",
+            "ハッシュを計算",
+            "计算哈希",
+        ],
+    ),
+    (
+        "{n} por segundo",
+        [
+            "{n} par seconde",
+            "{n} pro Sekunde",
+            "{n} al secondo",
+            "{n} в секунду",
+            "秒あたり {n}",
+            "每秒 {n}",
+        ],
+    ),
+    (
+        "{n} MiB/s",
+        [
+            "{n} MiB/s",
+            "{n} MiB/s",
+            "{n} MiB/s",
+            "{n} МиБ/с",
+            "{n} MiB/s",
+            "{n} MiB/s",
+        ],
+    ),
+    (
+        "O teste falhou: {error}",
+        [
+            "Le test a échoué : {error}",
+            "Der Test ist fehlgeschlagen: {error}",
+            "Il test non è riuscito: {error}",
+            "Тест не удался: {error}",
+            "テストに失敗しました: {error}",
+            "测试失败：{error}",
+        ],
+    ),
+    (
         "Paleta de comandos",
         [
             "Palette de commandes",
