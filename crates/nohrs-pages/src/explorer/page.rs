@@ -17,7 +17,8 @@ use gpui::*;
 use gpui_component::resizable::ResizableState;
 use gpui_component::scroll::ScrollableElement;
 use nohrs_core::config::{
-    Archive, Compact, DockSide, Explorer as ExplorerConfig, Layout, SpaceMap, SplitDirection, Ui,
+    Archive, Compact, ContextMenu as ContextMenuConfig, DockSide, Explorer as ExplorerConfig,
+    Layout, SpaceMap, SplitDirection, Ui,
 };
 use nohrs_core::telemetry::LogErr;
 use nohrs_services::fs::trash::Ledger as TrashLedger;
@@ -317,6 +318,11 @@ pub struct ExplorerPage {
     // Last-applied `[space_map]` settings, replayed the same way: how the
     // treemap colours its tiles.
     space_map: SpaceMap,
+    // Total Commander's executable from `[explorer]`, replayed onto tabs
+    // opened later so the menu keeps offering it.
+    total_commander: String,
+    // The right-click menus' rows from `[context_menu]`, replayed the same way.
+    context_menu: ContextMenuConfig,
     // Host KV store for session persistence (§4). `None` disables save/restore
     // (e.g. when the store failed to open, or in tests).
     store: Option<Arc<dyn KvStore>>,
@@ -407,6 +413,8 @@ impl ExplorerPage {
             new_tab_next_to_current: true,
             ui: Ui::default(),
             space_map: SpaceMap::default(),
+            total_commander: String::new(),
+            context_menu: ContextMenuConfig::default(),
             store,
             save_task: None,
             focus_handle: cx.focus_handle(),
@@ -548,9 +556,13 @@ impl ExplorerPage {
     ) {
         let ui = self.ui.clone();
         let space_map = self.space_map.clone();
+        let total_commander = self.total_commander.clone();
+        let context_menu = self.context_menu.clone();
         tab.update(cx, |pane, cx| {
             pane.apply_config_ui(&ui, cx);
             pane.apply_config_space_map(&space_map, cx);
+            pane.total_commander = total_commander;
+            pane.context_menu_config = context_menu;
             pane.sidebar_visible = sidebar_visible;
             pane.preview_visible = self.preview_visible;
             if let Some(cwd) = cwd {
@@ -1240,6 +1252,19 @@ impl ExplorerPage {
         }
     }
 
+    /// Applies `[context_menu]`: which rows each right-click menu shows, and in
+    /// what order. Replayed onto every pane, and remembered for panes opened
+    /// later (see `configure_tab`).
+    pub fn apply_config_context_menu(&mut self, menu: &ContextMenuConfig, cx: &mut Context<Self>) {
+        if &self.context_menu != menu {
+            self.context_menu = menu.clone();
+            for tab in self.group.all_tabs() {
+                let menu = self.context_menu.clone();
+                tab.update(cx, |pane, _| pane.context_menu_config = menu.clone());
+            }
+        }
+    }
+
     /// Applies the `[explorer]` config section: the default split orientation and
     /// the synced-panes opt-in. Enabling sync immediately mirrors the active
     /// tab's directory into the other panes.
@@ -1248,6 +1273,15 @@ impl ExplorerPage {
         // does not silently flip a split the user arranged via the shortcuts.
         if self.group.pane_count() < 2 {
             self.group.set_direction(explorer.split_direction);
+        }
+        // The menu's "open with Total Commander": replayed onto every pane, and
+        // remembered for panes opened later (see `configure_tab`).
+        if self.total_commander != explorer.total_commander {
+            self.total_commander = explorer.total_commander.clone();
+            for tab in self.group.all_tabs() {
+                let total_commander = self.total_commander.clone();
+                tab.update(cx, |pane, _| pane.total_commander = total_commander.clone());
+            }
         }
         let enabling = explorer.synced_panes && !self.synced_panes;
         self.synced_panes = explorer.synced_panes;

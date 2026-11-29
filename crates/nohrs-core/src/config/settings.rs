@@ -78,6 +78,9 @@ pub struct Config {
     pub space_map: SpaceMap,
     /// Unpacking archives.
     pub archive: Archive,
+    /// Which rows the right-click menus show, on each surface, and in what
+    /// order.
+    pub context_menu: ContextMenu,
 }
 
 impl Default for Config {
@@ -99,6 +102,7 @@ impl Default for Config {
             diagnostics: Diagnostics::default(),
             space_map: SpaceMap::default(),
             archive: Archive::default(),
+            context_menu: ContextMenu::default(),
         }
     }
 }
@@ -529,6 +533,10 @@ pub struct Explorer {
     pub file_dialog_auto_jump: bool,
     /// How big the jump bar under other programs' dialogs is drawn.
     pub file_dialog_bar_size: BarSize,
+    /// Path to Total Commander (`TOTALCMD64.EXE` or `TOTALCMD.EXE`), for the
+    /// context menu's "open with Total Commander". Empty = look for it in the
+    /// usual places.
+    pub total_commander: String,
 }
 
 impl Default for Explorer {
@@ -542,6 +550,85 @@ impl Default for Explorer {
             file_dialog_bar: true,
             file_dialog_auto_jump: true,
             file_dialog_bar_size: BarSize::Auto,
+            total_commander: String::new(),
+        }
+    }
+}
+
+/// Compact mode, as in Zen Browser: the chosen bars stay hidden and slide in
+/// while the pointer rests at their edge of the window, leaving the listing
+/// alone on screen. Off by default, so the window keeps its full chrome until
+/// someone asks for less.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct ContextMenu {
+    /// The preset last applied; "custom" once rows were changed by hand.
+    pub preset: MenuPreset,
+    /// Hidden row keys of the menu on a file, on a folder and on the empty
+    /// space (`["batch_rename", "space_map"]`).
+    pub hidden_files: Vec<String>,
+    /// The folder menu's hidden row keys.
+    pub hidden_folders: Vec<String>,
+    /// The empty-space menu's hidden row keys.
+    pub hidden_background: Vec<String>,
+    /// Row keys in the order to show them; a key left out keeps its default
+    /// place after the listed ones.
+    pub order_files: Vec<String>,
+    /// The folder menu's row order.
+    pub order_folders: Vec<String>,
+    /// The empty-space menu's row order.
+    pub order_background: Vec<String>,
+}
+
+impl Default for ContextMenu {
+    fn default() -> Self {
+        Self {
+            preset: MenuPreset::Full,
+            hidden_files: Vec::new(),
+            hidden_folders: Vec::new(),
+            hidden_background: Vec::new(),
+            order_files: Vec::new(),
+            order_folders: Vec::new(),
+            order_background: Vec::new(),
+        }
+    }
+}
+
+/// The named arrangements of the right-click menus the settings page offers;
+/// "custom" is what any hand-made change leaves behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum MenuPreset {
+    /// Every row on every surface.
+    #[default]
+    Full,
+    /// The common rows; the rarer ones put away.
+    Standard,
+    /// Only what is used every day.
+    Slim,
+    /// Rows hidden or moved by hand.
+    Custom,
+}
+
+impl MenuPreset {
+    /// Parse the `config.toml` spelling (`full`/`standard`/`slim`/`custom`).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "full" => Some(Self::Full),
+            "standard" => Some(Self::Standard),
+            "slim" => Some(Self::Slim),
+            "custom" => Some(Self::Custom),
+            _ => None,
+        }
+    }
+
+    /// The `config.toml` spelling.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Standard => "standard",
+            Self::Slim => "slim",
+            Self::Custom => "custom",
         }
     }
 }
@@ -1570,6 +1657,16 @@ impl Config {
                 None => diagnostics.push(Diagnostic::warn("[archive] is not a table; ignoring")),
             }
         }
+        if let Some(value) = table.get("context_menu") {
+            match value.as_table() {
+                Some(menu) => {
+                    read_context_menu(menu, &mut config.context_menu, &mut diagnostics);
+                }
+                None => {
+                    diagnostics.push(Diagnostic::warn("[context_menu] is not a table; ignoring"))
+                }
+            }
+        }
 
         warn_unknown_keys(
             table,
@@ -1590,6 +1687,7 @@ impl Config {
                 "diagnostics",
                 "space_map",
                 "archive",
+                "context_menu",
             ],
             "",
             &mut diagnostics,
@@ -1663,6 +1761,7 @@ impl Config {
              file_dialog_bar = true          # draw that bar
              file_dialog_auto_jump = true    # a new dialog opens in the folder shown here\n\
              file_dialog_bar_size = \"auto\"  # auto / small / large\n\
+             total_commander = \"\"           # TOTALCMD64.EXE for the menu's \"open with Total Commander\"; empty = the usual places\n\
              \n\
              \n\
              [compact]\n\
@@ -1743,6 +1842,20 @@ impl Config {
              # falls back to the other, and bz2/zst/cab/iso always take 7-Zip.\n\
              [archive]\n\
              tool = \"hatchzip\"   # \"hatchzip\" | \"sevenzip\"\n\
+             \n\
+             # The right-click menus: preset = \"full\" | \"standard\" | \"slim\" |\n\
+             # \"custom\", and per surface the hidden rows and their order. Row\n\
+             # names: open, new_tab, copy_path, open_with, search, properties,\n\
+             # folder_properties, batch_rename, space_map, workspaces, compress,\n\
+             # extract, view, sort, refresh, paste, new_folder, more_options.\n\
+             [context_menu]\n\
+             preset = \"full\"\n\
+             hidden_files = []\n\
+             hidden_folders = []\n\
+             hidden_background = []\n\
+             order_files = []\n\
+             order_folders = []\n\
+             order_background = []\n\
              \n\
              # Draft sections; defaults are built-in, so these stay empty until\n\
              # keybindings (P3) and plugins (P4) are wired up.\n\
@@ -2264,6 +2377,14 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             ))),
         }
     }
+    if let Some(value) = table.get("total_commander") {
+        match value.as_str() {
+            Some(path) => explorer.total_commander = path.trim().to_string(),
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid explorer.total_commander {value}; using the default places"
+            ))),
+        }
+    }
     warn_unknown_keys(
         table,
         &[
@@ -2275,6 +2396,7 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             "file_dialog_bar",
             "file_dialog_auto_jump",
             "file_dialog_bar_size",
+            "total_commander",
         ],
         "explorer.",
         diagnostics,
@@ -2780,6 +2902,68 @@ fn read_archive(table: &toml::Table, archive: &mut Archive, diagnostics: &mut Ve
         }
     }
     warn_unknown_keys(table, &["tool"], "archive.", diagnostics);
+}
+
+/// Reads `[context_menu]`: which rows each right-click menu shows and in what
+/// order. The row keys are the explorer's own; a key this build does not know
+/// is kept in the lists (a newer build's row survives a downgrade) but is
+/// ignored by the menus.
+fn read_context_menu(
+    table: &toml::Table,
+    menu: &mut ContextMenu,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if let Some(value) = table.get("preset") {
+        match value.as_str().and_then(MenuPreset::parse) {
+            Some(preset) => menu.preset = preset,
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid context_menu.preset {value}; using \"{}\"",
+                menu.preset.as_str()
+            ))),
+        }
+    }
+    for (key, target) in [
+        ("hidden_files", &mut menu.hidden_files),
+        ("hidden_folders", &mut menu.hidden_folders),
+        ("hidden_background", &mut menu.hidden_background),
+        ("order_files", &mut menu.order_files),
+        ("order_folders", &mut menu.order_folders),
+        ("order_background", &mut menu.order_background),
+    ] {
+        if let Some(value) = table.get(key) {
+            match value.as_array() {
+                Some(items) => {
+                    if items.iter().all(toml::Value::is_str) {
+                        *target = items
+                            .iter()
+                            .filter_map(|item| item.as_str().map(str::to_string))
+                            .collect();
+                    } else {
+                        diagnostics.push(Diagnostic::warn(format!(
+                            "invalid context_menu.{key} {value}; expected a list of row names"
+                        )));
+                    }
+                }
+                None => diagnostics.push(Diagnostic::warn(format!(
+                    "invalid context_menu.{key} {value}; expected a list of row names"
+                ))),
+            }
+        }
+    }
+    warn_unknown_keys(
+        table,
+        &[
+            "preset",
+            "hidden_files",
+            "hidden_folders",
+            "hidden_background",
+            "order_files",
+            "order_folders",
+            "order_background",
+        ],
+        "context_menu.",
+        diagnostics,
+    );
 }
 
 /// Reads `[space_map]`: how the treemap colours its tiles, and the colours by
@@ -3464,6 +3648,51 @@ mod tests {
         assert_eq!(1, config.ui.file_type_colors.len());
         assert_eq!("*.txt", config.ui.file_type_colors[0].pattern);
         assert_eq!(2, diagnostics.len());
+    }
+
+    #[test]
+    fn explorer_section_parses_total_commander() {
+        let toml = r#"
+            [explorer]
+            total_commander = 'C:\Tools\totalcmd\TOTALCMD64.EXE'
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            config.explorer.total_commander,
+            r"C:\Tools\totalcmd\TOTALCMD64.EXE"
+        );
+        // Empty means "find it where it usually is installed".
+        assert_eq!(Config::default().explorer.total_commander, "");
+    }
+
+    #[test]
+    fn context_menu_section_reads_rows_and_presets() {
+        let toml = r#"
+            [context_menu]
+            preset = "standard"
+            hidden_files = ["batch_rename"]
+            order_folders = ["copy_path", "open"]
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.context_menu.preset, MenuPreset::Standard);
+        assert_eq!(config.context_menu.hidden_files, vec!["batch_rename"]);
+        assert_eq!(config.context_menu.order_folders, vec!["copy_path", "open"]);
+        assert!(config.context_menu.hidden_folders.is_empty());
+
+        // A preset this build does not know, and a list holding something that
+        // is not a name, warn and keep the default.
+        let (config, diagnostics) = Config::from_toml_str(
+            r#"
+            [context_menu]
+            preset = "everything"
+            hidden_background = [1, 2]
+        "#,
+        );
+        assert_eq!(config.context_menu, ContextMenu::default());
+        assert_eq!(errors(&diagnostics).len(), 0);
+        assert_eq!(diagnostics.len(), 2);
     }
 
     #[test]

@@ -117,6 +117,65 @@
       },
       "type": "object"
     },
+    "ContextMenu": {
+      "description": "Compact mode, as in Zen Browser: the chosen bars stay hidden and slide in\nwhile the pointer rests at their edge of the window, leaving the listing\nalone on screen. Off by default, so the window keeps its full chrome until\nsomeone asks for less.",
+      "properties": {
+        "hidden_background": {
+          "default": [],
+          "description": "The empty-space menu's hidden row keys.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hidden_files": {
+          "default": [],
+          "description": "Hidden row keys of the menu on a file, on a folder and on the empty\nspace (`[\"batch_rename\", \"space_map\"]`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hidden_folders": {
+          "default": [],
+          "description": "The folder menu's hidden row keys.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "order_background": {
+          "default": [],
+          "description": "The empty-space menu's row order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "order_files": {
+          "default": [],
+          "description": "Row keys in the order to show them; a key left out keeps its default\nplace after the listed ones.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "order_folders": {
+          "default": [],
+          "description": "The folder menu's row order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "preset": {
+          "$ref": "#/$defs/MenuPreset",
+          "default": "full",
+          "description": "The preset last applied; \"custom\" once rows were changed by hand."
+        }
+      },
+      "type": "object"
+    },
     "Diagnostics": {
       "description": "Diagnostics / performance-logging settings (see `docs/persistence.md` §5).",
       "properties": {
@@ -273,6 +332,11 @@
           "default": false,
           "description": "When enabled, navigating in one pane mirrors the path into the others.",
           "type": "boolean"
+        },
+        "total_commander": {
+          "default": "",
+          "description": "Path to Total Commander (`TOTALCMD64.EXE` or `TOTALCMD.EXE`), for the\ncontext menu's \"open with Total Commander\". Empty = look for it in the\nusual places.",
+          "type": "string"
         }
       },
       "type": "object"
@@ -580,6 +644,31 @@
         {
           "const": "relaxed",
           "description": "Taller rows, easier to scan.",
+          "type": "string"
+        }
+      ]
+    },
+    "MenuPreset": {
+      "description": "The named arrangements of the right-click menus the settings page offers;\n\"custom\" is what any hand-made change leaves behind.",
+      "oneOf": [
+        {
+          "const": "full",
+          "description": "Every row on every surface.",
+          "type": "string"
+        },
+        {
+          "const": "standard",
+          "description": "The common rows; the rarer ones put away.",
+          "type": "string"
+        },
+        {
+          "const": "slim",
+          "description": "Only what is used every day.",
+          "type": "string"
+        },
+        {
+          "const": "custom",
+          "description": "Rows hidden or moved by hand.",
           "type": "string"
         }
       ]
@@ -1078,6 +1167,19 @@
       },
       "description": "Compact mode: the tab row hidden until the pointer reaches it."
     },
+    "context_menu": {
+      "$ref": "#/$defs/ContextMenu",
+      "default": {
+        "hidden_background": [],
+        "hidden_files": [],
+        "hidden_folders": [],
+        "order_background": [],
+        "order_files": [],
+        "order_folders": [],
+        "preset": "full"
+      },
+      "description": "Which rows the right-click menus show, on each surface, and in what\norder."
+    },
     "diagnostics": {
       "$ref": "#/$defs/Diagnostics",
       "default": {
@@ -1102,7 +1204,8 @@
         "restore_tabs": true,
         "reveal_from_other_apps": true,
         "split_direction": "vertical",
-        "synced_panes": false
+        "synced_panes": false,
+        "total_commander": ""
       },
       "description": "Split-view and pane settings."
     },

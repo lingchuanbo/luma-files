@@ -167,7 +167,7 @@ pub const ACTIONS: &[ActionInfo] = &[
         "copy_name_and_path",
         FILES,
         crate::k!("Copiar nome e caminho completo"),
-        &["ctrl-shift-c"],
+        &[],
     ),
     info(
         Action::CopyName,
@@ -183,12 +183,13 @@ pub const ACTIONS: &[ActionInfo] = &[
         crate::k!("Copiar o nome sem extensão"),
         &["ctrl-shift-m"],
     ),
+    // Explorer's (and Total Commander's) Copy Path, as Pulse has it.
     info(
         Action::CopyPath,
         "copy_path",
         FILES,
         crate::k!("Copiar o caminho do arquivo"),
-        &["ctrl-shift-p"],
+        &["ctrl-shift-c", "ctrl-shift-p"],
     ),
     info(
         Action::CopyCustomColumns,
@@ -1091,7 +1092,8 @@ mod tests {
         assert_eq!(resolve(true, false, true, "+"), Some(Action::ZoomIn));
         assert_eq!(
             resolve(true, false, true, "c"),
-            Some(Action::CopyNameAndPath)
+            Some(Action::CopyPath),
+            "Explorer's Copy Path key"
         );
     }
 

@@ -34,6 +34,7 @@ use nohrs_core::{k, t, tf};
 use nohrs_ui::theme::theme;
 
 use crate::color_wheel::{self, Hsv};
+use crate::explorer::context_menu::{self, MenuRow, MenuSurface, ordered_rows, preset_hidden};
 use crate::explorer::everything::{self, Source};
 
 /// The sections of the settings page, in the order the side list shows them.
@@ -61,12 +62,14 @@ pub enum SettingsSection {
     QuickLaunch,
     /// The keyboard shortcuts, for reference.
     Shortcuts,
+    /// Which rows each right-click menu shows, and in what order.
+    ContextMenu,
     /// Version, updates and the config file itself.
     About,
 }
 
 impl SettingsSection {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::General,
         Self::Tabs,
         Self::Appearance,
@@ -78,6 +81,7 @@ impl SettingsSection {
         Self::Integrations,
         Self::QuickLaunch,
         Self::Shortcuts,
+        Self::ContextMenu,
         Self::About,
     ];
 
@@ -94,6 +98,7 @@ impl SettingsSection {
             Self::Integrations => t!("Integração com o Windows"),
             Self::QuickLaunch => t!("Inicialização rápida"),
             Self::Shortcuts => t!("Atalhos"),
+            Self::ContextMenu => t!("Menu de contexto"),
             Self::About => t!("Sobre"),
         }
     }
@@ -119,6 +124,9 @@ impl SettingsSection {
                 t!("Atalho global, aparência e os grupos da inicialização rápida.")
             }
             Self::Shortcuts => t!("Mude as teclas de cada comando do explorador."),
+            Self::ContextMenu => {
+                t!("As linhas de cada menu, mostradas, escondidas e na ordem que você quiser.")
+            }
             Self::About => t!("Versão, atualizações e o arquivo de configuração."),
         }
     }
@@ -138,6 +146,7 @@ impl SettingsSection {
             Self::Integrations => "icons/app-window.svg",
             Self::QuickLaunch => "icons/pin.svg",
             Self::Shortcuts => "icons/case-sensitive.svg",
+            Self::ContextMenu => "icons/menu.svg",
             Self::About => "icons/info.svg",
         }
     }
@@ -188,6 +197,14 @@ enum Pick {
     StartWithWindows(bool),
     // A change of the quick-launch window, which keeps its own file (§17.1 B).
     QuickLaunch(quick_launch::Action),
+    // The right-click menu: which surface's rows are being arranged.
+    MenuSurface(MenuSurface),
+    // One row of a right-click menu is shown (`true`) or hidden.
+    ShowMenuRow(MenuSurface, MenuRow, bool),
+    // One of the named arrangements of the right-click menus.
+    ApplyMenuPreset(config::MenuPreset),
+    // Every surface back to the shipped rows and order.
+    ResetMenu,
 }
 
 // One setting: its name, what it does, and the control that changes it.
@@ -201,6 +218,11 @@ struct Row {
     // The control is laid out under the text even when there is room beside
     // it: a row of colours or of many chips reads badly squeezed to the side.
     wide: bool,
+    // An icon drawn before the name.
+    icon: Option<&'static str>,
+    // Present when the row can be dragged onto another of its kind, and takes
+    // the drop: the right-click menu rows reorder that way.
+    drag: Option<MenuRowDrag>,
 }
 
 impl Row {
@@ -215,6 +237,8 @@ impl Row {
             control: control.into_any_element(),
             reset: None,
             wide: false,
+            icon: None,
+            drag: None,
         }
     }
 
@@ -228,6 +252,16 @@ impl Row {
 
     fn wide(mut self) -> Self {
         self.wide = true;
+        self
+    }
+
+    fn icon(mut self, icon: &'static str) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    fn draggable(mut self, drag: MenuRowDrag) -> Self {
+        self.drag = Some(drag);
         self
     }
 
@@ -250,6 +284,32 @@ impl Row {
 struct Group {
     title: Option<&'static str>,
     rows: Vec<Row>,
+}
+
+/// One row of a right-click menu while it is dragged to another place.
+#[derive(Clone)]
+struct MenuRowDrag {
+    surface: MenuSurface,
+    row: MenuRow,
+}
+
+/// What the pointer carries while a menu row is dragged.
+struct MenuRowDragPreview {
+    label: SharedString,
+}
+
+impl Render for MenuRowDragPreview {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(10.0))
+            .py(px(5.0))
+            .rounded(px(6.0))
+            .bg(rgb(theme::bg_hover()))
+            .border_1()
+            .border_color(rgb(theme::border()))
+            .text_xs()
+            .child(self.label.clone())
+    }
 }
 
 impl Group {
@@ -309,6 +369,9 @@ pub struct SettingsPage {
     quick_launch: quick_launch::Section,
     /// The search index section: its tabs and the fields being edited.
     index: index::Section,
+    // The surface the right-click menu section is arranging (file, folder or
+    // the empty space).
+    menu_surface: MenuSurface,
 }
 
 /// The colour wheel while it is open: the colour the handles point at, and
@@ -378,6 +441,7 @@ impl SettingsPage {
             recording: None,
             quick_launch: quick_launch::Section::default(),
             index: index::Section::default(),
+            menu_surface: MenuSurface::File,
         };
         page.refresh_default_explorer(cx);
         page.refresh_listary(cx);
@@ -596,6 +660,13 @@ impl SettingsPage {
             }
             Pick::StartWithWindows(enable) => self.set_start_with_windows(enable, cx),
             Pick::QuickLaunch(action) => quick_launch::apply(self, action, cx),
+            Pick::MenuSurface(surface) => {
+                self.menu_surface = surface;
+                cx.notify();
+            }
+            Pick::ShowMenuRow(surface, row, shown) => self.show_menu_row(surface, row, shown, cx),
+            Pick::ApplyMenuPreset(preset) => self.apply_menu_preset(preset, cx),
+            Pick::ResetMenu => self.reset_menu(cx),
             Pick::ResetAllShortcuts => {
                 self.recording = None;
                 let edits = shortcuts::ACTIONS
@@ -1327,6 +1398,7 @@ impl SettingsPage {
             SettingsSection::Integrations => self.integrations(cx),
             SettingsSection::QuickLaunch => self.quick_launch(cx),
             SettingsSection::Shortcuts => self.shortcuts(cx),
+            SettingsSection::ContextMenu => self.context_menu(cx),
             SettingsSection::About => self.about(cx),
         }
     }
@@ -3008,6 +3080,255 @@ impl SettingsPage {
         row
     }
 
+    /// The right-click menus: a preset, the surface whose rows are being
+    /// arranged, and that surface's rows with show/hide and move controls.
+    fn context_menu(&self, cx: &mut Context<Self>) -> Vec<Group> {
+        let menu = &self.config.context_menu;
+        let mut presets: Vec<(&'static str, bool, Pick)> = [
+            (config::MenuPreset::Slim, t!("Simples")),
+            (config::MenuPreset::Standard, t!("Standard")),
+            (config::MenuPreset::Full, t!("Completo")),
+            (config::MenuPreset::Custom, t!("Personalizado")),
+        ]
+        .into_iter()
+        .map(|(preset, label)| (label, menu.preset == preset, Pick::ApplyMenuPreset(preset)))
+        .collect();
+        presets.push((t!("Restaurar padrão"), false, Pick::ResetMenu));
+        let surfaces: Vec<(&'static str, bool, Pick)> = MenuSurface::ALL
+            .iter()
+            .map(|surface| {
+                (
+                    surface.label(),
+                    self.menu_surface == *surface,
+                    Pick::MenuSurface(*surface),
+                )
+            })
+            .collect();
+        let surface = self.menu_surface;
+        let hidden = self.menu_surface_hidden(surface);
+        let order = ordered_rows(surface, menu);
+        let rows: Vec<Row> = order
+            .iter()
+            .map(|row| {
+                let shown = row.fixed() || !hidden.contains(row);
+                let control = div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when_some(row.badge(), |this, badge| this.child(menu_badge(badge)))
+                    .child(self.menu_toggle(*row, shown, cx));
+                let mut built = Row::new(row.label(), None, control).icon(row.icon());
+                if !row.fixed() {
+                    built = built.draggable(MenuRowDrag { surface, row: *row });
+                }
+                built
+            })
+            .collect();
+        vec![
+            Group::new(vec![
+                Row::new(
+                    t!("Modelo"),
+                    None,
+                    self.chips("context-menu-presets", &presets, false, cx),
+                ),
+                Row::new(
+                    t!("Superfície"),
+                    None,
+                    self.chips("context-menu-surfaces", &surfaces, false, cx),
+                ),
+            ]),
+            Group::titled(t!("Linhas"), rows),
+        ]
+    }
+
+    // The on/off switch of a menu row: on when the row shows. A fixed row's
+    // switch is drawn on and inert, so it still reads as "always".
+    fn menu_toggle(&self, row: MenuRow, shown: bool, cx: &mut Context<Self>) -> Div {
+        let fixed = row.fixed();
+        let pick = Pick::ShowMenuRow(self.menu_surface, row, !shown);
+        div().child(self.plain_switch(
+            ("context-menu-toggle", row as usize),
+            shown,
+            pick,
+            !fixed,
+            cx,
+        ))
+    }
+
+    /// The rows of `surface` the config hides.
+    fn menu_surface_hidden(&self, surface: MenuSurface) -> Vec<MenuRow> {
+        let keys = match surface {
+            MenuSurface::File => &self.config.context_menu.hidden_files,
+            MenuSurface::Folder => &self.config.context_menu.hidden_folders,
+            MenuSurface::Background => &self.config.context_menu.hidden_background,
+        };
+        MenuRow::ALL
+            .into_iter()
+            .filter(|row| keys.iter().any(|key| key == row.key()))
+            .collect()
+    }
+
+    // An on/off switch with no text beside it: the menu rows read as a column of
+    // switches, as the menu editor of other file managers shows them.
+    fn plain_switch(
+        &self,
+        id: impl Into<ElementId>,
+        on: bool,
+        pick: Pick,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        const WIDTH: f32 = 38.0;
+        const HEIGHT: f32 = 22.0;
+        const KNOB: f32 = 16.0;
+        let inset = (HEIGHT - KNOB) / 2.0;
+        div()
+            .id(id)
+            .flex_shrink_0()
+            .w(px(WIDTH))
+            .h(px(HEIGHT))
+            .relative()
+            .rounded_full()
+            .border_1()
+            .when(enabled, |this| {
+                this.cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(
+                        cx.listener(move |page, _event, _window, cx| page.pick(pick.clone(), cx)),
+                    )
+            })
+            .when(!enabled, |this| this.opacity(0.55))
+            .map(|track| {
+                if on {
+                    track
+                        .bg(rgb(theme::accent()))
+                        .border_color(rgb(theme::accent()))
+                } else {
+                    track
+                        .bg(rgb(theme::bg()))
+                        .border_color(rgb(theme::border_hover()))
+                }
+            })
+            .child(
+                div()
+                    .absolute()
+                    .top(px(inset - 1.0))
+                    .left(px(if on {
+                        WIDTH - KNOB - inset - 1.0
+                    } else {
+                        inset - 1.0
+                    }))
+                    .size(px(KNOB))
+                    .rounded_full()
+                    .bg(rgb(if on {
+                        theme::accent_fg()
+                    } else {
+                        theme::fg_secondary()
+                    })),
+            )
+    }
+
+    // Writes the `[context_menu]` keys in one task: each write is a read and
+    // rewrite of the file, and two at once would lose one.
+    fn write_menu_keys(&mut self, keys: Vec<(&'static str, String)>, cx: &mut Context<Self>) {
+        let path = config::paths::config_file();
+        let write = cx.background_spawn(async move {
+            for (key, value) in keys {
+                config::set_value(&path, "context_menu", key, &value)?;
+            }
+            Ok::<(), anyhow::Error>(())
+        });
+        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx| {
+            if let Err(error) = write.await {
+                this.update(cx, |page, cx| {
+                    page.status = Some((
+                        tf!(
+                            "Não foi possível salvar {section}.{key}: {error}",
+                            section = "context_menu",
+                            key = "rows",
+                            error = error
+                        ),
+                        true,
+                    ));
+                    cx.notify();
+                })
+                .log_err();
+            }
+        })
+        .detach();
+    }
+
+    fn show_menu_row(
+        &mut self,
+        surface: MenuSurface,
+        row: MenuRow,
+        shown: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let mut hidden = match surface {
+            MenuSurface::File => self.config.context_menu.hidden_files.clone(),
+            MenuSurface::Folder => self.config.context_menu.hidden_folders.clone(),
+            MenuSurface::Background => self.config.context_menu.hidden_background.clone(),
+        };
+        hidden.retain(|key| key != row.key());
+        if !shown {
+            hidden.push(row.key().to_string());
+        }
+        let keys = vec![
+            (surface.hidden_key(), toml_row_list(&hidden)),
+            ("preset", "\"custom\"".to_string()),
+        ];
+        self.write_menu_keys(keys, cx);
+    }
+
+    // A menu row dropped on another takes its place in that surface's order.
+    fn drop_menu_row(
+        &mut self,
+        dragged: &MenuRowDrag,
+        target: &MenuRowDrag,
+        cx: &mut Context<Self>,
+    ) {
+        if dragged.surface != target.surface || dragged.row == target.row {
+            return;
+        }
+        let menu = &self.config.context_menu;
+        let order = context_menu::order_after_drop(dragged.surface, menu, dragged.row, target.row);
+        let keys = vec![
+            (dragged.surface.order_key(), toml_order_list(&order)),
+            ("preset", "\"custom\"".to_string()),
+        ];
+        self.write_menu_keys(keys, cx);
+    }
+
+    fn apply_menu_preset(&mut self, preset: config::MenuPreset, cx: &mut Context<Self>) {
+        let Some(hidden) = preset_hidden(preset) else {
+            // "Custom" only records its name.
+            self.write_menu_keys(vec![("preset", "\"custom\"".to_string())], cx);
+            return;
+        };
+        let keys = vec![
+            ("preset", format!("\"{}\"", preset.as_str())),
+            ("hidden_files", toml_row_list(&hidden[0])),
+            ("hidden_folders", toml_row_list(&hidden[1])),
+            ("hidden_background", toml_row_list(&hidden[2])),
+        ];
+        self.write_menu_keys(keys, cx);
+    }
+
+    fn reset_menu(&mut self, cx: &mut Context<Self>) {
+        let empty = || "[]".to_string();
+        let keys = vec![
+            ("preset", "\"full\"".to_string()),
+            ("hidden_files", empty()),
+            ("hidden_folders", empty()),
+            ("hidden_background", empty()),
+            ("order_files", empty()),
+            ("order_folders", empty()),
+            ("order_background", empty()),
+        ];
+        self.write_menu_keys(keys, cx);
+    }
+
     fn about(&self, cx: &mut Context<Self>) -> Vec<Group> {
         let path = config::paths::config_file();
         vec![
@@ -3538,7 +3859,13 @@ impl SettingsPage {
             )
     }
 
-    fn render_row(&self, row: Row, stacked: bool, divider: bool, cx: &mut Context<Self>) -> Div {
+    fn render_row(
+        &self,
+        row: Row,
+        stacked: bool,
+        divider: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let stacked = stacked || row.wide;
         let reset = row.reset.map(|pick| {
             div()
@@ -3576,6 +3903,23 @@ impl SettingsPage {
         } else {
             (None, reset)
         };
+        let drag = row.drag.clone();
+        let drag_label = row.label.clone();
+        // The grip is the row's handle, and the whole row drags: the switch
+        // stops the mouse down so a click there never picks the row up.
+        let handle = match row.icon {
+            Some(icon) if drag.is_some() => div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .cursor_pointer()
+                .child(div().text_color(rgb(theme::muted())).child("⠿"))
+                .child(icon_element(icon))
+                .into_any_element(),
+            Some(icon) => icon_element(icon).into_any_element(),
+            None => div().into_any_element(),
+        };
         let text = div()
             .flex()
             .flex_col()
@@ -3586,7 +3930,8 @@ impl SettingsPage {
                 div()
                     .flex()
                     .items_center()
-                    .gap_1()
+                    .gap_2()
+                    .child(handle)
                     .child(
                         div()
                             .text_sm()
@@ -3606,7 +3951,7 @@ impl SettingsPage {
                         .child(hint),
                 )
             });
-        div()
+        let row = div()
             .px(px(16.0))
             .py(px(13.0))
             .when(divider, |this| {
@@ -3628,7 +3973,25 @@ impl SettingsPage {
                         .children(reset_beside)
                         .child(div().flex_shrink_0().child(row.control))
                 }
+            });
+        let Some(target) = drag else {
+            return row.into_any_element();
+        };
+        row.id(ElementId::Name(SharedString::from(format!(
+            "menu-row-{:?}-{:?}",
+            target.surface, target.row
+        ))))
+        .on_drag(target.clone(), move |_, _, _, cx| {
+            cx.new(|_| MenuRowDragPreview {
+                label: drag_label.clone(),
             })
+        })
+        .on_drop(
+            cx.listener(move |page, dragged: &MenuRowDrag, _window, cx| {
+                page.drop_menu_row(dragged, &target, cx);
+            }),
+        )
+        .into_any_element()
     }
 }
 
@@ -3893,6 +4256,50 @@ fn ago(age: std::time::Duration) -> String {
     } else {
         tf!("há {n} dias", n = minutes / (24 * 60))
     }
+}
+
+/// A TOML list of row names, as `[context_menu]` stores them.
+fn toml_row_list<S: AsRef<str>>(rows: &[S]) -> String {
+    format!(
+        "[{}]",
+        rows.iter()
+            .map(|row| format!("\"{}\"", row.as_ref()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+/// The same, for a surface's display order.
+fn toml_order_list(rows: &[MenuRow]) -> String {
+    let names: Vec<&str> = rows.iter().map(|row| row.key()).collect();
+    toml_row_list(&names)
+}
+
+/// The icon a settings row puts before its name.
+fn icon_element(path: &'static str) -> AnyElement {
+    Icon::new(Icon::empty())
+        .path(path)
+        .size_4()
+        .flex_shrink_0()
+        .text_color(rgb(theme::muted()))
+        .into_any_element()
+}
+
+/// The small tag after a menu row's name: what the row opens, or its keys.
+fn menu_badge(label: &'static str) -> Div {
+    div()
+        .h(px(20.0))
+        .px(px(8.0))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .rounded_full()
+        .bg(rgb(theme::bg()))
+        .border_1()
+        .border_color(rgb(theme::border()))
+        .text_xs()
+        .text_color(rgb(theme::fg_secondary()))
+        .child(label)
 }
 
 fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, danger: bool) -> Stateful<Div> {

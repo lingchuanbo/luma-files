@@ -487,6 +487,7 @@ impl RootView {
         let layout = config.layout.clone();
         let space_map = config.space_map.clone();
         let archive = config.archive.clone();
+        let context_menu = config.context_menu.clone();
         self.explorer.update(cx, |page, cx| {
             page.apply_config_ui(&ui, cx);
             page.apply_config_space_map(&space_map, cx);
@@ -494,6 +495,7 @@ impl RootView {
             page.apply_config_compact(&compact, cx);
             page.apply_config_layout(&layout, cx);
             page.apply_config_archive(&archive, cx);
+            page.apply_config_context_menu(&context_menu, cx);
         });
         let shown = config.clone();
         self.settings

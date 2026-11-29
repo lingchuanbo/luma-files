@@ -64,6 +64,7 @@ expression: parsed
             file_dialog_bar: true,
             file_dialog_auto_jump: true,
             file_dialog_bar_size: Auto,
+            total_commander: "",
         },
         compact: Compact {
             enabled: false,
@@ -156,6 +157,15 @@ expression: parsed
         },
         archive: Archive {
             tool: HatchZip,
+        },
+        context_menu: ContextMenu {
+            preset: Full,
+            hidden_files: [],
+            hidden_folders: [],
+            hidden_background: [],
+            order_files: [],
+            order_folders: [],
+            order_background: [],
         },
     },
     [

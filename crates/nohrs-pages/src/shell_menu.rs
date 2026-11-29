@@ -28,6 +28,7 @@ pub enum Target {
 }
 
 /// One of Nohrs's own menu entries.
+#[derive(Clone)]
 pub enum Entry {
     Command {
         id: u32,
