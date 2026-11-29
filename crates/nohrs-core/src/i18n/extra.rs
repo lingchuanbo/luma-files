@@ -572,6 +572,116 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir com",
+        [
+            "Ouvrir avec",
+            "Öffnen mit",
+            "Apri con",
+            "Открыть с помощью",
+            "プログラムから開く",
+            "打开方式",
+        ],
+    ),
+    (
+        "Abrir com o Total Commander",
+        [
+            "Ouvrir avec Total Commander",
+            "Mit Total Commander öffnen",
+            "Apri con Total Commander",
+            "Открыть в Total Commander",
+            "Total Commander で開く",
+            "用 Total Commander 打开",
+        ],
+    ),
+    (
+        "Abrir em nova aba",
+        [
+            "Ouvrir dans un nouvel onglet",
+            "In neuem Tab öffnen",
+            "Apri in una nuova scheda",
+            "Открыть в новой вкладке",
+            "新しいタブで開く",
+            "在新标签页打开",
+        ],
+    ),
+    (
+        "Abrir no Explorador do Windows",
+        [
+            "Ouvrir dans l'Explorateur Windows",
+            "Im Windows-Explorer öffnen",
+            "Apri in Esplora file",
+            "Открыть в Проводнике Windows",
+            "Windows エクスプローラーで開く",
+            "用资源管理器打开",
+        ],
+    ),
+    (
+        "Abrir o terminal aqui",
+        [
+            "Ouvrir le terminal ici",
+            "Terminal hier öffnen",
+            "Apri il terminale qui",
+            "Открыть терминал здесь",
+            "ここでターミナルを開く",
+            "在此处打开终端",
+        ],
+    ),
+    (
+        "Botão do meio",
+        [
+            "Clic du milieu",
+            "Mittlere Maustaste",
+            "Clic centrale",
+            "Средняя кнопка мыши",
+            "マウスの中ボタン",
+            "鼠标中键",
+        ],
+    ),
+    (
+        "Comprimir",
+        [
+            "Compresser",
+            "Komprimieren",
+            "Comprimi",
+            "Сжать",
+            "圧縮",
+            "压缩",
+        ],
+    ),
+    (
+        "Configurar a forma de abrir…",
+        [
+            "Choisir comment ouvrir…",
+            "Öffnen mit…",
+            "Scegli come aprire…",
+            "Выбрать способ открытия…",
+            "開き方を選択…",
+            "配置打开方式…",
+        ],
+    ),
+    (
+        "Propriedades",
+        [
+            "Propriétés",
+            "Eigenschaften",
+            "Proprietà",
+            "Свойства",
+            "プロパティ",
+            "属性",
+        ],
+    ),
+    (
+        "Propriedades da pasta",
+        [
+            "Propriétés du dossier",
+            "Ordnereigenschaften",
+            "Proprietà cartella",
+            "Свойства папки",
+            "フォルダーのプロパティ",
+            "属性（当前文件夹）",
+        ],
+    ),
+    (
         "Abrir a pasta no PowerShell",
         [
             "Ouvrir le dossier dans PowerShell",
@@ -2587,6 +2697,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось открыть программу: {error}",
             "アプリを開けませんでした: {error}",
             "无法打开程序：{error}",
+        ],
+    ),
+    (
+        "Não foi possível abrir as propriedades: {error}",
+        [
+            "Impossible d'ouvrir les propriétés : {error}",
+            "Eigenschaften konnten nicht geöffnet werden: {error}",
+            "Impossibile aprire le proprietà: {error}",
+            "Не удалось открыть свойства: {error}",
+            "プロパティを開けませんでした: {error}",
+            "无法打开属性：{error}",
         ],
     ),
     (

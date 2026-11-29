@@ -71,6 +71,22 @@ enum Command {
     SpaceOpenLocation,
     SpaceDelete,
     OpenSelection,
+    /// Open the selected folder(s) in new tabs, as the middle click does.
+    OpenInNewTab,
+    /// Put the selected entries' full paths on the clipboard.
+    CopyPath,
+    /// The context menu's open-from-here rows.
+    OpenTerminalHere,
+    OpenExplorerHere,
+    OpenTotalCommander,
+    /// The Shell's Open With dialog for the one selected file.
+    OpenWithDialog,
+    /// The standalone search window on the folder on screen.
+    SearchCurrentFolder,
+    /// The Shell's Properties dialog for the one selected entry.
+    Properties,
+    /// The same for the folder on screen (the listing's empty space).
+    FolderProperties,
     Compress7z,
     CompressZipFast,
     CompressZipMax,
@@ -81,7 +97,7 @@ enum Command {
 }
 
 impl Command {
-    const ALL: [Command; 59] = [
+    const ALL: [Command; 68] = [
         Command::ViewList,
         Command::ViewGrid,
         Command::ViewTree,
@@ -135,6 +151,15 @@ impl Command {
         Command::SpaceOpenLocation,
         Command::SpaceDelete,
         Command::OpenSelection,
+        Command::OpenInNewTab,
+        Command::CopyPath,
+        Command::OpenTerminalHere,
+        Command::OpenExplorerHere,
+        Command::OpenTotalCommander,
+        Command::OpenWithDialog,
+        Command::SearchCurrentFolder,
+        Command::Properties,
+        Command::FolderProperties,
         Command::Compress7z,
         Command::CompressZipFast,
         Command::CompressZipMax,
@@ -478,14 +503,112 @@ impl ExplorerPane {
                     Entry::command(Command::NewTag as u32, t!("Novo espaço de trabalho…"))
                         .with_icon("icons/plus.svg"),
                 );
+                let entry_of = |path: &str| {
+                    self.filtered_entries
+                        .iter()
+                        .find(|entry| entry.path == path)
+                };
+                // The open-in-new-tab row needs folders only: a file has no
+                // folder of its own to show in a tab.
+                let all_folders = !paths.is_empty()
+                    && paths
+                        .iter()
+                        .all(|path| entry_of(path).is_some_and(|entry| entry.kind == "dir"));
+                let one_file = paths.len() == 1
+                    && entry_of(&paths[0]).is_some_and(|entry| entry.kind == "file");
+                let one_item = paths.len() == 1;
+                // "Open with": the Shell's Open With dialog only makes sense for
+                // one file; the programs open the folder the entry is in.
+                let mut open_with = vec![
+                    Entry::command(
+                        Command::OpenTerminalHere as u32,
+                        t!("Abrir o terminal aqui"),
+                    )
+                    .with_icon("icons/square-terminal.svg"),
+                    Entry::command(
+                        Command::OpenExplorerHere as u32,
+                        t!("Abrir no Explorador do Windows"),
+                    )
+                    .with_icon("icons/folder-open.svg"),
+                ];
+                if crate::explorer::commands::total_commander_path(&self.total_commander).is_some()
+                {
+                    open_with.push(
+                        Entry::command(
+                            Command::OpenTotalCommander as u32,
+                            t!("Abrir com o Total Commander"),
+                        )
+                        .with_icon("icons/app-window.svg"),
+                    );
+                }
+                if one_file {
+                    open_with.push(
+                        Entry::command(
+                            Command::OpenWithDialog as u32,
+                            t!("Configurar a forma de abrir…"),
+                        )
+                        .with_icon("icons/settings.svg"),
+                    );
+                }
+                // One "Compress" flyout for the formats, as Pulse groups the
+                // archivers' rows: the folder's own formats, or the selection's.
+                let mut compress = Vec::new();
+                if *one_folder {
+                    compress.push(
+                        Entry::command(Command::Compress7z as u32, "最大压缩为 7z")
+                            .with_icon("icons/archive.svg")
+                            .with_shortcut(keys_of(Action::Compress7z)),
+                    );
+                    compress.push(
+                        Entry::command(Command::CompressZipFast as u32, "快速压缩为 ZIP")
+                            .with_icon("icons/archive.svg")
+                            .with_shortcut(keys_of(Action::CompressZipFast)),
+                    );
+                    compress.push(
+                        Entry::command(Command::CompressZipMax as u32, "最大压缩为 ZIP")
+                            .with_icon("icons/archive.svg")
+                            .with_shortcut(keys_of(Action::CompressZipMax)),
+                    );
+                } else if !paths.is_empty() {
+                    // Files too: the selection goes into one 7z beside it.
+                    compress.push(
+                        Entry::command(Command::CompressSelection7z as u32, "压缩所选项目为 7z")
+                            .with_icon("icons/archive.svg")
+                            .with_shortcut(keys_of(Action::CompressSelection7z)),
+                    );
+                }
+                let extract = paths.len() == 1
+                    && self.filtered_entries.iter().any(|entry| {
+                        entry.path == paths[0] && super::archive::is_archive_file(&entry.path)
+                    });
                 let mut entries = vec![
                     Entry::command(Command::OpenSelection as u32, t!("Abrir"))
                         .with_icon("icons/folder-open.svg")
                         .with_shortcut("Enter"),
+                    Entry::command(Command::OpenInNewTab as u32, t!("Abrir em nova aba"))
+                        .with_icon("icons/folder-plus.svg")
+                        .with_shortcut(t!("Botão do meio"))
+                        .enabled(all_folders),
+                    Entry::command(Command::CopyPath as u32, t!("Copiar caminho"))
+                        .with_icon("icons/copy.svg")
+                        .with_shortcut(keys_of(Action::CopyPath)),
+                    Entry::submenu(t!("Abrir com"), open_with).with_icon("icons/external-link.svg"),
+                    Entry::command(
+                        Command::SearchCurrentFolder as u32,
+                        t!("Buscar na pasta atual"),
+                    )
+                    .with_icon("icons/search.svg")
+                    .with_shortcut(keys_of(Action::SearchHere)),
+                    Entry::command(Command::Properties as u32, t!("Propriedades"))
+                        .with_icon("icons/info.svg")
+                        .enabled(one_item),
+                ];
+                entries.push(Entry::Separator);
+                entries.push(
                     Entry::command(Command::BatchRename as u32, "批量重命名…")
                         .with_icon("icons/pencil.svg")
                         .with_shortcut("Ctrl+M"),
-                ];
+                );
                 // What the folder weighs, without leaving the one on screen.
                 if *one_folder {
                     entries.push(
@@ -497,35 +620,12 @@ impl ExplorerPane {
                     Entry::submenu(t!("Espaços de trabalho"), tags).with_icon("icons/tag.svg"),
                 );
                 entries.push(Entry::Separator);
-                if *one_folder {
+                if !compress.is_empty() {
                     entries.push(
-                        Entry::command(Command::Compress7z as u32, "最大压缩为 7z")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::Compress7z)),
-                    );
-                    entries.push(
-                        Entry::command(Command::CompressZipFast as u32, "快速压缩为 ZIP")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::CompressZipFast)),
-                    );
-                    entries.push(
-                        Entry::command(Command::CompressZipMax as u32, "最大压缩为 ZIP")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::CompressZipMax)),
+                        Entry::submenu(t!("Comprimir"), compress).with_icon("icons/archive.svg"),
                     );
                 }
-                if paths.len() > 1 {
-                    entries.push(
-                        Entry::command(Command::CompressSelection7z as u32, "压缩所选项目为 7z")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::CompressSelection7z)),
-                    );
-                }
-                if paths.len() == 1
-                    && self.filtered_entries.iter().any(|entry| {
-                        entry.path == paths[0] && super::archive::is_archive_file(&entry.path)
-                    })
-                {
+                if extract {
                     entries.push(
                         Entry::command(Command::ExtractArchive as u32, "解压到同名文件夹")
                             .with_icon("icons/archive.svg")
@@ -1400,32 +1500,44 @@ impl ExplorerPane {
                 .with_icon("icons/folder-plus.svg")
                 .with_shortcut(keys_of(Action::NewFolder)),
             Entry::Separator,
-            Entry::submenu(t!("Abrir esta pasta no"), {
+            Entry::submenu(t!("Abrir com"), {
                 let mut programs = vec![
-                    Entry::command(Command::OpenCommandPrompt as u32, t!("Prompt de Comando"))
-                        .with_icon("icons/square-terminal.svg")
-                        .with_shortcut(keys_of(Action::OpenCommandPrompt)),
-                    Entry::command(Command::OpenPowerShell as u32, "PowerShell")
-                        .with_icon("icons/square-terminal.svg")
-                        .with_shortcut(keys_of(Action::OpenPowerShell)),
-                ];
-                if crate::explorer::commands::has_windows_terminal() {
-                    programs.push(
-                        Entry::command(Command::OpenWindowsTerminal as u32, "Windows Terminal")
-                            .with_icon("icons/app-terminal.svg"),
-                    );
-                }
-                programs.push(
                     Entry::command(
-                        Command::OpenFileExplorer as u32,
-                        t!("Explorador do Windows"),
+                        Command::OpenTerminalHere as u32,
+                        t!("Abrir o terminal aqui"),
+                    )
+                    .with_icon("icons/square-terminal.svg"),
+                    Entry::command(
+                        Command::OpenExplorerHere as u32,
+                        t!("Abrir no Explorador do Windows"),
                     )
                     .with_icon("icons/folder-open.svg")
                     .with_shortcut(keys_of(Action::OpenFileExplorer)),
-                );
+                ];
+                if crate::explorer::commands::total_commander_path(&self.total_commander).is_some()
+                {
+                    programs.push(
+                        Entry::command(
+                            Command::OpenTotalCommander as u32,
+                            t!("Abrir com o Total Commander"),
+                        )
+                        .with_icon("icons/app-window.svg"),
+                    );
+                }
                 programs
             })
             .with_icon("icons/external-link.svg"),
+            Entry::command(
+                Command::SearchCurrentFolder as u32,
+                t!("Buscar na pasta atual"),
+            )
+            .with_icon("icons/search.svg")
+            .with_shortcut(keys_of(Action::SearchHere)),
+            Entry::command(
+                Command::FolderProperties as u32,
+                t!("Propriedades da pasta"),
+            )
+            .with_icon("icons/info.svg"),
         ]
     }
 
@@ -1558,6 +1670,42 @@ impl ExplorerPane {
             | Command::SpaceOpenLocation
             | Command::SpaceDelete
             | Command::MoreOptions => {}
+            Command::OpenInNewTab => self.open_selection_in_new_tabs(window, cx),
+            Command::CopyPath => self.copy_path(cx),
+            Command::OpenTerminalHere => {
+                let folder = self.menu_open_folder();
+                self.open_terminal_here(&folder, cx);
+            }
+            Command::OpenExplorerHere => {
+                let folder = self.menu_open_folder();
+                self.open_program_at(OpenIn::FileExplorer, &folder, cx);
+            }
+            Command::OpenTotalCommander => {
+                let folder = self.menu_open_folder();
+                self.open_total_commander(&folder, cx);
+            }
+            Command::OpenWithDialog => self.open_with_dialog(window, cx),
+            Command::SearchCurrentFolder => {
+                // The standalone search window, seeded with the folder on
+                // screen: what Ctrl+Alt+F does, from the menu.
+                if !self.cwd.is_empty() {
+                    let mut seed = self.cwd.clone();
+                    if !seed.ends_with(std::path::MAIN_SEPARATOR) {
+                        seed.push(std::path::MAIN_SEPARATOR);
+                    }
+                    crate::search_window::open_for_folder(seed, cx).log_err();
+                }
+            }
+            Command::Properties => {
+                let paths = self.selected_paths();
+                if let [path] = paths.as_slice() {
+                    self.show_properties(path, window, cx);
+                }
+            }
+            Command::FolderProperties => {
+                let folder = self.cwd.clone();
+                self.show_properties(&folder, window, cx);
+            }
             Command::OpenCommandPrompt => self.open_in(OpenIn::CommandPrompt, cx),
             Command::OpenPowerShell => self.open_in(OpenIn::PowerShell, cx),
             Command::OpenWindowsTerminal => self.open_in(OpenIn::WindowsTerminal, cx),

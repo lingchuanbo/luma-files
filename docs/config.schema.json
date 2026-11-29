@@ -273,6 +273,11 @@
           "default": false,
           "description": "When enabled, navigating in one pane mirrors the path into the others.",
           "type": "boolean"
+        },
+        "total_commander": {
+          "default": "",
+          "description": "Path to Total Commander (`TOTALCMD64.EXE` or `TOTALCMD.EXE`), for the\ncontext menu's \"open with Total Commander\". Empty = look for it in the\nusual places.",
+          "type": "string"
         }
       },
       "type": "object"
@@ -1102,7 +1107,8 @@
         "restore_tabs": true,
         "reveal_from_other_apps": true,
         "split_direction": "vertical",
-        "synced_panes": false
+        "synced_panes": false,
+        "total_commander": ""
       },
       "description": "Split-view and pane settings."
     },

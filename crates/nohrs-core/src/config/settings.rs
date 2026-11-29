@@ -529,6 +529,10 @@ pub struct Explorer {
     pub file_dialog_auto_jump: bool,
     /// How big the jump bar under other programs' dialogs is drawn.
     pub file_dialog_bar_size: BarSize,
+    /// Path to Total Commander (`TOTALCMD64.EXE` or `TOTALCMD.EXE`), for the
+    /// context menu's "open with Total Commander". Empty = look for it in the
+    /// usual places.
+    pub total_commander: String,
 }
 
 impl Default for Explorer {
@@ -542,6 +546,7 @@ impl Default for Explorer {
             file_dialog_bar: true,
             file_dialog_auto_jump: true,
             file_dialog_bar_size: BarSize::Auto,
+            total_commander: String::new(),
         }
     }
 }
@@ -1663,6 +1668,7 @@ impl Config {
              file_dialog_bar = true          # draw that bar
              file_dialog_auto_jump = true    # a new dialog opens in the folder shown here\n\
              file_dialog_bar_size = \"auto\"  # auto / small / large\n\
+             total_commander = \"\"           # TOTALCMD64.EXE for the menu's \"open with Total Commander\"; empty = the usual places\n\
              \n\
              \n\
              [compact]\n\
@@ -2264,6 +2270,14 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             ))),
         }
     }
+    if let Some(value) = table.get("total_commander") {
+        match value.as_str() {
+            Some(path) => explorer.total_commander = path.trim().to_string(),
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid explorer.total_commander {value}; using the default places"
+            ))),
+        }
+    }
     warn_unknown_keys(
         table,
         &[
@@ -2275,6 +2289,7 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             "file_dialog_bar",
             "file_dialog_auto_jump",
             "file_dialog_bar_size",
+            "total_commander",
         ],
         "explorer.",
         diagnostics,
@@ -3464,6 +3479,22 @@ mod tests {
         assert_eq!(1, config.ui.file_type_colors.len());
         assert_eq!("*.txt", config.ui.file_type_colors[0].pattern);
         assert_eq!(2, diagnostics.len());
+    }
+
+    #[test]
+    fn explorer_section_parses_total_commander() {
+        let toml = r#"
+            [explorer]
+            total_commander = 'C:\Tools\totalcmd\TOTALCMD64.EXE'
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            config.explorer.total_commander,
+            r"C:\Tools\totalcmd\TOTALCMD64.EXE"
+        );
+        // Empty means "find it where it usually is installed".
+        assert_eq!(Config::default().explorer.total_commander, "");
     }
 
     #[test]

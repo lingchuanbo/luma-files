@@ -760,6 +760,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo abrir el programa: {error}",
     ),
     (
+        "Não foi possível abrir as propriedades: {error}",
+        "Could not open properties: {error}",
+        "No se pudieron abrir las propiedades: {error}",
+    ),
+    (
         "Não foi possível abrir o terminal: {error}",
         "Could not open the terminal: {error}",
         "No se pudo abrir la terminal: {error}",
@@ -1551,6 +1556,40 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Espaços de trabalho", "Workspaces", "Espacios de trabajo"),
     ("Abrir", "Open", "Abrir"),
+    ("Abrir com", "Open with", "Abrir con"),
+    (
+        "Abrir com o Total Commander",
+        "Open with Total Commander",
+        "Abrir con Total Commander",
+    ),
+    (
+        "Abrir em nova aba",
+        "Open in new tab",
+        "Abrir en una pestaña nueva",
+    ),
+    (
+        "Abrir no Explorador do Windows",
+        "Open in Windows Explorer",
+        "Abrir en el Explorador de Windows",
+    ),
+    (
+        "Abrir o terminal aqui",
+        "Open terminal here",
+        "Abrir el terminal aquí",
+    ),
+    ("Botão do meio", "Middle click", "Clic central"),
+    ("Comprimir", "Compress", "Comprimir"),
+    (
+        "Configurar a forma de abrir…",
+        "Choose how to open…",
+        "Elegir cómo abrir…",
+    ),
+    ("Propriedades", "Properties", "Propiedades"),
+    (
+        "Propriedades da pasta",
+        "Folder properties",
+        "Propiedades de la carpeta",
+    ),
     ("{items} · {size}", "{items} · {size}", "{items} · {size}"),
     (
         "Novo espaço de trabalho",

@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell_menu::ItemKind;
 use gpui::{TestAppContext, WindowHandle};
 use gpui_component::{input::InputState, resizable::ResizableState};
 use nohrs_services::fs::{listing::FileEntryDto, trash::Ledger};
@@ -19,6 +20,21 @@ fn entry(name: &str, kind: &str) -> FileEntryDto {
         kind: kind.into(),
         size: 0,
         modified: 0,
+    }
+}
+
+fn item(menu: &OpenMenu, command: Command) -> Option<&MenuItem> {
+    menu.items.iter().find(|item| item.id == command as u32)
+}
+
+fn submenu<'a>(menu: &'a OpenMenu, label: &str) -> Option<&'a MenuItem> {
+    menu.items.iter().find(|item| item.label == label)
+}
+
+fn children(item: &MenuItem) -> &[MenuItem] {
+    match &item.kind {
+        ItemKind::Submenu(children) => children,
+        _ => panic!("not a submenu: {}", item.label),
     }
 }
 
@@ -124,4 +140,123 @@ fn quick_actions_preserve_common_file_operations() {
         ],
         commands
     );
+}
+
+// The listing's menu, as Pulse's item menu reads: the ways to open, copy path,
+// search and properties near the top; the archivers' rows collapsed into one
+// "Compress" flyout.
+#[gpui::test]
+fn the_item_menu_offers_the_ways_to_open_and_one_compress_flyout(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.filtered_entries = vec![entry("folder", "dir")];
+            pane.open_context_menu(Some(0), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("menu ready");
+
+            for command in [
+                Command::OpenSelection,
+                Command::OpenInNewTab,
+                Command::CopyPath,
+                Command::SearchCurrentFolder,
+                Command::Properties,
+            ] {
+                let row = item(menu, command).unwrap_or_else(|| panic!("{command:?} missing"));
+                assert!(row.enabled, "{command:?} must be offered for a folder");
+            }
+            let copy_path = item(menu, Command::CopyPath).expect("copy path");
+            assert_eq!(
+                copy_path.shortcut.as_deref(),
+                Some(keys_of(Action::CopyPath)),
+                "the row shows Explorer's Copy Path key"
+            );
+
+            let open_with = submenu(menu, t!("Abrir com")).expect("open-with flyout");
+            let ids: Vec<u32> = children(open_with).iter().map(|item| item.id).collect();
+            assert!(ids.contains(&(Command::OpenTerminalHere as u32)));
+            assert!(ids.contains(&(Command::OpenExplorerHere as u32)));
+            // A folder has no "choose how to open": that dialog is for a file.
+            assert!(!ids.contains(&(Command::OpenWithDialog as u32)));
+
+            // One "Compress" flyout holds every format the folder can take.
+            let compress = submenu(menu, t!("Comprimir")).expect("compress flyout");
+            let ids: Vec<u32> = children(compress).iter().map(|item| item.id).collect();
+            assert_eq!(
+                vec![
+                    Command::Compress7z as u32,
+                    Command::CompressZipFast as u32,
+                    Command::CompressZipMax as u32,
+                ],
+                ids
+            );
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn a_file_menu_offers_choose_how_to_open_and_no_new_tab(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.filtered_entries = vec![entry("file.txt", "file")];
+            pane.open_context_menu(Some(0), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("menu ready");
+
+            let new_tab = item(menu, Command::OpenInNewTab).expect("the row is drawn");
+            assert!(!new_tab.enabled, "a file has no folder to open in a tab");
+            assert!(item(menu, Command::Properties).is_some_and(|row| row.enabled));
+
+            let open_with = submenu(menu, t!("Abrir com")).expect("open-with flyout");
+            let ids: Vec<u32> = children(open_with).iter().map(|item| item.id).collect();
+            assert!(
+                ids.contains(&(Command::OpenWithDialog as u32)),
+                "the Shell's Open With dialog is offered for a file"
+            );
+
+            // A file still goes into an archive: the selection's 7z format.
+            let compress = submenu(menu, t!("Comprimir")).expect("compress flyout");
+            let ids: Vec<u32> = children(compress).iter().map(|item| item.id).collect();
+            assert_eq!(vec![Command::CompressSelection7z as u32], ids);
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn the_menu_copies_the_selected_paths(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.filtered_entries = vec![entry("folder", "dir"), entry("file.txt", "file")];
+            pane.select_all();
+            pane.open_context_menu(Some(0), false, window, cx);
+            pane.choose_menu_item(Command::CopyPath as u32, window, cx);
+            let text = cx
+                .read_from_clipboard()
+                .and_then(|item| item.text())
+                .unwrap_or_default();
+            assert_eq!("C:/menu-test/folder\nC:/menu-test/file.txt", text);
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn the_background_menu_offers_search_and_the_folder_properties(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.cwd = "C:/menu-test".into();
+            pane.open_context_menu(None, false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("background menu ready");
+            for command in [Command::SearchCurrentFolder, Command::FolderProperties] {
+                assert!(
+                    item(menu, command).is_some_and(|row| row.enabled),
+                    "{command:?} missing from the folder's own menu"
+                );
+            }
+            let open_with = submenu(menu, t!("Abrir com")).expect("open-with flyout");
+            let ids: Vec<u32> = children(open_with).iter().map(|item| item.id).collect();
+            assert!(ids.contains(&(Command::OpenTerminalHere as u32)));
+            assert!(ids.contains(&(Command::OpenExplorerHere as u32)));
+        })
+        .unwrap();
 }

@@ -64,6 +64,7 @@ expression: parsed
             file_dialog_bar: true,
             file_dialog_auto_jump: true,
             file_dialog_bar_size: Auto,
+            total_commander: "",
         },
         compact: Compact {
             enabled: false,

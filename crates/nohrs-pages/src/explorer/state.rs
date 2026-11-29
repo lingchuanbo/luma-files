@@ -453,6 +453,9 @@ pub struct ExplorerPane {
     pub(crate) space_map_style: config::SpaceMap,
     /// The program that unpacks archives (`[archive]` in the config).
     pub(crate) archive_tool: config::ArchiveTool,
+    /// Total Commander's executable for the context menu (`[explorer]` in the
+    /// config): empty = look it up where it usually is installed.
+    pub(crate) total_commander: String,
     /// The mouse is on the zoom menu.
     pub(crate) zoom_menu_hovered: bool,
     /// The header's "open in another program" menu is open.
@@ -817,6 +820,7 @@ impl ExplorerPane {
             space: None,
             space_map_style: config::SpaceMap::default(),
             archive_tool: config::ArchiveTool::default(),
+            total_commander: String::new(),
             zoom_menu_hovered: false,
             open_in_menu: false,
             recent_menu: false,

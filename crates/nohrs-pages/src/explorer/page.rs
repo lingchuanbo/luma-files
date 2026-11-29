@@ -317,6 +317,9 @@ pub struct ExplorerPage {
     // Last-applied `[space_map]` settings, replayed the same way: how the
     // treemap colours its tiles.
     space_map: SpaceMap,
+    // Total Commander's executable from `[explorer]`, replayed onto tabs
+    // opened later so the menu keeps offering it.
+    total_commander: String,
     // Host KV store for session persistence (§4). `None` disables save/restore
     // (e.g. when the store failed to open, or in tests).
     store: Option<Arc<dyn KvStore>>,
@@ -407,6 +410,7 @@ impl ExplorerPage {
             new_tab_next_to_current: true,
             ui: Ui::default(),
             space_map: SpaceMap::default(),
+            total_commander: String::new(),
             store,
             save_task: None,
             focus_handle: cx.focus_handle(),
@@ -548,9 +552,11 @@ impl ExplorerPage {
     ) {
         let ui = self.ui.clone();
         let space_map = self.space_map.clone();
+        let total_commander = self.total_commander.clone();
         tab.update(cx, |pane, cx| {
             pane.apply_config_ui(&ui, cx);
             pane.apply_config_space_map(&space_map, cx);
+            pane.total_commander = total_commander;
             pane.sidebar_visible = sidebar_visible;
             pane.preview_visible = self.preview_visible;
             if let Some(cwd) = cwd {
@@ -1248,6 +1254,15 @@ impl ExplorerPage {
         // does not silently flip a split the user arranged via the shortcuts.
         if self.group.pane_count() < 2 {
             self.group.set_direction(explorer.split_direction);
+        }
+        // The menu's "open with Total Commander": replayed onto every pane, and
+        // remembered for panes opened later (see `configure_tab`).
+        if self.total_commander != explorer.total_commander {
+            self.total_commander = explorer.total_commander.clone();
+            for tab in self.group.all_tabs() {
+                let total_commander = self.total_commander.clone();
+                tab.update(cx, |pane, _| pane.total_commander = total_commander.clone());
+            }
         }
         let enabling = explorer.synced_panes && !self.synced_panes;
         self.synced_panes = explorer.synced_panes;
