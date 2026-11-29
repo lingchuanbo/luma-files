@@ -161,6 +161,9 @@ expression: parsed
         archive: Archive {
             tool: Builtin,
         },
+        organize: Organize {
+            rules: [],
+        },
         context_menu: ContextMenu {
             preset: Full,
             hidden_files: [],

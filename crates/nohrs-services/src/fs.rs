@@ -8,6 +8,8 @@ pub mod atomic;
 pub mod listing;
 /// Synchronous file mutation operations with cross-volume and conflict handling.
 pub mod ops;
+/// Rules that move a folder's entries into subfolders (the organizer).
+pub mod organize;
 /// Paths the user parks for a moment, kept across restarts.
 pub mod shelf;
 /// Directory sizes as a tree, and the treemap layout that draws them.
