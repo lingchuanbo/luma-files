@@ -101,10 +101,10 @@ windows = { version = "0.61", features = [
 # tree, and its `IUnknownImpl` does not satisfy 0.61's interfaces).
 windows-core = "0.61"
 
-# Lists a .zip's entries in the preview pane. Built without codecs: the one
-# part that is decompressed (a document's XML) is inflated with flate2, which
-# also reads Premiere's gzipped projects.
-zip = { version = "2", default-features = false }
+# Lists a .zip's entries in the preview pane and now unpacks it too, so a
+# .zip needs no external tool. Deflate is the codec practically every archive
+# uses; the other codecs (bzip2, zstd, xz) still go through HatchZip/7-Zip.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1"
 
 # 3D models in the preview pane, one reader per format. glTF without its

@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use std::io::{Read as _, Write as _};
+
 use gpui::{AppContext as _, Context, Window};
 use nohrs_core::config::ArchiveTool;
 use nohrs_core::telemetry::LogErr as _;
@@ -111,6 +113,33 @@ pub(crate) fn extract(
     if !archive.is_file() {
         return Err(format!("压缩文件不存在：{}", archive.display()));
     }
+    let parent = archive.parent().unwrap_or_else(|| Path::new("."));
+    let stem = archive
+        .file_stem()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "解压内容".into());
+    // A .zip is unpacked here, in Rust: the most common archive needs no tool,
+    // no install and no PATH, and the same code runs on every machine.
+    if archive
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+    {
+        let target = unique_directory(parent, &stem);
+        std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+        progress.set_detail(
+            archive
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+        );
+        if let Err(error) = extract_zip(archive, &target, progress) {
+            let _ = std::fs::remove_dir_all(&target);
+            return Err(error);
+        }
+        return Ok(target);
+    }
     let hatchzip = hatchzip();
     let seven = super::preview_listing::seven_zip();
     let chosen = pick_tool(
@@ -125,12 +154,6 @@ pub(crate) fn extract(
             tools_hint()
         )
     })?;
-    let parent = archive.parent().unwrap_or_else(|| Path::new("."));
-    let stem = archive
-        .file_stem()
-        .map(|name| name.to_string_lossy().into_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "解压内容".into());
     let target = unique_directory(parent, &stem);
     std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
     progress.set_detail(
@@ -161,6 +184,57 @@ pub(crate) fn extract(
         return Err(error);
     }
     Ok(target)
+}
+
+/// Unpacks a .zip in Rust: every entry is unpacked into `target` (created by the
+/// caller), with the progress dialog counting bytes and Cancel answered between
+/// chunks. A path that would land outside `target` (`..`, an absolute path, a
+/// drive letter) is refused rather than written: an archive must not be able to
+/// escape the folder it is being unpacked into.
+fn extract_zip(archive: &Path, target: &Path, progress: &TransferProgress) -> Result<(), String> {
+    let file = std::fs::File::open(archive).map_err(|error| format!("无法打开压缩包：{error}"))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|error| format!("压缩包读取失败：{error}"))?;
+    let mut total = 0u64;
+    for index in 0..zip.len() {
+        if let Ok(entry) = zip.by_index(index) {
+            total += entry.size();
+        }
+    }
+    progress.set_total(total.max(1));
+    for index in 0..zip.len() {
+        progress.wait().map_err(|_| String::new())?;
+        let mut entry = zip
+            .by_index(index)
+            .map_err(|error| format!("压缩包读取失败：{error}"))?;
+        let Some(relative) = entry.enclosed_name() else {
+            return Err(format!("压缩包里的路径不安全：{}", entry.name()));
+        };
+        let destination = target.join(&relative);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
+            continue;
+        }
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let mut output = std::fs::File::create(&destination)
+            .map_err(|error| format!("无法写入 {}：{error}", destination.display()))?;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            progress.wait().map_err(|_| String::new())?;
+            let read = entry
+                .read(&mut buffer)
+                .map_err(|error| format!("压缩包读取失败：{error}"))?;
+            if read == 0 {
+                break;
+            }
+            output
+                .write_all(&buffer[..read])
+                .map_err(|error| format!("无法写入 {}：{error}", destination.display()))?;
+            progress.add_bytes(read as u64);
+        }
+    }
+    Ok(())
 }
 
 /// Which program unpacks an archive file of this name.
@@ -527,13 +601,75 @@ impl ExplorerPane {
 // Tests build fixture files; there is no UI thread here.
 #[allow(clippy::disallowed_methods)]
 mod tests {
-    use super::{Tool, hatchzip_reads, pick_tool};
+    use super::{Tool, extract_zip, hatchzip_reads, pick_tool};
     use nohrs_core::config::ArchiveTool;
 
     // The extraction helpers take a board; the tests only need one that is
     // never cancelled.
     fn no_progress() -> std::sync::Arc<nohrs_services::fs::transfer::TransferProgress> {
         nohrs_services::fs::transfer::TransferProgress::new(1)
+    }
+
+    // Writes a .zip with `entries` (name, contents) into `directory`.
+    fn write_zip(directory: &std::path::Path, entries: &[(&str, &[u8])]) -> std::path::PathBuf {
+        use std::io::Write as _;
+        let path = directory.join("sample.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, contents) in entries {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(contents).unwrap();
+        }
+        writer.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn a_zip_is_unpacked_without_an_external_tool() {
+        let directory = tempfile::tempdir().unwrap();
+        let archive = write_zip(
+            directory.path(),
+            &[("notes/hello.txt", b"hello"), ("root.txt", b"root")],
+        );
+        let target = directory.path().join("out");
+        std::fs::create_dir_all(&target).unwrap();
+        extract_zip(&archive, &target, &no_progress()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(target.join("notes/hello.txt")).unwrap(),
+            "hello"
+        );
+        assert_eq!(
+            std::fs::read_to_string(target.join("root.txt")).unwrap(),
+            "root"
+        );
+    }
+
+    #[test]
+    fn a_zip_entry_that_climbs_out_of_the_target_is_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        let archive = write_zip(directory.path(), &[("../escape.txt", b"no")]);
+        let target = directory.path().join("out");
+        std::fs::create_dir_all(&target).unwrap();
+        let error = extract_zip(&archive, &target, &no_progress()).unwrap_err();
+        assert!(error.contains("不安全"), "{error}");
+        assert!(!directory.path().join("escape.txt").exists());
+    }
+
+    #[test]
+    fn a_cancelled_zip_extraction_stops_and_reports_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut contents = vec![0u8; 256 * 1024];
+        contents[0] = 1;
+        let archive = write_zip(directory.path(), &[("big.bin", &contents)]);
+        let target = directory.path().join("out");
+        std::fs::create_dir_all(&target).unwrap();
+        let progress = no_progress();
+        progress.cancel();
+        let error = extract_zip(&archive, &target, &progress).unwrap_err();
+        // Empty is what the caller shows as "cancelled" (it asks the board).
+        assert!(error.is_empty(), "{error}");
+        assert!(!target.join("big.bin").exists());
     }
 
     #[test]
