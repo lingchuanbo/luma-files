@@ -909,6 +909,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "How long the slide lasts. Off, the bars appear and disappear at once.",
         "Duración del deslizamiento. Desactivada, las barras aparecen y desaparecen de golpe.",
     ),
+    ("Editado: {name}", "Edited: {name}", "Editado: {name}"),
     ("Editar", "Edit", "Editar"),
     ("Editar item", "Edit item", "Editar elemento"),
     (
@@ -1038,6 +1039,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Este comando roda com as suas permissões. Confira o conteúdo antes de continuar.",
         "This command runs with your permissions. Check what it does before continuing.",
         "Este comando se ejecuta con tus permisos. Revisa el contenido antes de continuar.",
+    ),
+    (
+        "Este formato ainda não aceita edição dentro do arquivo.",
+        "This format does not support editing inside the archive yet.",
+        "Este formato aún no admite edición dentro del archivo.",
     ),
     (
         "Este grupo não tem itens válidos.",
@@ -1798,6 +1804,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível criar {path}: {error}",
         "Could not create {path}: {error}",
         "No se pudo crear {path}: {error}",
+    ),
+    (
+        "Não foi possível editar o arquivo: {error}",
+        "Could not edit the archive: {error}",
+        "No se pudo editar el archivo: {error}",
     ),
     (
         "Não foi possível iniciar {name}: {error}",

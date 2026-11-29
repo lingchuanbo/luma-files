@@ -3057,6 +3057,17 @@
     "ru": "Длительность выезда. Если выключено, панели появляются и исчезают сразу.",
     "zh": "滑动的时长。关闭时，栏会立即出现和消失。"
   },
+  "Editado: {name}": {
+    "de": "Bearbeitet: {name}",
+    "en": "Edited: {name}",
+    "es": "Editado: {name}",
+    "fr": "Modifié : {name}",
+    "it": "Modificato: {name}",
+    "ja": "編集しました: {name}",
+    "pt": "Editado: {name}",
+    "ru": "Изменено: {name}",
+    "zh": "已编辑：{name}"
+  },
   "Editar": {
     "de": "Bearbeiten",
     "en": "Edit",
@@ -3518,6 +3529,17 @@
     "pt": "Este comando roda com as suas permissões. Confira o conteúdo antes de continuar.",
     "ru": "Эта команда выполняется с вашими правами. Проверьте содержимое, прежде чем продолжить.",
     "zh": "此命令将以你的权限运行。继续前请检查内容。"
+  },
+  "Este formato ainda não aceita edição dentro do arquivo.": {
+    "de": "Dieses Format unterstützt das Bearbeiten im Archiv noch nicht.",
+    "en": "This format does not support editing inside the archive yet.",
+    "es": "Este formato aún no admite edición dentro del archivo.",
+    "fr": "Ce format n'accepte pas encore la modification dans l'archive.",
+    "it": "Questo formato non supporta ancora la modifica all'interno dell'archivio.",
+    "ja": "この形式はまだアーカイブ内の編集に対応していません。",
+    "pt": "Este formato ainda não aceita edição dentro do arquivo.",
+    "ru": "Этот формат пока не поддерживает редактирование внутри архива.",
+    "zh": "此格式尚不支持在压缩包内编辑。"
   },
   "Este grupo não tem itens válidos.": {
     "de": "Diese Gruppe hat keine gültigen Einträge.",
@@ -6070,6 +6092,17 @@
     "pt": "Não foi possível criar {path}: {error}",
     "ru": "Не удалось создать {path}: {error}",
     "zh": "无法创建 {path}：{error}"
+  },
+  "Não foi possível editar o arquivo: {error}": {
+    "de": "Archiv konnte nicht bearbeitet werden: {error}",
+    "en": "Could not edit the archive: {error}",
+    "es": "No se pudo editar el archivo: {error}",
+    "fr": "Impossible de modifier l'archive : {error}",
+    "it": "Impossibile modificare l'archivio: {error}",
+    "ja": "アーカイブを編集できませんでした: {error}",
+    "pt": "Não foi possível editar o arquivo: {error}",
+    "ru": "Не удалось изменить архив: {error}",
+    "zh": "无法编辑压缩包：{error}"
   },
   "Não foi possível iniciar {name}: {error}": {
     "de": "{name} konnte nicht gestartet werden: {error}",

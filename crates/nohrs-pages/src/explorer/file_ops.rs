@@ -887,8 +887,79 @@ impl ExplorerPane {
 
     /// Moves the selected entries to the OS trash.
     pub(crate) fn trash_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(target) = self.archive_edit_target() {
+            match target {
+                Ok((archive, folder)) => self.delete_archive_entries(archive, folder, cx),
+                Err(error) => {
+                    self.set_status(StatusLevel::Error, error);
+                    cx.notify();
+                }
+            }
+            return;
+        }
         let paths = self.selected_paths();
         self.trash_paths(paths, cx);
+    }
+
+    /// The zip and the folder inside it, when the pane is browsing an archive
+    /// that accepts edits. `None` for an ordinary folder; the `Err` says why
+    /// an archive cannot be edited.
+    fn archive_edit_target(
+        &self,
+    ) -> Option<std::result::Result<(std::path::PathBuf, String), String>> {
+        let (archive, inner) = super::archive::split(&self.cwd)?;
+        Some(if archive.to_ascii_lowercase().ends_with(".zip") {
+            Ok((
+                std::path::PathBuf::from(archive),
+                inner.trim_matches('/').to_string(),
+            ))
+        } else {
+            Err(t!("Este formato ainda não aceita edição dentro do arquivo.").to_string())
+        })
+    }
+
+    /// Deletes the selected entries from the zip being browsed, then lists the
+    /// folder again: the archive is rewritten on a worker thread.
+    fn delete_archive_entries(
+        &mut self,
+        archive: std::path::PathBuf,
+        folder: String,
+        cx: &mut Context<Self>,
+    ) {
+        use nohrs_core::telemetry::LogErr as _;
+        let names: Vec<String> = self
+            .filtered_entries
+            .iter()
+            .filter(|entry| self.selection.contains(&entry.path))
+            .map(|entry| entry.name.clone())
+            .collect();
+        if names.is_empty() {
+            return;
+        }
+        let count = names.len();
+        let task = cx.background_spawn(async move {
+            super::archive::delete_entries(&archive, &folder, &names)
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |pane, cx| {
+                match result {
+                    Ok(()) => pane.set_status(
+                        StatusLevel::Info,
+                        tf!("Editado: {name}", name = format!("{count}")),
+                    ),
+                    Err(error) => pane.set_status(
+                        StatusLevel::Error,
+                        tf!("Não foi possível editar o arquivo: {error}", error = error),
+                    ),
+                }
+                pane.reload(cx);
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+        cx.notify();
     }
 
     pub(crate) fn trash_paths(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
@@ -1521,6 +1592,61 @@ impl ExplorerPane {
             cx.notify();
             return;
         }
+        // Inside a zip, the rename happens in the archive, not on the disk.
+        if let Some(target) = self.archive_edit_target() {
+            match target {
+                Ok((archive, folder)) => {
+                    use nohrs_core::telemetry::LogErr as _;
+                    // The entry's own name inside the archive: the entry's
+                    // `path` is an `arc:` address, whose last Windows component
+                    // is still the zip plus the entry.
+                    let from = super::archive::split(&original_path.to_string_lossy())
+                        .map(|(_, inner)| {
+                            inner
+                                .trim_matches('/')
+                                .rsplit('/')
+                                .next()
+                                .unwrap_or_default()
+                                .to_string()
+                        })
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or_else(|| original_name.clone());
+                    if new_name == from {
+                        cx.notify();
+                        return;
+                    }
+                    let renamed_to = new_name.clone();
+                    let task = cx.background_spawn(async move {
+                        super::archive::rename_entry(&archive, &folder, &from, &new_name)
+                    });
+                    cx.spawn(async move |this, cx| {
+                        let result = task.await;
+                        this.update(cx, |pane, cx| {
+                            match result {
+                                Ok(()) => pane.set_status(
+                                    StatusLevel::Info,
+                                    tf!("Editado: {name}", name = renamed_to),
+                                ),
+                                Err(error) => pane.set_status(
+                                    StatusLevel::Error,
+                                    tf!(
+                                        "Não foi possível editar o arquivo: {error}",
+                                        error = error
+                                    ),
+                                ),
+                            }
+                            pane.reload(cx);
+                            cx.notify();
+                        })
+                        .log_err();
+                    })
+                    .detach();
+                }
+                Err(error) => self.set_status(StatusLevel::Error, error),
+            }
+            cx.notify();
+            return;
+        }
         // Everything from here asks the disk — whether the name is taken, which
         // number is free, the rename itself — and in a folder on a share that
         // stopped answering any of those would freeze the window (OTIMIZACAO.md
@@ -1613,6 +1739,43 @@ impl ExplorerPane {
     /// Creates a folder using the name confirmed by the new-folder dialog.
     /// Returns `false` when the dialog should remain open for correction.
     pub(crate) fn create_folder_named(&mut self, name: String, cx: &mut Context<Self>) -> bool {
+        // Inside a zip, the folder is an entry in the archive.
+        if let Some(target) = self.archive_edit_target() {
+            match target {
+                Ok((archive, folder)) => {
+                    use nohrs_core::telemetry::LogErr as _;
+                    let new_name = name.trim().to_string();
+                    let task = cx.background_spawn(async move {
+                        super::archive::create_folder(&archive, &folder, &new_name)
+                    });
+                    cx.spawn(async move |this, cx| {
+                        let result = task.await;
+                        this.update(cx, |pane, cx| {
+                            if let Err(error) = result {
+                                pane.set_status(
+                                    StatusLevel::Error,
+                                    tf!(
+                                        "Não foi possível editar o arquivo: {error}",
+                                        error = error
+                                    ),
+                                );
+                            }
+                            pane.reload(cx);
+                            cx.notify();
+                        })
+                        .log_err();
+                    })
+                    .detach();
+                    cx.notify();
+                    return true;
+                }
+                Err(error) => {
+                    self.set_status(StatusLevel::Error, error);
+                    cx.notify();
+                    return false;
+                }
+            }
+        }
         let parent = PathBuf::from(&self.cwd);
         let components = match parse_new_folder_name(&name) {
             Ok(components) => components,

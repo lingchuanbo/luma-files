@@ -511,6 +511,10 @@ pub(crate) fn create_folder(archive: &Path, folder: &str, name: &str) -> Result<
 /// Adds files from outside the archive into `folder` inside it. Each item is
 /// `(file on disk, name in the archive)`; the caller has already checked the
 /// names against the entries on screen.
+///
+/// Wired when the "add files to this archive" command lands; the editing
+/// engine and its tests are already here.
+#[allow(dead_code)]
 pub(crate) fn add_files(
     archive: &Path,
     folder: &str,

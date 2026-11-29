@@ -2913,6 +2913,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Editado: {name}",
+        [
+            "Modifié : {name}",
+            "Bearbeitet: {name}",
+            "Modificato: {name}",
+            "Изменено: {name}",
+            "編集しました: {name}",
+            "已编辑：{name}",
+        ],
+    ),
+    (
         "Editar",
         [
             "Modifier",
@@ -3337,6 +3348,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Эта команда выполняется с вашими правами. Проверьте содержимое, прежде чем продолжить.",
             "このコマンドはあなたの権限で実行されます。続行する前に内容を確認してください。",
             "此命令将以你的权限运行。继续前请检查内容。",
+        ],
+    ),
+    (
+        "Este formato ainda não aceita edição dentro do arquivo.",
+        [
+            "Ce format n'accepte pas encore la modification dans l'archive.",
+            "Dieses Format unterstützt das Bearbeiten im Archiv noch nicht.",
+            "Questo formato non supporta ancora la modifica all'interno dell'archivio.",
+            "Этот формат пока не поддерживает редактирование внутри архива.",
+            "この形式はまだアーカイブ内の編集に対応していません。",
+            "此格式尚不支持在压缩包内编辑。",
         ],
     ),
     (
@@ -5660,6 +5682,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось создать {path}: {error}",
             "{path} を作成できませんでした: {error}",
             "无法创建 {path}：{error}",
+        ],
+    ),
+    (
+        "Não foi possível editar o arquivo: {error}",
+        [
+            "Impossible de modifier l'archive : {error}",
+            "Archiv konnte nicht bearbeitet werden: {error}",
+            "Impossibile modificare l'archivio: {error}",
+            "Не удалось изменить архив: {error}",
+            "アーカイブを編集できませんでした: {error}",
+            "无法编辑压缩包：{error}",
         ],
     ),
     (
