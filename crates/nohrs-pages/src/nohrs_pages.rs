@@ -36,6 +36,7 @@ pub mod git;
 /// The local channel other programs (a second `LumaFiles.exe`, the Listary
 /// plugin) reach the running instance through.
 pub mod ipc;
+pub mod jumplist;
 pub mod listary;
 /// Which language "auto" means on this machine.
 pub mod locale;

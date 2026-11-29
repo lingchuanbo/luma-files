@@ -1717,6 +1717,13 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Could not open: {error}",
         "No se pudo abrir: {error}",
     ),
+    ("Mostrar a janela", "Show the window", "Mostrar la ventana"),
+    (
+        "Pesquisar no computador",
+        "Search the computer",
+        "Buscar en el equipo",
+    ),
+    ("Início rápido", "Quick launch", "Inicio rápido"),
     (
         "Extrair para uma pasta",
         "Extract into a folder",

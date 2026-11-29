@@ -1148,6 +1148,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Mostrar a janela",
+        [
+            "Afficher la fenêtre",
+            "Fenster anzeigen",
+            "Mostra la finestra",
+            "Показать окно",
+            "ウィンドウを表示",
+            "显示窗口",
+        ],
+    ),
+    (
+        "Pesquisar no computador",
+        [
+            "Rechercher sur l'ordinateur",
+            "Computer durchsuchen",
+            "Cerca nel computer",
+            "Поиск по компьютеру",
+            "コンピューターを検索",
+            "搜索计算机",
+        ],
+    ),
+    (
+        "Início rápido",
+        [
+            "Lancement rapide",
+            "Schnellstart",
+            "Avvio rapido",
+            "Быстрый запуск",
+            "クイック起動",
+            "快速启动",
+        ],
+    ),
+    (
         "Paleta de comandos",
         [
             "Palette de commandes",
