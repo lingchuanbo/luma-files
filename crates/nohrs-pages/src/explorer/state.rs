@@ -155,6 +155,10 @@ pub struct ExplorerPane {
     pub search_input: Entity<InputState>,
     /// Input and event subscription for the new-folder modal, while open.
     pub(crate) new_folder_dialog: Option<NewFolderDialogState>,
+    /// The command palette, while it is open over the listing.
+    pub(crate) command_palette: Option<super::command_palette::State>,
+    /// The Recycle Bin panel, while it is open over the listing.
+    pub(crate) recycle_bin: Option<super::recycle_bin::State>,
     /// State of the resizable split between listing and preview.
     pub resizable: Entity<ResizableState>,
     /// The listing's virtualized list entity, once initialized.
@@ -456,6 +460,8 @@ pub struct ExplorerPane {
     /// Total Commander's executable for the context menu (`[explorer]` in the
     /// config): empty = look it up where it usually is installed.
     pub(crate) total_commander: String,
+    /// Copies' speed cap in KiB/s from `[explorer]`; zero is no cap.
+    pub(crate) copy_speed_limit_kib: u64,
     /// Which rows the right-click menus show and in what order
     /// (`[context_menu]` in the config).
     pub(crate) context_menu_config: config::ContextMenu,
@@ -698,6 +704,8 @@ impl ExplorerPane {
             search_visible: false,
             search_input,
             new_folder_dialog: None,
+            command_palette: None,
+            recycle_bin: None,
             resizable,
             list: None,
             subs: Vec::new(),
@@ -824,6 +832,7 @@ impl ExplorerPane {
             space_map_style: config::SpaceMap::default(),
             archive_tool: config::ArchiveTool::default(),
             total_commander: String::new(),
+            copy_speed_limit_kib: 0,
             context_menu_config: config::ContextMenu::default(),
             zoom_menu_hovered: false,
             open_in_menu: false,

@@ -37,6 +37,14 @@ schema_version = 1
 [theme]
 mode = "dark"   # "light" | "dark" | "system"
 accent = "orange"   # "orange" | "blue" | "teal" | "green" | "purple" | "pink" | "red" | hex
+background = ""     # "#rrggbb" 只改内容区底色；空 = 调色板自带
+file = ""           # 主题文件，例如 "themes/forest.toml"（相对本文件所在目录）
+
+# 主题文件：只写要覆盖的字段，其余沿用这里；示例见 docs/themes/forest.toml
+# name = "Forest"
+# mode = "light"
+# accent = "#3B82F6"
+# background = "#0B1220"
 
 [ui]
 app_name = ""                # 窗口标题；留空时显示 Prime Files

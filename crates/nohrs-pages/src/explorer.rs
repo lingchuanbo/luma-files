@@ -1,6 +1,7 @@
 mod archive;
 mod archive_ops;
 mod batch_rename;
+pub(crate) mod command_palette;
 pub(crate) mod commands;
 pub(crate) mod context_menu;
 mod creative;
@@ -18,6 +19,7 @@ mod filter;
 mod folder_views;
 pub(crate) mod folder_watch;
 mod grouping;
+pub(crate) mod hash;
 pub(crate) mod hover_audio;
 mod list_setup;
 mod marquee;
@@ -36,6 +38,7 @@ mod preview;
 pub(crate) mod preview_listing;
 mod quick_search;
 mod recent;
+pub(crate) mod recycle_bin;
 mod search;
 mod smooth_scroll;
 pub(crate) mod space_map;
@@ -43,10 +46,14 @@ mod state;
 /// Git/SVN and cloud-sync state shown beside the file names.
 pub(crate) mod status;
 pub(crate) mod tags;
+/// The taskbar's progress bar; test windows have no platform window to draw on.
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) mod taskbar;
 pub(crate) mod thumbnails;
 mod tree;
 mod type_style;
 mod types;
+pub(crate) mod undo;
 /// Rendering of a single explorer pane: header, sidebar, listing, and preview.
 pub mod view;
 pub(crate) mod waveforms;

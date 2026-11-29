@@ -293,6 +293,12 @@
     "Explorer": {
       "description": "Split-view and pane settings (see `docs/explorer-essentials.md` 搂3).",
       "properties": {
+        "copy_speed_limit_kib": {
+          "default": 0,
+          "description": "KiB per second a copy, move or extract may not exceed; zero is no limit.\nThe pause button of the progress dialog works either way.",
+          "minimum": 0,
+          "type": "integer"
+        },
         "file_dialog_assist": {
           "default": true,
           "description": "Whether another program's standard Open/Save dialog is answered by\nLumaFiles: a slim jump bar under it, and a newly opened dialog moved to\nthe folder LumaFiles shows.",
@@ -891,6 +897,11 @@
           "description": "Background of the content areas as a `#rrggbb` hex string; empty keeps\nthe palette's own. The text and the surfaces around it (hover, borders,\nchrome) are shaded from it, on whichever side of it reads.",
           "type": "string"
         },
+        "file": {
+          "default": "",
+          "description": "A theme file to read on top of these values: `mode`, `accent` and\n`background` in it win, so one file can carry a whole look. Relative\npaths are resolved against the folder of the config file. Empty uses the\nvalues above alone.",
+          "type": "string"
+        },
         "mode": {
           "$ref": "#/$defs/ThemeMode",
           "default": "dark",
@@ -1197,6 +1208,7 @@
     "explorer": {
       "$ref": "#/$defs/Explorer",
       "default": {
+        "copy_speed_limit_kib": 0,
         "file_dialog_assist": true,
         "file_dialog_auto_jump": true,
         "file_dialog_bar": true,
@@ -1315,6 +1327,7 @@
       "default": {
         "accent": "orange",
         "background": "",
+        "file": "",
         "mode": "dark"
       },
       "description": "Appearance settings."

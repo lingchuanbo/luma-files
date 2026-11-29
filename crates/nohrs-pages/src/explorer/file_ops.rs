@@ -321,11 +321,82 @@ struct OpReport {
     leftovers: Vec<Leftover>,
 }
 
+/// What a paste did, for its completion callback: the sources that failed (put
+/// back on a cut clipboard) and the entries that landed (recorded for undo).
+struct PasteOutcome {
+    failed: Vec<PathBuf>,
+    pairs: Vec<(PathBuf, PathBuf)>,
+}
+
+/// One lane's share of a paste: what it has to report, what failed, and what
+/// landed (for undo).
+type LaneOutcome = (OpReport, Vec<PathBuf>, Vec<(PathBuf, PathBuf)>);
+
+/// One entry a paste has to put somewhere: the destination was chosen before any
+/// lane started, so no two lanes can be told the same free name.
+struct PasteJob {
+    src: PathBuf,
+    dst: PathBuf,
+    overwrite: bool,
+}
+
+/// Picks a destination name for `name` that neither the filesystem nor `jobs`
+/// has taken yet.
+fn reserve_destination(
+    dest_dir: &Path,
+    name: &OsStr,
+    jobs: &[PasteJob],
+) -> std::result::Result<PathBuf, String> {
+    // The plan reserved this name by comparing paths lexically, which is not how
+    // the filesystem compares them: on a case-insensitive volume `foo.txt` and
+    // `FOO.txt` are one destination, and the second source here would replace
+    // the first. Asking the filesystem instead also covers a name that appeared
+    // after the plan was built.
+    let dst = free_destination(dest_dir, name).map_err(|error| error.to_string())?;
+    if !jobs.iter().any(|job| job.dst == dst) {
+        return Ok(dst);
+    }
+    // Another source of this paste has that name: number it, past both the
+    // filesystem and the names the other jobs already hold. `unique_name`
+    // cannot answer this — it only looks at the disk, where neither copy
+    // exists yet, and would hand back the same name for ever.
+    let name = name.to_str().ok_or_else(|| {
+        tf!(
+            "{path} já existe e não dá para numerar o nome",
+            path = dst.display()
+        )
+    })?;
+    for counter in 2u32..1_000_000 {
+        let candidate = dest_dir.join(numbered_name(name, counter));
+        if !jobs.iter().any(|job| job.dst == candidate) && !ops::would_conflict(&candidate) {
+            return Ok(candidate);
+        }
+    }
+    Err(tf!(
+        "{path} já existe e não dá para numerar o nome",
+        path = dst.display()
+    ))
+}
+
+// "report.txt" with counter 2 becomes "report (2).txt", as `ops::unique_name`
+// spells it.
+fn numbered_name(name: &str, counter: u32) -> String {
+    let path = Path::new(name);
+    let extension = path.extension().and_then(|ext| ext.to_str());
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(name);
+    match extension {
+        Some(extension) => format!("{stem} ({counter}).{extension}"),
+        None => format!("{stem} ({counter})"),
+    }
+}
+
 impl OpReport {
     fn failed(&mut self, message: String) {
         self.failures.push(message);
     }
-
     // Records whichever of the two an [`Applied`] turned out to be.
     fn applied(&mut self, applied: Applied) {
         if let Applied::WithLeftover(left) = applied {
@@ -688,6 +759,9 @@ impl ExplorerPane {
         items: usize,
     ) -> Arc<TransferProgress> {
         let progress = TransferProgress::new(items as u64);
+        // A cap the config asks for: the progress dialog's Pause works either
+        // way, this only slows the run to the configured rate.
+        progress.set_speed_limit(self.copy_speed_limit_kib.saturating_mul(1024));
         self.transfer = Some(super::state::ActiveTransfer {
             title,
             progress: progress.clone(),
@@ -711,6 +785,19 @@ impl ExplorerPane {
     pub(crate) fn cancel_transfer(&mut self, cx: &mut Context<Self>) {
         if let Some(active) = &self.transfer {
             active.progress.cancel();
+            cx.notify();
+        }
+    }
+
+    /// The progress dialog's Pause: the worker holds still at its next check,
+    /// and goes on when the same button is pressed again.
+    pub(crate) fn toggle_transfer_pause(&mut self, cx: &mut Context<Self>) {
+        if let Some(active) = &self.transfer {
+            if active.progress.paused() {
+                active.progress.resume();
+            } else {
+                active.progress.pause();
+            }
             cx.notify();
         }
     }
@@ -859,6 +946,11 @@ impl ExplorerPane {
                 (report, trashed)
             },
             move |trashed, cx| {
+                if !trashed.is_empty() {
+                    super::undo::record(super::undo::Op::Recycled {
+                        paths: trashed.iter().map(PathBuf::from).collect(),
+                    });
+                }
                 if let Some(scan) = scan {
                     pane.update(cx, |pane, cx| {
                         pane.space_files_trashed(&trashed, &scan);
@@ -1151,6 +1243,12 @@ impl ExplorerPane {
         } else {
             "复制"
         };
+        // What undo has to record if any of it lands.
+        let undo_kind = if mode == ClipMode::Cut {
+            super::undo::TransferKind::Move
+        } else {
+            super::undo::TransferKind::Copy
+        };
         self.run_fs_op_with(
             total,
             label,
@@ -1160,6 +1258,7 @@ impl ExplorerPane {
                 let progress_ref = progress.as_deref();
                 let mut report = OpReport::default();
                 let mut failed = Vec::new();
+                let mut pairs: Vec<(PathBuf, PathBuf)> = Vec::new();
                 // The bar is measured in bytes; a Cancel here stops before a
                 // single file is written.
                 if let Some(progress) = progress_ref {
@@ -1170,85 +1269,139 @@ impl ExplorerPane {
                         .collect();
                     match ops::bytes_to_copy(&sources, Some(progress)) {
                         Ok(bytes) => progress.set_total(bytes),
-                        Err(_) => return (report, failed),
+                        Err(_) => {
+                            return (report, PasteOutcome { failed, pairs });
+                        }
                     }
                 }
+                // Every destination name is chosen here, one at a time, before
+                // any lane writes: `free_destination` asks the filesystem, and
+                // two lanes asking at once could both be told the same free
+                // name. The lanes below then only copy to names already theirs.
+                let mut jobs: Vec<PasteJob> = Vec::new();
                 for src in clear {
-                    if progress_ref.is_some_and(|progress| progress.cancelled()) {
-                        break;
-                    }
-                    // Owned so the borrow of `src` ends before `src` is moved
-                    // into `failed`.
                     let Some(name) = src.file_name().map(OsStr::to_os_string) else {
                         continue;
                     };
-                    if let Some(progress) = progress_ref {
-                        progress.set_detail(name.to_string_lossy().into_owned());
-                    }
-                    // The plan reserved this name by comparing paths lexically,
-                    // which is not how the filesystem compares them: on a
-                    // case-insensitive volume `foo.txt` and `FOO.txt` are one
-                    // destination, and the second source here would replace the
-                    // first. Asking the filesystem instead also covers a name
-                    // that appeared after the plan was built.
-                    let dst = match free_destination(&dest_dir, &name) {
-                        Ok(dst) => dst,
+                    match reserve_destination(&dest_dir, &name, &jobs) {
+                        Ok(dst) => jobs.push(PasteJob {
+                            src,
+                            dst,
+                            overwrite: false,
+                        }),
                         Err(error) => {
                             report.failed(format!("{}: {error}", src.display()));
                             failed.push(src);
-                            continue;
                         }
-                    };
-                    match apply_to_free_name(mode, &src, &dst, progress_ref) {
-                        Ok(applied) => report.applied(applied),
-                        Err(error) => {
-                            if !matches!(error, Error::Cancelled) {
-                                report.failed(format!("{}: {error}", src.display()));
-                            }
-                            failed.push(src);
-                        }
-                    }
-                    if let Some(progress) = progress_ref {
-                        progress.item_done();
                     }
                 }
                 for (src, resolution) in resolved {
-                    if progress_ref.is_some_and(|progress| progress.cancelled()) {
-                        break;
-                    }
                     let Some(name) = src.file_name().map(OsStr::to_os_string) else {
                         continue;
                     };
-                    if let Some(progress) = progress_ref {
-                        progress.set_detail(name.to_string_lossy().into_owned());
-                    }
-                    let result = match resolution {
+                    let placed = match resolution {
                         // Filtered out above; kept for exhaustiveness without panicking.
                         ConflictResolution::Skip => continue,
-                        ConflictResolution::Rename => free_destination(&dest_dir, &name)
-                            .and_then(|dst| apply_to_free_name(mode, &src, &dst, progress_ref)),
+                        ConflictResolution::Rename => {
+                            reserve_destination(&dest_dir, &name, &jobs).map(|dst| (dst, false))
+                        }
                         ConflictResolution::Overwrite => ops::destination_in(&dest_dir, &name)
-                            .and_then(|dst| overwrite_apply(mode, &src, &dst, progress_ref)),
+                            .map(|dst| (dst, true))
+                            .map_err(|error| error.to_string()),
                     };
-                    match result {
-                        Ok(applied) => report.applied(applied),
+                    match placed {
+                        Ok((dst, overwrite)) => jobs.push(PasteJob {
+                            src,
+                            dst,
+                            overwrite,
+                        }),
                         Err(error) => {
-                            if !matches!(error, Error::Cancelled) {
-                                report.failed(format!("{}: {error}", src.display()));
-                            }
+                            report.failed(format!("{}: {error}", src.display()));
                             failed.push(src);
                         }
                     }
-                    if let Some(progress) = progress_ref {
-                        progress.item_done();
-                    }
                 }
-                (report, failed)
+                // Several lanes write at once: threads writing into one folder
+                // wait on it, so a batch of many small entries is spread over
+                // the cores. `progress` is shared, so pause, cancel and the
+                // speed cap hold the whole run, not one lane.
+                let lanes = jobs.len().min(4);
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                let outcomes: std::sync::Mutex<Vec<LaneOutcome>> = std::sync::Mutex::default();
+                if lanes > 0 {
+                    std::thread::scope(|scope| {
+                        for _ in 0..lanes {
+                            scope.spawn(|| {
+                                loop {
+                                    if progress_ref.is_some_and(|p| p.wait().is_err()) {
+                                        break;
+                                    }
+                                    let index =
+                                        next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                    let Some(job) = jobs.get(index) else {
+                                        break;
+                                    };
+                                    let mut lane_report = OpReport::default();
+                                    let mut lane_failed = Vec::new();
+                                    let mut lane_pairs = Vec::new();
+                                    if let Some(progress) = progress_ref
+                                        && let Some(name) = job.src.file_name()
+                                    {
+                                        progress.set_detail(name.to_string_lossy().into_owned());
+                                    }
+                                    let applied = if job.overwrite {
+                                        overwrite_apply(mode, &job.src, &job.dst, progress_ref)
+                                    } else {
+                                        apply_to_free_name(mode, &job.src, &job.dst, progress_ref)
+                                    };
+                                    match applied {
+                                        Ok(applied) => {
+                                            lane_report.applied(applied);
+                                            lane_pairs.push((job.src.clone(), job.dst.clone()));
+                                        }
+                                        Err(error) => {
+                                            if !matches!(error, Error::Cancelled) {
+                                                lane_report.failed(format!(
+                                                    "{}: {error}",
+                                                    job.src.display()
+                                                ));
+                                            }
+                                            lane_failed.push(job.src.clone());
+                                        }
+                                    }
+                                    if let Some(progress) = progress_ref {
+                                        progress.item_done();
+                                    }
+                                    outcomes
+                                        .lock()
+                                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                        .push((lane_report, lane_failed, lane_pairs));
+                                }
+                            });
+                        }
+                    });
+                }
+                for (lane_report, lane_failed, lane_pairs) in outcomes
+                    .into_inner()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                {
+                    report.failures.extend(lane_report.failures);
+                    report.leftovers.extend(lane_report.leftovers);
+                    failed.extend(lane_failed);
+                    pairs.extend(lane_pairs);
+                }
+                (report, PasteOutcome { failed, pairs })
             },
-            move |failed, cx| {
+            move |outcome, cx| {
                 if let Some(generation) = cut_generation {
-                    retain_failed_cut(failed, generation, cx);
+                    retain_failed_cut(outcome.failed, generation, cx);
                     ExplorerClipboard::end_cut(cx);
+                }
+                if !outcome.pairs.is_empty() {
+                    super::undo::record(super::undo::Op::Transferred {
+                        kind: undo_kind,
+                        pairs: outcome.pairs,
+                    });
                 }
             },
         );
@@ -1397,6 +1550,10 @@ impl ExplorerPane {
     ) {
         match renamed {
             Ok(renamed) => {
+                super::undo::record(super::undo::Op::Renamed {
+                    from: original_path.to_path_buf(),
+                    to: renamed.clone(),
+                });
                 // The selection is kept by path, so without this the refresh
                 // drops the row just renamed from it; Explorer keeps it
                 // selected.
@@ -1460,7 +1617,10 @@ impl ExplorerPane {
             }
         };
         match create_folder_path(&parent, &components) {
-            Ok(_path) => {
+            Ok(path) => {
+                super::undo::record(super::undo::Op::Created {
+                    paths: vec![path.clone()],
+                });
                 super::view::new_folder::FolderNameHistory::remember(components.join("\\"), cx);
                 let visible = parent.join(&components[0]);
                 self.reveal_after_listing = Some(visible.to_string_lossy().into_owned());

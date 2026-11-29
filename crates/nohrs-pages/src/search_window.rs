@@ -696,6 +696,7 @@ impl SearchWindow {
             cx.notify();
             return;
         }
+        let undo_from = original_path.clone();
         let task = cx.background_spawn(async move {
             // A name already taken by another entry is numbered instead of
             // overwritten, the way the Explorer's own rename does it.
@@ -715,7 +716,11 @@ impl SearchWindow {
         cx.spawn(async move |this, cx| {
             let (final_name, renamed) = task.await;
             this.update(cx, |this, cx| match renamed {
-                Ok(_) => {
+                Ok(renamed) => {
+                    crate::explorer::undo::record(crate::explorer::undo::Op::Renamed {
+                        from: undo_from.clone(),
+                        to: renamed,
+                    });
                     this.status = format!("已重命名为 {final_name}");
                     this.start_search(this.query.clone(), cx);
                 }

@@ -274,6 +274,11 @@ pub struct Theme {
     /// the palette's own. The text and the surfaces around it (hover, borders,
     /// chrome) are shaded from it, on whichever side of it reads.
     pub background: String,
+    /// A theme file to read on top of these values: `mode`, `accent` and
+    /// `background` in it win, so one file can carry a whole look. Relative
+    /// paths are resolved against the folder of the config file. Empty uses the
+    /// values above alone.
+    pub file: String,
 }
 
 impl Default for Theme {
@@ -282,6 +287,7 @@ impl Default for Theme {
             mode: ThemeMode::Dark,
             accent: "orange".to_string(),
             background: String::new(),
+            file: String::new(),
         }
     }
 }
@@ -537,6 +543,9 @@ pub struct Explorer {
     /// context menu's "open with Total Commander". Empty = look for it in the
     /// usual places.
     pub total_commander: String,
+    /// KiB per second a copy, move or extract may not exceed; zero is no limit.
+    /// The pause button of the progress dialog works either way.
+    pub copy_speed_limit_kib: u64,
 }
 
 impl Default for Explorer {
@@ -551,6 +560,7 @@ impl Default for Explorer {
             file_dialog_auto_jump: true,
             file_dialog_bar_size: BarSize::Auto,
             total_commander: String::new(),
+            copy_speed_limit_kib: 0,
         }
     }
 }
@@ -1715,6 +1725,7 @@ impl Config {
              mode = \"dark\"   # \"system\" | \"light\" | \"dark\"\n\
              accent = \"orange\"   # \"orange\" | \"blue\" | \"teal\" | \"green\" | \"purple\" | \"pink\" | \"red\" | hex\n\
              background = \"\"     # \"#rrggbb\" for the content areas; empty = the palette's own\n\
+             file = \"\"           # a theme .toml whose mode/accent/background win; relative to this folder\n\
              \n\
              [layout]\n\
              sidebar = \"left\"            # \"left\" | \"right\" | \"top\" | \"bottom\"\n\
@@ -1762,6 +1773,7 @@ impl Config {
              file_dialog_auto_jump = true    # a new dialog opens in the folder shown here\n\
              file_dialog_bar_size = \"auto\"  # auto / small / large\n\
              total_commander = \"\"           # TOTALCMD64.EXE for the menu's \"open with Total Commander\"; empty = the usual places\n\
+             copy_speed_limit_kib = 0        # cap copies at this many KiB/s; 0 = no cap. Pause works regardless\n\
              \n\
              \n\
              [compact]\n\
@@ -1901,9 +1913,18 @@ fn read_theme(table: &toml::Table, theme: &mut Theme, diagnostics: &mut Vec<Diag
             ))),
         }
     }
+    if let Some(value) = table.get("file") {
+        match value.as_str().map(str::trim) {
+            Some(file) => theme.file = file.to_string(),
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid theme.file {value}; using {:?}",
+                theme.file
+            ))),
+        }
+    }
     warn_unknown_keys(
         table,
-        &["mode", "accent", "background"],
+        &["mode", "accent", "background", "file"],
         "theme.",
         diagnostics,
     );
@@ -1915,6 +1936,128 @@ fn is_hex_colour(value: &str) -> bool {
     value
         .strip_prefix('#')
         .is_some_and(|hex| hex.len() == 6 && hex.chars().all(|digit| digit.is_ascii_hexdigit()))
+}
+
+/// What a theme file may carry; every field is optional so a file can change
+/// one thing (the accent) and leave the rest to `config.toml`.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ThemeFile {
+    name: Option<String>,
+    mode: Option<ThemeMode>,
+    accent: Option<String>,
+    background: Option<String>,
+}
+
+/// Reads the theme file `[theme] file` names and lays its values over the inline
+/// ones. `base` is the folder relative paths resolve against (the config file's).
+///
+/// A theme file is an opinion, not the configuration: one that is missing or
+/// does not parse is a warning, and the inline `[theme]` values keep working.
+fn apply_theme_file(config: &mut Config, base: &Path, diagnostics: &mut Vec<Diagnostic>) {
+    let file = config.theme.file.trim().to_string();
+    if file.is_empty() {
+        return;
+    }
+    let path = if Path::new(&file).is_absolute() {
+        std::path::PathBuf::from(&file)
+    } else {
+        base.join(&file)
+    };
+    #[allow(clippy::disallowed_methods)]
+    let contents = match std::fs::read_to_string(&path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            diagnostics.push(Diagnostic::warn(format!(
+                "theme file {} does not exist; using the [theme] values in the config",
+                path.display()
+            )));
+            return;
+        }
+        Err(error) => {
+            diagnostics.push(Diagnostic::warn(format!(
+                "could not read theme file {}: {error}",
+                path.display()
+            )));
+            return;
+        }
+    };
+    let (theme_file, warnings) = parse_theme_file(&contents);
+    diagnostics.extend(
+        warnings
+            .into_iter()
+            .map(|warning| Diagnostic::warn(format!("{}: {warning}", path.display()))),
+    );
+    if let Some(name) = theme_file.name {
+        tracing::info!(theme = %name, "using theme file");
+    }
+    if let Some(mode) = theme_file.mode {
+        config.theme.mode = mode;
+    }
+    if let Some(accent) = theme_file.accent {
+        config.theme.accent = accent;
+    }
+    if let Some(background) = theme_file.background {
+        config.theme.background = background;
+    }
+}
+
+/// Parses a theme file's text. Bad values are warnings (the field stays as the
+/// config had it) rather than errors, so one typo does not throw the look away.
+fn parse_theme_file(contents: &str) -> (ThemeFile, Vec<String>) {
+    let mut warnings = Vec::new();
+    let table = match contents.parse::<toml::Table>() {
+        Ok(table) => table,
+        Err(error) => {
+            return (
+                ThemeFile::default(),
+                vec![format!("not valid TOML: {error}")],
+            );
+        }
+    };
+    let mut theme = ThemeFile::default();
+    if let Some(value) = table.get("name") {
+        match value.as_str().map(str::trim) {
+            Some(name) if !name.is_empty() => theme.name = Some(name.to_string()),
+            _ => warnings.push(format!("invalid name {value}")),
+        }
+    }
+    if let Some(value) = table.get("mode") {
+        match value.as_str().and_then(ThemeMode::parse) {
+            Some(mode) => theme.mode = Some(mode),
+            None => warnings.push(format!(
+                r#"invalid mode {value}; expected "light", "dark" or "system""#
+            )),
+        }
+    }
+    if let Some(value) = table.get("accent") {
+        match value.as_str().map(str::trim) {
+            Some(accent)
+                if !accent.is_empty() && (!accent.starts_with('#') || is_hex_colour(accent)) =>
+            {
+                theme.accent = Some(accent.to_string())
+            }
+            _ => warnings.push(format!(
+                r#"invalid accent {value}; expected a #rrggbb colour or a named accent"#
+            )),
+        }
+    }
+    if let Some(value) = table.get("background") {
+        match value.as_str().map(str::trim) {
+            Some("") => theme.background = Some(String::new()),
+            Some(background) if is_hex_colour(background) => {
+                theme.background = Some(background.to_string())
+            }
+            _ => warnings.push(format!(
+                "invalid background {value}; expected a #rrggbb colour or an empty string"
+            )),
+        }
+    }
+    for key in table.keys() {
+        if !matches!(key.as_str(), "name" | "mode" | "accent" | "background") {
+            warnings.push(format!("unknown theme key {key}"));
+        }
+    }
+    (theme, warnings)
 }
 
 fn read_ui(table: &toml::Table, ui: &mut Ui, diagnostics: &mut Vec<Diagnostic>) {
@@ -2385,6 +2528,15 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             ))),
         }
     }
+    if let Some(value) = table.get("copy_speed_limit_kib") {
+        match value.as_integer() {
+            Some(limit) if limit >= 0 => explorer.copy_speed_limit_kib = limit as u64,
+            _ => diagnostics.push(Diagnostic::warn(format!(
+                "invalid explorer.copy_speed_limit_kib {value}; using {}",
+                explorer.copy_speed_limit_kib
+            ))),
+        }
+    }
     warn_unknown_keys(
         table,
         &[
@@ -2397,6 +2549,7 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             "file_dialog_auto_jump",
             "file_dialog_bar_size",
             "total_commander",
+            "copy_speed_limit_kib",
         ],
         "explorer.",
         diagnostics,
@@ -3113,7 +3266,15 @@ pub fn load_from_path(path: &Path) -> (Config, Vec<Diagnostic>) {
     // runs, so blocking I/O here cannot stall rendering.
     #[allow(clippy::disallowed_methods)]
     match std::fs::read_to_string(path) {
-        Ok(contents) => Config::from_toml_str(&contents),
+        Ok(contents) => {
+            let (mut config, mut diagnostics) = Config::from_toml_str(&contents);
+            apply_theme_file(
+                &mut config,
+                path.parent().unwrap_or_else(|| Path::new(".")),
+                &mut diagnostics,
+            );
+            (config, diagnostics)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             (Config::default(), Vec::new())
         }
@@ -3157,8 +3318,13 @@ pub fn load_from_files(main: &Path, appearance: &Path, search: &Path) -> (Config
     }
 
     let source = toml::to_string(&toml::Value::Table(table)).unwrap_or_default();
-    let (config, mut parse_diagnostics) = Config::from_toml_str(&source);
+    let (mut config, mut parse_diagnostics) = Config::from_toml_str(&source);
     diagnostics.append(&mut parse_diagnostics);
+    apply_theme_file(
+        &mut config,
+        main.parent().unwrap_or_else(|| Path::new(".")),
+        &mut diagnostics,
+    );
     (config, diagnostics)
 }
 
@@ -3667,6 +3833,29 @@ mod tests {
     }
 
     #[test]
+    fn explorer_section_reads_the_copy_speed_limit() {
+        let toml = r#"
+            [explorer]
+            copy_speed_limit_kib = 2048
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.explorer.copy_speed_limit_kib, 2048);
+        // Zero is the default and means no cap.
+        assert_eq!(Config::default().explorer.copy_speed_limit_kib, 0);
+
+        // A negative or non-integer value warns and keeps the default.
+        let (config, diagnostics) = Config::from_toml_str(
+            r#"
+            [explorer]
+            copy_speed_limit_kib = -1
+        "#,
+        );
+        assert_eq!(config.explorer.copy_speed_limit_kib, 0);
+        assert_eq!(diagnostics.len(), 1);
+    }
+
+    #[test]
     fn context_menu_section_reads_rows_and_presets() {
         let toml = r#"
             [context_menu]
@@ -3950,6 +4139,114 @@ mod tests {
         assert_eq!(ThemeMode::parse("Dark"), None);
         assert_eq!(ThemeMode::parse(""), None);
         assert_eq!(ThemeMode::parse("neon"), None);
+    }
+
+    #[test]
+    fn a_theme_file_lays_its_values_over_the_inline_theme() {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(
+            directory.path().join("forest.toml"),
+            r##"
+                name = "Forest"
+                mode = "light"
+                accent = "#123456"
+                background = "#F0F7F0"
+            "##,
+        )
+        .unwrap();
+        let main = directory.path().join("config.toml");
+        std::fs::write(
+            &main,
+            r#"
+                [theme]
+                file = "forest.toml"
+                mode = "dark"
+                accent = "orange"
+            "#,
+        )
+        .unwrap();
+        let (config, diagnostics) = load_from_path(&main);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.theme.mode, ThemeMode::Light, "the file wins");
+        assert_eq!(config.theme.accent, "#123456");
+        assert_eq!(config.theme.background, "#F0F7F0");
+        // The path itself is kept, so a later write to the file is picked up by
+        // the same `load_from_files` pass that reads the config.
+        assert_eq!(config.theme.file, "forest.toml");
+    }
+
+    #[test]
+    fn a_missing_or_wrong_theme_file_warns_and_keeps_the_inline_theme() {
+        let directory = tempfile::tempdir().unwrap();
+        let main = directory.path().join("config.toml");
+        std::fs::write(
+            &main,
+            r#"
+                [theme]
+                file = "missing.toml"
+                mode = "light"
+                accent = "teal"
+            "#,
+        )
+        .unwrap();
+        let (config, diagnostics) = load_from_path(&main);
+        assert_eq!(config.theme.mode, ThemeMode::Light);
+        assert_eq!(config.theme.accent, "teal");
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].message.contains("does not exist"));
+
+        std::fs::write(
+            directory.path().join("broken.toml"),
+            r##"
+                mode = "neon"
+                accent = "#12345"
+                unknown = 1
+            "##,
+        )
+        .unwrap();
+        std::fs::write(
+            &main,
+            r#"
+                [theme]
+                file = "broken.toml"
+                mode = "dark"
+            "#,
+        )
+        .unwrap();
+        let (config, diagnostics) = load_from_path(&main);
+        assert_eq!(
+            config.theme.mode,
+            ThemeMode::Dark,
+            "the bad file is skipped"
+        );
+        assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_theme_file_is_parsed_field_by_field() {
+        let (theme, warnings) = parse_theme_file(
+            r##"
+                name = "Night"
+                mode = "system"
+                accent = "purple"
+                background = "#101418"
+            "##,
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(theme.name.as_deref(), Some("Night"));
+        assert_eq!(theme.mode, Some(ThemeMode::System));
+        assert_eq!(theme.accent.as_deref(), Some("purple"));
+        assert_eq!(theme.background.as_deref(), Some("#101418"));
+
+        // Only what is there overrides; an empty background is explicit.
+        let (theme, warnings) = parse_theme_file("background = \"\"");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(theme.mode, None);
+        assert_eq!(theme.background.as_deref(), Some(""));
+
+        let (theme, warnings) = parse_theme_file("mode = \"neon\"\nunknown = true");
+        assert!(theme.mode.is_none());
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
     }
 
     #[test]

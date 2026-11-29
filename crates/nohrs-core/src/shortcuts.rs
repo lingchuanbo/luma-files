@@ -22,6 +22,10 @@ pub enum Action {
     Cut,
     Paste,
     Rename,
+    /// Undo the last operation done in the explorer.
+    Undo,
+    /// Run the last undone operation again.
+    Redo,
     Refresh,
     CopyToOtherPane,
     MoveToOtherPane,
@@ -29,6 +33,8 @@ pub enum Action {
     CopyName,
     CopyNameWithoutExtension,
     CopyPath,
+    /// The palette of every command, filtered by typing.
+    CommandPalette,
     CopyCustomColumns,
     FocusAddressBar,
     OpenDesktop,
@@ -142,6 +148,20 @@ pub const ACTIONS: &[ActionInfo] = &[
         &["f2"],
     ),
     info(
+        Action::Undo,
+        "undo",
+        FILES,
+        crate::k!("Desfazer"),
+        &["ctrl-z"],
+    ),
+    info(
+        Action::Redo,
+        "redo",
+        FILES,
+        crate::k!("Refazer"),
+        &["ctrl-y"],
+    ),
+    info(
         Action::Refresh,
         "refresh",
         FILES,
@@ -189,7 +209,14 @@ pub const ACTIONS: &[ActionInfo] = &[
         "copy_path",
         FILES,
         crate::k!("Copiar o caminho do arquivo"),
-        &["ctrl-shift-c", "ctrl-shift-p"],
+        &["ctrl-shift-c"],
+    ),
+    info(
+        Action::CommandPalette,
+        "command_palette",
+        SEARCH,
+        crate::k!("Paleta de comandos"),
+        &["ctrl-shift-p"],
     ),
     info(
         Action::CopyCustomColumns,

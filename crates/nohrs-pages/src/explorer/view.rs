@@ -49,6 +49,16 @@ pub fn render(
     page.tick_zoom(window, cx);
     page.tick_scroll(window, cx);
     page.tick_marquee(window, cx);
+    // The taskbar button follows the run in progress, if there is one. Test
+    // windows have no platform window behind them to draw a taskbar button on.
+    #[cfg(not(test))]
+    super::taskbar::follow(
+        window,
+        page.transfer.as_ref().map(|active| {
+            let snapshot = active.progress.snapshot();
+            (snapshot.done, snapshot.total)
+        }),
+    );
     // The space map follows the pane: opened on one folder, it measures the
     // next one as soon as the pane goes there, or comes down when the pane
     // goes somewhere that cannot be measured.
@@ -99,6 +109,47 @@ pub fn render(
             if key_lc == "escape" && this.transfer.is_some() {
                 this.cancel_transfer(cx);
                 cx.stop_propagation();
+                return;
+            }
+            // The Recycle Bin panel owns Escape, Enter and Delete while it is
+            // open; the listing's own keys stay out of the way.
+            if this.recycle_bin_open() {
+                match key_lc.as_str() {
+                    "escape" => {
+                        this.close_recycle_bin(window, cx);
+                        cx.stop_propagation();
+                    }
+                    "enter" => {
+                        this.restore_selected_recycle_item(cx);
+                        cx.stop_propagation();
+                    }
+                    "delete" => {
+                        this.purge_selected_recycle_item(cx);
+                        cx.stop_propagation();
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            // The command palette owns Escape and the arrows while it is open,
+            // and nothing else: the field keeps the rest of the keys and runs
+            // the selection from its own Enter event.
+            if this.command_palette_open() {
+                match key_lc.as_str() {
+                    "escape" => {
+                        this.close_command_palette(window, cx);
+                        cx.stop_propagation();
+                    }
+                    "up" => {
+                        this.move_palette_selection(-1, cx);
+                        cx.stop_propagation();
+                    }
+                    "down" => {
+                        this.move_palette_selection(1, cx);
+                        cx.stop_propagation();
+                    }
+                    _ => {}
+                }
                 return;
             }
             // Escape lets go of a drag of a panel or an edge: nothing opens.
@@ -451,6 +502,8 @@ pub fn render(
         .map(|this| render_body(this, page, window, cx))
         .children(preview::render_quick_look(page, window, cx))
         .children(menu::render(page, window, cx))
+        .children(super::command_palette::render(page, window, cx))
+        .children(super::recycle_bin::render(page, window, cx))
         .children(self::dialogs::transfer_dialog(page, window, cx))
 }
 

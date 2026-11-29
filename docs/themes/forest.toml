@@ -1,0 +1,14 @@
+# A LumaFiles theme file.
+#
+# Point `[theme] file` in config.toml at this file (relative paths resolve
+# against the folder config.toml is in):
+#
+#   [theme]
+#   file = "themes/forest.toml"
+#
+# Only the fields written here win; the rest come from `[theme]` in
+# config.toml. Everything is optional: a file may set just the accent.
+name = "Forest"
+mode = "light"
+accent = "#2F855A"
+background = "#F2F7F0"

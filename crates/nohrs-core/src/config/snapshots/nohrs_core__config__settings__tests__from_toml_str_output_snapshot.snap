@@ -12,6 +12,7 @@ expression: parsed
             mode: Dark,
             accent: "teal",
             background: "",
+            file: "",
         },
         ui: Ui {
             app_name: "",
@@ -65,6 +66,7 @@ expression: parsed
             file_dialog_auto_jump: true,
             file_dialog_bar_size: Auto,
             total_commander: "",
+            copy_speed_limit_kib: 0,
         },
         compact: Compact {
             enabled: false,

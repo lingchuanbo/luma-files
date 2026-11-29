@@ -63,8 +63,8 @@ pub struct Name {
     pub record: u32,
     /// The record of the folder it is in.
     pub parent: u32,
-    start: u32,
-    len: u16,
+    pub(crate) start: u32,
+    pub(crate) len: u16,
 }
 
 /// Every record of a volume, by number, and every name.
@@ -76,9 +76,9 @@ pub struct Table {
     pub names: Vec<Name>,
     /// Every name's text, in the order read. A snapshot built off this table
     /// shares this buffer rather than copying the names out of it.
-    text: std::sync::Arc<String>,
-    extended: std::collections::HashSet<u32>,
-    extensions: std::collections::HashMap<u32, u32>,
+    pub(crate) text: std::sync::Arc<String>,
+    pub(crate) extended: std::collections::HashSet<u32>,
+    pub(crate) extensions: std::collections::HashMap<u32, u32>,
 }
 
 impl Table {
@@ -100,6 +100,221 @@ impl Table {
             .get(name.start as usize..name.start as usize + name.len as usize)
             .unwrap_or("")
     }
+
+    /// The table as bytes, for the index file the service keeps between runs.
+    ///
+    /// A layout of its own rather than a serde format: this is the largest thing
+    /// the service writes (tens of megabytes on a full drive), and a field per
+    /// value with no names costs 13 bytes a record and 14 a name.
+    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(
+            8 + 4
+                + 4
+                + self.records.len() * 13
+                + 4
+                + self.names.len() * 14
+                + 4
+                + self.extended.len() * 4
+                + 4
+                + self.extensions.len() * 8
+                + 8
+                + self.text.len()
+                + 4,
+        );
+        bytes.extend_from_slice(TABLE_MAGIC);
+        bytes.extend_from_slice(&1u32.to_le_bytes());
+        bytes.extend_from_slice(&(self.records.len() as u32).to_le_bytes());
+        for record in &self.records {
+            let flags = u8::from(record.in_use) | (u8::from(record.dir) << 1);
+            bytes.push(flags);
+            bytes.extend_from_slice(&record.size.to_le_bytes());
+            bytes.extend_from_slice(&record.modified.to_le_bytes());
+        }
+        bytes.extend_from_slice(&(self.names.len() as u32).to_le_bytes());
+        for name in &self.names {
+            bytes.extend_from_slice(&name.record.to_le_bytes());
+            bytes.extend_from_slice(&name.parent.to_le_bytes());
+            bytes.extend_from_slice(&name.start.to_le_bytes());
+            bytes.extend_from_slice(&name.len.to_le_bytes());
+        }
+        let mut extended: Vec<u32> = self.extended.iter().copied().collect();
+        extended.sort_unstable();
+        bytes.extend_from_slice(&(extended.len() as u32).to_le_bytes());
+        for record in extended {
+            bytes.extend_from_slice(&record.to_le_bytes());
+        }
+        let mut extensions: Vec<(u32, u32)> = self
+            .extensions
+            .iter()
+            .map(|(record, owner)| (*record, *owner))
+            .collect();
+        extensions.sort_unstable();
+        bytes.extend_from_slice(&(extensions.len() as u32).to_le_bytes());
+        for (record, owner) in extensions {
+            bytes.extend_from_slice(&record.to_le_bytes());
+            bytes.extend_from_slice(&owner.to_le_bytes());
+        }
+        bytes.extend_from_slice(&(self.text.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(self.text.as_bytes());
+        let checksum = crc32(&bytes[TABLE_MAGIC.len()..]);
+        bytes.extend_from_slice(&checksum.to_le_bytes());
+        bytes
+    }
+
+    /// Reads back what [`Self::to_bytes`] wrote; a file that does not add up is
+    /// an error rather than a table half read.
+    pub(crate) fn from_bytes(bytes: &[u8]) -> std::io::Result<Self> {
+        if bytes.get(..TABLE_MAGIC.len()) != Some(TABLE_MAGIC) {
+            return Err(invalid_table("not an index table"));
+        }
+        let at = TABLE_MAGIC.len();
+        let version = read_u32(bytes, at)?;
+        if version != 1 {
+            return Err(invalid_table("index table from another version"));
+        }
+        let mut at = at + 4;
+        let records_len = read_u32(bytes, at)? as usize;
+        at += 4;
+        let mut records = Vec::with_capacity(records_len.min(1 << 20));
+        for _ in 0..records_len {
+            let flags = *bytes
+                .get(at)
+                .ok_or_else(|| invalid_table("index table ends in its records"))?;
+            let size = read_u64(bytes, at + 1)?;
+            let modified = read_u32(bytes, at + 9)?;
+            records.push(Info {
+                in_use: flags & 1 != 0,
+                dir: flags & 2 != 0,
+                size,
+                modified,
+            });
+            at += 13;
+        }
+        let names_len = read_u32(bytes, at)? as usize;
+        at += 4;
+        let mut names = Vec::with_capacity(names_len.min(1 << 20));
+        for _ in 0..names_len {
+            names.push(Name {
+                record: read_u32(bytes, at)?,
+                parent: read_u32(bytes, at + 4)?,
+                start: read_u32(bytes, at + 8)?,
+                len: read_u16(bytes, at + 12)?,
+            });
+            at += 14;
+        }
+        let extended_len = read_u32(bytes, at)? as usize;
+        at += 4;
+        let mut extended = std::collections::HashSet::with_capacity(extended_len.min(1 << 20));
+        for _ in 0..extended_len {
+            extended.insert(read_u32(bytes, at)?);
+            at += 4;
+        }
+        let extensions_len = read_u32(bytes, at)? as usize;
+        at += 4;
+        let mut extensions = std::collections::HashMap::with_capacity(extensions_len.min(1 << 20));
+        for _ in 0..extensions_len {
+            let record = read_u32(bytes, at)?;
+            let owner = read_u32(bytes, at + 4)?;
+            extensions.insert(record, owner);
+            at += 8;
+        }
+        let text_len = read_u64(bytes, at)? as usize;
+        at += 8;
+        let text = bytes
+            .get(
+                at..at
+                    .checked_add(text_len)
+                    .ok_or_else(|| invalid_table("text is too long"))?,
+            )
+            .ok_or_else(|| invalid_table("index table ends in its text"))?;
+        at += text_len;
+        let stored = read_u32(bytes, at)?;
+        at += 4;
+        if at != bytes.len() {
+            return Err(invalid_table("trailing bytes after the index table"));
+        }
+        // The checksum covers everything after the magic, as `to_bytes` wrote it.
+        if crc32(&bytes[TABLE_MAGIC.len()..at - 4]) != stored {
+            return Err(invalid_table("index table checksum does not match"));
+        }
+        let text = String::from_utf8(text.to_vec())
+            .map_err(|_| invalid_table("index table text is not UTF-8"))?;
+        for name in &names {
+            if name.start as usize + name.len as usize > text.len() {
+                return Err(invalid_table("a name points past the text"));
+            }
+        }
+        Ok(Self {
+            records,
+            names,
+            text: std::sync::Arc::new(text),
+            extended,
+            extensions,
+        })
+    }
+}
+
+const TABLE_MAGIC: &[u8; 8] = b"NOIDXTB1";
+
+fn invalid_table(reason: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, reason.to_string())
+}
+
+fn read_u16(bytes: &[u8], at: usize) -> std::io::Result<u16> {
+    bytes
+        .get(
+            at..at
+                .checked_add(2)
+                .ok_or_else(|| invalid_table("short index table"))?,
+        )
+        .and_then(|value| value.try_into().ok())
+        .map(u16::from_le_bytes)
+        .ok_or_else(|| invalid_table("index table ends too early"))
+}
+
+fn read_u32(bytes: &[u8], at: usize) -> std::io::Result<u32> {
+    bytes
+        .get(
+            at..at
+                .checked_add(4)
+                .ok_or_else(|| invalid_table("short index table"))?,
+        )
+        .and_then(|value| value.try_into().ok())
+        .map(u32::from_le_bytes)
+        .ok_or_else(|| invalid_table("index table ends too early"))
+}
+
+fn read_u64(bytes: &[u8], at: usize) -> std::io::Result<u64> {
+    bytes
+        .get(
+            at..at
+                .checked_add(8)
+                .ok_or_else(|| invalid_table("short index table"))?,
+        )
+        .and_then(|value| value.try_into().ok())
+        .map(u64::from_le_bytes)
+        .ok_or_else(|| invalid_table("index table ends too early"))
+}
+
+/// CRC-32 (the one zip and PNG use), for the index file's body.
+pub(crate) fn crc32(bytes: &[u8]) -> u32 {
+    let mut table = [0u32; 256];
+    for (index, slot) in table.iter_mut().enumerate() {
+        let mut value = index as u32;
+        for _ in 0..8 {
+            value = if value & 1 != 0 {
+                0xEDB8_8320 ^ (value >> 1)
+            } else {
+                value >> 1
+            };
+        }
+        *slot = value;
+    }
+    let mut crc = 0xFFFF_FFFFu32;
+    for byte in bytes {
+        crc = table[((crc ^ u32::from(*byte)) & 0xFF) as usize] ^ (crc >> 8);
+    }
+    crc ^ 0xFFFF_FFFF
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
@@ -948,6 +1163,77 @@ pub(crate) mod tests {
         garbage[..4].copy_from_slice(b"FILE");
         parse_record(&mut table, 52, &mut garbage);
         assert!(table.names.is_empty());
+    }
+
+    #[test]
+    fn a_table_survives_a_round_trip_through_its_bytes() {
+        let mut table = Table::default();
+        table.records.push(Info {
+            in_use: true,
+            dir: true,
+            size: 0,
+            modified: 1,
+        });
+        table.records.push(Info {
+            in_use: true,
+            dir: false,
+            size: 42,
+            modified: 1_700_000_000,
+        });
+        let text = "pastas".to_string() + "/relatório.txt";
+        table.names.push(Name {
+            record: 1,
+            parent: 0,
+            start: 0,
+            len: "pastas".len() as u16,
+        });
+        table.names.push(Name {
+            record: 1,
+            parent: 0,
+            start: "pastas".len() as u32,
+            len: "/relatório.txt".len() as u16,
+        });
+        table.text = std::sync::Arc::new(text);
+        table.extended.insert(9);
+        table.extensions.insert(14, 9);
+
+        let bytes = table.to_bytes();
+        let read = Table::from_bytes(&bytes).unwrap();
+        assert_eq!(read.records.len(), 2);
+        assert!(read.records[0].dir);
+        assert_eq!(read.records[1].size, 42);
+        assert_eq!(read.names.len(), 2);
+        assert_eq!(read.name(&read.names[1]), "/relatório.txt");
+        assert_eq!(
+            read.names[1].start,
+            "pastas".len() as u32,
+            "the text keeps its byte offsets"
+        );
+        assert!(read.extended.contains(&9));
+        assert_eq!(read.extensions.get(&14), Some(&9));
+    }
+
+    #[test]
+    fn a_damaged_or_foreign_table_is_refused_instead_of_half_read() {
+        let mut table = Table::default();
+        table.records.push(Info {
+            in_use: true,
+            dir: false,
+            size: 7,
+            modified: 3,
+        });
+        let good = table.to_bytes();
+        assert!(Table::from_bytes(&good).is_ok());
+
+        let mut bad = good.clone();
+        bad[TABLE_MAGIC.len() + 1] ^= 0xFF;
+        assert!(Table::from_bytes(&bad).is_err(), "checksum");
+        assert!(Table::from_bytes(b"nope").is_err(), "magic");
+        assert!(Table::from_bytes(&good[..good.len() - 3]).is_err(), "short");
+        assert!(
+            Table::from_bytes(&[&good[..], b"x"].concat()).is_err(),
+            "long"
+        );
     }
 
     #[test]

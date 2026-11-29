@@ -255,6 +255,13 @@ impl ExplorerPane {
             None if super::network::is_unc(&place.parsing_name) => {
                 self.change_dir(place.parsing_name.clone(), window, cx)
             }
+            // The Recycle Bin has a window of its own here, not Explorer's.
+            None if place
+                .parsing_name
+                .eq_ignore_ascii_case(super::recycle_bin::RECYCLE_BIN) =>
+            {
+                self.open_recycle_bin(window, cx)
+            }
             None => open_in_explorer(&place.parsing_name),
         }
     }
@@ -435,6 +442,14 @@ mod platform {
         if let Some(network) = item(NETWORK).and_then(|item| place(&item)) {
             other.push(network);
         }
+        // The Recycle Bin, which opens our own panel rather than Explorer's
+        // window.
+        other.push(Place {
+            name: nohrs_core::i18n::tr(nohrs_core::k!("Lixeira")).to_string(),
+            path: None,
+            parsing_name: super::super::recycle_bin::RECYCLE_BIN.to_string(),
+            pinned: false,
+        });
         // The navigation pane's Linux node, present only with WSL installed.
         if let Some(linux) = item(LINUX).and_then(|item| place(&item)) {
             other.push(linux);

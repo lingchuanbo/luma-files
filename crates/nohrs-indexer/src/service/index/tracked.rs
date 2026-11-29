@@ -4,6 +4,7 @@ use crate::{
     service::{
         self,
         journal::{Cursor, Journal},
+        persist,
     },
 };
 use std::{
@@ -11,6 +12,11 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+/// How often a tracked volume writes its names and cursor to disk. A start
+/// between two writes catches up on the journal from the older cursor, so this
+/// only bounds how much of the journal a start may have to replay.
+const SAVE_EVERY: Duration = Duration::from_secs(60);
 
 pub(super) struct Tracked {
     pub(super) root: String,
@@ -22,6 +28,9 @@ pub(super) struct Tracked {
     pub(super) retry: Option<Instant>,
     /// How long to wait after a failure before reading the volume again.
     pub(super) retry_after: Duration,
+    /// The table or cursor changed since the last write to disk.
+    dirty: bool,
+    saved_at: Instant,
 }
 
 impl Tracked {
@@ -31,24 +40,74 @@ impl Tracked {
             .and_then(|sid| service::profile_path(sid));
         let policy = service::policy_for(root, profile.as_deref());
         // 在全量读取前记住游标，之后回放扫描期间的变化。
-        let journal = open_cursor(root);
-        let mut table = mft::read_volume_interruptible(root, || index.generation().is_none())?;
-        let mut journal = journal;
-        let mut needs_retry = false;
-        let mut slow_retry = false;
-        if let Some((reader, cursor)) = journal.as_mut()
-            && let Err(error) = catch_up(&mut table, reader, cursor)
+        let mut journal = open_cursor(root);
+        // A table saved by an earlier run plus the journal changes since its
+        // cursor: the volume does not have to be read whole, which is the
+        // difference between a start that answers at once and one that waits
+        // for the drive.
+        let mut restored: Option<(mft::Table, Cursor)> = None;
+        let saved = match persist::load(root) {
+            Ok(saved) => saved,
+            Err(error) => {
+                service::log(&format!("{root}: saved index ignored: {error}"));
+                None
+            }
+        };
+        if let (Some((reader, _)), Some((saved_cursor, mut saved_table))) =
+            (journal.as_ref(), saved)
         {
-            service::log(&format!(
-                "{root}: startup catch-up failed, taking fresh baseline: {error}"
-            ));
-            // A batch only a whole read answers will be refused again on the
-            // next change to the same record, so the next attempt waits.
-            slow_retry = error.kind() == io::ErrorKind::Unsupported;
-            table = mft::read_volume_interruptible(root, || index.generation().is_none())?;
-            journal = None;
-            needs_retry = true;
+            match reader.state() {
+                Ok(state) if state.id == saved_cursor.id && state.accepts(saved_cursor) => {
+                    let mut cursor = saved_cursor;
+                    match catch_up(&mut saved_table, reader, &mut cursor) {
+                        Ok(_) => {
+                            service::log(&format!(
+                                "{root}: saved index with {} names, catching up from the journal",
+                                saved_table.names.len()
+                            ));
+                            restored = Some((saved_table, cursor));
+                        }
+                        Err(error) => service::log(&format!(
+                            "{root}: saved index could not catch up, reading the table: {error}"
+                        )),
+                    }
+                }
+                Ok(_) => service::log(&format!(
+                    "{root}: change journal was reset or is behind the saved index"
+                )),
+                Err(error) => service::log(&format!(
+                    "{root}: could not read the change journal: {error}"
+                )),
+            }
         }
+        let (table, journal, needs_retry, slow_retry) = match restored {
+            Some((table, cursor)) => {
+                if let Some((_, current)) = journal.as_mut() {
+                    *current = cursor;
+                }
+                (table, journal, false, false)
+            }
+            None => {
+                let mut table =
+                    mft::read_volume_interruptible(root, || index.generation().is_none())?;
+                let mut needs_retry = false;
+                let mut slow_retry = false;
+                if let Some((reader, cursor)) = journal.as_mut()
+                    && let Err(error) = catch_up(&mut table, reader, cursor)
+                {
+                    service::log(&format!(
+                        "{root}: startup catch-up failed, taking fresh baseline: {error}"
+                    ));
+                    // A batch only a whole read answers will be refused again on
+                    // the next change to the same record, so the next attempt waits.
+                    slow_retry = error.kind() == io::ErrorKind::Unsupported;
+                    table = mft::read_volume_interruptible(root, || index.generation().is_none())?;
+                    journal = None;
+                    needs_retry = true;
+                }
+                (table, journal, needs_retry, slow_retry)
+            }
+        };
         let volume = Arc::new(mft::tree(&table, root, &policy));
         // Without the journal there is nothing to catch up on: the volume is
         // rebuilt from the drive every half hour, and a rebuild reads the
@@ -78,14 +137,39 @@ impl Tracked {
             } else {
                 RETRY
             },
+            dirty: true,
+            saved_at: Instant::now(),
         })
+    }
+
+    /// Writes the names and cursor to disk when they changed and `SAVE_EVERY`
+    /// has passed (or when `force`, for a stop).
+    pub(super) fn save_if_due(&mut self, force: bool) {
+        if !self.dirty || self.journal.is_none() {
+            return;
+        }
+        if !force && self.saved_at.elapsed() < SAVE_EVERY {
+            return;
+        }
+        let Some((_, cursor)) = &self.journal else {
+            return;
+        };
+        match persist::save(&self.root, *cursor, &self.table) {
+            Ok(()) => {
+                self.dirty = false;
+                self.saved_at = Instant::now();
+            }
+            Err(error) => {
+                service::log(&format!("{}: could not save the index: {error}", self.root));
+            }
+        }
     }
 
     pub(super) fn poll(&mut self, index: &Index) -> io::Result<bool> {
         if let Some((reader, cursor)) = &mut self.journal {
             match catch_up(&mut self.table, reader, cursor) {
                 Ok(false) => return Ok(false),
-                Ok(true) => {}
+                Ok(true) => self.dirty = true,
                 // A record keeping part of its attributes outside its record:
                 // the journal cannot answer for it, so the volume is read
                 // whole. Waiting longer here is what stops a volume whose
