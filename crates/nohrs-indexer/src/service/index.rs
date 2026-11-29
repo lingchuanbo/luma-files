@@ -140,11 +140,18 @@ pub(super) fn run(index: &Index) {
         let before = tracked.len();
         tracked.retain(|volume| roots.contains(&volume.root));
         let mut changed = before != tracked.len();
+        let mut stopping = false;
         for volume in &mut tracked {
             if index.generation().is_none() {
-                return;
+                stopping = true;
+                break;
             }
             changed |= update(volume, forced, index);
+            volume.save_if_due(false);
+        }
+        if stopping {
+            save_all(&mut tracked);
+            return;
         }
         if forced || missing_retry.is_none_or(|last: Instant| last.elapsed() >= RETRY) {
             changed |= add_missing(&mut tracked, &roots, index);
@@ -155,6 +162,15 @@ pub(super) fn run(index: &Index) {
         }
         applied_generation = Some(generation);
         index.pause(generation);
+    }
+    // The service is stopping: a start from these files catches up on the
+    // journal instead of reading every volume again.
+    save_all(&mut tracked);
+}
+
+fn save_all(tracked: &mut [Tracked]) {
+    for volume in tracked {
+        volume.save_if_due(true);
     }
 }
 
@@ -200,6 +216,7 @@ fn add_missing(tracked: &mut Vec<Tracked>, roots: &[String], index: &Index) -> b
         .collect::<Vec<_>>()
     {
         if index.generation().is_none() {
+            save_all(tracked);
             return changed;
         }
         match Tracked::build(&root, index) {

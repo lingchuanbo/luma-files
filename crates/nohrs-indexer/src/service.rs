@@ -49,6 +49,7 @@ use crate::{PIPE_NAME, SERVICE_NAME, mft, protocol};
 
 mod index;
 mod journal;
+mod persist;
 
 #[cfg(test)]
 #[path = "service/request_tests.rs"]
