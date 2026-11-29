@@ -1247,6 +1247,7 @@ async fn item_sizes_track_entries_and_table_width_sums_columns(cx: &mut TestAppC
                 + page.col_type_width
                 + page.col_size_width
                 + page.col_modified_width
+                + page.col_path_width
                 + page.col_action_width
                 + nohrs_core::config::TABLE_HORIZONTAL_PADDING;
             assert_eq!(page.total_table_width(), expected);

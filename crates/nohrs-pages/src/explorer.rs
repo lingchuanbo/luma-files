@@ -1,3 +1,4 @@
+mod address_command;
 mod archive;
 mod archive_ops;
 mod batch_rename;
@@ -40,6 +41,8 @@ mod quick_search;
 mod recent;
 pub(crate) mod recycle_bin;
 mod search;
+/// The shelf panel and its data layer glue.
+pub(crate) mod shelf;
 mod smooth_scroll;
 pub(crate) mod space_map;
 mod state;

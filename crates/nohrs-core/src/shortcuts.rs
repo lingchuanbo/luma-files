@@ -35,6 +35,10 @@ pub enum Action {
     CopyPath,
     /// The palette of every command, filtered by typing.
     CommandPalette,
+    /// Parks the selection on the shelf (paths, not copies).
+    ShelfAdd,
+    /// Opens the shelf panel over the listing.
+    OpenShelf,
     CopyCustomColumns,
     FocusAddressBar,
     OpenDesktop,
@@ -217,6 +221,20 @@ pub const ACTIONS: &[ActionInfo] = &[
         SEARCH,
         crate::k!("Paleta de comandos"),
         &["ctrl-shift-p"],
+    ),
+    info(
+        Action::ShelfAdd,
+        "shelf_add",
+        FILES,
+        crate::k!("Enviar para a prateleira"),
+        &["ctrl-shift-s"],
+    ),
+    info(
+        Action::OpenShelf,
+        "open_shelf",
+        FILES,
+        crate::k!("Abrir a prateleira"),
+        &[],
     ),
     info(
         Action::CopyCustomColumns,

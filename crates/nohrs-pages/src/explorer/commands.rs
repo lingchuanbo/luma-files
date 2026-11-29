@@ -48,6 +48,8 @@ impl ExplorerPane {
             Action::Undo => self.undo(cx),
             Action::Redo => self.redo(cx),
             Action::CommandPalette => self.open_command_palette(window, cx),
+            Action::ShelfAdd => self.add_selection_to_shelf(cx),
+            Action::OpenShelf => self.open_shelf(window, cx),
             Action::Refresh => self.reload(cx),
             Action::Trash => self.trash_selection(cx),
             Action::DeletePermanently => self.request_permanent_delete(window, cx),

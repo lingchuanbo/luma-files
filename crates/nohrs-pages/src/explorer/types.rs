@@ -8,6 +8,8 @@ pub enum SortKey {
     Size,
     Modified,
     Type,
+    /// The whole path, which sorts search results spread over folders.
+    Path,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

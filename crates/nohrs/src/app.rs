@@ -238,6 +238,9 @@ impl NohrsApp {
                     if background {
                         window.minimize_window();
                     }
+                    // The taskbar button exists by now; its jump list is the
+                    // three tasks this program offers outside the window.
+                    nohrs_pages::jumplist::install();
                     cx.new(|cx| Root::new(view, window, cx))
                 }
             });

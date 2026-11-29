@@ -131,6 +131,25 @@ pub fn render(
                 }
                 return;
             }
+            // The shelf panel owns the same keys while it is open.
+            if this.shelf_open() {
+                match key_lc.as_str() {
+                    "escape" => {
+                        this.close_shelf(window, cx);
+                        cx.stop_propagation();
+                    }
+                    "enter" => {
+                        this.open_selected_shelf_item(window, cx);
+                        cx.stop_propagation();
+                    }
+                    "delete" => {
+                        this.remove_selected_shelf_item(cx);
+                        cx.stop_propagation();
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // The command palette owns Escape and the arrows while it is open,
             // and nothing else: the field keeps the rest of the keys and runs
             // the selection from its own Enter event.
@@ -504,6 +523,7 @@ pub fn render(
         .children(menu::render(page, window, cx))
         .children(super::command_palette::render(page, window, cx))
         .children(super::recycle_bin::render(page, window, cx))
+        .children(super::shelf::render(page, window, cx))
         .children(self::dialogs::transfer_dialog(page, window, cx))
 }
 

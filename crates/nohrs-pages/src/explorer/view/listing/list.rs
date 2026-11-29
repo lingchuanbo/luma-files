@@ -284,6 +284,14 @@ fn render_header_row(
                     col_modified,
                     cx,
                 ))
+                .child(render_resizable_column_header(
+                    page,
+                    t!("Caminho"),
+                    SortKey::Path,
+                    4,
+                    page.col_path_width,
+                    cx,
+                ))
                 .child(div().w(px(col_action)).flex_shrink_0()),
         )
 }

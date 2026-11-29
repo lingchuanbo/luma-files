@@ -471,6 +471,20 @@ pub fn render(
                                 .text_ellipsis()
                                 .whitespace_nowrap()
                                 .child(format_date(&item.modified)),
+                        )
+                        .child(
+                            // The whole path, for search results spread over
+                            // folders and for copying out of the table.
+                            div()
+                                .w(px(page.col_path_width))
+                                .pl(px(CELL_INSET))
+                                .flex_shrink_0()
+                                .text_sm()
+                                .text_color(rgb(type_color.unwrap_or_else(theme::fg_secondary)))
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .child(item.path.clone()),
                         ),
                 ),
         )
