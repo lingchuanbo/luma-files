@@ -155,6 +155,8 @@ pub struct ExplorerPane {
     pub search_input: Entity<InputState>,
     /// Input and event subscription for the new-folder modal, while open.
     pub(crate) new_folder_dialog: Option<NewFolderDialogState>,
+    /// The command palette, while it is open over the listing.
+    pub(crate) command_palette: Option<super::command_palette::State>,
     /// State of the resizable split between listing and preview.
     pub resizable: Entity<ResizableState>,
     /// The listing's virtualized list entity, once initialized.
@@ -698,6 +700,7 @@ impl ExplorerPane {
             search_visible: false,
             search_input,
             new_folder_dialog: None,
+            command_palette: None,
             resizable,
             list: None,
             subs: Vec::new(),

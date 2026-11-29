@@ -321,11 +321,17 @@ struct OpReport {
     leftovers: Vec<Leftover>,
 }
 
+/// What a paste did, for its completion callback: the sources that failed (put
+/// back on a cut clipboard) and the entries that landed (recorded for undo).
+struct PasteOutcome {
+    failed: Vec<PathBuf>,
+    pairs: Vec<(PathBuf, PathBuf)>,
+}
+
 impl OpReport {
     fn failed(&mut self, message: String) {
         self.failures.push(message);
     }
-
     // Records whichever of the two an [`Applied`] turned out to be.
     fn applied(&mut self, applied: Applied) {
         if let Applied::WithLeftover(left) = applied {
@@ -859,6 +865,11 @@ impl ExplorerPane {
                 (report, trashed)
             },
             move |trashed, cx| {
+                if !trashed.is_empty() {
+                    super::undo::record(super::undo::Op::Recycled {
+                        paths: trashed.iter().map(PathBuf::from).collect(),
+                    });
+                }
                 if let Some(scan) = scan {
                     pane.update(cx, |pane, cx| {
                         pane.space_files_trashed(&trashed, &scan);
@@ -1151,6 +1162,12 @@ impl ExplorerPane {
         } else {
             "复制"
         };
+        // What undo has to record if any of it lands.
+        let undo_kind = if mode == ClipMode::Cut {
+            super::undo::TransferKind::Move
+        } else {
+            super::undo::TransferKind::Copy
+        };
         self.run_fs_op_with(
             total,
             label,
@@ -1160,6 +1177,7 @@ impl ExplorerPane {
                 let progress_ref = progress.as_deref();
                 let mut report = OpReport::default();
                 let mut failed = Vec::new();
+                let mut pairs: Vec<(PathBuf, PathBuf)> = Vec::new();
                 // The bar is measured in bytes; a Cancel here stops before a
                 // single file is written.
                 if let Some(progress) = progress_ref {
@@ -1170,7 +1188,9 @@ impl ExplorerPane {
                         .collect();
                     match ops::bytes_to_copy(&sources, Some(progress)) {
                         Ok(bytes) => progress.set_total(bytes),
-                        Err(_) => return (report, failed),
+                        Err(_) => {
+                            return (report, PasteOutcome { failed, pairs });
+                        }
                     }
                 }
                 for src in clear {
@@ -1200,7 +1220,10 @@ impl ExplorerPane {
                         }
                     };
                     match apply_to_free_name(mode, &src, &dst, progress_ref) {
-                        Ok(applied) => report.applied(applied),
+                        Ok(applied) => {
+                            report.applied(applied);
+                            pairs.push((src.clone(), dst.clone()));
+                        }
                         Err(error) => {
                             if !matches!(error, Error::Cancelled) {
                                 report.failed(format!("{}: {error}", src.display()));
@@ -1222,20 +1245,35 @@ impl ExplorerPane {
                     if let Some(progress) = progress_ref {
                         progress.set_detail(name.to_string_lossy().into_owned());
                     }
-                    let result = match resolution {
+                    let placed = match resolution {
                         // Filtered out above; kept for exhaustiveness without panicking.
                         ConflictResolution::Skip => continue,
-                        ConflictResolution::Rename => free_destination(&dest_dir, &name)
-                            .and_then(|dst| apply_to_free_name(mode, &src, &dst, progress_ref)),
-                        ConflictResolution::Overwrite => ops::destination_in(&dest_dir, &name)
-                            .and_then(|dst| overwrite_apply(mode, &src, &dst, progress_ref)),
+                        ConflictResolution::Rename => {
+                            free_destination(&dest_dir, &name).map(|dst| {
+                                let applied = apply_to_free_name(mode, &src, &dst, progress_ref);
+                                (applied, dst)
+                            })
+                        }
+                        ConflictResolution::Overwrite => {
+                            ops::destination_in(&dest_dir, &name).map(|dst| {
+                                let applied = overwrite_apply(mode, &src, &dst, progress_ref);
+                                (applied, dst)
+                            })
+                        }
                     };
-                    match result {
-                        Ok(applied) => report.applied(applied),
-                        Err(error) => {
+                    match placed {
+                        Ok((Ok(applied), dst)) => {
+                            report.applied(applied);
+                            pairs.push((src.clone(), dst));
+                        }
+                        Ok((Err(error), _)) => {
                             if !matches!(error, Error::Cancelled) {
                                 report.failed(format!("{}: {error}", src.display()));
                             }
+                            failed.push(src);
+                        }
+                        Err(error) => {
+                            report.failed(format!("{}: {error}", src.display()));
                             failed.push(src);
                         }
                     }
@@ -1243,12 +1281,18 @@ impl ExplorerPane {
                         progress.item_done();
                     }
                 }
-                (report, failed)
+                (report, PasteOutcome { failed, pairs })
             },
-            move |failed, cx| {
+            move |outcome, cx| {
                 if let Some(generation) = cut_generation {
-                    retain_failed_cut(failed, generation, cx);
+                    retain_failed_cut(outcome.failed, generation, cx);
                     ExplorerClipboard::end_cut(cx);
+                }
+                if !outcome.pairs.is_empty() {
+                    super::undo::record(super::undo::Op::Transferred {
+                        kind: undo_kind,
+                        pairs: outcome.pairs,
+                    });
                 }
             },
         );
@@ -1397,6 +1441,10 @@ impl ExplorerPane {
     ) {
         match renamed {
             Ok(renamed) => {
+                super::undo::record(super::undo::Op::Renamed {
+                    from: original_path.to_path_buf(),
+                    to: renamed.clone(),
+                });
                 // The selection is kept by path, so without this the refresh
                 // drops the row just renamed from it; Explorer keeps it
                 // selected.
@@ -1460,7 +1508,10 @@ impl ExplorerPane {
             }
         };
         match create_folder_path(&parent, &components) {
-            Ok(_path) => {
+            Ok(path) => {
+                super::undo::record(super::undo::Op::Created {
+                    paths: vec![path.clone()],
+                });
                 super::view::new_folder::FolderNameHistory::remember(components.join("\\"), cx);
                 let visible = parent.join(&components[0]);
                 self.reveal_after_listing = Some(visible.to_string_lossy().into_owned());

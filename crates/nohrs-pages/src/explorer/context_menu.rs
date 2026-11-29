@@ -94,10 +94,20 @@ enum Command {
     ExtractArchive,
     /// Whether the column header stays on top while the rows scroll.
     ColumnHeaderFixed,
+    /// Undo the last file operation (Ctrl+Z).
+    Undo,
+    /// Run the last undone operation again (Ctrl+Y).
+    Redo,
+    /// Put the selected files' MD5 on the clipboard.
+    HashMd5,
+    /// Put the selected files' SHA-1 on the clipboard.
+    HashSha1,
+    /// Put the selected files' SHA-256 on the clipboard.
+    HashSha256,
 }
 
 impl Command {
-    const ALL: [Command; 68] = [
+    const ALL: [Command; 73] = [
         Command::ViewList,
         Command::ViewGrid,
         Command::ViewTree,
@@ -166,6 +176,11 @@ impl Command {
         Command::CompressSelection7z,
         Command::ExtractArchive,
         Command::ColumnHeaderFixed,
+        Command::Undo,
+        Command::Redo,
+        Command::HashMd5,
+        Command::HashSha1,
+        Command::HashSha256,
     ];
 
     fn from_id(id: u32) -> Option<Self> {
@@ -762,6 +777,45 @@ fn more_entry() -> Entry {
         .with_shortcut("Shift+F10")
 }
 
+/// The "calculate hash" flyout: the three digests people check downloads with.
+fn hash_entry() -> Entry {
+    use super::hash::Algorithm;
+    let rows = [
+        (Command::HashMd5, Algorithm::Md5),
+        (Command::HashSha1, Algorithm::Sha1),
+        (Command::HashSha256, Algorithm::Sha256),
+    ]
+    .into_iter()
+    .map(|(command, algorithm)| Entry::command(command as u32, algorithm.label()))
+    .collect();
+    Entry::submenu(t!("Calcular hash"), rows).with_icon("icons/copy.svg")
+}
+
+/// Undo and redo at the top of a listing menu, as Explorer keeps them: named
+/// after what they would do, and greyed when the stack is empty.
+fn history_entries() -> Vec<Entry> {
+    let (undo, redo) = super::undo::labels();
+    let undo_label = match undo {
+        Some(kind) => tf!("Desfazer: {action}", action = super::undo::kind_label(kind)),
+        None => t!("Desfazer").to_string(),
+    };
+    let redo_label = match redo {
+        Some(kind) => tf!("Refazer: {action}", action = super::undo::kind_label(kind)),
+        None => t!("Refazer").to_string(),
+    };
+    vec![
+        Entry::command(Command::Undo as u32, &undo_label)
+            .with_icon("icons/arrow-left.svg")
+            .with_shortcut(keys_of(Action::Undo))
+            .enabled(undo.is_some()),
+        Entry::command(Command::Redo as u32, &redo_label)
+            .with_icon("icons/arrow-right.svg")
+            .with_shortcut(keys_of(Action::Redo))
+            .enabled(redo.is_some()),
+        Entry::Separator,
+    ]
+}
+
 /// What is known about the listing's selection when its menu is built.
 struct ItemMenuData {
     one_folder: bool,
@@ -926,10 +980,13 @@ impl ExplorerPane {
                     entry.path == paths[0] && super::archive::is_archive_file(&entry.path)
                 }),
         };
-        let mut entries = Vec::new();
+        let mut entries = history_entries();
         let mut previous = None;
         for row in menu_rows(surface, &self.context_menu_config) {
             if let Some(entry) = self.item_row_entry(row, &data) {
+                if row == MenuRow::MoreOptions {
+                    entries.push(hash_entry());
+                }
                 push_row(&mut entries, &mut previous, row, surface, entry);
             }
         }
@@ -1075,7 +1132,7 @@ impl ExplorerPane {
     /// new-folder rows, and how to open the folder itself.
     fn background_entries(&self, cx: &mut Context<Self>) -> Vec<Entry> {
         let surface = MenuSurface::Background;
-        let mut entries = Vec::new();
+        let mut entries = history_entries();
         let mut previous = None;
         for row in menu_rows(surface, &self.context_menu_config) {
             if let Some(entry) = self.background_row_entry(row, cx) {
@@ -2011,6 +2068,11 @@ impl ExplorerPane {
 
     fn run_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
+            Command::Undo => self.undo(cx),
+            Command::Redo => self.redo(cx),
+            Command::HashMd5 => self.copy_hashes(super::hash::Algorithm::Md5, cx),
+            Command::HashSha1 => self.copy_hashes(super::hash::Algorithm::Sha1, cx),
+            Command::HashSha256 => self.copy_hashes(super::hash::Algorithm::Sha256, cx),
             Command::OpenSelection => self.open_menu_selection(window, cx),
             Command::ViewList => self.set_view_mode(ViewMode::List, cx),
             Command::ViewGrid => self.set_view_mode(ViewMode::Grid, cx),
