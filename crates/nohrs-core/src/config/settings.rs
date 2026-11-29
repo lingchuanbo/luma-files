@@ -3140,11 +3140,7 @@ fn read_diagnostics_store(
 }
 
 /// Reads `[organize]`: the folder organizer's rules.
-fn read_organize(
-    table: &toml::Table,
-    organize: &mut Organize,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
+fn read_organize(table: &toml::Table, organize: &mut Organize, diagnostics: &mut Vec<Diagnostic>) {
     if let Some(value) = table.get("rules") {
         match value.as_array() {
             Some(rules) => {
@@ -3158,9 +3154,7 @@ fn read_organize(
                     }
                 }
             }
-            None => diagnostics.push(Diagnostic::warn(
-                "organize.rules is not an array; ignoring",
-            )),
+            None => diagnostics.push(Diagnostic::warn("organize.rules is not an array; ignoring")),
         }
     }
     warn_unknown_keys(table, &["rules"], "organize.", diagnostics);
@@ -4181,9 +4175,8 @@ mod tests {
         assert_eq!(Config::default().organize.rules, Vec::new());
 
         // A rule that is not a table is reported and the others still load.
-        let (config, diagnostics) = Config::from_toml_str(
-            "[organize]\nrules = [3, { into = \"X\" }]\n",
-        );
+        let (config, diagnostics) =
+            Config::from_toml_str("[organize]\nrules = [3, { into = \"X\" }]\n");
         assert_eq!(config.organize.rules.len(), 1, "{diagnostics:?}");
         assert_eq!(diagnostics.len(), 1);
     }
