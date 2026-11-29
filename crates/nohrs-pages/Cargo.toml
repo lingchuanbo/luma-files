@@ -51,6 +51,8 @@ sha2 = "0.10"
 md-5 = "0.10"
 sha1 = "0.10"
 pinyin = { version = "0.11", default-features = false, features = ["plain"] }
+sevenz-rust2 = "0.27.0"
+tar = "0.4.46"
 
 # Thumbnails come from the Shell's own extractor (`IShellItemImageFactory`), the
 # one Explorer uses: it covers images, video frames, PDFs and program icons in one

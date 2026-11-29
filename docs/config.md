@@ -52,6 +52,11 @@ default_sort = "name"      # "name" | "modified" | "size" | "kind"
 default_sort_descending = false  # true = Z→A, maior/mais novo primeiro
 show_hidden = false
 icon_pack = "default"
+# 额外的属性列：填一个 Windows Shell 属性名（canonical name），
+# 列表会为每一行读取该属性并显示；留空则不显示这一列。
+# 常用：System.DateCreated、System.DateAccessed、System.FileOwner、
+#       System.Video.FrameWidth、System.Author、System.Size
+property_column = ""
 file_type_colors = [
   { pattern = "*.webp;*.svg", color = "#ff8800" },
   { pattern = "README*", color = "#22aaff" },

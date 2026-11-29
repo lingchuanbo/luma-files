@@ -26,6 +26,7 @@ expression: parsed
             name_lines: 0,
             scroll_smoothness: 50,
             fixed_header: true,
+            property_column: "",
             list_row_height: Standard,
             zebra_rows: false,
             selection_outline: false,

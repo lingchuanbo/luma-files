@@ -485,7 +485,26 @@ pub fn render(
                                 .text_ellipsis()
                                 .whitespace_nowrap()
                                 .child(item.path.clone()),
-                        ),
+                        )
+                        .when(!page.property_column.is_empty(), |this| {
+                            this.child(
+                                div()
+                                    .w(px(crate::explorer::property_column::WIDTH))
+                                    .pl(px(CELL_INSET))
+                                    .flex_shrink_0()
+                                    .text_sm()
+                                    .text_color(rgb(type_color.unwrap_or_else(theme::fg_secondary)))
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .whitespace_nowrap()
+                                    .child(
+                                        page.property_values
+                                            .get(&item.path)
+                                            .cloned()
+                                            .unwrap_or_default(),
+                                    ),
+                            )
+                        }),
                 ),
         )
         .children(

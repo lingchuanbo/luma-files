@@ -37,6 +37,8 @@ mod pinyin;
 mod places;
 mod preview;
 pub(crate) mod preview_listing;
+/// One configurable column fed by the Windows Shell property system.
+pub(crate) mod property_column;
 mod quick_search;
 mod recent;
 pub(crate) mod recycle_bin;
