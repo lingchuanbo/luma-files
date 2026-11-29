@@ -2540,10 +2540,11 @@ impl SettingsPage {
             .reset(("ui", "folders_sort_by_name"), !ui.folders_sort_by_name, "false"),
             Row::hint(
                 "解压工具",
-                "解压到同名文件夹时使用的程序。HatchZip 随应用附带，zip、7z、rar、tar 和分卷都能解，tar.gz 一次解出；7-Zip 需要先安装，bz2、zst、cab、iso 仍由它来解。",
+                "解压到同名文件夹时使用的程序。内置引擎（Rust）直接解 zip、7z、tar、tar.gz，无需安装任何工具；rar、iso 等格式仍交给随附的 HatchZip（zip、7z、rar、tar、分卷）或已安装的 7-Zip。",
                 self.config_choice(
                     "archive-tool",
                     &[
+                        ("内置（Rust）", self.config.archive.tool == config::ArchiveTool::Builtin, "\"builtin\""),
                         ("HatchZip", self.config.archive.tool == config::ArchiveTool::HatchZip, "\"hatchzip\""),
                         ("7-Zip", self.config.archive.tool == config::ArchiveTool::SevenZip, "\"sevenzip\""),
                     ],
@@ -2551,7 +2552,7 @@ impl SettingsPage {
                     cx,
                 ),
             )
-            .reset(("archive", "tool"), self.config.archive.tool == config::ArchiveTool::HatchZip, "\"hatchzip\""),
+            .reset(("archive", "tool"), self.config.archive.tool == config::ArchiveTool::Builtin, "\"builtin\""),
         ]), Group::titled(t!("Estado dos arquivos"), vec![
             Row::hint(
                 t!("Mostrar estado de sincronização"),

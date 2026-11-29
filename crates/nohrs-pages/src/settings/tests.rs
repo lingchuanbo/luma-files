@@ -2,10 +2,10 @@ use super::*;
 use gpui::{AppContext, Modifiers, TestAppContext, VisualTestContext, point};
 
 #[gpui::test]
-fn archive_tool_starts_on_hatchzip_and_resets_to_it(cx: &mut TestAppContext) {
+fn archive_tool_starts_on_builtin_and_resets_to_it(cx: &mut TestAppContext) {
     let page = cx.new(SettingsPage::new);
     page.update(cx, |page, cx| {
-        assert_eq!(page.config.archive.tool, config::ArchiveTool::HatchZip);
+        assert_eq!(page.config.archive.tool, config::ArchiveTool::Builtin);
         let groups = page.files(cx);
         let row = groups
             .iter()
@@ -24,7 +24,7 @@ fn archive_tool_starts_on_hatchzip_and_resets_to_it(cx: &mut TestAppContext) {
             .find(|row| row.label == "解压工具")
             .expect("archive tool setting");
         assert!(matches!(&row.reset,
-            Some(Pick::Config("archive", "tool", value)) if value.as_ref() == "\"hatchzip\""
+            Some(Pick::Config("archive", "tool", value)) if value.as_ref() == "\"builtin\""
         ));
     });
 }

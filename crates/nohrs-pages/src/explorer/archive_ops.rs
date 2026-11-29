@@ -133,6 +133,37 @@ fn native_for(archive: &Path) -> Option<Native> {
     }
 }
 
+// The archives Rust can read itself, unpacked into a fresh folder beside the
+// archive: no tool, no install and no PATH, and the same code everywhere.
+fn unpack_native(
+    native: Native,
+    archive: &Path,
+    parent: &Path,
+    stem: &str,
+    progress: &TransferProgress,
+) -> Result<PathBuf, String> {
+    let target = unique_directory(parent, stem);
+    std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+    progress.set_detail(
+        archive
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+    );
+    let result = match native {
+        Native::Zip => extract_zip(archive, &target, progress),
+        Native::SevenZ => extract_seven_zip(archive, &target, progress),
+        Native::Tar => extract_tar(archive, &target, progress, false),
+        Native::TarGz => extract_tar(archive, &target, progress, true),
+    };
+    if let Err(error) = result {
+        let _ = std::fs::remove_dir_all(&target);
+        return Err(error);
+    }
+    Ok(target)
+}
+
 pub(crate) fn extract(
     archive: &str,
     tool: ArchiveTool,
@@ -148,29 +179,13 @@ pub(crate) fn extract(
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "解压内容".into());
-    // The archives Rust can read itself are unpacked here: no tool, no install
-    // and no PATH, and the same code on every machine.
-    if let Some(native) = native_for(archive) {
-        let target = unique_directory(parent, &stem);
-        std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
-        progress.set_detail(
-            archive
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
-        );
-        let result = match native {
-            Native::Zip => extract_zip(archive, &target, progress),
-            Native::SevenZ => extract_seven_zip(archive, &target, progress),
-            Native::Tar => extract_tar(archive, &target, progress, false),
-            Native::TarGz => extract_tar(archive, &target, progress, true),
-        };
-        if let Err(error) = result {
-            let _ = std::fs::remove_dir_all(&target);
-            return Err(error);
-        }
-        return Ok(target);
+    let native = native_for(archive);
+    // The built-in choice reads on its own; a format it cannot (rar, iso, …)
+    // falls through to whichever external tool is installed.
+    if tool == ArchiveTool::Builtin
+        && let Some(native) = native
+    {
+        return unpack_native(native, archive, parent, &stem, progress);
     }
     let hatchzip = hatchzip();
     let seven = super::preview_listing::seven_zip();
@@ -179,6 +194,7 @@ pub(crate) fn extract(
         tool,
         hatchzip.is_some(),
         seven.is_some(),
+        native.is_some(),
     )
     .ok_or_else(|| {
         format!(
@@ -196,6 +212,13 @@ pub(crate) fn extract(
             .into_owned(),
     );
     let result = match chosen {
+        Tool::Builtin => {
+            let _ = std::fs::remove_dir_all(&target);
+            match native {
+                Some(native) => return unpack_native(native, archive, parent, &stem, progress),
+                None => Err("内置解压不支持这个格式".to_string()),
+            }
+        }
         Tool::HatchZip => extract_with_hatchzip(
             hatchzip.as_deref().unwrap_or(Path::new("hatchzip.exe")),
             archive,
@@ -410,6 +433,7 @@ fn extract_tar(
 /// Which program unpacks an archive file of this name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tool {
+    Builtin,
     HatchZip,
     SevenZip,
 }
@@ -418,15 +442,28 @@ enum Tool {
 /// file and is installed, the other when only it can, and `None` when neither
 /// is there. HatchZip reads zip, 7z, rar and the tar family, plus split
 /// archives, but not the standalone compressed streams (`.gz`, `.xz`, `.bz2`,
-/// `.zst`) nor `.cab`/`.iso`, which stay with 7-Zip.
+/// `.zst`) nor `.cab`/`.iso`, which stay with 7-Zip. The built-in choice takes
+/// the formats Rust reads itself and otherwise falls back like HatchZip does.
 fn pick_tool(
     name: &str,
     configured: ArchiveTool,
     hatchzip_available: bool,
     seven_zip_available: bool,
+    native: bool,
 ) -> Option<Tool> {
     let hatchzip_fits = hatchzip_available && hatchzip_reads(name);
     match configured {
+        ArchiveTool::Builtin => {
+            if native {
+                Some(Tool::Builtin)
+            } else if hatchzip_fits {
+                Some(Tool::HatchZip)
+            } else if seven_zip_available {
+                Some(Tool::SevenZip)
+            } else {
+                None
+            }
+        }
         ArchiveTool::HatchZip => {
             if hatchzip_fits {
                 Some(Tool::HatchZip)
@@ -983,32 +1020,66 @@ mod tests {
     fn the_configured_tool_wins_and_the_other_fills_in() {
         // Both installed: the configured one.
         assert_eq!(
-            pick_tool("a.zip", ArchiveTool::HatchZip, true, true),
+            pick_tool("a.zip", ArchiveTool::HatchZip, true, true, false),
             Some(Tool::HatchZip)
         );
         assert_eq!(
-            pick_tool("a.zip", ArchiveTool::SevenZip, true, true),
+            pick_tool("a.zip", ArchiveTool::SevenZip, true, true, false),
             Some(Tool::SevenZip)
         );
         // A format only 7-Zip reads goes to it whatever the setting says.
         assert_eq!(
-            pick_tool("a.iso", ArchiveTool::HatchZip, true, true),
+            pick_tool("a.iso", ArchiveTool::HatchZip, true, true, false),
             Some(Tool::SevenZip)
         );
         // The configured tool is missing: the other one, where it can read
         // the file.
         assert_eq!(
-            pick_tool("a.7z", ArchiveTool::SevenZip, true, false),
+            pick_tool("a.7z", ArchiveTool::SevenZip, true, false, false),
             Some(Tool::HatchZip)
         );
         assert_eq!(
-            pick_tool("a.zip", ArchiveTool::HatchZip, false, true),
+            pick_tool("a.zip", ArchiveTool::HatchZip, false, true, false),
             Some(Tool::SevenZip)
         );
         // Nothing that can read it: an error the caller reports.
-        assert_eq!(pick_tool("a.iso", ArchiveTool::HatchZip, true, false), None);
         assert_eq!(
-            pick_tool("a.zip", ArchiveTool::HatchZip, false, false),
+            pick_tool("a.iso", ArchiveTool::HatchZip, true, false, false),
+            None
+        );
+        assert_eq!(
+            pick_tool("a.zip", ArchiveTool::HatchZip, false, false, false),
+            None
+        );
+    }
+
+    #[test]
+    fn builtin_reads_what_rust_reads_and_falls_back_for_the_rest() {
+        // A format Rust reads itself: the built-in decoder, no tool needed.
+        assert_eq!(
+            pick_tool("a.zip", ArchiveTool::Builtin, true, true, true),
+            Some(Tool::Builtin)
+        );
+        assert_eq!(
+            pick_tool("a.7z", ArchiveTool::Builtin, false, false, true),
+            Some(Tool::Builtin)
+        );
+        // One it cannot: HatchZip when present, 7-Zip otherwise, nothing when
+        // neither is there.
+        assert_eq!(
+            pick_tool("a.rar", ArchiveTool::Builtin, true, true, false),
+            Some(Tool::HatchZip)
+        );
+        assert_eq!(
+            pick_tool("a.iso", ArchiveTool::Builtin, true, true, false),
+            Some(Tool::SevenZip)
+        );
+        assert_eq!(
+            pick_tool("a.rar", ArchiveTool::Builtin, false, true, false),
+            Some(Tool::SevenZip)
+        );
+        assert_eq!(
+            pick_tool("a.rar", ArchiveTool::Builtin, false, false, false),
             None
         );
     }
