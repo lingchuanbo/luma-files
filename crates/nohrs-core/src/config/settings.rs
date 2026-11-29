@@ -325,6 +325,9 @@ pub struct Ui {
     /// Whether the column headings stay on top of the listing while its rows
     /// scroll.
     pub fixed_header: bool,
+    /// A canonical Shell property (`System.DateCreated`,
+    /// `System.Video.FrameWidth`, …) shown as one extra column; empty hides it.
+    pub property_column: String,
     /// How tall a row of the Details list is.
     pub list_row_height: ListRowHeight,
     /// Whether alternating rows of the Details list get a faint background.
@@ -464,6 +467,7 @@ impl Default for Ui {
             name_lines: 0,
             scroll_smoothness: 50,
             fixed_header: true,
+            property_column: String::new(),
             list_row_height: ListRowHeight::Standard,
             zebra_rows: false,
             selection_outline: false,
@@ -1749,6 +1753,7 @@ impl Config {
              close_to_tray = false   # closing the window keeps LumaFiles in the tray\n\
              tray_icon = \"always\"      # \"always\" | \"background\" | \"never\"\n\
              fixed_header = true             # the column headings stay on top while the list scrolls\n\
+             property_column = \"\"           # one Shell property as an extra column, e.g. \"System.DateCreated\"; empty = none\n\
              list_row_height = \"standard\"   # Details rows: \"compact\" | \"standard\" | \"relaxed\"\n\
              zebra_rows = false              # alternating backgrounds in Details\n\
              selection_outline = false       # an accent outline around the selected rows\n\
@@ -2173,6 +2178,15 @@ fn read_ui(table: &toml::Table, ui: &mut Ui, diagnostics: &mut Vec<Diagnostic>) 
             ))),
         }
     }
+    if let Some(value) = table.get("property_column") {
+        match value.as_str().map(str::trim) {
+            Some(column) => ui.property_column = column.to_string(),
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid ui.property_column {value}; using {:?}",
+                ui.property_column
+            ))),
+        }
+    }
     if let Some(value) = table.get("list_row_height") {
         match value.as_str().and_then(ListRowHeight::parse) {
             Some(height) => ui.list_row_height = height,
@@ -2419,6 +2433,7 @@ fn read_ui(table: &toml::Table, ui: &mut Ui, diagnostics: &mut Vec<Diagnostic>) 
             "name_lines",
             "scroll_smoothness",
             "fixed_header",
+            "property_column",
             "list_row_height",
             "zebra_rows",
             "selection_outline",
@@ -4129,6 +4144,27 @@ mod tests {
             Compact::default().hide_delay_ms
         );
         assert_eq!(diagnostics.len(), 2);
+    }
+
+    #[test]
+    fn ui_reads_a_shell_property_column() {
+        let toml = r#"
+            [ui]
+            property_column = "System.DateCreated"
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.ui.property_column, "System.DateCreated");
+        assert_eq!(Config::default().ui.property_column, "");
+
+        let (config, diagnostics) = Config::from_toml_str(
+            r#"
+            [ui]
+            property_column = 3
+        "#,
+        );
+        assert_eq!(config.ui.property_column, "");
+        assert_eq!(diagnostics.len(), 1);
     }
 
     #[test]
