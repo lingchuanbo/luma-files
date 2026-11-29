@@ -4247,3 +4247,46 @@ async fn right_double_click_goes_up_a_folder(cx: &mut TestAppContext) {
         })
         .unwrap();
 }
+
+#[gpui::test]
+async fn space_quick_look_stays_open_in_a_single_pane(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "A").unwrap();
+    let folder = dir.path().to_string_lossy().into_owned();
+    let window = new_explorer_page(cx);
+    let page = window.root(cx).expect("the window has its page");
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    page.update_in(&mut cx, |page, window, cx| {
+        page.open_path(folder, None, window, cx);
+    });
+    cx.run_until_parked();
+    let pane = page.read_with(&cx, |page, _| page.pane(0));
+    pane.update(&mut cx, |pane, _| pane.select_single(0));
+    cx.run_until_parked();
+
+    // A pane with no sibling is told so on every frame. That must not be taken
+    // for the split going away: it would close the quick look in the frame
+    // after Space opened it, and the card would never show.
+    cx.simulate_keystrokes("space");
+    cx.run_until_parked();
+    pane.read_with(&cx, |pane, _| {
+        assert!(
+            pane.quick_look,
+            "Space keeps the quick look open in a single pane"
+        );
+    });
+    let card = cx
+        .debug_bounds("quick-look-card")
+        .expect("the quick look card is drawn over the pane");
+    assert!(
+        card.size.width > px(100.0) && card.size.height > px(100.0),
+        "the card shows the preview, not a sliver: {card:?}"
+    );
+
+    // Space again puts it away.
+    cx.simulate_keystrokes("space");
+    cx.run_until_parked();
+    pane.read_with(&cx, |pane, _| {
+        assert!(!pane.quick_look, "Space closes the quick look again");
+    });
+}

@@ -175,6 +175,7 @@ pub fn render_quick_look(
     Some(
         div()
             .id("quick-look")
+            .debug_selector(|| "quick-look".to_string())
             .absolute()
             .inset_0()
             .bg(hsla(0.0, 0.0, 0.0, 0.5))
@@ -186,6 +187,7 @@ pub fn render_quick_look(
             .child(
                 div()
                     .id("quick-look-card")
+                    .debug_selector(|| "quick-look-card".to_string())
                     .absolute()
                     .top(px(inset_y))
                     .bottom(px(inset_y))
