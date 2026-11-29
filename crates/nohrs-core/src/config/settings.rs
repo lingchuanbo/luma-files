@@ -202,11 +202,11 @@ pub struct Archive {
 
 impl Default for Archive {
     fn default() -> Self {
-        // HatchZip ships beside the program and reads every format the
-        // explorer opens in one pass, so it works on a machine with nothing
-        // installed; 7-Zip stays the choice for an existing install.
+        // Built in: zip, 7z and the tar family are unpacked by the program
+        // itself, with no tool to install. A format it cannot read (rar, iso,
+        // …) falls back to HatchZip or 7-Zip when one of them is there.
         Self {
-            tool: ArchiveTool::HatchZip,
+            tool: ArchiveTool::Builtin,
         }
     }
 }
@@ -215,8 +215,11 @@ impl Default for Archive {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ArchiveTool {
-    /// The HatchZip bundled in `tools\HatchZip`.
+    /// Unpacked by the program itself (Rust); external tools stay the fallback
+    /// for the formats it cannot read.
     #[default]
+    Builtin,
+    /// The HatchZip bundled in `tools\HatchZip`.
     HatchZip,
     /// The 7-Zip installed on the machine.
     SevenZip,
@@ -226,6 +229,7 @@ impl ArchiveTool {
     /// The setting's name in the config file.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Builtin => "builtin",
             Self::HatchZip => "hatchzip",
             Self::SevenZip => "sevenzip",
         }
@@ -234,6 +238,7 @@ impl ArchiveTool {
     /// Reads an `archive.tool` value.
     pub fn parse(value: &str) -> Option<Self> {
         match value.trim() {
+            "builtin" => Some(Self::Builtin),
             "hatchzip" => Some(Self::HatchZip),
             "sevenzip" => Some(Self::SevenZip),
             _ => None,
@@ -1853,12 +1858,13 @@ impl Config {
              bands_gb = [10, 5, 1]\n\
              colors = [\"#ef4444\", \"#f97316\", \"#fb923c\", \"#22c55e\"]\n\
              \n\
-             # Unpacking an archive (\"瑙ｅ帇鍒板悓鍚嶆枃浠跺す\"): the bundled HatchZip\n\
-             # (tools\\HatchZip) reads zip, 7z, rar and the tar family in one\n\
-             # pass; \"sevenzip\" is the installed 7-Zip. Whichever is missing\n\
-             # falls back to the other, and bz2/zst/cab/iso always take 7-Zip.\n\
+             # Unpacking an archive (\"解压到同名文件夹\"): \"builtin\" unpacks zip, 7z\n\
+             # and the tar family in the program itself, no tool needed; the\n\
+             # formats it cannot read fall back to HatchZip (tools\\HatchZip,\n\
+             # zip/7z/rar/tar/split) or to an installed 7-Zip (\"sevenzip\",\n\
+             # which also reads bz2/zst/cab/iso).\n\
              [archive]\n\
-             tool = \"hatchzip\"   # \"hatchzip\" | \"sevenzip\"\n\
+             tool = \"builtin\"   # \"builtin\" | \"hatchzip\" | \"sevenzip\"\n\
              \n\
              # The right-click menus: preset = \"full\" | \"standard\" | \"slim\" |\n\
              # \"custom\", and per surface the hidden rows and their order. Row\n\
@@ -4049,19 +4055,23 @@ mod tests {
     }
 
     #[test]
-    fn archive_tool_defaults_to_hatchzip_and_reads_both_spellings() {
-        assert_eq!(ArchiveTool::default(), ArchiveTool::HatchZip);
-        assert_eq!(Config::default().archive.tool, ArchiveTool::HatchZip);
+    fn archive_tool_defaults_to_builtin_and_reads_every_spelling() {
+        assert_eq!(ArchiveTool::default(), ArchiveTool::Builtin);
+        assert_eq!(Config::default().archive.tool, ArchiveTool::Builtin);
         let (config, diagnostics) = Config::from_toml_str("[archive]\ntool = \"sevenzip\"\n");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(config.archive.tool, ArchiveTool::SevenZip);
-        let (config, diagnostics) = Config::from_toml_str("[archive]\ntool = \"7z\"\n");
+        let (config, diagnostics) = Config::from_toml_str("[archive]\ntool = \"hatchzip\"\n");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(config.archive.tool, ArchiveTool::HatchZip);
+        let (config, diagnostics) = Config::from_toml_str("[archive]\ntool = \"7z\"\n");
+        assert_eq!(config.archive.tool, ArchiveTool::Builtin);
         assert!(
             diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.message.contains("archive.tool"))
         );
+        assert_eq!(ArchiveTool::parse("builtin"), Some(ArchiveTool::Builtin));
         assert_eq!(ArchiveTool::parse("hatchzip"), Some(ArchiveTool::HatchZip));
         assert_eq!(ArchiveTool::parse("sevenzip"), Some(ArchiveTool::SevenZip));
         assert_eq!(ArchiveTool::parse("winrar"), None);

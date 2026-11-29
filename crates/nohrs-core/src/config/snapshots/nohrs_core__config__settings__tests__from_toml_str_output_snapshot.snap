@@ -159,7 +159,7 @@ expression: parsed
             ],
         },
         archive: Archive {
-            tool: HatchZip,
+            tool: Builtin,
         },
         context_menu: ContextMenu {
             preset: Full,

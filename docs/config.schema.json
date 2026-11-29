@@ -5,7 +5,7 @@
       "properties": {
         "tool": {
           "$ref": "#/$defs/ArchiveTool",
-          "default": "hatchzip",
+          "default": "builtin",
           "description": "The program that unpacks an archive."
         }
       },
@@ -14,6 +14,11 @@
     "ArchiveTool": {
       "description": "The program that unpacks an archive.",
       "oneOf": [
+        {
+          "const": "builtin",
+          "description": "Unpacked by the program itself (Rust); external tools stay the fallback\nfor the formats it cannot read.",
+          "type": "string"
+        },
         {
           "const": "hatchzip",
           "description": "The HatchZip bundled in `tools\\HatchZip`.",
@@ -1161,7 +1166,7 @@
     "archive": {
       "$ref": "#/$defs/Archive",
       "default": {
-        "tool": "hatchzip"
+        "tool": "builtin"
       },
       "description": "Unpacking archives."
     },
