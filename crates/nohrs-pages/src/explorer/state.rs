@@ -161,6 +161,8 @@ pub struct ExplorerPane {
     pub(crate) recycle_bin: Option<super::recycle_bin::State>,
     /// The shelf panel, while it is open over the listing.
     pub(crate) shelf: Option<super::shelf::State>,
+    /// The organizer preview, while it is open over the listing.
+    pub(crate) organize: Option<super::organize::State>,
     /// State of the resizable split between listing and preview.
     pub resizable: Entity<ResizableState>,
     /// The listing's virtualized list entity, once initialized.
@@ -467,6 +469,8 @@ pub struct ExplorerPane {
     pub(crate) space_map_style: config::SpaceMap,
     /// The program that unpacks archives (`[archive]` in the config).
     pub(crate) archive_tool: config::ArchiveTool,
+    /// The `[organize]` rules the organizer preview applies.
+    pub(crate) organize_rules: Vec<config::OrganizeRule>,
     /// Total Commander's executable for the context menu (`[explorer]` in the
     /// config): empty = look it up where it usually is installed.
     pub(crate) total_commander: String,
@@ -717,6 +721,7 @@ impl ExplorerPane {
             command_palette: None,
             recycle_bin: None,
             shelf: None,
+            organize: None,
             resizable,
             list: None,
             subs: Vec::new(),
@@ -846,6 +851,7 @@ impl ExplorerPane {
             space: None,
             space_map_style: config::SpaceMap::default(),
             archive_tool: config::ArchiveTool::default(),
+            organize_rules: Vec::new(),
             total_commander: String::new(),
             copy_speed_limit_kib: 0,
             context_menu_config: config::ContextMenu::default(),
@@ -1744,6 +1750,15 @@ impl ExplorerPane {
     pub fn apply_config_archive(&mut self, archive: &config::Archive, cx: &mut Context<Self>) {
         if self.archive_tool != archive.tool {
             self.archive_tool = archive.tool;
+            cx.notify();
+        }
+    }
+
+    /// Applies the `[organize]` config section: the rules the organizer preview
+    /// uses when it opens next.
+    pub fn apply_config_organize(&mut self, organize: &config::Organize, cx: &mut Context<Self>) {
+        if self.organize_rules != organize.rules {
+            self.organize_rules = organize.rules.clone();
             cx.notify();
         }
     }

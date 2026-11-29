@@ -933,6 +933,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Aplicar",
+        [
+            "Appliquer",
+            "Anwenden",
+            "Applica",
+            "Применить",
+            "適用",
+            "应用",
+        ],
+    ),
+    (
         "Aplicar a todos os conflitos restantes (mais {remaining})",
         [
             "Appliquer à tous les conflits restants ({remaining} de plus)",
@@ -5091,6 +5102,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Rien", "Nichts", "Niente", "Ничего", "なし", "不操作"],
     ),
     (
+        "Nada a mover nesta pasta.",
+        [
+            "Rien à déplacer dans ce dossier.",
+            "In diesem Ordner gibt es nichts zu verschieben.",
+            "Niente da spostare in questa cartella.",
+            "В этой папке нечего перемещать.",
+            "このフォルダーに移動する項目はありません。",
+            "此文件夹中没有要移动的项。",
+        ],
+    ),
+    (
         "Nada para desfazer.",
         [
             "Rien à annuler.",
@@ -5236,6 +5258,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Пока не было посещённых папок",
             "まだフォルダーを開いていません",
             "还没有访问过文件夹",
+        ],
+    ),
+    (
+        "Nenhuma regra configurada: defina [organize] rules no config.toml.",
+        [
+            "Aucune règle configurée : définissez [organize] rules dans config.toml.",
+            "Keine Regeln eingerichtet: [organize] rules in config.toml setzen.",
+            "Nessuna regola configurata: imposta [organize] rules in config.toml.",
+            "Правила не настроены: задайте [organize] rules в config.toml.",
+            "ルールがありません。config.toml の [organize] rules を設定してください。",
+            "未配置规则：请在 config.toml 中设置 [organize] rules。",
         ],
     ),
     (
@@ -5748,6 +5781,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось изменить реестр: {error}",
             "レジストリを変更できませんでした: {error}",
             "无法更改注册表：{error}",
+        ],
+    ),
+    (
+        "Não foi possível organizar: {error}",
+        [
+            "Impossible d'organiser : {error}",
+            "Konnte nicht organisieren: {error}",
+            "Impossibile organizzare: {error}",
+            "Не удалось упорядочить: {error}",
+            "整理できませんでした: {error}",
+            "无法整理：{error}",
         ],
     ),
     (
@@ -6351,6 +6395,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Сортировка по умолчанию",
             "既定の並べ替え",
             "默认排序",
+        ],
+    ),
+    (
+        "Organizado: {n} itens",
+        [
+            "Organisé : {n} éléments",
+            "Organisiert: {n} Elemente",
+            "Organizzato: {n} elementi",
+            "Упорядочено: {n}",
+            "{n} 件を整理しました",
+            "已整理 {n} 项",
+        ],
+    ),
+    (
+        "Organizar a pasta",
+        [
+            "Organiser le dossier",
+            "Ordner organisieren",
+            "Organizza la cartella",
+            "Упорядочить папку",
+            "フォルダーを整理",
+            "整理文件夹",
         ],
     ),
     (
@@ -9291,6 +9357,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Вырезано элементов: {n}",
             "{n} 個の項目を切り取りました",
             "已剪切 {n} 个项目",
+        ],
+    ),
+    (
+        "{n} itens serão movidos",
+        [
+            "{n} éléments seront déplacés",
+            "{n} Elemente werden verschoben",
+            "{n} elementi verranno spostati",
+            "Будет перемещено элементов: {n}",
+            "{n} 件を移動します",
+            "将移动 {n} 项",
         ],
     ),
     (

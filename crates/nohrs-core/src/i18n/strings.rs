@@ -313,6 +313,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Apagado", "Deleted", "Eliminado"),
     ("Aparência", "Appearance", "Apariencia"),
     ("Aperte as teclas…", "Press the keys…", "Pulsa las teclas…"),
+    ("Aplicar", "Apply", "Aplicar"),
     (
         "Aplicar a todos os conflitos restantes (mais {remaining})",
         "Apply to all remaining conflicts ({remaining} more)",
@@ -1572,6 +1573,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Na hora", "Instantly", "Al instante"),
     ("Nada", "Nothing", "Nada"),
     (
+        "Nada a mover nesta pasta.",
+        "Nothing to move in this folder.",
+        "Nada que mover en esta carpeta.",
+    ),
+    (
         "Nada para desfazer.",
         "Nothing to undo.",
         "Nada que deshacer.",
@@ -1637,6 +1643,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Nenhuma pasta visitada ainda",
         "No folder visited yet",
         "Ninguna carpeta visitada todavía",
+    ),
+    (
+        "Nenhuma regra configurada: defina [organize] rules no config.toml.",
+        "No rules configured: set [organize] rules in config.toml.",
+        "No hay reglas configuradas: define [organize] rules en config.toml.",
     ),
     (
         "Nenhuma unidade fixa encontrada.",
@@ -1834,6 +1845,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível mudar o registro: {error}",
         "Could not change the registry: {error}",
         "No se pudo cambiar el registro: {error}",
+    ),
+    (
+        "Não foi possível organizar: {error}",
+        "Could not organize: {error}",
+        "No se pudo organizar: {error}",
     ),
     (
         "Não foi possível pedir a reconstrução do índice:",
@@ -2072,6 +2088,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Ordenar por nome", "Sort by name", "Ordenar por nombre"),
     ("Ordenar por tamanho", "Sort by size", "Ordenar por tamaño"),
     ("Ordenação padrão", "Default sort", "Orden predeterminado"),
+    (
+        "Organizado: {n} itens",
+        "Organized: {n} items",
+        "Organizado: {n} elementos",
+    ),
+    (
+        "Organizar a pasta",
+        "Organize the folder",
+        "Organizar la carpeta",
+    ),
     (
         "Os itens selecionados ganham uma borda na cor de destaque, além do fundo.",
         "The selected items get a border in the accent colour, in addition to the background.",
@@ -2959,6 +2985,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "{n} itens recortados",
         "{n} items cut",
         "{n} elementos cortados",
+    ),
+    (
+        "{n} itens serão movidos",
+        "{n} items will be moved",
+        "Se moverán {n} elementos",
     ),
     (
         "{n} itens, atualizado {ago}",

@@ -29,6 +29,8 @@ mod media;
 mod model3d;
 mod navigation;
 pub(crate) mod network;
+/// One configurable column fed by the Windows Shell property system.
+pub(crate) mod organize;
 mod page;
 mod path_edit;
 mod pdf;
@@ -37,7 +39,6 @@ mod pinyin;
 mod places;
 mod preview;
 pub(crate) mod preview_listing;
-/// One configurable column fed by the Windows Shell property system.
 pub(crate) mod property_column;
 mod quick_search;
 mod recent;

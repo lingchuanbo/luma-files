@@ -945,6 +945,17 @@
     "ru": "Нажмите клавиши…",
     "zh": "请按下按键…"
   },
+  "Aplicar": {
+    "de": "Anwenden",
+    "en": "Apply",
+    "es": "Aplicar",
+    "fr": "Appliquer",
+    "it": "Applica",
+    "ja": "適用",
+    "pt": "Aplicar",
+    "ru": "Применить",
+    "zh": "应用"
+  },
   "Aplicar a todos os conflitos restantes (mais {remaining})": {
     "de": "Auf alle restlichen Konflikte anwenden ({remaining} weitere)",
     "en": "Apply to all remaining conflicts ({remaining} more)",
@@ -5455,6 +5466,17 @@
     "ru": "Ничего",
     "zh": "不操作"
   },
+  "Nada a mover nesta pasta.": {
+    "de": "In diesem Ordner gibt es nichts zu verschieben.",
+    "en": "Nothing to move in this folder.",
+    "es": "Nada que mover en esta carpeta.",
+    "fr": "Rien à déplacer dans ce dossier.",
+    "it": "Niente da spostare in questa cartella.",
+    "ja": "このフォルダーに移動する項目はありません。",
+    "pt": "Nada a mover nesta pasta.",
+    "ru": "В этой папке нечего перемещать.",
+    "zh": "此文件夹中没有要移动的项。"
+  },
   "Nada para desfazer.": {
     "de": "Nichts rückgängig zu machen.",
     "en": "Nothing to undo.",
@@ -5619,6 +5641,17 @@
     "pt": "Nenhuma pasta visitada ainda",
     "ru": "Пока не было посещённых папок",
     "zh": "还没有访问过文件夹"
+  },
+  "Nenhuma regra configurada: defina [organize] rules no config.toml.": {
+    "de": "Keine Regeln eingerichtet: [organize] rules in config.toml setzen.",
+    "en": "No rules configured: set [organize] rules in config.toml.",
+    "es": "No hay reglas configuradas: define [organize] rules en config.toml.",
+    "fr": "Aucune règle configurée : définissez [organize] rules dans config.toml.",
+    "it": "Nessuna regola configurata: imposta [organize] rules in config.toml.",
+    "ja": "ルールがありません。config.toml の [organize] rules を設定してください。",
+    "pt": "Nenhuma regra configurada: defina [organize] rules no config.toml.",
+    "ru": "Правила не настроены: задайте [organize] rules в config.toml.",
+    "zh": "未配置规则：请在 config.toml 中设置 [organize] rules。"
   },
   "Nenhuma unidade fixa encontrada.": {
     "de": "Kein festes Laufwerk gefunden.",
@@ -6158,6 +6191,17 @@
     "pt": "Não foi possível mudar o registro: {error}",
     "ru": "Не удалось изменить реестр: {error}",
     "zh": "无法更改注册表：{error}"
+  },
+  "Não foi possível organizar: {error}": {
+    "de": "Konnte nicht organisieren: {error}",
+    "en": "Could not organize: {error}",
+    "es": "No se pudo organizar: {error}",
+    "fr": "Impossible d'organiser : {error}",
+    "it": "Impossibile organizzare: {error}",
+    "ja": "整理できませんでした: {error}",
+    "pt": "Não foi possível organizar: {error}",
+    "ru": "Не удалось упорядочить: {error}",
+    "zh": "无法整理：{error}"
   },
   "Não foi possível pedir a reconstrução do índice:": {
     "de": "Der Neuaufbau des Index konnte nicht angefordert werden:",
@@ -6785,6 +6829,28 @@
     "pt": "Ordenação padrão",
     "ru": "Сортировка по умолчанию",
     "zh": "默认排序"
+  },
+  "Organizado: {n} itens": {
+    "de": "Organisiert: {n} Elemente",
+    "en": "Organized: {n} items",
+    "es": "Organizado: {n} elementos",
+    "fr": "Organisé : {n} éléments",
+    "it": "Organizzato: {n} elementi",
+    "ja": "{n} 件を整理しました",
+    "pt": "Organizado: {n} itens",
+    "ru": "Упорядочено: {n}",
+    "zh": "已整理 {n} 项"
+  },
+  "Organizar a pasta": {
+    "de": "Ordner organisieren",
+    "en": "Organize the folder",
+    "es": "Organizar la carpeta",
+    "fr": "Organiser le dossier",
+    "it": "Organizza la cartella",
+    "ja": "フォルダーを整理",
+    "pt": "Organizar a pasta",
+    "ru": "Упорядочить папку",
+    "zh": "整理文件夹"
   },
   "Os itens selecionados ganham uma borda na cor de destaque, além do fundo.": {
     "de": "Die ausgewählten Elemente erhalten zusätzlich zum Hintergrund einen Rahmen in der Akzentfarbe.",
@@ -9953,6 +10019,17 @@
     "pt": "{n} itens recortados",
     "ru": "Вырезано элементов: {n}",
     "zh": "已剪切 {n} 个项目"
+  },
+  "{n} itens serão movidos": {
+    "de": "{n} Elemente werden verschoben",
+    "en": "{n} items will be moved",
+    "es": "Se moverán {n} elementos",
+    "fr": "{n} éléments seront déplacés",
+    "it": "{n} elementi verranno spostati",
+    "ja": "{n} 件を移動します",
+    "pt": "{n} itens serão movidos",
+    "ru": "Будет перемещено элементов: {n}",
+    "zh": "将移动 {n} 项"
   },
   "{n} itens, atualizado {ago}": {
     "de": "{n} Elemente, aktualisiert {ago}",
