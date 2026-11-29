@@ -51,13 +51,22 @@ fn item_menu_is_ready_synchronously_without_a_shell_session(cx: &mut TestAppCont
                 .expect("menu ready without pumping tasks");
             assert!(menu.session.is_none());
             assert_eq!(4, menu.quick.len());
+            let ids: Vec<u32> = menu.items.iter().map(|item| item.id).collect();
+            let labels: Vec<String> = menu
+                .items
+                .iter()
+                .map(|item| format!("{}({})", item.label, item.id))
+                .collect();
             for command in [
                 Command::OpenSelection,
                 Command::BatchRename,
                 Command::SpaceMapSelection,
                 Command::MoreOptions,
             ] {
-                assert!(menu.items.iter().any(|item| item.id == command as u32));
+                assert!(
+                    ids.contains(&(command as u32)),
+                    "{command:?} missing; the menu holds {labels:?}"
+                );
             }
             let MenuPurpose::Listing {
                 target: Target::Items(paths),
@@ -202,8 +211,10 @@ fn a_file_menu_offers_choose_how_to_open_and_no_new_tab(cx: &mut TestAppContext)
             pane.open_context_menu(Some(0), false, window, cx);
             let menu = pane.context_menu.as_ref().expect("menu ready");
 
-            let new_tab = item(menu, Command::OpenInNewTab).expect("the row is drawn");
-            assert!(!new_tab.enabled, "a file has no folder to open in a tab");
+            assert!(
+                item(menu, Command::OpenInNewTab).is_none(),
+                "a file has no folder to open in a tab"
+            );
             assert!(item(menu, Command::Properties).is_some_and(|row| row.enabled));
 
             let open_with = submenu(menu, t!("Abrir com")).expect("open-with flyout");
@@ -217,6 +228,90 @@ fn a_file_menu_offers_choose_how_to_open_and_no_new_tab(cx: &mut TestAppContext)
             let compress = submenu(menu, t!("Comprimir")).expect("compress flyout");
             let ids: Vec<u32> = children(compress).iter().map(|item| item.id).collect();
             assert_eq!(vec![Command::CompressSelection7z as u32], ids);
+        })
+        .unwrap();
+}
+
+// The row lists are read from `[context_menu]`: hidden rows leave the menu,
+// the configured order is kept, and a preset hides what it names.
+#[test]
+fn menu_rows_follow_the_configured_hidden_rows_and_order() {
+    let defaults = menu_rows(MenuSurface::Folder, &config::ContextMenu::default());
+    assert_eq!(defaults.first(), Some(&MenuRow::Open));
+    assert_eq!(defaults.last(), Some(&MenuRow::MoreOptions));
+    assert!(defaults.contains(&MenuRow::Compress));
+
+    let menu = config::ContextMenu {
+        hidden_folders: vec!["batch_rename".to_string(), "space_map".to_string()],
+        order_folders: vec![
+            "copy_path".to_string(),
+            "open".to_string(),
+            "more_options".to_string(),
+        ],
+        ..config::ContextMenu::default()
+    };
+    let rows = menu_rows(MenuSurface::Folder, &menu);
+    assert!(!rows.contains(&MenuRow::BatchRename), "hidden row left out");
+    assert!(!rows.contains(&MenuRow::SpaceMap), "hidden row left out");
+    assert_eq!(rows.first(), Some(&MenuRow::Open), "open stays first");
+    assert_eq!(
+        rows.get(1),
+        Some(&MenuRow::CopyPath),
+        "the configured order is kept after the fixed row"
+    );
+    assert_eq!(rows.last(), Some(&MenuRow::MoreOptions));
+    // Rows the saved order leaves out come back after it.
+    assert!(rows.contains(&MenuRow::Compress));
+    assert!(rows.contains(&MenuRow::OpenWith));
+
+    // A fixed row cannot be hidden: the menu always keeps its way out.
+    let menu = config::ContextMenu {
+        hidden_files: vec!["open".to_string(), "more_options".to_string()],
+        ..config::ContextMenu::default()
+    };
+    let rows = menu_rows(MenuSurface::File, &menu);
+    assert!(rows.contains(&MenuRow::Open));
+    assert!(rows.contains(&MenuRow::MoreOptions));
+}
+
+#[test]
+fn presets_put_away_what_they_name() {
+    let full = preset_hidden(config::MenuPreset::Full).expect("full is a preset");
+    assert!(full.iter().all(Vec::is_empty));
+
+    let standard = preset_hidden(config::MenuPreset::Standard).expect("standard is a preset");
+    assert!(standard[0].contains(&"batch_rename"));
+    assert!(standard[2].is_empty(), "the empty space keeps its rows");
+
+    let slim = preset_hidden(config::MenuPreset::Slim).expect("slim is a preset");
+    assert!(slim[0].contains(&"compress"));
+    assert!(slim[2].contains(&"view"));
+
+    assert!(preset_hidden(config::MenuPreset::Custom).is_none());
+}
+
+#[gpui::test]
+fn the_menu_hides_the_rows_the_config_puts_away(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.filtered_entries = vec![entry("folder", "dir")];
+            pane.context_menu_config.hidden_folders =
+                vec!["batch_rename".to_string(), "workspaces".to_string()];
+            pane.open_context_menu(Some(0), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("menu ready");
+            assert!(
+                item(menu, Command::BatchRename).is_none(),
+                "a hidden row is left out"
+            );
+            assert!(
+                !menu
+                    .items
+                    .iter()
+                    .any(|item| item.label == t!("Espaços de trabalho")),
+                "a hidden flyout is left out"
+            );
+            assert!(item(menu, Command::CopyPath).is_some(), "the rest stay");
         })
         .unwrap();
 }

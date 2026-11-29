@@ -34,6 +34,7 @@ use nohrs_core::{k, t, tf};
 use nohrs_ui::theme::theme;
 
 use crate::color_wheel::{self, Hsv};
+use crate::explorer::context_menu::{self, MenuRow, MenuSurface, ordered_rows, preset_hidden};
 use crate::explorer::everything::{self, Source};
 
 /// The sections of the settings page, in the order the side list shows them.
@@ -61,12 +62,14 @@ pub enum SettingsSection {
     QuickLaunch,
     /// The keyboard shortcuts, for reference.
     Shortcuts,
+    /// Which rows each right-click menu shows, and in what order.
+    ContextMenu,
     /// Version, updates and the config file itself.
     About,
 }
 
 impl SettingsSection {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::General,
         Self::Tabs,
         Self::Appearance,
@@ -78,6 +81,7 @@ impl SettingsSection {
         Self::Integrations,
         Self::QuickLaunch,
         Self::Shortcuts,
+        Self::ContextMenu,
         Self::About,
     ];
 
@@ -94,6 +98,7 @@ impl SettingsSection {
             Self::Integrations => t!("Integração com o Windows"),
             Self::QuickLaunch => t!("Inicialização rápida"),
             Self::Shortcuts => t!("Atalhos"),
+            Self::ContextMenu => t!("Menu de contexto"),
             Self::About => t!("Sobre"),
         }
     }
@@ -119,6 +124,9 @@ impl SettingsSection {
                 t!("Atalho global, aparência e os grupos da inicialização rápida.")
             }
             Self::Shortcuts => t!("Mude as teclas de cada comando do explorador."),
+            Self::ContextMenu => {
+                t!("As linhas de cada menu, mostradas, escondidas e na ordem que você quiser.")
+            }
             Self::About => t!("Versão, atualizações e o arquivo de configuração."),
         }
     }
@@ -138,6 +146,7 @@ impl SettingsSection {
             Self::Integrations => "icons/app-window.svg",
             Self::QuickLaunch => "icons/pin.svg",
             Self::Shortcuts => "icons/case-sensitive.svg",
+            Self::ContextMenu => "icons/menu.svg",
             Self::About => "icons/info.svg",
         }
     }
@@ -188,6 +197,16 @@ enum Pick {
     StartWithWindows(bool),
     // A change of the quick-launch window, which keeps its own file (§17.1 B).
     QuickLaunch(quick_launch::Action),
+    // The right-click menu: which surface's rows are being arranged.
+    MenuSurface(MenuSurface),
+    // One row of a right-click menu is shown (`true`) or hidden.
+    ShowMenuRow(MenuSurface, MenuRow, bool),
+    // One row moves up (-1) or down (+1) in its menu.
+    MoveMenuRow(MenuSurface, MenuRow, i32),
+    // One of the named arrangements of the right-click menus.
+    ApplyMenuPreset(config::MenuPreset),
+    // Every surface back to the shipped rows and order.
+    ResetMenu,
 }
 
 // One setting: its name, what it does, and the control that changes it.
@@ -309,6 +328,9 @@ pub struct SettingsPage {
     quick_launch: quick_launch::Section,
     /// The search index section: its tabs and the fields being edited.
     index: index::Section,
+    // The surface the right-click menu section is arranging (file, folder or
+    // the empty space).
+    menu_surface: MenuSurface,
 }
 
 /// The colour wheel while it is open: the colour the handles point at, and
@@ -378,6 +400,7 @@ impl SettingsPage {
             recording: None,
             quick_launch: quick_launch::Section::default(),
             index: index::Section::default(),
+            menu_surface: MenuSurface::File,
         };
         page.refresh_default_explorer(cx);
         page.refresh_listary(cx);
@@ -596,6 +619,14 @@ impl SettingsPage {
             }
             Pick::StartWithWindows(enable) => self.set_start_with_windows(enable, cx),
             Pick::QuickLaunch(action) => quick_launch::apply(self, action, cx),
+            Pick::MenuSurface(surface) => {
+                self.menu_surface = surface;
+                cx.notify();
+            }
+            Pick::ShowMenuRow(surface, row, shown) => self.show_menu_row(surface, row, shown, cx),
+            Pick::MoveMenuRow(surface, row, delta) => self.move_menu_row(surface, row, delta, cx),
+            Pick::ApplyMenuPreset(preset) => self.apply_menu_preset(preset, cx),
+            Pick::ResetMenu => self.reset_menu(cx),
             Pick::ResetAllShortcuts => {
                 self.recording = None;
                 let edits = shortcuts::ACTIONS
@@ -1327,6 +1358,7 @@ impl SettingsPage {
             SettingsSection::Integrations => self.integrations(cx),
             SettingsSection::QuickLaunch => self.quick_launch(cx),
             SettingsSection::Shortcuts => self.shortcuts(cx),
+            SettingsSection::ContextMenu => self.context_menu(cx),
             SettingsSection::About => self.about(cx),
         }
     }
@@ -3008,6 +3040,306 @@ impl SettingsPage {
         row
     }
 
+    /// The right-click menus: a preset, the surface whose rows are being
+    /// arranged, and that surface's rows with show/hide and move controls.
+    fn context_menu(&self, cx: &mut Context<Self>) -> Vec<Group> {
+        let menu = &self.config.context_menu;
+        let mut presets: Vec<(&'static str, bool, Pick)> = [
+            (config::MenuPreset::Full, t!("Completo")),
+            (config::MenuPreset::Standard, t!("Padrão")),
+            (config::MenuPreset::Slim, t!("Simples")),
+            (config::MenuPreset::Custom, t!("Personalizado")),
+        ]
+        .into_iter()
+        .map(|(preset, label)| (label, menu.preset == preset, Pick::ApplyMenuPreset(preset)))
+        .collect();
+        presets.push((t!("Restaurar padrão"), false, Pick::ResetMenu));
+        let surfaces: Vec<(&'static str, bool, Pick)> = MenuSurface::ALL
+            .iter()
+            .map(|surface| {
+                (
+                    surface.label(),
+                    self.menu_surface == *surface,
+                    Pick::MenuSurface(*surface),
+                )
+            })
+            .collect();
+        let surface = self.menu_surface;
+        let hidden = self.menu_surface_hidden(surface);
+        let order = ordered_rows(surface, menu);
+        let rows: Vec<Row> = order
+            .iter()
+            .enumerate()
+            .map(|(index, row)| {
+                if row.fixed() {
+                    return Row::hint(row.label(), t!("Sempre visível"), div());
+                }
+                let shown = !hidden.contains(row);
+                let options = [
+                    (t!("Mostrar"), shown, Pick::ShowMenuRow(surface, *row, true)),
+                    (
+                        t!("Ocultar"),
+                        !shown,
+                        Pick::ShowMenuRow(surface, *row, false),
+                    ),
+                ];
+                let up = self.menu_move_button(
+                    ("context-menu-up", index),
+                    "↑",
+                    Pick::MoveMenuRow(surface, *row, -1),
+                    index > 0,
+                    cx,
+                );
+                let down = self.menu_move_button(
+                    ("context-menu-down", index),
+                    "↓",
+                    Pick::MoveMenuRow(surface, *row, 1),
+                    index + 1 < order.len(),
+                    cx,
+                );
+                Row::new(
+                    row.label(),
+                    None,
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(self.menu_row_chips(index, &options, cx))
+                        .child(up)
+                        .child(down),
+                )
+                .wide()
+            })
+            .collect();
+        vec![
+            Group::new(vec![
+                Row::new(
+                    t!("Modelo"),
+                    None,
+                    self.chips("context-menu-presets", &presets, false, cx),
+                ),
+                Row::new(
+                    t!("Superfície"),
+                    None,
+                    self.chips("context-menu-surfaces", &surfaces, false, cx),
+                ),
+            ]),
+            Group::titled(t!("Linhas"), rows),
+        ]
+    }
+
+    /// The rows of `surface` the config hides.
+    fn menu_surface_hidden(&self, surface: MenuSurface) -> Vec<MenuRow> {
+        let keys = match surface {
+            MenuSurface::File => &self.config.context_menu.hidden_files,
+            MenuSurface::Folder => &self.config.context_menu.hidden_folders,
+            MenuSurface::Background => &self.config.context_menu.hidden_background,
+        };
+        MenuRow::ALL
+            .into_iter()
+            .filter(|row| keys.iter().any(|key| key == row.key()))
+            .collect()
+    }
+
+    // A pair of chips for one row's two states; each writes its own state, so
+    // clicking the one already set changes nothing.
+    fn menu_row_chips(
+        &self,
+        index: usize,
+        options: &[(&'static str, bool, Pick)],
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut chips = div()
+            .flex()
+            .p(px(2.0))
+            .gap(px(2.0))
+            .rounded(px(7.0))
+            .bg(rgb(theme::bg()))
+            .border_1()
+            .border_color(rgb(theme::border()));
+        for (ix, (label, selected, pick)) in options.iter().enumerate() {
+            let selected = *selected;
+            let pick = pick.clone();
+            chips = chips.child(
+                div()
+                    .id(ElementId::NamedInteger(
+                        "context-menu-row".into(),
+                        (index * 2 + ix) as u64,
+                    ))
+                    .h(px(26.0))
+                    .px(px(10.0))
+                    .flex()
+                    .items_center()
+                    .rounded(px(5.0))
+                    .cursor_pointer()
+                    .text_sm()
+                    .when(selected, |this| {
+                        this.bg(rgb(theme::accent_subtle()))
+                            .text_color(rgb(theme::accent()))
+                    })
+                    .when(!selected, |this| {
+                        this.text_color(rgb(theme::fg_secondary()))
+                            .hover(|style| style.bg(rgb(theme::bg_hover())))
+                    })
+                    .on_click(
+                        cx.listener(move |page, _event, _window, cx| page.pick(pick.clone(), cx)),
+                    )
+                    .child(*label),
+            );
+        }
+        chips
+    }
+
+    // One of a row's two arrow buttons; inert at either end of the list.
+    fn menu_move_button(
+        &self,
+        id: (&'static str, usize),
+        label: &'static str,
+        pick: Pick,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(id)
+            .size(px(24.0))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.0))
+            .text_sm()
+            .when(enabled, |this| {
+                this.cursor_pointer()
+                    .text_color(rgb(theme::fg_secondary()))
+                    .hover(|style| {
+                        style
+                            .bg(rgb(theme::bg_hover()))
+                            .text_color(rgb(theme::fg()))
+                    })
+                    .on_click(
+                        cx.listener(move |page, _event, _window, cx| page.pick(pick.clone(), cx)),
+                    )
+            })
+            .when(!enabled, |this| this.text_color(rgb(theme::border_hover())))
+            .child(label)
+    }
+
+    // Writes the `[context_menu]` keys in one task: each write is a read and
+    // rewrite of the file, and two at once would lose one.
+    fn write_menu_keys(&mut self, keys: Vec<(&'static str, String)>, cx: &mut Context<Self>) {
+        let path = config::paths::config_file();
+        let write = cx.background_spawn(async move {
+            for (key, value) in keys {
+                config::set_value(&path, "context_menu", key, &value)?;
+            }
+            Ok::<(), anyhow::Error>(())
+        });
+        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx| {
+            if let Err(error) = write.await {
+                this.update(cx, |page, cx| {
+                    page.status = Some((
+                        tf!(
+                            "Não foi possível salvar {section}.{key}: {error}",
+                            section = "context_menu",
+                            key = "rows",
+                            error = error
+                        ),
+                        true,
+                    ));
+                    cx.notify();
+                })
+                .log_err();
+            }
+        })
+        .detach();
+    }
+
+    fn show_menu_row(
+        &mut self,
+        surface: MenuSurface,
+        row: MenuRow,
+        shown: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let mut hidden = match surface {
+            MenuSurface::File => self.config.context_menu.hidden_files.clone(),
+            MenuSurface::Folder => self.config.context_menu.hidden_folders.clone(),
+            MenuSurface::Background => self.config.context_menu.hidden_background.clone(),
+        };
+        hidden.retain(|key| key != row.key());
+        if !shown {
+            hidden.push(row.key().to_string());
+        }
+        let keys = vec![
+            (surface.hidden_key(), toml_row_list(&hidden)),
+            ("preset", "\"custom\"".to_string()),
+        ];
+        self.write_menu_keys(keys, cx);
+    }
+
+    fn move_menu_row(
+        &mut self,
+        surface: MenuSurface,
+        row: MenuRow,
+        delta: i32,
+        cx: &mut Context<Self>,
+    ) {
+        let menu = &self.config.context_menu;
+        let visible = context_menu::menu_rows(surface, menu);
+        let Some(position) = visible.iter().position(|candidate| *candidate == row) else {
+            return;
+        };
+        let target = if delta < 0 {
+            position.checked_sub(1)
+        } else {
+            (position + 1 < visible.len()).then_some(position + 1)
+        };
+        let Some(target) = target else {
+            return;
+        };
+        let other = visible[target];
+        let mut order = ordered_rows(surface, menu);
+        let from = order.iter().position(|candidate| *candidate == row);
+        let to = order.iter().position(|candidate| *candidate == other);
+        if let (Some(from), Some(to)) = (from, to) {
+            order.swap(from, to);
+        }
+        let keys = vec![
+            (surface.order_key(), toml_order_list(&order)),
+            ("preset", "\"custom\"".to_string()),
+        ];
+        self.write_menu_keys(keys, cx);
+    }
+
+    fn apply_menu_preset(&mut self, preset: config::MenuPreset, cx: &mut Context<Self>) {
+        let Some(hidden) = preset_hidden(preset) else {
+            // "Custom" only records its name.
+            self.write_menu_keys(vec![("preset", "\"custom\"".to_string())], cx);
+            return;
+        };
+        let keys = vec![
+            ("preset", format!("\"{}\"", preset.as_str())),
+            ("hidden_files", toml_row_list(&hidden[0])),
+            ("hidden_folders", toml_row_list(&hidden[1])),
+            ("hidden_background", toml_row_list(&hidden[2])),
+        ];
+        self.write_menu_keys(keys, cx);
+    }
+
+    fn reset_menu(&mut self, cx: &mut Context<Self>) {
+        let empty = || "[]".to_string();
+        let keys = vec![
+            ("preset", "\"full\"".to_string()),
+            ("hidden_files", empty()),
+            ("hidden_folders", empty()),
+            ("hidden_background", empty()),
+            ("order_files", empty()),
+            ("order_folders", empty()),
+            ("order_background", empty()),
+        ];
+        self.write_menu_keys(keys, cx);
+    }
+
     fn about(&self, cx: &mut Context<Self>) -> Vec<Group> {
         let path = config::paths::config_file();
         vec![
@@ -3893,6 +4225,23 @@ fn ago(age: std::time::Duration) -> String {
     } else {
         tf!("há {n} dias", n = minutes / (24 * 60))
     }
+}
+
+/// A TOML list of row names, as `[context_menu]` stores them.
+fn toml_row_list<S: AsRef<str>>(rows: &[S]) -> String {
+    format!(
+        "[{}]",
+        rows.iter()
+            .map(|row| format!("\"{}\"", row.as_ref()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+/// The same, for a surface's display order.
+fn toml_order_list(rows: &[MenuRow]) -> String {
+    let names: Vec<&str> = rows.iter().map(|row| row.key()).collect();
+    toml_row_list(&names)
 }
 
 fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, danger: bool) -> Stateful<Div> {

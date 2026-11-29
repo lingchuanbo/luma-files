@@ -337,13 +337,16 @@ impl ExplorerPane {
         cx.notify();
     }
 
-    /// "Choose how to open…": the Shell's own Open With dialog for the one
-    /// selected file.
-    pub(crate) fn open_with_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// "Configure how to open": the Shell's own "How do you want to open this
+    /// file?" dialog, started as its own process (`rundll32`). The dialog is
+    /// modal and, started on a thread of ours, the Shell's Open With server
+    /// would not start at all (CO_E_SERVER_EXEC_FAILURE), so it is left to a
+    /// process of its own — one that also cannot hold the window's loop.
+    pub(crate) fn open_with_dialog(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(file) = self.menu_single_file() else {
             return;
         };
-        if let Err(error) = shell_open_with_dialog(&file, crate::ipc::window_hwnd(window)) {
+        if let Err(error) = shell_open_with_dialog(&file) {
             self.set_status(
                 StatusLevel::Error,
                 tf!("Não foi possível abrir o programa: {error}", error = error),
@@ -352,23 +355,52 @@ impl ExplorerPane {
         cx.notify();
     }
 
-    /// The Shell's Properties dialog for `path`.
+    /// The Shell's Properties dialog for `path`, on its own thread for the same
+    /// reason: it stays open until the person closes it.
     pub(crate) fn show_properties(
         &mut self,
         path: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Err(error) = shell_properties(path, crate::ipc::window_hwnd(window)) {
-            self.set_status(
-                StatusLevel::Error,
-                tf!(
-                    "Não foi possível abrir as propriedades: {error}",
-                    error = error
-                ),
-            );
-            cx.notify();
-        }
+        let path = path.to_string();
+        let owner = crate::ipc::window_hwnd(window);
+        let failure = |error: String| {
+            tf!(
+                "Não foi possível abrir as propriedades: {error}",
+                error = error
+            )
+        };
+        self.shell_dialog_off_thread(move || shell_properties(&path, owner), failure, cx);
+    }
+
+    // Runs `dialog` on a thread of its own and reports its failure on the status
+    // bar: a Shell dialog answers the click at once and must not hold the
+    // window's loop while it is open.
+    fn shell_dialog_off_thread(
+        &mut self,
+        dialog: impl FnOnce() -> Result<(), String> + Send + 'static,
+        failure: impl Fn(String) -> String + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let (sender, receiver) = async_channel::bounded(1);
+        std::thread::spawn(move || {
+            if sender.send_blocking(dialog()).is_err() {
+                tracing::debug!("a Shell dialog finished with no one to tell");
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Err(error)) = receiver.recv().await {
+                let message = failure(error);
+                this.update(cx, |pane, cx| {
+                    pane.set_status(StatusLevel::Error, message);
+                    cx.notify();
+                })
+                .log_err();
+            }
+        })
+        .detach();
+        cx.notify();
     }
 
     /// "Copy path": the selected entries' full paths, one per line.
@@ -527,11 +559,13 @@ fn wide(text: &str) -> Vec<u16> {
 }
 
 /// The Shell's own Properties dialog for `path`, owned by our window when
-/// `owner` is known.
+/// `owner` is known. OLE is started on the calling thread: the Shell's dialogs
+/// need it.
 #[cfg(windows)]
 #[allow(unsafe_code)]
 fn shell_properties(path: &str, owner: Option<i64>) -> Result<(), String> {
     use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
     use windows::Win32::UI::Shell::{SEE_MASK_INVOKEIDLIST, SHELLEXECUTEINFOW, ShellExecuteExW};
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::PCWSTR;
@@ -545,7 +579,17 @@ fn shell_properties(path: &str, owner: Option<i64>) -> Result<(), String> {
         nShow: SW_SHOWNORMAL.0,
         ..Default::default()
     };
-    unsafe { ShellExecuteExW(&mut info) }.map_err(|error| error.to_string())
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+    if !com {
+        // Another apartment was already chosen on this thread; the Shell's
+        // dialog still runs its own message loop.
+        tracing::debug!("COM was already started on the properties thread");
+    }
+    let result = unsafe { ShellExecuteExW(&mut info) }.map_err(|error| error.to_string());
+    if com {
+        unsafe { CoUninitialize() };
+    }
+    result
 }
 
 #[cfg(not(windows))]
@@ -553,29 +597,23 @@ fn shell_properties(_path: &str, _owner: Option<i64>) -> Result<(), String> {
     Err("properties dialogs are a Windows feature".to_string())
 }
 
-/// The Shell's Open With dialog for `file` (the one Explorer's "Choose
-/// another app" opens), owned by our window when `owner` is known.
+/// The Shell's Open With dialog, in a process of its own: `rundll32` shows
+/// the same "How do you want to open this file?" dialog Explorer does, without
+/// our process having to host its modal loop.
 #[cfg(windows)]
-#[allow(unsafe_code)]
-fn shell_open_with_dialog(file: &str, owner: Option<i64>) -> Result<(), String> {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::Shell::{
-        OAIF_ALLOW_REGISTRATION, OAIF_EXEC, OPENASINFO, SHOpenWithDialog,
-    };
-    use windows::core::PCWSTR;
-    let file = wide(file);
-    let info = OPENASINFO {
-        pcszFile: PCWSTR(file.as_ptr()),
-        pcszClass: PCWSTR::null(),
-        oaifInFlags: OAIF_ALLOW_REGISTRATION | OAIF_EXEC,
-    };
-    let owner = HWND(owner.unwrap_or_default() as *mut core::ffi::c_void);
-    unsafe { SHOpenWithDialog(Some(owner), &info) }.map_err(|error| error.to_string())
+fn shell_open_with_dialog(file: &str) -> std::io::Result<()> {
+    std::process::Command::new("rundll32.exe")
+        .arg("shell32.dll,OpenAs_RunDLL")
+        .arg(file)
+        .spawn()
+        .map(drop)
 }
 
 #[cfg(not(windows))]
-fn shell_open_with_dialog(_file: &str, _owner: Option<i64>) -> Result<(), String> {
-    Err("the Open With dialog is a Windows feature".to_string())
+fn shell_open_with_dialog(_file: &str) -> std::io::Result<()> {
+    Err(std::io::Error::other(
+        "the Open With dialog is a Windows feature",
+    ))
 }
 
 /// How long a revealed file glows.

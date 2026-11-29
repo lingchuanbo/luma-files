@@ -364,6 +364,348 @@ fn listing_menu(purpose: MenuPurpose, own: &[Entry], position: Point<Pixels>) ->
     }
 }
 
+/// Which right-click menu is being arranged.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum MenuSurface {
+    /// A file's menu (one or more files selected).
+    File,
+    /// A folder's menu (one folder selected).
+    Folder,
+    /// The listing's empty space.
+    Background,
+}
+
+impl MenuSurface {
+    pub(crate) const ALL: [Self; 3] = [Self::File, Self::Folder, Self::Background];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::File => t!("Arquivo"),
+            Self::Folder => t!("Pasta"),
+            Self::Background => t!("Espaço vazio"),
+        }
+    }
+
+    pub(crate) fn hidden_key(self) -> &'static str {
+        match self {
+            Self::File => "hidden_files",
+            Self::Folder => "hidden_folders",
+            Self::Background => "hidden_background",
+        }
+    }
+
+    pub(crate) fn order_key(self) -> &'static str {
+        match self {
+            Self::File => "order_files",
+            Self::Folder => "order_folders",
+            Self::Background => "order_background",
+        }
+    }
+
+    fn hidden(self, menu: &config::ContextMenu) -> &[String] {
+        match self {
+            Self::File => &menu.hidden_files,
+            Self::Folder => &menu.hidden_folders,
+            Self::Background => &menu.hidden_background,
+        }
+    }
+
+    fn order(self, menu: &config::ContextMenu) -> &[String] {
+        match self {
+            Self::File => &menu.order_files,
+            Self::Folder => &menu.order_folders,
+            Self::Background => &menu.order_background,
+        }
+    }
+
+    /// The rows of the menu in its shipped order. Open and "show more options"
+    /// are fixed; everything else can be hidden and moved.
+    fn default_rows(self) -> &'static [MenuRow] {
+        match self {
+            Self::File => &[
+                MenuRow::Open,
+                MenuRow::CopyPath,
+                MenuRow::OpenWith,
+                MenuRow::Search,
+                MenuRow::Properties,
+                MenuRow::BatchRename,
+                MenuRow::Workspaces,
+                MenuRow::Compress,
+                MenuRow::Extract,
+                MenuRow::MoreOptions,
+            ],
+            Self::Folder => &[
+                MenuRow::Open,
+                MenuRow::NewTab,
+                MenuRow::CopyPath,
+                MenuRow::OpenWith,
+                MenuRow::Search,
+                MenuRow::Properties,
+                MenuRow::BatchRename,
+                MenuRow::SpaceMap,
+                MenuRow::Workspaces,
+                MenuRow::Compress,
+                MenuRow::Extract,
+                MenuRow::MoreOptions,
+            ],
+            Self::Background => &[
+                MenuRow::View,
+                MenuRow::Sort,
+                MenuRow::Refresh,
+                MenuRow::Paste,
+                MenuRow::NewFolder,
+                MenuRow::OpenWith,
+                MenuRow::Search,
+                MenuRow::FolderProperties,
+                MenuRow::MoreOptions,
+            ],
+        }
+    }
+}
+
+/// One row of a right-click menu. [`Self::key`] is what `[context_menu]`
+/// stores; the order there is the order on screen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum MenuRow {
+    Open,
+    NewTab,
+    CopyPath,
+    OpenWith,
+    Search,
+    Properties,
+    FolderProperties,
+    BatchRename,
+    SpaceMap,
+    Workspaces,
+    Compress,
+    Extract,
+    View,
+    Sort,
+    Refresh,
+    Paste,
+    NewFolder,
+    MoreOptions,
+}
+
+impl MenuRow {
+    pub(crate) const ALL: [Self; 18] = [
+        Self::Open,
+        Self::NewTab,
+        Self::CopyPath,
+        Self::OpenWith,
+        Self::Search,
+        Self::Properties,
+        Self::FolderProperties,
+        Self::BatchRename,
+        Self::SpaceMap,
+        Self::Workspaces,
+        Self::Compress,
+        Self::Extract,
+        Self::View,
+        Self::Sort,
+        Self::Refresh,
+        Self::Paste,
+        Self::NewFolder,
+        Self::MoreOptions,
+    ];
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::NewTab => "new_tab",
+            Self::CopyPath => "copy_path",
+            Self::OpenWith => "open_with",
+            Self::Search => "search",
+            Self::Properties => "properties",
+            Self::FolderProperties => "folder_properties",
+            Self::BatchRename => "batch_rename",
+            Self::SpaceMap => "space_map",
+            Self::Workspaces => "workspaces",
+            Self::Compress => "compress",
+            Self::Extract => "extract",
+            Self::View => "view",
+            Self::Sort => "sort",
+            Self::Refresh => "refresh",
+            Self::Paste => "paste",
+            Self::NewFolder => "new_folder",
+            Self::MoreOptions => "more_options",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Open => t!("Abrir"),
+            Self::NewTab => t!("Abrir em nova aba"),
+            Self::CopyPath => t!("Copiar caminho"),
+            Self::OpenWith => t!("Abrir com"),
+            Self::Search => t!("Buscar na pasta atual"),
+            Self::Properties => t!("Propriedades"),
+            Self::FolderProperties => t!("Propriedades da pasta"),
+            Self::BatchRename => t!("Renomear em lote"),
+            Self::SpaceMap => t!("Mapa de espaço"),
+            Self::Workspaces => t!("Espaços de trabalho"),
+            Self::Compress => t!("Comprimir"),
+            Self::Extract => t!("Extrair para uma pasta"),
+            Self::View => t!("Exibir"),
+            Self::Sort => t!("Classificar por"),
+            Self::Refresh => t!("Atualizar"),
+            Self::Paste => t!("Colar"),
+            Self::NewFolder => t!("Nova pasta"),
+            Self::MoreOptions => t!("Mostrar mais opções"),
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|row| row.key() == key)
+    }
+
+    /// Open and the Shell's "show more options" cannot be hidden: a menu
+    /// without them has no way left to reach what they carry.
+    pub(crate) fn fixed(self) -> bool {
+        matches!(self, Self::Open | Self::MoreOptions)
+    }
+
+    /// The rows of one group are drawn together; a separator goes where the
+    /// group changes, so moving a row across still leaves readable breaks.
+    fn group(self, surface: MenuSurface) -> u8 {
+        match (surface, self) {
+            (MenuSurface::Background, Self::View | Self::Sort | Self::Refresh) => 0,
+            (MenuSurface::Background, Self::Paste | Self::NewFolder) => 1,
+            (MenuSurface::Background, Self::OpenWith | Self::Search | Self::FolderProperties) => 2,
+            (
+                MenuSurface::File | MenuSurface::Folder,
+                Self::Open
+                | Self::NewTab
+                | Self::CopyPath
+                | Self::OpenWith
+                | Self::Search
+                | Self::Properties,
+            ) => 0,
+            (
+                MenuSurface::File | MenuSurface::Folder,
+                Self::BatchRename | Self::SpaceMap | Self::Workspaces,
+            ) => 1,
+            (MenuSurface::File | MenuSurface::Folder, Self::Compress | Self::Extract) => 2,
+            (_, Self::MoreOptions) => 3,
+            _ => 0,
+        }
+    }
+}
+
+/// The rows a preset puts away, per surface in [`MenuSurface::ALL`] order.
+/// `None` for "custom", which changes nothing by itself.
+pub(crate) fn preset_hidden(preset: config::MenuPreset) -> Option<[Vec<&'static str>; 3]> {
+    let (files, folders, background): (Vec<&str>, Vec<&str>, Vec<&str>) = match preset {
+        config::MenuPreset::Full => (Vec::new(), Vec::new(), Vec::new()),
+        config::MenuPreset::Standard => (
+            vec!["batch_rename", "space_map", "workspaces"],
+            vec!["batch_rename", "space_map", "workspaces"],
+            Vec::new(),
+        ),
+        config::MenuPreset::Slim => (
+            vec![
+                "new_tab",
+                "batch_rename",
+                "space_map",
+                "workspaces",
+                "compress",
+                "extract",
+            ],
+            vec![
+                "new_tab",
+                "batch_rename",
+                "space_map",
+                "workspaces",
+                "compress",
+                "extract",
+            ],
+            vec!["view", "sort"],
+        ),
+        config::MenuPreset::Custom => return None,
+    };
+    Some([files, folders, background])
+}
+
+/// The rows of `surface` in display order, hidden ones included: open stays
+/// first and "show more options" last, and the movable rows take the configured
+/// order, with any it leaves out put back after the listed ones.
+pub(crate) fn ordered_rows(surface: MenuSurface, menu: &config::ContextMenu) -> Vec<MenuRow> {
+    let defaults = surface.default_rows();
+    let movable: Vec<MenuRow> = defaults
+        .iter()
+        .copied()
+        .filter(|row| !row.fixed())
+        .collect();
+    let mut ordered: Vec<MenuRow> = Vec::new();
+    for key in surface.order(menu) {
+        if let Some(row) = MenuRow::from_key(key)
+            && movable.contains(&row)
+            && !ordered.contains(&row)
+        {
+            ordered.push(row);
+        }
+    }
+    for row in movable {
+        if !ordered.contains(&row) {
+            ordered.push(row);
+        }
+    }
+    let mut rows = Vec::with_capacity(ordered.len() + 2);
+    if defaults.contains(&MenuRow::Open) {
+        rows.push(MenuRow::Open);
+    }
+    rows.extend(ordered);
+    rows.push(MenuRow::MoreOptions);
+    rows
+}
+
+/// The rows of `surface` as the menu shows them: the display order minus the
+/// hidden ones.
+pub(crate) fn menu_rows(surface: MenuSurface, menu: &config::ContextMenu) -> Vec<MenuRow> {
+    let hidden: Vec<MenuRow> = surface
+        .hidden(menu)
+        .iter()
+        .filter_map(|key| MenuRow::from_key(key))
+        .collect();
+    ordered_rows(surface, menu)
+        .into_iter()
+        .filter(|row| row.fixed() || !hidden.contains(row))
+        .collect()
+}
+
+/// Puts `entry` on `entries`, with a separator when it starts a new group.
+fn push_row(
+    entries: &mut Vec<Entry>,
+    previous: &mut Option<u8>,
+    row: MenuRow,
+    surface: MenuSurface,
+    entry: Entry,
+) {
+    let group = row.group(surface);
+    if previous.is_some_and(|before| before != group) {
+        entries.push(Entry::Separator);
+    }
+    entries.push(entry);
+    *previous = Some(group);
+}
+
+fn more_entry() -> Entry {
+    Entry::command(Command::MoreOptions as u32, t!("Mostrar mais opções"))
+        .with_icon("icons/ellipsis.svg")
+        .with_shortcut("Shift+F10")
+}
+
+/// What is known about the listing's selection when its menu is built.
+struct ItemMenuData {
+    one_folder: bool,
+    one_item: bool,
+    all_folders: bool,
+    tags: Vec<Entry>,
+    open_with: Vec<Entry>,
+    compress: Vec<Entry>,
+    extract: bool,
+}
+
 impl ExplorerPane {
     /// Opens the right-click menu: for the row `row` (selecting it first if
     /// it is not part of the selection), or for the folder's empty space.
@@ -464,179 +806,252 @@ impl ExplorerPane {
         cx.notify();
     }
 
-    // Nohrs's entries for a listing menu: the view and sort submenus on the
-    // folder's empty space, "Show more options" on files.
+    // Nohrs's entries for a listing menu. Which of them show, and in what
+    // order, is `[context_menu]`'s (see `menu_rows`); each row is built here.
     fn listing_entries(&self, purpose: &MenuPurpose, cx: &mut Context<Self>) -> Vec<Entry> {
-        let more = Entry::command(Command::MoreOptions as u32, t!("Mostrar mais opções"))
-            .with_icon("icons/ellipsis.svg")
-            .with_shortcut("Shift+F10");
         match purpose {
-            MenuPurpose::Listing {
-                target: Target::Background(_),
-                ..
-            } => {
-                let mut entries = self.background_entries(cx);
-                entries.push(Entry::Separator);
-                entries.push(more);
-                entries
-            }
             MenuPurpose::Listing {
                 target: Target::Items(paths),
                 one_folder,
                 ..
-            } => {
-                // Ticked when every selected item has it; a click puts it on
-                // all of them, or takes it off all of them.
-                let mut tags: Vec<Entry> = super::tags::Tags::all(cx)
-                    .into_iter()
-                    .filter(|tag| tag.id < TAG_IDS)
-                    .map(|tag| {
-                        Entry::check(
-                            FIRST_TAG + tag.id,
-                            &tag.name,
-                            super::tags::Tags::all_have(paths, tag.id, cx),
-                        )
-                    })
-                    .collect();
-                tags.push(Entry::Separator);
-                tags.push(
-                    Entry::command(Command::NewTag as u32, t!("Novo espaço de trabalho…"))
-                        .with_icon("icons/plus.svg"),
-                );
-                let entry_of = |path: &str| {
-                    self.filtered_entries
-                        .iter()
-                        .find(|entry| entry.path == path)
-                };
-                // The open-in-new-tab row needs folders only: a file has no
-                // folder of its own to show in a tab.
-                let all_folders = !paths.is_empty()
-                    && paths
-                        .iter()
-                        .all(|path| entry_of(path).is_some_and(|entry| entry.kind == "dir"));
-                let one_file = paths.len() == 1
-                    && entry_of(&paths[0]).is_some_and(|entry| entry.kind == "file");
-                let one_item = paths.len() == 1;
-                // "Open with": the Shell's Open With dialog only makes sense for
-                // one file; the programs open the folder the entry is in.
-                let mut open_with = vec![
-                    Entry::command(
-                        Command::OpenTerminalHere as u32,
-                        t!("Abrir o terminal aqui"),
-                    )
-                    .with_icon("icons/square-terminal.svg"),
-                    Entry::command(
-                        Command::OpenExplorerHere as u32,
-                        t!("Abrir no Explorador do Windows"),
-                    )
-                    .with_icon("icons/folder-open.svg"),
-                ];
-                if crate::explorer::commands::total_commander_path(&self.total_commander).is_some()
-                {
-                    open_with.push(
-                        Entry::command(
-                            Command::OpenTotalCommander as u32,
-                            t!("Abrir com o Total Commander"),
-                        )
-                        .with_icon("icons/app-window.svg"),
-                    );
-                }
-                if one_file {
-                    open_with.push(
-                        Entry::command(
-                            Command::OpenWithDialog as u32,
-                            t!("Configurar a forma de abrir…"),
-                        )
-                        .with_icon("icons/settings.svg"),
-                    );
-                }
-                // One "Compress" flyout for the formats, as Pulse groups the
-                // archivers' rows: the folder's own formats, or the selection's.
-                let mut compress = Vec::new();
-                if *one_folder {
-                    compress.push(
-                        Entry::command(Command::Compress7z as u32, "最大压缩为 7z")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::Compress7z)),
-                    );
-                    compress.push(
-                        Entry::command(Command::CompressZipFast as u32, "快速压缩为 ZIP")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::CompressZipFast)),
-                    );
-                    compress.push(
-                        Entry::command(Command::CompressZipMax as u32, "最大压缩为 ZIP")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::CompressZipMax)),
-                    );
-                } else if !paths.is_empty() {
-                    // Files too: the selection goes into one 7z beside it.
-                    compress.push(
-                        Entry::command(Command::CompressSelection7z as u32, "压缩所选项目为 7z")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::CompressSelection7z)),
-                    );
-                }
-                let extract = paths.len() == 1
-                    && self.filtered_entries.iter().any(|entry| {
-                        entry.path == paths[0] && super::archive::is_archive_file(&entry.path)
-                    });
-                let mut entries = vec![
-                    Entry::command(Command::OpenSelection as u32, t!("Abrir"))
-                        .with_icon("icons/folder-open.svg")
-                        .with_shortcut("Enter"),
-                    Entry::command(Command::OpenInNewTab as u32, t!("Abrir em nova aba"))
-                        .with_icon("icons/folder-plus.svg")
-                        .with_shortcut(t!("Botão do meio"))
-                        .enabled(all_folders),
-                    Entry::command(Command::CopyPath as u32, t!("Copiar caminho"))
-                        .with_icon("icons/copy.svg")
-                        .with_shortcut(keys_of(Action::CopyPath)),
-                    Entry::submenu(t!("Abrir com"), open_with).with_icon("icons/external-link.svg"),
-                    Entry::command(
-                        Command::SearchCurrentFolder as u32,
-                        t!("Buscar na pasta atual"),
-                    )
-                    .with_icon("icons/search.svg")
-                    .with_shortcut(keys_of(Action::SearchHere)),
-                    Entry::command(Command::Properties as u32, t!("Propriedades"))
-                        .with_icon("icons/info.svg")
-                        .enabled(one_item),
-                ];
-                entries.push(Entry::Separator);
-                entries.push(
-                    Entry::command(Command::BatchRename as u32, "批量重命名…")
-                        .with_icon("icons/pencil.svg")
-                        .with_shortcut("Ctrl+M"),
-                );
-                // What the folder weighs, without leaving the one on screen.
-                if *one_folder {
-                    entries.push(
-                        Entry::command(Command::SpaceMapSelection as u32, t!("Mapa de espaço"))
-                            .with_icon("icons/treemap.svg"),
-                    );
-                }
-                entries.push(
-                    Entry::submenu(t!("Espaços de trabalho"), tags).with_icon("icons/tag.svg"),
-                );
-                entries.push(Entry::Separator);
-                if !compress.is_empty() {
-                    entries.push(
-                        Entry::submenu(t!("Comprimir"), compress).with_icon("icons/archive.svg"),
-                    );
-                }
-                if extract {
-                    entries.push(
-                        Entry::command(Command::ExtractArchive as u32, "解压到同名文件夹")
-                            .with_icon("icons/archive.svg")
-                            .with_shortcut(keys_of(Action::ExtractArchive)),
-                    );
-                }
-                entries.push(more);
-                entries
-            }
-            _ => vec![more],
+            } => self.item_entries(paths, *one_folder, cx),
+            MenuPurpose::Listing {
+                target: Target::Background(_),
+                ..
+            } => self.background_entries(cx),
+            _ => vec![more_entry()],
         }
+    }
+
+    fn item_entries(
+        &self,
+        paths: &[String],
+        one_folder: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<Entry> {
+        let entry_of = |path: &str| {
+            self.filtered_entries
+                .iter()
+                .find(|entry| entry.path == path)
+        };
+        // The open-in-new-tab row needs folders only: a file has no folder of
+        // its own to show in a tab.
+        let all_folders = !paths.is_empty()
+            && paths
+                .iter()
+                .all(|path| entry_of(path).is_some_and(|entry| entry.kind == "dir"));
+        let one_file =
+            paths.len() == 1 && entry_of(&paths[0]).is_some_and(|entry| entry.kind == "file");
+        let surface = if one_folder {
+            MenuSurface::Folder
+        } else {
+            MenuSurface::File
+        };
+        let data = ItemMenuData {
+            one_folder,
+            one_item: paths.len() == 1,
+            all_folders,
+            tags: self.workspace_entries(paths, cx),
+            open_with: self.open_with_entries(one_file),
+            compress: self.compress_entries(paths, one_folder),
+            extract: paths.len() == 1
+                && self.filtered_entries.iter().any(|entry| {
+                    entry.path == paths[0] && super::archive::is_archive_file(&entry.path)
+                }),
+        };
+        let mut entries = Vec::new();
+        let mut previous = None;
+        for row in menu_rows(surface, &self.context_menu_config) {
+            if let Some(entry) = self.item_row_entry(row, &data) {
+                push_row(&mut entries, &mut previous, row, surface, entry);
+            }
+        }
+        entries
+    }
+
+    fn item_row_entry(&self, row: MenuRow, data: &ItemMenuData) -> Option<Entry> {
+        let entry = match row {
+            MenuRow::Open => Entry::command(Command::OpenSelection as u32, t!("Abrir"))
+                .with_icon("icons/folder-open.svg")
+                .with_shortcut("Enter"),
+            MenuRow::NewTab => {
+                Entry::command(Command::OpenInNewTab as u32, t!("Abrir em nova aba"))
+                    .with_icon("icons/folder-plus.svg")
+                    .with_shortcut(t!("Botão do meio"))
+                    .enabled(data.all_folders)
+            }
+            MenuRow::CopyPath => Entry::command(Command::CopyPath as u32, t!("Copiar caminho"))
+                .with_icon("icons/copy.svg")
+                .with_shortcut(keys_of(Action::CopyPath)),
+            MenuRow::OpenWith => Entry::submenu(t!("Abrir com"), data.open_with.clone())
+                .with_icon("icons/external-link.svg"),
+            MenuRow::Search => Entry::command(
+                Command::SearchCurrentFolder as u32,
+                t!("Buscar na pasta atual"),
+            )
+            .with_icon("icons/search.svg")
+            .with_shortcut(keys_of(Action::SearchHere)),
+            MenuRow::Properties => Entry::command(Command::Properties as u32, t!("Propriedades"))
+                .with_icon("icons/info.svg")
+                .enabled(data.one_item),
+            MenuRow::BatchRename => {
+                Entry::command(Command::BatchRename as u32, t!("Renomear em lote"))
+                    .with_icon("icons/pencil.svg")
+                    .with_shortcut("Ctrl+M")
+            }
+            MenuRow::SpaceMap if data.one_folder => {
+                Entry::command(Command::SpaceMapSelection as u32, t!("Mapa de espaço"))
+                    .with_icon("icons/treemap.svg")
+            }
+            MenuRow::Workspaces => Entry::submenu(t!("Espaços de trabalho"), data.tags.clone())
+                .with_icon("icons/tag.svg"),
+            MenuRow::Compress if !data.compress.is_empty() => {
+                Entry::submenu(t!("Comprimir"), data.compress.clone())
+                    .with_icon("icons/archive.svg")
+            }
+            MenuRow::Extract if data.extract => {
+                Entry::command(Command::ExtractArchive as u32, t!("Extrair para uma pasta"))
+                    .with_icon("icons/archive.svg")
+                    .with_shortcut(keys_of(Action::ExtractArchive))
+            }
+            MenuRow::MoreOptions => more_entry(),
+            _ => return None,
+        };
+        Some(entry)
+    }
+
+    /// The workspaces flyout: each workspace of the selection ticked, then the
+    /// row that makes a new one.
+    fn workspace_entries(&self, paths: &[String], cx: &mut Context<Self>) -> Vec<Entry> {
+        let mut tags: Vec<Entry> = super::tags::Tags::all(cx)
+            .into_iter()
+            .filter(|tag| tag.id < TAG_IDS)
+            .map(|tag| {
+                Entry::check(
+                    FIRST_TAG + tag.id,
+                    &tag.name,
+                    super::tags::Tags::all_have(paths, tag.id, cx),
+                )
+            })
+            .collect();
+        tags.push(Entry::Separator);
+        tags.push(
+            Entry::command(Command::NewTag as u32, t!("Novo espaço de trabalho…"))
+                .with_icon("icons/plus.svg"),
+        );
+        tags
+    }
+
+    /// The "open with" flyout: the programs, and the Shell's own dialog for a
+    /// single file.
+    fn open_with_entries(&self, one_file: bool) -> Vec<Entry> {
+        let mut open_with = vec![
+            Entry::command(
+                Command::OpenTerminalHere as u32,
+                t!("Abrir o terminal aqui"),
+            )
+            .with_icon("icons/square-terminal.svg"),
+            Entry::command(
+                Command::OpenExplorerHere as u32,
+                t!("Abrir no Explorador do Windows"),
+            )
+            .with_icon("icons/folder-open.svg"),
+        ];
+        if crate::explorer::commands::total_commander_path(&self.total_commander).is_some() {
+            open_with.push(
+                Entry::command(
+                    Command::OpenTotalCommander as u32,
+                    t!("Abrir com o Total Commander"),
+                )
+                .with_icon("icons/app-window.svg"),
+            );
+        }
+        if one_file {
+            open_with.push(
+                Entry::command(
+                    Command::OpenWithDialog as u32,
+                    t!("Configurar a forma de abrir"),
+                )
+                .with_icon("icons/settings.svg"),
+            );
+        }
+        open_with
+    }
+
+    /// The formats the selection can go into, for the "compress" flyout.
+    fn compress_entries(&self, paths: &[String], one_folder: bool) -> Vec<Entry> {
+        if one_folder {
+            vec![
+                Entry::command(Command::Compress7z as u32, "最大压缩为 7z")
+                    .with_icon("icons/archive.svg")
+                    .with_shortcut(keys_of(Action::Compress7z)),
+                Entry::command(Command::CompressZipFast as u32, "快速压缩为 ZIP")
+                    .with_icon("icons/archive.svg")
+                    .with_shortcut(keys_of(Action::CompressZipFast)),
+                Entry::command(Command::CompressZipMax as u32, "最大压缩为 ZIP")
+                    .with_icon("icons/archive.svg")
+                    .with_shortcut(keys_of(Action::CompressZipMax)),
+            ]
+        } else if !paths.is_empty() {
+            // Files too: the selection goes into one 7z beside it.
+            vec![
+                Entry::command(Command::CompressSelection7z as u32, "压缩所选项目为 7z")
+                    .with_icon("icons/archive.svg")
+                    .with_shortcut(keys_of(Action::CompressSelection7z)),
+            ]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The listing's empty space: the view and sort flyouts, the clipboard and
+    /// new-folder rows, and how to open the folder itself.
+    fn background_entries(&self, cx: &mut Context<Self>) -> Vec<Entry> {
+        let surface = MenuSurface::Background;
+        let mut entries = Vec::new();
+        let mut previous = None;
+        for row in menu_rows(surface, &self.context_menu_config) {
+            if let Some(entry) = self.background_row_entry(row, cx) {
+                push_row(&mut entries, &mut previous, row, surface, entry);
+            }
+        }
+        entries
+    }
+
+    fn background_row_entry(&self, row: MenuRow, cx: &mut Context<Self>) -> Option<Entry> {
+        let entry = match row {
+            MenuRow::View => {
+                Entry::submenu(t!("Exibir"), self.view_entries()).with_icon("icons/eye.svg")
+            }
+            MenuRow::Sort => Entry::submenu(t!("Classificar por"), self.sort_entries())
+                .with_icon("icons/arrow-up-down.svg"),
+            MenuRow::Refresh => Entry::command(Command::Refresh as u32, t!("Atualizar"))
+                .with_icon("icons/refresh-cw.svg")
+                .with_shortcut(keys_of(Action::Refresh)),
+            MenuRow::Paste => Entry::command(Command::Paste as u32, t!("Colar"))
+                .with_icon("icons/clipboard.svg")
+                .with_shortcut(keys_of(Action::Paste))
+                .enabled(self.can_paste(cx)),
+            MenuRow::NewFolder => Entry::command(Command::NewFolder as u32, t!("Nova pasta"))
+                .with_icon("icons/folder-plus.svg")
+                .with_shortcut(keys_of(Action::NewFolder)),
+            MenuRow::OpenWith => Entry::submenu(t!("Abrir com"), self.open_with_entries(false))
+                .with_icon("icons/external-link.svg"),
+            MenuRow::Search => Entry::command(
+                Command::SearchCurrentFolder as u32,
+                t!("Buscar na pasta atual"),
+            )
+            .with_icon("icons/search.svg")
+            .with_shortcut(keys_of(Action::SearchHere)),
+            MenuRow::FolderProperties => Entry::command(
+                Command::FolderProperties as u32,
+                t!("Propriedades da pasta"),
+            )
+            .with_icon("icons/info.svg"),
+            MenuRow::MoreOptions => more_entry(),
+            _ => return None,
+        };
+        Some(entry)
     }
 
     // Reads the menu for `purpose` and opens it at the pointer. The Shell is
@@ -1369,175 +1784,120 @@ impl ExplorerPane {
         self.show_menu(MenuPurpose::Filter, own, hwnd, window, cx);
     }
 
-    fn background_entries(&self, cx: &mut Context<Self>) -> Vec<Entry> {
+    /// The view flyout of the empty space's menu.
+    fn view_entries(&self) -> Vec<Entry> {
         let theme = theme_mode();
+        vec![
+            Entry::radio(
+                Command::ViewGrid as u32,
+                t!("Ícones"),
+                self.view_mode == ViewMode::Grid,
+            ),
+            Entry::radio(
+                Command::ViewCompact as u32,
+                t!("Lista"),
+                self.view_mode == ViewMode::Compact,
+            ),
+            Entry::radio(
+                Command::ViewTree as u32,
+                t!("Árvore"),
+                self.view_mode == ViewMode::Tree,
+            ),
+            Entry::radio(
+                Command::ViewList as u32,
+                t!("Detalhes"),
+                self.view_mode == ViewMode::List,
+            ),
+            Entry::Separator,
+            // The folder's size, drawn instead of listed.
+            Entry::radio(
+                Command::ViewSpaceMap as u32,
+                t!("Mapa de espaço"),
+                self.space_map_open(),
+            )
+            .with_icon("icons/treemap.svg"),
+            Entry::Separator,
+            Entry::check(
+                Command::ToggleDirectoryExpand as u32,
+                t!("Expandir diretórios"),
+                self.directory_expanded,
+            ),
+            Entry::Separator,
+            Entry::check(
+                Command::ToggleHidden as u32,
+                t!("Itens ocultos"),
+                self.show_hidden,
+            ),
+            Entry::Separator,
+            Entry::submenu(
+                t!("Tema"),
+                vec![
+                    Entry::radio(
+                        Command::ThemeDark as u32,
+                        t!("Escuro"),
+                        theme == ThemeMode::Dark,
+                    ),
+                    Entry::radio(
+                        Command::ThemeLight as u32,
+                        t!("Claro"),
+                        theme == ThemeMode::Light,
+                    ),
+                    Entry::radio(
+                        Command::ThemeSystem as u32,
+                        t!("Igual ao Windows"),
+                        theme == ThemeMode::System,
+                    ),
+                ],
+            )
+            .with_icon("icons/palette-2.svg"),
+        ]
+    }
+
+    /// The sort flyout: the key, the direction, and the grouping.
+    fn sort_entries(&self) -> Vec<Entry> {
         let sort = |command, label, key| Entry::radio(command as u32, label, self.sort_key == key);
         let group = |command, label, by| Entry::radio(command as u32, label, self.group_by == by);
         vec![
+            sort(Command::SortName, t!("Nome"), SortKey::Name),
+            sort(Command::SortType, t!("Tipo"), SortKey::Type),
+            sort(Command::SortSize, t!("Tamanho"), SortKey::Size),
+            sort(
+                Command::SortModified,
+                t!("Data de modificação"),
+                SortKey::Modified,
+            ),
+            Entry::Separator,
+            Entry::radio(
+                Command::SortAscending as u32,
+                t!("Crescente"),
+                self.sort_asc,
+            ),
+            Entry::radio(
+                Command::SortDescending as u32,
+                t!("Decrescente"),
+                !self.sort_asc,
+            ),
+            Entry::Separator,
             Entry::submenu(
-                t!("Exibir"),
+                t!("Agrupar por"),
                 vec![
-                    Entry::radio(
-                        Command::ViewGrid as u32,
-                        t!("Ícones"),
-                        self.view_mode == ViewMode::Grid,
-                    ),
-                    Entry::radio(
-                        Command::ViewCompact as u32,
-                        t!("Lista"),
-                        self.view_mode == ViewMode::Compact,
-                    ),
-                    Entry::radio(
-                        Command::ViewTree as u32,
-                        t!("Árvore"),
-                        self.view_mode == ViewMode::Tree,
-                    ),
-                    Entry::radio(
-                        Command::ViewList as u32,
-                        t!("Detalhes"),
-                        self.view_mode == ViewMode::List,
-                    ),
+                    group(Command::GroupNone, t!("Nenhum"), GroupBy::None),
                     Entry::Separator,
-                    // The folder's size, drawn instead of listed.
-                    Entry::radio(
-                        Command::ViewSpaceMap as u32,
-                        t!("Mapa de espaço"),
-                        self.space_map_open(),
-                    )
-                    .with_icon("icons/treemap.svg"),
-                    Entry::Separator,
-                    Entry::check(
-                        Command::ToggleDirectoryExpand as u32,
-                        t!("Expandir diretórios"),
-                        self.directory_expanded,
-                    ),
-                    Entry::Separator,
-                    Entry::check(
-                        Command::ToggleHidden as u32,
-                        t!("Itens ocultos"),
-                        self.show_hidden,
-                    ),
-                    Entry::Separator,
-                    Entry::submenu(
-                        t!("Tema"),
-                        vec![
-                            Entry::radio(
-                                Command::ThemeDark as u32,
-                                t!("Escuro"),
-                                theme == ThemeMode::Dark,
-                            ),
-                            Entry::radio(
-                                Command::ThemeLight as u32,
-                                t!("Claro"),
-                                theme == ThemeMode::Light,
-                            ),
-                            Entry::radio(
-                                Command::ThemeSystem as u32,
-                                t!("Igual ao Windows"),
-                                theme == ThemeMode::System,
-                            ),
-                        ],
-                    )
-                    .with_icon("icons/palette-2.svg"),
-                ],
-            )
-            .with_icon("icons/eye.svg"),
-            Entry::submenu(
-                t!("Classificar por"),
-                vec![
-                    sort(Command::SortName, t!("Nome"), SortKey::Name),
-                    sort(Command::SortType, t!("Tipo"), SortKey::Type),
-                    sort(Command::SortSize, t!("Tamanho"), SortKey::Size),
-                    sort(
-                        Command::SortModified,
+                    group(Command::GroupKind, t!("Tipo"), GroupBy::Kind),
+                    group(
+                        Command::GroupModified,
                         t!("Data de modificação"),
-                        SortKey::Modified,
+                        GroupBy::Modified,
                     ),
-                    Entry::Separator,
-                    Entry::radio(
-                        Command::SortAscending as u32,
-                        t!("Crescente"),
-                        self.sort_asc,
+                    group(
+                        Command::GroupModifiedFlat,
+                        t!("Data de modificação sem grupos"),
+                        GroupBy::ModifiedFlat,
                     ),
-                    Entry::radio(
-                        Command::SortDescending as u32,
-                        t!("Decrescente"),
-                        !self.sort_asc,
-                    ),
-                    Entry::Separator,
-                    Entry::submenu(
-                        t!("Agrupar por"),
-                        vec![
-                            group(Command::GroupNone, t!("Nenhum"), GroupBy::None),
-                            Entry::Separator,
-                            group(Command::GroupKind, t!("Tipo"), GroupBy::Kind),
-                            group(
-                                Command::GroupModified,
-                                t!("Data de modificação"),
-                                GroupBy::Modified,
-                            ),
-                            group(
-                                Command::GroupModifiedFlat,
-                                t!("Data de modificação sem grupos"),
-                                GroupBy::ModifiedFlat,
-                            ),
-                            group(Command::GroupSize, t!("Tamanho"), GroupBy::Size),
-                        ],
-                    )
-                    .with_icon("icons/layers.svg"),
+                    group(Command::GroupSize, t!("Tamanho"), GroupBy::Size),
                 ],
             )
-            .with_icon("icons/arrow-up-down.svg"),
-            Entry::command(Command::Refresh as u32, t!("Atualizar"))
-                .with_icon("icons/refresh-cw.svg")
-                .with_shortcut(keys_of(Action::Refresh)),
-            Entry::Separator,
-            Entry::command(Command::Paste as u32, t!("Colar"))
-                .with_icon("icons/clipboard.svg")
-                .with_shortcut(keys_of(Action::Paste))
-                .enabled(self.can_paste(cx)),
-            Entry::command(Command::NewFolder as u32, t!("Nova pasta"))
-                .with_icon("icons/folder-plus.svg")
-                .with_shortcut(keys_of(Action::NewFolder)),
-            Entry::Separator,
-            Entry::submenu(t!("Abrir com"), {
-                let mut programs = vec![
-                    Entry::command(
-                        Command::OpenTerminalHere as u32,
-                        t!("Abrir o terminal aqui"),
-                    )
-                    .with_icon("icons/square-terminal.svg"),
-                    Entry::command(
-                        Command::OpenExplorerHere as u32,
-                        t!("Abrir no Explorador do Windows"),
-                    )
-                    .with_icon("icons/folder-open.svg")
-                    .with_shortcut(keys_of(Action::OpenFileExplorer)),
-                ];
-                if crate::explorer::commands::total_commander_path(&self.total_commander).is_some()
-                {
-                    programs.push(
-                        Entry::command(
-                            Command::OpenTotalCommander as u32,
-                            t!("Abrir com o Total Commander"),
-                        )
-                        .with_icon("icons/app-window.svg"),
-                    );
-                }
-                programs
-            })
-            .with_icon("icons/external-link.svg"),
-            Entry::command(
-                Command::SearchCurrentFolder as u32,
-                t!("Buscar na pasta atual"),
-            )
-            .with_icon("icons/search.svg")
-            .with_shortcut(keys_of(Action::SearchHere)),
-            Entry::command(
-                Command::FolderProperties as u32,
-                t!("Propriedades da pasta"),
-            )
-            .with_icon("icons/info.svg"),
+            .with_icon("icons/layers.svg"),
         ]
     }
 

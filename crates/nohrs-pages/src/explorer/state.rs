@@ -456,6 +456,9 @@ pub struct ExplorerPane {
     /// Total Commander's executable for the context menu (`[explorer]` in the
     /// config): empty = look it up where it usually is installed.
     pub(crate) total_commander: String,
+    /// Which rows the right-click menus show and in what order
+    /// (`[context_menu]` in the config).
+    pub(crate) context_menu_config: config::ContextMenu,
     /// The mouse is on the zoom menu.
     pub(crate) zoom_menu_hovered: bool,
     /// The header's "open in another program" menu is open.
@@ -821,6 +824,7 @@ impl ExplorerPane {
             space_map_style: config::SpaceMap::default(),
             archive_tool: config::ArchiveTool::default(),
             total_commander: String::new(),
+            context_menu_config: config::ContextMenu::default(),
             zoom_menu_hovered: false,
             open_in_menu: false,
             recent_menu: false,

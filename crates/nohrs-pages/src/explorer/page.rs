@@ -17,7 +17,8 @@ use gpui::*;
 use gpui_component::resizable::ResizableState;
 use gpui_component::scroll::ScrollableElement;
 use nohrs_core::config::{
-    Archive, Compact, DockSide, Explorer as ExplorerConfig, Layout, SpaceMap, SplitDirection, Ui,
+    Archive, Compact, ContextMenu as ContextMenuConfig, DockSide, Explorer as ExplorerConfig,
+    Layout, SpaceMap, SplitDirection, Ui,
 };
 use nohrs_core::telemetry::LogErr;
 use nohrs_services::fs::trash::Ledger as TrashLedger;
@@ -320,6 +321,8 @@ pub struct ExplorerPage {
     // Total Commander's executable from `[explorer]`, replayed onto tabs
     // opened later so the menu keeps offering it.
     total_commander: String,
+    // The right-click menus' rows from `[context_menu]`, replayed the same way.
+    context_menu: ContextMenuConfig,
     // Host KV store for session persistence (§4). `None` disables save/restore
     // (e.g. when the store failed to open, or in tests).
     store: Option<Arc<dyn KvStore>>,
@@ -411,6 +414,7 @@ impl ExplorerPage {
             ui: Ui::default(),
             space_map: SpaceMap::default(),
             total_commander: String::new(),
+            context_menu: ContextMenuConfig::default(),
             store,
             save_task: None,
             focus_handle: cx.focus_handle(),
@@ -553,10 +557,12 @@ impl ExplorerPage {
         let ui = self.ui.clone();
         let space_map = self.space_map.clone();
         let total_commander = self.total_commander.clone();
+        let context_menu = self.context_menu.clone();
         tab.update(cx, |pane, cx| {
             pane.apply_config_ui(&ui, cx);
             pane.apply_config_space_map(&space_map, cx);
             pane.total_commander = total_commander;
+            pane.context_menu_config = context_menu;
             pane.sidebar_visible = sidebar_visible;
             pane.preview_visible = self.preview_visible;
             if let Some(cwd) = cwd {
@@ -1243,6 +1249,19 @@ impl ExplorerPage {
     pub fn apply_config_archive(&mut self, archive: &Archive, cx: &mut Context<Self>) {
         for tab in self.group.all_tabs() {
             tab.update(cx, |pane, cx| pane.apply_config_archive(archive, cx));
+        }
+    }
+
+    /// Applies `[context_menu]`: which rows each right-click menu shows, and in
+    /// what order. Replayed onto every pane, and remembered for panes opened
+    /// later (see `configure_tab`).
+    pub fn apply_config_context_menu(&mut self, menu: &ContextMenuConfig, cx: &mut Context<Self>) {
+        if &self.context_menu != menu {
+            self.context_menu = menu.clone();
+            for tab in self.group.all_tabs() {
+                let menu = self.context_menu.clone();
+                tab.update(cx, |pane, _| pane.context_menu_config = menu.clone());
+            }
         }
     }
 
