@@ -90,6 +90,17 @@ pub fn start(cx: &mut App) {
     cx.set_global(ConfigurationFile(file.clone()));
     cx.set_global(Installed { hotkey: None });
 
+    // A first run has no menu at all: writing the starter entries is what makes
+    // the hotkey show something instead of an empty panel.
+    match config::ensure_exists(&file) {
+        Ok(true) => tracing::info!("wrote the starter quick menu to {}", file.display()),
+        Ok(false) => {}
+        Err(error) => tracing::warn!(
+            "could not write the starter quick menu to {}: {error}",
+            file.display()
+        ),
+    }
+
     let loaded = config::load(&file);
     report(&loaded.notices);
     if loaded.recovered {
@@ -145,7 +156,7 @@ pub fn toggle(cx: &mut App) {
         .first()
         .map(|notice| Notice::warning(notice.clone()));
     let config: Arc<QuickMainConfig> = Arc::new(loaded.config);
-    if let Err(error) = window::toggle(cx, config, current_selection(cx), notice) {
+    if let Err(error) = window::toggle(cx, config, current_selection(cx), file, notice) {
         tracing::error!("could not open the quick menu: {error:#}");
     }
 }

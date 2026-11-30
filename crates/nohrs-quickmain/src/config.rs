@@ -388,6 +388,83 @@ pub fn to_toml(config: &QuickMainConfig) -> Result<String, ConfigError> {
     toml::to_string_pretty(config).map_err(|error| ConfigError::Write(error.to_string()))
 }
 
+/// The menu a fresh installation starts with.
+///
+/// Three entries rather than none: an empty menu tells a first-time user nothing
+/// about what the feature does, and every one of these commands is on every
+/// Windows machine (`%SystemRoot%` is where the shell and Notepad live). The
+/// paths are written as variables so the file also demonstrates §4.4.
+pub const STARTER_MENU: &str = r#"version = 1
+global_hotkey = "Alt+G"
+popup_position = "cursor"
+
+# QuickMain 快捷菜单:每次按下热键都会重新读取本文件,改完再按一次即可生效。
+# 字段说明见 docs/QuickMain-设计文档.md 第 6 章;%S 是选中项,%P 是所在目录。
+# 不需要的条目直接删掉即可,整个文件删掉会重新生成本示例。
+
+[[category]]
+id = "cat-open"
+type = "category"
+name = "打开方式"
+icon = "open"
+sort_order = 0
+
+  [[category.children]]
+  id = "cmd-notepad"
+  type = "command"
+  name = "用记事本打开"
+  program = "%SystemRoot%\\System32\\notepad.exe"
+  args = "%S"
+  scope = "file"
+  multi_select = "foreach"
+  hotkey_local = "n"
+
+  [[category.children]]
+  id = "cmd-reveal"
+  type = "command"
+  name = "在资源管理器中显示"
+  program = "%SystemRoot%\\explorer.exe"
+  args = "/select,%S"
+  scope = "file"
+  multi_select = "foreach"
+  hotkey_local = "r"
+
+[[category]]
+id = "cat-folder"
+type = "category"
+name = "当前目录"
+icon = "folder"
+sort_order = 1
+
+  [[category.children]]
+  id = "cmd-terminal"
+  type = "command"
+  name = "在此处打开命令行"
+  program = "%SystemRoot%\\System32\\cmd.exe"
+  args = "/k cd /d %P"
+  scope = "any"
+  multi_select = "disabled"
+  hotkey_local = "t"
+"#;
+
+/// Writes [`STARTER_MENU`] when `path` does not exist yet.
+///
+/// Returns whether a file was written. Failure is not fatal to the feature — an
+/// unwritable configuration folder leaves the menu empty, which is the same
+/// state as a hand-written file with no entries.
+pub fn ensure_exists(path: &Path) -> std::io::Result<bool> {
+    if path.exists() {
+        return Ok(false);
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, STARTER_MENU)?;
+    Ok(true)
+}
+
 /// Moves a file that could not be parsed aside, and reports where it went.
 fn backup_corrupted(path: &Path) -> std::io::Result<PathBuf> {
     let stamp = SystemTime::now()
@@ -670,6 +747,46 @@ hotkey_local = "1"
                 .iter()
                 .any(|notice| notice.contains("is used by both")),
             "{notices:?}"
+        );
+    }
+
+    /// Every command in `nodes` and below it.
+    fn commands(nodes: &[MenuNode]) -> usize {
+        nodes
+            .iter()
+            .map(|node| match node.kind {
+                NodeKind::Command => 1,
+                NodeKind::Category => commands(&node.children),
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_fresh_install_gets_a_menu_that_is_already_usable() {
+        let directory = scratch("starter");
+        let path = directory.join("quickmain.toml");
+        if path.exists() {
+            std::fs::remove_file(&path).expect("the scratch file should be cleared");
+        }
+
+        assert!(
+            ensure_exists(&path).expect("the starter menu should be written"),
+            "a missing file is the case the starter menu is for"
+        );
+        assert!(
+            !ensure_exists(&path).expect("the second call should be a no-op"),
+            "an existing menu must never be overwritten"
+        );
+
+        let loaded = load(&path);
+        assert!(!loaded.recovered);
+        assert!(loaded.from_file);
+        let notices = validate(&loaded.config);
+        assert!(notices.is_empty(), "{notices:?}");
+        assert!(loaded.config.menu.len() >= 2, "the starter has categories");
+        assert!(
+            commands(&loaded.config.menu) >= 3,
+            "the starter should offer something to run"
         );
     }
 

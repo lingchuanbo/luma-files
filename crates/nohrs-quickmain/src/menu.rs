@@ -38,10 +38,8 @@ pub fn availability(node: &MenuNode, lookup: &Lookup<'_>) -> Availability {
     if program.is_empty() {
         return Err("该命令没有绑定程序".to_string());
     }
-    let expanded = variables::expand(program, lookup.variables);
-    let path = absolute(&expanded.text, lookup.variables);
-    if !path.is_file() {
-        return Err(format!("找不到程序: {}", path.display()));
+    if let Err(missing) = resolve_program(program, lookup.variables) {
+        return Err(format!("找不到程序: {}", missing.display()));
     }
 
     let selection = lookup.selection;
@@ -118,6 +116,90 @@ pub fn absolute(text: &str, variables: &VariableContext) -> PathBuf {
     }
 }
 
+/// The program a command names, after variables and a `PATH` lookup (§4.4).
+///
+/// A **bare name** (`ffmpeg.exe`, `notepad.exe`) is searched on `PATH`, the way
+/// the shell means it. Joining it to the program folder instead — which is what
+/// [`absolute`] does for a relative *path* — would make every command the user
+/// has installed on `PATH` look missing.
+///
+/// On error the value is the path that was looked for, so the menu can show the
+/// user what it could not find.
+pub fn resolve_program(raw: &str, variables: &VariableContext) -> Result<PathBuf, PathBuf> {
+    let expanded = variables::expand(raw, variables).text;
+    let relative = Path::new(&expanded);
+    if relative.is_absolute() {
+        return if relative.is_file() {
+            Ok(relative.to_path_buf())
+        } else {
+            Err(relative.to_path_buf())
+        };
+    }
+    if expanded.contains(['\\', '/']) {
+        let resolved = variables.program_dir.join(relative);
+        return if resolved.is_file() {
+            Ok(resolved)
+        } else {
+            Err(resolved)
+        };
+    }
+    match find_on_path(&expanded) {
+        Some(found) => Ok(found),
+        None => Err(relative.to_path_buf()),
+    }
+}
+
+/// Searches `PATH` for a bare program name.
+fn find_on_path(name: &str) -> Option<PathBuf> {
+    let directories: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    find_in(&directories, name, &executable_suffixes(name))
+}
+
+/// The first `directory/name+suffix` that is a file.
+fn find_in(directories: &[PathBuf], name: &str, suffixes: &[String]) -> Option<PathBuf> {
+    directories.iter().find_map(|directory| {
+        suffixes.iter().find_map(|suffix| {
+            let candidate = directory.join(format!("{name}{suffix}"));
+            candidate.is_file().then_some(candidate)
+        })
+    })
+}
+
+/// The suffixes to append to a bare name, from `PATHEXT` on Windows.
+///
+/// A name that already carries an extension is tried as it is: `foo.cmd` is a
+/// complete name, and `foo.cmd.EXE` is not a thing.
+#[cfg(windows)]
+fn executable_suffixes(name: &str) -> Vec<String> {
+    if Path::new(name).extension().is_some() {
+        return vec![String::new()];
+    }
+    let pathext = std::env::var_os("PATHEXT")
+        .map(|value| value.to_string_lossy().into_owned())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".to_string());
+    let suffixes: Vec<String> = pathext
+        .split(';')
+        .map(str::trim)
+        .filter(|suffix| !suffix.is_empty())
+        .map(str::to_string)
+        .collect();
+    if suffixes.is_empty() {
+        vec![".EXE".to_string()]
+    } else {
+        suffixes
+    }
+}
+
+/// Elsewhere a program on `PATH` is a file with no special suffix.
+#[cfg(not(windows))]
+fn executable_suffixes(name: &str) -> Vec<String> {
+    let _ = name;
+    vec![String::new()]
+}
+
 /// An extension in the form the comparison uses: lower case, no dot.
 fn normalise_extension(extension: &str) -> String {
     extension
@@ -127,8 +209,9 @@ fn normalise_extension(extension: &str) -> String {
 }
 
 #[cfg(test)]
-// Tests build nodes and contexts by hand; a panic is the failure a test wants.
-#[allow(clippy::unwrap_used)]
+// Tests build nodes and files by hand; a panic is the failure a test wants, and
+// the scratch directories are fixtures rather than UI-thread I/O.
+#[allow(clippy::unwrap_used, clippy::disallowed_methods)]
 mod tests {
     use super::*;
 
@@ -139,7 +222,6 @@ mod tests {
             .to_string_lossy()
             .into_owned()
     }
-
     fn variables() -> VariableContext {
         VariableContext {
             program_dir: std::env::current_dir().expect("the test has a working directory"),
@@ -306,5 +388,63 @@ mod tests {
             variables: &variables(),
         };
         assert_eq!(availability(&node, &lookup), Ok(()));
+    }
+
+    /// A directory under the workspace's own `target` folder, which the test
+    /// process can always write to.
+    fn scratch(name: &str) -> PathBuf {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/quickmain-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("the scratch directory should be made");
+        directory
+    }
+
+    #[test]
+    fn a_bare_name_is_found_in_the_directories_it_is_given() {
+        let directory = scratch("path-search");
+        let program = directory.join("qm-probe.exe");
+        std::fs::write(&program, b"").expect("the probe program should be written");
+
+        // What `PATH` + `PATHEXT` search does for `qm-probe`.
+        assert_eq!(
+            find_in(
+                std::slice::from_ref(&directory),
+                "qm-probe",
+                &[".exe".to_string()]
+            ),
+            Some(program.clone())
+        );
+        // A name that already names its extension is tried as it is.
+        assert_eq!(
+            find_in(
+                std::slice::from_ref(&directory),
+                "qm-probe.exe",
+                &[String::new()]
+            ),
+            Some(program.clone())
+        );
+        assert!(find_in(&[directory], "qm-absent", &[".exe".to_string()]).is_none());
+    }
+
+    #[test]
+    fn a_bare_name_is_the_shells_not_the_program_folders() {
+        // `notepad.exe` must not be looked for in the installation folder: a
+        // command installed on `PATH` would otherwise always look missing.
+        let error = resolve_program("qm-no-such-program", &variables())
+            .expect_err("nothing by that name is on PATH");
+        assert!(
+            !error.is_absolute() && error == Path::new("qm-no-such-program"),
+            "{} should stay as the bare name that was written",
+            error.display()
+        );
+    }
+
+    #[test]
+    fn a_relative_path_with_a_separator_is_the_program_folders() {
+        let variables = variables();
+        let error =
+            resolve_program("tools\\qm-absent.exe", &variables).expect_err("the file is not there");
+        assert_eq!(error, variables.program_dir.join("tools\\qm-absent.exe"));
     }
 }

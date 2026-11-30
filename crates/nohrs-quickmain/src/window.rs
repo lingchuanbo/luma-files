@@ -1,5 +1,6 @@
 //! Where the menu opens, and how it stays one window.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
@@ -125,6 +126,7 @@ pub fn toggle(
     cx: &mut App,
     config: Arc<QuickMainConfig>,
     selection: SelectionContext,
+    file: PathBuf,
     notice: Option<Notice>,
 ) -> anyhow::Result<()> {
     if let Some(handle) = open_window(cx) {
@@ -144,7 +146,7 @@ pub fn toggle(
     let rows = config.level(&[]).len();
     let options = window_options(bounds_at(anchor, rows, cx));
     let handle = cx.open_window(options, move |window, cx| {
-        cx.new(|cx| QuickMainView::new(config, selection, notice, window, cx))
+        cx.new(|cx| QuickMainView::new(config, selection, file, notice, window, cx))
     })?;
     cx.set_global(OpenMenu(Some(handle)));
     Ok(())
@@ -188,6 +190,12 @@ mod tests {
         config
     }
 
+    /// Where the tests say the menu came from; nothing reads the file, so the
+    /// name only has to exist as a path.
+    fn menu_file() -> PathBuf {
+        PathBuf::from("quickmain.toml")
+    }
+
     #[gpui::test]
     fn the_panel_is_placed_below_and_right_of_the_pointer(cx: &mut TestAppContext) {
         let bounds = cx.update(|cx| bounds_at(point(px(100.0), px(200.0)), 3, cx));
@@ -221,12 +229,28 @@ mod tests {
     fn summoning_twice_leaves_no_window_behind(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);
         let config = Arc::new(config(2));
-        cx.update(|cx| toggle(cx, config.clone(), SelectionContext::default(), None))
-            .expect("the menu should open");
+        cx.update(|cx| {
+            toggle(
+                cx,
+                config.clone(),
+                SelectionContext::default(),
+                menu_file(),
+                None,
+            )
+        })
+        .expect("the menu should open");
         assert_eq!(cx.update(|cx| cx.windows().len()), 1);
 
-        cx.update(|cx| toggle(cx, config.clone(), SelectionContext::default(), None))
-            .expect("the menu should close");
+        cx.update(|cx| {
+            toggle(
+                cx,
+                config.clone(),
+                SelectionContext::default(),
+                menu_file(),
+                None,
+            )
+        })
+        .expect("the menu should close");
         cx.run_until_parked();
         assert_eq!(cx.update(|cx| cx.windows().len()), 0);
     }
@@ -239,6 +263,7 @@ mod tests {
                 cx,
                 Arc::new(QuickMainConfig::default()),
                 SelectionContext::default(),
+                menu_file(),
                 None,
             )
         })
@@ -270,7 +295,7 @@ mod tests {
     #[gpui::test]
     fn entering_a_category_shows_its_own_level(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);
-        cx.update(|cx| toggle(cx, sample_menu(), sample_selection(), None))
+        cx.update(|cx| toggle(cx, sample_menu(), sample_selection(), menu_file(), None))
             .expect("the menu should open");
         let handle = cx
             .update(|cx| open_window(cx))
@@ -295,7 +320,7 @@ mod tests {
     #[gpui::test]
     fn a_command_that_cannot_run_says_why_instead_of_starting(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);
-        cx.update(|cx| toggle(cx, sample_menu(), sample_selection(), None))
+        cx.update(|cx| toggle(cx, sample_menu(), sample_selection(), menu_file(), None))
             .expect("the menu should open");
         let handle = cx
             .update(|cx| open_window(cx))

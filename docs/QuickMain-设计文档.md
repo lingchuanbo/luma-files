@@ -628,7 +628,10 @@ sort_order = 1
 | 设计条目 | 实现位置 |
 |---------|---------|
 | 独立配置 `quickmain.toml`、版本字段、损坏回退、`.bak` + 原子写入(§6) | `crates/nohrs-quickmain/src/config.rs`;路径由 `nohrs_core::config::paths::quick_main_file()` 给出,随便携模式切换 |
+| 首次启动的种子菜单(空菜单修复,§6.6 的补充) | `config.rs::ensure_exists` 写出一份带 3 个示例命令的 `STARTER_MENU`;只在文件不存在时写,不覆盖手写内容 |
 | 路径变量 `%LumaFiles%` / `%ENV%` / `{luma}` / `{config}` / `{portable}`(§4.4) | `variables.rs`:未定义变量原样保留并记录警告,不阻断执行(与 §4.4 一致) |
+| 程序查找:绝对/相对路径 + 裸程序名走 `PATH`/`PATHEXT` | `menu.rs::resolve_program` / `find_on_path`;`ffmpeg.exe`、`notepad.exe` 这类写法不再被误判为"找不到程序" |
+| 空菜单引导:说明文字 + 配置文件路径 + "打开配置文件" | `view.rs::render_empty`(调用系统关联打开 `.toml`) |
 | 参数占位符 `%P %N %S %E %D %T %%`、引号规则、joined/foreach(§4.1–4.3) | `placeholders.rs`(纯函数,含文档示例的展开用例)、`runner.rs` |
 | 适用性判定与置灰原因(§8) | `menu.rs` |
 | 全局热键注册(§3.1) | `hotkey.rs`,复用 `nohrs_launcher::hotkey` 的进程级注册表(§12 方案 B) |
@@ -638,9 +641,9 @@ sort_order = 1
 
 ### 16.2 使用方式
 
-1. 按 §6.4 的格式写菜单到 `%APPDATA%\nohrs\quickmain.toml`(便携模式为 `<程序目录>\userdata\quickmain.toml`)。
+1. 首次启动时程序会在主程序自身的配置目录(`%USERPROFILE%\.config\nohrs\quickmain.toml`,遵循 §6.2 之外的现有 XDG 式布局;便携模式为 `<程序目录>\userdata\quickmain.toml`)写出一份种子菜单:"打开方式 → 用记事本打开 / 在资源管理器中显示"和"当前目录 → 在此处打开命令行"。
 2. 按 `Alt+G` 唤起(或在配置里改 `global_hotkey` 后重启程序)。
-3. 文件在每次唤起时重新读取,手改后无需重启;没有配置文件时菜单可打开但为空(§6.6 的空白默认配置,底部显示 `0 项`)。
+3. 文件在每次唤起时重新读取,手改后无需重启。把内容清空会回到空菜单面板,面板里给出文件路径和「打开配置文件」按钮;删掉整个文件则下次启动重新生成种子菜单。
 
 ### 16.3 与本文档的已知偏差(M1 范围内)
 
@@ -650,6 +653,7 @@ sort_order = 1
 - **`elevated = true` 置灰并提示"暂不支持以管理员权限运行"**;`run_mode = "minimized"` 按普通窗口启动(M1 不构造 `STARTUPINFO`)。
 - **`nohrs-quickmain` 在编译期依赖 `nohrs-launcher` 的热键模块**:这是 §12 推荐方案 B(共享底层热键注册表)的落地方式,业务逻辑与 UI 仍然互不依赖。
 - **`quickmain.toml` 的读写是同步的**:文件很小且就在 `config.toml` 旁,与启动时读 `config.toml` 的处理一致。
+- **配置文件位置沿用了主程序的 XDG 式目录**,而不是 §6.2 字面上的 `%APPDATA%\LumaFiles`:实际路径由 `nohrs_core::config::paths::config_dir()` 决定(Windows 上通常是 `%USERPROFILE%\.config\nohrs`),便携模式随 `userdata` 切换。空菜单面板会直接显示真实路径,以免文档与实现不一致时误导用户。
 
 ### 16.4 下一步
 

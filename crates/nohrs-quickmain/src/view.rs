@@ -7,6 +7,7 @@
 //! window per level. §10's fly-out layout is a later refinement, not a
 //! prerequisite for the menu being usable.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::prelude::*;
@@ -22,6 +23,11 @@ use crate::placeholders::SelectionContext;
 use crate::runner;
 use crate::variables::VariableContext;
 
+/// Creation flag that keeps the console window of the associated-file open from
+/// flashing on screen.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Width of the panel.
 pub const MENU_WIDTH: f32 = 320.0;
 /// Height of one menu row.
@@ -32,13 +38,20 @@ pub const HEADER_HEIGHT: f32 = 34.0;
 pub const FOOTER_HEIGHT: f32 = 26.0;
 /// How many rows the panel shows before it scrolls.
 pub const VISIBLE_ROWS: usize = 10;
+/// How many rows' worth of height an empty menu asks for, so its message and the
+/// file path have room.
+const EMPTY_ROWS: usize = 4;
 /// Height of the tallest panel.
 pub const MAX_HEIGHT: f32 = HEADER_HEIGHT + ROW_HEIGHT * VISIBLE_ROWS as f32 + FOOTER_HEIGHT + 8.0;
 
 /// The height a panel with `rows` entries wants, before the cap.
 #[must_use]
 pub fn panel_height(rows: usize) -> f32 {
-    let shown = rows.min(VISIBLE_ROWS) as f32;
+    let shown = if rows == 0 {
+        EMPTY_ROWS
+    } else {
+        rows.min(VISIBLE_ROWS)
+    } as f32;
     HEADER_HEIGHT + ROW_HEIGHT * shown + FOOTER_HEIGHT + 8.0
 }
 
@@ -77,6 +90,8 @@ impl Notice {
 pub struct QuickMainView {
     config: Arc<QuickMainConfig>,
     selection: SelectionContext,
+    /// The file the menu came from, shown when there is nothing to run.
+    file: PathBuf,
     variables: VariableContext,
     focus_handle: FocusHandle,
     /// The indices walked from the root to the level being shown.
@@ -92,6 +107,7 @@ impl QuickMainView {
     pub fn new(
         config: Arc<QuickMainConfig>,
         selection: SelectionContext,
+        file: PathBuf,
         notice: Option<Notice>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -100,6 +116,7 @@ impl QuickMainView {
         let mut view = Self {
             config,
             selection,
+            file,
             variables,
             focus_handle: cx.focus_handle(),
             trail: Vec::new(),
@@ -110,6 +127,12 @@ impl QuickMainView {
         view.refresh();
         window.focus(&view.focus_handle);
         view
+    }
+
+    /// The file the menu was read from.
+    #[must_use]
+    pub fn file(&self) -> &std::path::Path {
+        &self.file
     }
 
     /// The entries of the level being shown.
@@ -320,6 +343,11 @@ impl Focusable for QuickMainView {
 
 impl Render for QuickMainView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body: gpui::AnyElement = if self.nodes().is_empty() {
+            self.render_empty(cx).into_any_element()
+        } else {
+            self.render_rows(cx).into_any_element()
+        };
         div()
             .track_focus(&self.focus_handle)
             .capture_key_down(cx.listener(Self::on_key_down))
@@ -336,7 +364,7 @@ impl Render for QuickMainView {
             .when_some(self.notice.clone(), |this, notice| {
                 this.child(render_notice(&notice, cx))
             })
-            .child(self.render_rows(cx))
+            .child(body)
             .child(self.render_footer(cx))
     }
 }
@@ -373,6 +401,87 @@ impl QuickMainView {
                     .text_color(cx.theme().muted_foreground)
                     .child(SharedString::from(title)),
             )
+    }
+
+    /// What the panel says when the menu has no entries: where the file is, and
+    /// a way to open it.
+    fn render_empty(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let button = cx.theme().secondary;
+        div()
+            .id("quickmain-empty")
+            .flex_1()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .gap(px(6.0))
+            .px(px(16.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .child(SharedString::from("菜单里还没有命令")),
+            )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(muted)
+                    .child(SharedString::from(
+                        "在下面的文件里添加分类或命令,保存后再按一次热键即可生效。",
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(muted)
+                    .truncate()
+                    .child(SharedString::from(self.file.display().to_string())),
+            )
+            .child(
+                div()
+                    .id("quickmain-open-config")
+                    .mt(px(6.0))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .px(px(8.0))
+                            .py(px(3.0))
+                            .rounded(px(5.0))
+                            .bg(button)
+                            .text_size(px(11.0))
+                            .child(SharedString::from("打开配置文件")),
+                    )
+                    .on_click(cx.listener(|this, _event, _window, cx| {
+                        if let Err(error) = this.open_configuration_file() {
+                            this.notice = Some(Notice::error(format!("无法打开配置文件: {error}")));
+                            cx.notify();
+                        }
+                    })),
+            )
+    }
+
+    /// Opens the menu file with whatever the system has associated with `.toml`.
+    fn open_configuration_file(&self) -> std::io::Result<()> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+            // `start` is a `cmd.exe` builtin, not a program: handing the path to
+            // `cmd` is the documented way to open a file with its association.
+            std::process::Command::new("cmd")
+                .args(["/c", "start", ""])
+                .arg(&self.file)
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .map(|_process| ())
+        }
+        #[cfg(not(windows))]
+        {
+            std::process::Command::new("xdg-open")
+                .arg(&self.file)
+                .spawn()
+                .map(|_process| ())
+        }
     }
 
     fn render_rows(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

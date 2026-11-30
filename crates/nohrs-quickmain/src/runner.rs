@@ -61,10 +61,8 @@ pub fn plan(
         .map(str::trim)
         .filter(|program| !program.is_empty())
         .ok_or(RunError::NoProgram)?;
-    let program = menu::absolute(&variables::expand(program_text, variables).text, variables);
-    if !program.is_file() {
-        return Err(RunError::ProgramMissing(program));
-    }
+    let program =
+        menu::resolve_program(program_text, variables).map_err(RunError::ProgramMissing)?;
 
     let working_dir = node
         .cwd
