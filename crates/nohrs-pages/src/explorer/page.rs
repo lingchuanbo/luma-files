@@ -2208,6 +2208,19 @@ impl ExplorerPage {
                     this.move_tab_to_pane(from_pane, from_tab, to_pane, to_tab, window, cx);
                 },
             ),
+            // A tab dragged off the strip and dropped on its own listing is
+            // being pulled out into a window: open it there first, then close
+            // the tab here (a window that fails leaves everything as it was).
+            on_tear_out_tab: Rc::new(|this: &mut Self, pane, tab, window, cx| {
+                let opened = this
+                    .group
+                    .tab(pane, tab)
+                    .map(|entity| entity.read(cx).cwd.clone())
+                    .is_some_and(|cwd| crate::multi_window::open(&cwd, cx).is_some());
+                if opened {
+                    this.close_tab_in_pane(pane, tab, window, cx);
+                }
+            }),
             on_tab_context: Rc::new(|this: &mut Self, pane, tab, position, _window, cx| {
                 if let Some(tab) = this.group.tab(pane, tab) {
                     this.tab_menu = Some((tab.entity_id(), position));

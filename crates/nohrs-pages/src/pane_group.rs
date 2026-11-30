@@ -212,6 +212,9 @@ type TabHook<V> = Rc<dyn Fn(&mut V, usize, usize, &mut Window, &mut Context<V>)>
 type ReorderHook<V> = Rc<dyn Fn(&mut V, usize, usize, usize, &mut Window, &mut Context<V>)>;
 /// A tab moved onto another pane: `(view, from pane, from tab, to pane, to tab, window, cx)`.
 type MoveTabHook<V> = Rc<dyn Fn(&mut V, usize, usize, usize, usize, &mut Window, &mut Context<V>)>;
+/// A tab dropped on its own pane's listing: `(view, pane, tab, window, cx)`.
+/// The embedder opens it in a window of its own and closes the tab here.
+type TearOutHook<V> = Rc<dyn Fn(&mut V, usize, usize, &mut Window, &mut Context<V>)>;
 /// A press that starts one of the group's drags: `(view, drag, window, cx)`.
 type ContextHook<V> = Rc<dyn Fn(&mut V, usize, usize, Point<Pixels>, &mut Window, &mut Context<V>)>;
 type DragHook<V> = Rc<dyn Fn(&mut V, GroupDrag, &mut Window, &mut Context<V>)>;
@@ -263,6 +266,9 @@ pub struct PaneGroupCallbacks<V: 'static> {
     /// A tab was dragged onto a tab of the other pane:
     /// `(from pane, from tab, to pane, to tab)`.
     pub on_move_tab: MoveTabHook<V>,
+    /// A tab was dropped on its own pane's listing instead of on another tab:
+    /// `(pane, tab)`. Tearing the tab out into a window.
+    pub on_tear_out_tab: TearOutHook<V>,
     /// A tab was right-clicked at a window position.
     pub on_tab_context: ContextHook<V>,
     /// The divider or the tab column's edge was pressed: the embedder hands
@@ -282,6 +288,7 @@ impl<V: 'static> Clone for PaneGroupCallbacks<V> {
             on_close_tab: self.on_close_tab.clone(),
             on_reorder_tab: self.on_reorder_tab.clone(),
             on_move_tab: self.on_move_tab.clone(),
+            on_tear_out_tab: self.on_tear_out_tab.clone(),
             on_tab_context: self.on_tab_context.clone(),
             on_group_drag: self.on_group_drag.clone(),
         }
@@ -294,6 +301,20 @@ impl<V: 'static> Clone for PaneGroupCallbacks<V> {
 struct TabDrag {
     pane: usize,
     tab: usize,
+}
+
+thread_local! {
+    /// Whether a tab is being dragged right now, so the panes can show the
+    /// "drop here to open a window" target only while it makes sense.
+    static TAB_TEAR_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn tab_tear_off_active() -> bool {
+    TAB_TEAR_OFF.with(std::cell::Cell::get)
+}
+
+fn set_tab_tear_off(active: bool) {
+    TAB_TEAR_OFF.with(|flag| flag.set(active));
 }
 
 /// The view rendered under the cursor while a tab is dragged.
@@ -1134,6 +1155,7 @@ impl<T: PaneItem> PaneGroup<T> {
                 // tab dropped on it.
                 let tabs = self.panes[pane_index].tabs.len();
                 let on_move_tab = callbacks.on_move_tab.clone();
+                let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
                 return div()
                     .flex()
                     .flex_col()
@@ -1149,6 +1171,8 @@ impl<T: PaneItem> PaneGroup<T> {
                     .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
                         if drag.pane != pane_index {
                             on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
+                        } else {
+                            on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
                         }
                     }))
                     .child(body)
@@ -1208,13 +1232,35 @@ impl<T: PaneItem> PaneGroup<T> {
             // forgiving than having to hit a tab of the other pane exactly.
             .on_drop(cx.listener({
                 let on_move_tab = callbacks.on_move_tab.clone();
+                let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
                 let tabs = self.panes[pane_index].tabs.len();
                 move |this, drag: &TabDrag, window, cx| {
+                    set_tab_tear_off(false);
                     if drag.pane != pane_index {
                         on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
+                    } else {
+                        // Dropped back on its own listing: out into a window.
+                        on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
                     }
                 }
             }))
+            // While a tab is being dragged, the pane offers itself as the
+            // "open this tab in a window" target (see the overlay below).
+            .on_drag_move::<TabDrag>(cx.listener(|_this, _event, _window, cx| {
+                if !tab_tear_off_active() {
+                    set_tab_tear_off(true);
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|_this, _event, _window, cx| {
+                    if tab_tear_off_active() {
+                        set_tab_tear_off(false);
+                        cx.notify();
+                    }
+                }),
+            )
             .relative()
             .children(in_flow)
             .child(
@@ -1226,6 +1272,40 @@ impl<T: PaneItem> PaneGroup<T> {
             )
             // After the content, so what floats is painted over it.
             .children(layered)
+            .when(tab_tear_off_active(), |this| {
+                let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
+                this.child(
+                    div()
+                        .id(("tab-tear-off", pane_index))
+                        .absolute()
+                        .top(px(40.0))
+                        .left(px(0.0))
+                        .right(px(0.0))
+                        .bottom(px(0.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(gpui::black().opacity(0.18))
+                        .border_2()
+                        .border_color(rgb(theme::accent()))
+                        .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                            set_tab_tear_off(false);
+                            on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
+                        }))
+                        .child(
+                            div()
+                                .px(px(14.0))
+                                .py(px(8.0))
+                                .rounded(px(8.0))
+                                .bg(rgb(theme::bg_secondary()))
+                                .border_1()
+                                .border_color(rgb(theme::border()))
+                                .text_sm()
+                                .text_color(rgb(theme::fg()))
+                                .child("松手：在新窗口打开这个标签"),
+                        ),
+                )
+            })
             .into_any_element()
     }
 
@@ -1358,6 +1438,7 @@ impl<T: PaneItem> PaneGroup<T> {
 
         let on_new_tab = callbacks.on_new_tab.clone();
         let on_close_pane = callbacks.on_close_pane.clone();
+        let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
 
         // Tabs sit on the bar's bottom edge and the active one takes the
         // content's colour, so it reads as the front of the folder below, as in
@@ -1452,6 +1533,14 @@ impl<T: PaneItem> PaneGroup<T> {
                             .debug_selector(move || format!("tab-bar-drag-{pane_index}"))
                             .flex_grow()
                             .h(px(32.0))
+                            // Dropped here, a tab leaves this window for one of
+                            // its own: the empty stretch is the "outside the tab
+                            // strip" a drag can reach.
+                            .on_drop(cx.listener(
+                                move |this, drag: &TabDrag, window, cx| {
+                                    on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
+                                },
+                            ))
                             .window_control_area(WindowControlArea::Drag),
                     ),
             )
@@ -2174,6 +2263,7 @@ impl<T: PaneItem> PaneGroup<T> {
             // dropped from the other pane at the end of its list.
             None => {
                 let on_move_tab = callbacks.on_move_tab.clone();
+                let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
                 let tabs = self.tab_count(pane_index);
                 div()
                     .id(SharedString::from(format!(
@@ -2185,6 +2275,8 @@ impl<T: PaneItem> PaneGroup<T> {
                     .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
                         if drag.pane != pane_index {
                             on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
+                        } else {
+                            on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
                         }
                     }))
                     .into_any_element()
@@ -2445,5 +2537,19 @@ impl<T: PaneItem> PaneGroup<T> {
                 )
             })
             .into_any_element()
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::{set_tab_tear_off, tab_tear_off_active};
+
+    #[test]
+    fn the_tear_off_target_is_only_active_while_a_drag_says_so() {
+        set_tab_tear_off(false);
+        assert!(!tab_tear_off_active());
+        set_tab_tear_off(true);
+        assert!(tab_tear_off_active());
+        set_tab_tear_off(false);
+        assert!(!tab_tear_off_active());
     }
 }

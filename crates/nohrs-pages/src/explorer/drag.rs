@@ -344,7 +344,8 @@ fn archive_drop(dest: &str, paths: &[PathBuf]) -> ArchiveDrop {
     let Some((archive, inner)) = super::archive::split(dest) else {
         return ArchiveDrop::NotArchive;
     };
-    if !archive.to_ascii_lowercase().ends_with(".zip") {
+    let lower = archive.to_ascii_lowercase();
+    if !(lower.ends_with(".zip") || lower.ends_with(".7z")) {
         return ArchiveDrop::ReadOnly;
     }
     let files = paths
@@ -472,6 +473,12 @@ mod tests {
         }
         let rar = format!("arc:{}|", directory.path().join("a.rar").display());
         assert_eq!(archive_drop(&rar, &[]), ArchiveDrop::ReadOnly);
+        // 7z is writable too; its real edit path is covered by the archive tests.
+        let seven = format!("arc:{}|", directory.path().join("a.7z").display());
+        assert!(matches!(
+            archive_drop(&seven, &[]),
+            ArchiveDrop::Files { .. }
+        ));
         assert_eq!(archive_drop(r"C:\pasta", &[]), ArchiveDrop::NotArchive);
     }
 }
