@@ -9,7 +9,7 @@ use gpui::{
     Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, px, size,
 };
 use gpui_component::button::Button;
-use gpui_component::{ActiveTheme, Sizable};
+use gpui_component::{ActiveTheme, Root, Sizable};
 use nohrs_core::telemetry::LogErr;
 
 use crate::config::{PopupPosition, QuickMainConfig};
@@ -133,12 +133,12 @@ pub const EDITOR_HEIGHT: f32 = 620.0;
 
 /// The editor window that is open, if any.
 #[derive(Default)]
-struct OpenEditor(Option<WindowHandle<crate::editor::EditorView>>);
+struct OpenEditor(Option<WindowHandle<Root>>);
 
 impl Global for OpenEditor {}
 
 /// The editor window, if one is actually open.
-fn editor_window(cx: &App) -> Option<WindowHandle<crate::editor::EditorView>> {
+fn editor_window(cx: &App) -> Option<WindowHandle<Root>> {
     let handle = cx.try_global::<OpenEditor>().and_then(|editor| editor.0)?;
     cx.windows()
         .iter()
@@ -173,7 +173,7 @@ pub(crate) fn editor_options(bounds: Bounds<Pixels>) -> WindowOptions {
 }
 
 /// Opens the menu editor, or brings the one already open to the front.
-pub fn open_editor(cx: &mut App) -> anyhow::Result<WindowHandle<crate::editor::EditorView>> {
+pub fn open_editor(cx: &mut App) -> anyhow::Result<WindowHandle<Root>> {
     if let Some(handle) = editor_window(cx) {
         handle
             .update(cx, |_, window, _| window.activate_window())
@@ -183,7 +183,12 @@ pub fn open_editor(cx: &mut App) -> anyhow::Result<WindowHandle<crate::editor::E
     let path = crate::configuration_file(cx);
     let bounds = editor_bounds(cx);
     let handle = cx.open_window(editor_options(bounds), move |window, cx| {
-        cx.new(|cx| crate::editor::EditorView::new(path, window, cx))
+        // The editor is full of `gpui-component` inputs, and those require a
+        // `gpui_component::Root` as the window's first layer: `Input` looks the
+        // root up by type when it takes or loses focus, and without one that
+        // lookup panics (gpui-component's `Root::read`).
+        let view = cx.new(|cx| crate::editor::EditorView::new(path, window, cx));
+        cx.new(|cx| Root::new(view, window, cx))
     })?;
     cx.set_global(OpenEditor(Some(handle)));
     Ok(handle)

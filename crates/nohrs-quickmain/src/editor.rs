@@ -2037,15 +2037,55 @@ mod tests {
     }
 
     /// Opens the editor over `path` in a test window.
-    fn open(cx: &mut TestAppContext, path: &Path) -> gpui::WindowHandle<EditorView> {
+    ///
+    /// The window is rooted in `gpui_component::Root` exactly as the real one is:
+    /// the editor's inputs look that root up by type when they take focus, and a
+    /// window without it panics on the first click.
+    fn open(cx: &mut TestAppContext, path: &Path) -> gpui::WindowHandle<gpui_component::Root> {
         let path = path.to_path_buf();
         cx.update(|cx| {
             let bounds = Bounds::centered(None, size(px(900.0), px(600.0)), cx);
             cx.open_window(crate::window::editor_options(bounds), move |window, cx| {
-                cx.new(|cx| EditorView::new(path, window, cx))
+                let view = cx.new(|cx| EditorView::new(path, window, cx));
+                cx.new(|cx| gpui_component::Root::new(view, window, cx))
             })
             .expect("the editor window should open")
         })
+    }
+
+    /// Runs `f` against the editor inside the window's root.
+    fn on_editor(
+        handle: &gpui::WindowHandle<gpui_component::Root>,
+        cx: &mut TestAppContext,
+        f: impl FnOnce(&mut EditorView, &mut Window, &mut Context<EditorView>),
+    ) {
+        handle
+            .update(cx, |root, window, cx| {
+                let view = root
+                    .view()
+                    .clone()
+                    .downcast::<EditorView>()
+                    .expect("the window should hold the editor");
+                view.update(cx, |view, cx| f(view, window, cx));
+            })
+            .expect("the editor window should still be open");
+    }
+
+    #[gpui::test]
+    fn the_editor_window_is_rooted_in_a_component_root(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let path = scratch("editor-root").join("quickmain.toml");
+        std::fs::write(&path, "version = 1\n").expect("the fixture should be written");
+        let handle = open(cx, &path);
+
+        handle
+            .update(cx, |_root, window, _cx| {
+                assert!(
+                    window.root::<gpui_component::Root>().flatten().is_some(),
+                    "gpui-component inputs require their Root as the window's first layer"
+                );
+            })
+            .expect("the editor window should still be open");
     }
 
     #[gpui::test]
@@ -2056,22 +2096,20 @@ mod tests {
         std::fs::write(&path, "version = 1\n").expect("the fixture should be written");
         let handle = open(cx, &path);
 
-        handle
-            .update(cx, |view, window, cx| {
-                assert!(!view.is_dirty());
-                view.add(NodeKind::Category, window, cx);
-                assert_eq!(view.config().menu.len(), 1);
-                assert_eq!(view.selected_trail(), Some([0].as_slice()));
-                assert!(view.is_dirty());
+        on_editor(&handle, cx, |view, window, cx| {
+            assert!(!view.is_dirty());
+            view.add(NodeKind::Category, window, cx);
+            assert_eq!(view.config().menu.len(), 1);
+            assert_eq!(view.selected_trail(), Some([0].as_slice()));
+            assert!(view.is_dirty());
 
-                view.add(NodeKind::Command, window, cx);
-                assert_eq!(view.config().menu[0].children.len(), 1);
-                assert_eq!(view.selected_trail(), Some([0, 0].as_slice()));
+            view.add(NodeKind::Command, window, cx);
+            assert_eq!(view.config().menu[0].children.len(), 1);
+            assert_eq!(view.selected_trail(), Some([0, 0].as_slice()));
 
-                view.save(cx);
-                assert!(!view.is_dirty(), "saving is what clears the mark");
-            })
-            .expect("the editor window should still be open");
+            view.save(cx);
+            assert!(!view.is_dirty(), "saving is what clears the mark");
+        });
 
         let loaded = config::load(&path);
         assert_eq!(loaded.config.menu.len(), 1);
@@ -2087,19 +2125,15 @@ mod tests {
         std::fs::write(&path, "version = 1\n").expect("the fixture should be written");
         let handle = open(cx, &path);
 
-        handle
-            .update(cx, |view, window, cx| {
-                view.add(NodeKind::Category, window, cx);
-                assert!(view.is_dirty());
-                view.close(window, cx);
-                assert!(view.notice().is_some_and(|notice| !notice.error));
-            })
-            .expect("the window should still be open");
+        on_editor(&handle, cx, |view, window, cx| {
+            view.add(NodeKind::Category, window, cx);
+            assert!(view.is_dirty());
+            view.close(window, cx);
+            assert!(view.notice().is_some_and(|notice| !notice.error));
+        });
         assert_eq!(cx.update(|cx| cx.windows().len()), 1);
 
-        handle
-            .update(cx, |view, window, cx| view.close(window, cx))
-            .expect("the window should still be open");
+        on_editor(&handle, cx, |view, window, cx| view.close(window, cx));
         cx.run_until_parked();
         assert_eq!(cx.update(|cx| cx.windows().len()), 0);
     }
@@ -2141,21 +2175,19 @@ name = "B"
         std::fs::write(&path, DRAG_FIXTURE).expect("the fixture should be written");
         let handle = open(cx, &path);
 
-        handle
-            .update(cx, |view, window, cx| {
-                let before = view.config().menu.len();
-                view.pending_import = Some((imported_menu(), "fixture.toml".to_string()));
-                view.apply_import(false, window, cx);
-                assert_eq!(view.config().menu.len(), before + 1, "merge appends");
-                assert_eq!(view.config().menu[before].name, "导入的分类");
-                assert!(view.is_dirty(), "an import is not saved until asked");
+        on_editor(&handle, cx, |view, window, cx| {
+            let before = view.config().menu.len();
+            view.pending_import = Some((imported_menu(), "fixture.toml".to_string()));
+            view.apply_import(false, window, cx);
+            assert_eq!(view.config().menu.len(), before + 1, "merge appends");
+            assert_eq!(view.config().menu[before].name, "导入的分类");
+            assert!(view.is_dirty(), "an import is not saved until asked");
 
-                view.pending_import = Some((imported_menu(), "fixture.toml".to_string()));
-                view.apply_import(true, window, cx);
-                assert_eq!(view.config().menu.len(), 1, "replace drops the old tree");
-                assert_eq!(view.config().menu[0].name, "导入的分类");
-            })
-            .expect("the editor window should still be open");
+            view.pending_import = Some((imported_menu(), "fixture.toml".to_string()));
+            view.apply_import(true, window, cx);
+            assert_eq!(view.config().menu.len(), 1, "replace drops the old tree");
+            assert_eq!(view.config().menu[0].name, "导入的分类");
+        });
     }
 
     #[gpui::test]
@@ -2166,49 +2198,47 @@ name = "B"
         std::fs::write(&path, DRAG_FIXTURE).expect("the fixture should be written");
         let handle = open(cx, &path);
 
-        handle
-            .update(cx, |view, window, cx| {
-                assert_eq!(view.config().menu[0].children.len(), 1);
-                view.drop_node(
-                    &[1],
-                    0,
-                    &NodeDrag {
-                        trail: vec![0, 0],
-                        name: "cmd1".to_string(),
-                    },
-                    window,
-                    cx,
-                );
-                assert_eq!(view.config().menu[0].children.len(), 0, "removed from A");
-                assert_eq!(view.config().menu[1].children.len(), 1, "added to B");
-                assert_eq!(view.config().menu[1].children[0].name, "cmd1");
-                assert_eq!(
-                    view.config().menu[1].children[0].sort_order,
-                    0,
-                    "the order is rewritten for the new place"
-                );
-                assert_eq!(view.selected_trail(), Some([1, 0].as_slice()));
+        on_editor(&handle, cx, |view, window, cx| {
+            assert_eq!(view.config().menu[0].children.len(), 1);
+            view.drop_node(
+                &[1],
+                0,
+                &NodeDrag {
+                    trail: vec![0, 0],
+                    name: "cmd1".to_string(),
+                },
+                window,
+                cx,
+            );
+            assert_eq!(view.config().menu[0].children.len(), 0, "removed from A");
+            assert_eq!(view.config().menu[1].children.len(), 1, "added to B");
+            assert_eq!(view.config().menu[1].children[0].name, "cmd1");
+            assert_eq!(
+                view.config().menu[1].children[0].sort_order,
+                0,
+                "the order is rewritten for the new place"
+            );
+            assert_eq!(view.selected_trail(), Some([1, 0].as_slice()));
 
-                // A category cannot be dropped into its own subtree: that would
-                // detach it from the tree.
-                view.drop_node(
-                    &[0, 0],
-                    0,
-                    &NodeDrag {
-                        trail: vec![0],
-                        name: "A".to_string(),
-                    },
-                    window,
-                    cx,
-                );
-                assert!(
-                    view.notice()
-                        .is_some_and(|notice| notice.text.contains("不能把条目拖进")),
-                    "the refusal should be visible"
-                );
-                assert_eq!(view.config().menu.len(), 2, "nothing was lost");
-            })
-            .expect("the editor window should still be open");
+            // A category cannot be dropped into its own subtree: that would
+            // detach it from the tree.
+            view.drop_node(
+                &[0, 0],
+                0,
+                &NodeDrag {
+                    trail: vec![0],
+                    name: "A".to_string(),
+                },
+                window,
+                cx,
+            );
+            assert!(
+                view.notice()
+                    .is_some_and(|notice| notice.text.contains("不能把条目拖进")),
+                "the refusal should be visible"
+            );
+            assert_eq!(view.config().menu.len(), 2, "nothing was lost");
+        });
     }
 
     #[test]
