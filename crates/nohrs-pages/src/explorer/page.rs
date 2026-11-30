@@ -637,6 +637,25 @@ impl ExplorerPage {
 
     /// Closes the tab at `(pane_index, tab_index)`. When it is the pane's last
     /// tab, the whole pane closes (§3.1, §4).
+    /// Puts `cwd` in a new tab of the pane in use. This is the receiving half
+    /// of "send this tab to the other window": the other window calls it over
+    /// its own context, so the tab appears there and the sender closes its own.
+    pub fn adopt_folder(&mut self, cwd: String, window: &mut Window, cx: &mut Context<Self>) {
+        let pane = self.group.active();
+        let cwd = nohrs_services::launch::expand_user_path(&cwd);
+        self.new_tab_in_pane(pane, window, cx);
+        if let Some(tab) = self.group.tab(pane, self.group.active_tab(pane)) {
+            tab.update(cx, |tab, cx| {
+                tab.cwd = cwd;
+                tab.loaded = false;
+                tab.reload(cx);
+            });
+        }
+        self.group.focus_active(window, cx);
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
     fn close_tab_in_pane(
         &mut self,
         pane_index: usize,
@@ -1767,6 +1786,27 @@ impl ExplorerPage {
             cx.notify();
             return;
         }
+        // Hand this tab to an already open window: the receiving window adds
+        // the folder as a tab and comes forward; then this one closes it.
+        if action == 21 {
+            let Some(tab) = self.group.tab(pane, index) else {
+                cx.notify();
+                return;
+            };
+            let cwd = tab.read(cx).cwd.clone();
+            let source = window.window_handle().window_id();
+            if crate::multi_window::send_tab_to_another_window(&cwd, source, cx) {
+                self.close_tab_in_pane(pane, index, window, cx);
+            } else {
+                let message = "没有其它窗口可以接收这个标签".to_string();
+                self.group.active_pane().update(cx, |pane, cx| {
+                    pane.set_status(StatusLevel::Info, message);
+                    cx.notify();
+                });
+            }
+            cx.notify();
+            return;
+        }
         let mut meta = self.group.tab_metadata(id);
         match action {
             0 => meta.pinned = !meta.pinned,
@@ -1898,6 +1938,7 @@ impl ExplorerPage {
                 (14, "关闭重复标签".to_string()),
                 (19, "在新窗口打开".to_string()),
                 (20, "移到新窗口".to_string()),
+                (21, "发送到另一个窗口".to_string()),
             ]
         } else {
             vec![
@@ -1925,6 +1966,7 @@ impl ExplorerPage {
                 (14, "关闭重复标签".to_string()),
                 (19, "在新窗口打开".to_string()),
                 (20, "移到新窗口".to_string()),
+                (21, "发送到另一个窗口".to_string()),
             ]
         };
         let mut rows = labels

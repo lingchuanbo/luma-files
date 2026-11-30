@@ -12,7 +12,7 @@
 
 use std::cell::RefCell;
 
-use gpui::{App, Bounds, WindowHandle, WindowOptions, px, size};
+use gpui::{App, Bounds, WindowHandle, WindowId, WindowOptions, px, size};
 
 use gpui_component::Root;
 
@@ -57,6 +57,42 @@ pub fn window_options(
     traffic_lights: &nohrs_ui::window::traffic_lights::TrafficLightsHook,
 ) -> WindowOptions {
     nohrs_ui::window::unified_window_options(bounds, traffic_lights)
+}
+
+/// Hands `cwd` to the first other Explorer window as a new tab, and brings that
+/// window forward. `false` when no other Explorer window is open.
+///
+/// This is what the tab menu's "send to the other window" does: GPUI's internal
+/// drag does not cross windows, so an explicit command is how a tab merges into
+/// another window.
+pub fn send_tab_to_another_window(cwd: &str, source: WindowId, cx: &mut App) -> bool {
+    let windows = cx.windows();
+    for handle in windows {
+        if handle.window_id() == source {
+            continue;
+        }
+        let Some(root) = handle.downcast::<Root>() else {
+            continue;
+        };
+        let mut moved = false;
+        let result = root.update(cx, |root, window, cx| {
+            let Ok(view) = root.view().clone().downcast::<crate::RootView>() else {
+                return;
+            };
+            view.update(cx, |view, cx| {
+                let page = view.explorer_entity();
+                page.update(cx, |page, cx| {
+                    page.adopt_folder(cwd.to_string(), window, cx);
+                });
+                window.activate_window();
+                moved = true;
+            });
+        });
+        if result.is_ok() && moved {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
