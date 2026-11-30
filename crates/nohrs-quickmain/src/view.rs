@@ -1,0 +1,509 @@
+//! The QuickMain pop-up: one level of the menu at a time, navigated by keyboard
+//! or pointer.
+//!
+//! The window is a single panel rather than a stack of fly-outs. Choosing a
+//! category moves the panel one level down and `Esc` back one level up, which is
+//! the smallest thing that can walk an arbitrarily deep tree without managing a
+//! window per level. §10's fly-out layout is a later refinement, not a
+//! prerequisite for the menu being usable.
+
+use std::sync::Arc;
+
+use gpui::prelude::*;
+use gpui::{
+    App, Context, FocusHandle, Focusable, FontWeight, KeyDownEvent, SharedString, Window, div, px,
+    size,
+};
+use gpui_component::ActiveTheme;
+
+use crate::config::{MenuNode, NodeKind, QuickMainConfig};
+use crate::menu::{self, Lookup};
+use crate::placeholders::SelectionContext;
+use crate::runner;
+use crate::variables::VariableContext;
+
+/// Width of the panel.
+pub const MENU_WIDTH: f32 = 320.0;
+/// Height of one menu row.
+pub const ROW_HEIGHT: f32 = 30.0;
+/// Height of the title strip above the rows.
+pub const HEADER_HEIGHT: f32 = 34.0;
+/// Height of the key-hint strip below the rows.
+pub const FOOTER_HEIGHT: f32 = 26.0;
+/// How many rows the panel shows before it scrolls.
+pub const VISIBLE_ROWS: usize = 10;
+/// Height of the tallest panel.
+pub const MAX_HEIGHT: f32 = HEADER_HEIGHT + ROW_HEIGHT * VISIBLE_ROWS as f32 + FOOTER_HEIGHT + 8.0;
+
+/// The height a panel with `rows` entries wants, before the cap.
+#[must_use]
+pub fn panel_height(rows: usize) -> f32 {
+    let shown = rows.min(VISIBLE_ROWS) as f32;
+    HEADER_HEIGHT + ROW_HEIGHT * shown + FOOTER_HEIGHT + 8.0
+}
+
+/// Something the menu has to say on its own line: a configuration problem, or a
+/// command that would not start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    /// The text shown.
+    pub text: String,
+    /// Whether it reports a failure (painted in the danger colour) rather than
+    /// just a fact about the configuration.
+    pub error: bool,
+}
+
+impl Notice {
+    /// A failure.
+    #[must_use]
+    pub fn error(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            error: true,
+        }
+    }
+
+    /// A note about the configuration that does not stop the menu being used.
+    #[must_use]
+    pub fn warning(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            error: false,
+        }
+    }
+}
+
+/// The menu window's root view.
+pub struct QuickMainView {
+    config: Arc<QuickMainConfig>,
+    selection: SelectionContext,
+    variables: VariableContext,
+    focus_handle: FocusHandle,
+    /// The indices walked from the root to the level being shown.
+    trail: Vec<usize>,
+    selected: usize,
+    /// Why each entry at the current level cannot be used, indexed the same way.
+    availability: Vec<Option<String>>,
+    notice: Option<Notice>,
+}
+
+impl QuickMainView {
+    /// Builds the view at the root of `config`.
+    pub fn new(
+        config: Arc<QuickMainConfig>,
+        selection: SelectionContext,
+        notice: Option<Notice>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let variables = VariableContext::current();
+        let mut view = Self {
+            config,
+            selection,
+            variables,
+            focus_handle: cx.focus_handle(),
+            trail: Vec::new(),
+            selected: 0,
+            availability: Vec::new(),
+            notice,
+        };
+        view.refresh();
+        window.focus(&view.focus_handle);
+        view
+    }
+
+    /// The entries of the level being shown.
+    #[must_use]
+    pub fn nodes(&self) -> &[MenuNode] {
+        self.config.level(&self.trail)
+    }
+
+    /// The names walked to reach the current level, for the title strip.
+    #[must_use]
+    pub fn breadcrumb(&self) -> Vec<SharedString> {
+        (0..self.trail.len())
+            .filter_map(|depth| self.config.node_at(&self.trail[..=depth]))
+            .map(|node| SharedString::from(node.name.clone()))
+            .collect()
+    }
+
+    /// Which row is selected.
+    #[must_use]
+    pub fn selected(&self) -> usize {
+        self.selected
+    }
+
+    /// Where the selection is in the tree, for tests and for the window's size.
+    #[must_use]
+    pub fn trail(&self) -> &[usize] {
+        &self.trail
+    }
+
+    /// What the menu is telling the user, after a command that would not run.
+    #[must_use]
+    pub fn notice(&self) -> Option<&Notice> {
+        self.notice.as_ref()
+    }
+
+    /// Recomputes what each entry can do, and keeps the selection in range.
+    fn refresh(&mut self) {
+        let lookup = Lookup {
+            selection: &self.selection,
+            variables: &self.variables,
+        };
+        self.availability = self
+            .nodes()
+            .iter()
+            .map(|node| menu::availability(node, &lookup).err())
+            .collect();
+        self.selected = self.selected.min(self.nodes().len().saturating_sub(1));
+    }
+
+    /// The height the panel needs for the level being shown.
+    #[must_use]
+    pub fn height(&self) -> f32 {
+        panel_height(self.nodes().len())
+    }
+
+    fn resize(&self, window: &mut Window) {
+        window.resize(size(px(MENU_WIDTH), px(self.height())));
+    }
+
+    /// Moves the selection by `delta` rows, clamped.
+    fn move_by(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let len = self.nodes().len();
+        if len == 0 {
+            return;
+        }
+        let last = len - 1;
+        let next = if delta < 0 {
+            self.selected.saturating_sub(delta.unsigned_abs())
+        } else {
+            self.selected.saturating_add(delta as usize).min(last)
+        };
+        if next != self.selected {
+            self.selected = next;
+            cx.notify();
+        }
+    }
+
+    /// Opens the selected row: enters a category, or runs a command.
+    fn activate_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate(self.selected, window, cx);
+    }
+
+    /// Opens the row at `index`.
+    pub fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(node) = self.nodes().get(index).cloned() else {
+            return;
+        };
+        if node.kind == NodeKind::Category {
+            self.trail.push(index);
+            self.selected = 0;
+            self.refresh();
+            self.resize(window);
+            cx.notify();
+            return;
+        }
+        self.run(index, &node, window, cx);
+    }
+
+    /// Runs the command at `index`, showing why when it cannot be run.
+    fn run(&mut self, index: usize, node: &MenuNode, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(reason) = self.availability.get(index).cloned().flatten() {
+            self.notice = Some(Notice::error(reason));
+            cx.notify();
+            return;
+        }
+        let invocations = match runner::plan(node, &self.selection, &self.variables) {
+            Ok(invocations) => invocations,
+            Err(error) => {
+                self.notice = Some(Notice::error(error.to_string()));
+                cx.notify();
+                return;
+            }
+        };
+        for invocation in &invocations {
+            if let Err(error) = runner::run(invocation) {
+                self.notice = Some(Notice::error(error.to_string()));
+                cx.notify();
+                return;
+            }
+        }
+        window.remove_window();
+    }
+
+    /// Leaves the current level, closing the menu when already at the root.
+    fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.trail.pop().is_none() {
+            window.remove_window();
+            return;
+        }
+        self.selected = 0;
+        self.refresh();
+        self.resize(window);
+        cx.notify();
+    }
+
+    /// Closes the menu.
+    pub fn close(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
+        window.remove_window();
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = event.keystroke.modifiers;
+        let handled = match event.keystroke.key.as_str() {
+            "escape" => {
+                self.back(window, cx);
+                true
+            }
+            "left" => {
+                self.back(window, cx);
+                true
+            }
+            "up" => {
+                self.move_by(-1, cx);
+                true
+            }
+            "down" => {
+                self.move_by(1, cx);
+                true
+            }
+            "home" => {
+                if self.selected != 0 {
+                    self.selected = 0;
+                    cx.notify();
+                }
+                true
+            }
+            "end" => {
+                let last = self.nodes().len().saturating_sub(1);
+                if self.selected != last {
+                    self.selected = last;
+                    cx.notify();
+                }
+                true
+            }
+            "enter" | "right" => {
+                self.activate_selected(window, cx);
+                true
+            }
+            key => {
+                // A row's own key is one character, pressed without a chord, as
+                // a desktop menu's underline letter is (§3.6).
+                if !modifiers.control && !modifiers.alt && !modifiers.platform {
+                    let typed: Vec<char> = key.chars().collect();
+                    if let [character] = typed.as_slice()
+                        && let Some(index) = self.nodes().iter().position(|node| {
+                            node.local_key() == Some(character.to_ascii_lowercase())
+                        })
+                    {
+                        self.selected = index;
+                        self.activate(index, window, cx);
+                        return;
+                    }
+                }
+                false
+            }
+        };
+        if handled {
+            cx.stop_propagation();
+        }
+    }
+}
+
+impl Focusable for QuickMainView {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for QuickMainView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .track_focus(&self.focus_handle)
+            .capture_key_down(cx.listener(Self::on_key_down))
+            .size_full()
+            .flex()
+            .flex_col()
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().popover)
+            .text_color(cx.theme().popover_foreground)
+            .overflow_hidden()
+            .child(self.render_header(cx))
+            .when_some(self.notice.clone(), |this, notice| {
+                this.child(render_notice(&notice, cx))
+            })
+            .child(self.render_rows(cx))
+            .child(self.render_footer(cx))
+    }
+}
+
+impl QuickMainView {
+    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let breadcrumb = self.breadcrumb();
+        let title = if breadcrumb.is_empty() {
+            // The menu's own name, in the reading order of the document's
+            // breadcrumb: nothing walked to, so nothing above it to name.
+            "QuickMain".to_string()
+        } else {
+            breadcrumb
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<Vec<String>>()
+                .join(" › ")
+        };
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .h(px(HEADER_HEIGHT))
+            .px(px(12.0))
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(cx.theme().muted_foreground)
+                    .child(SharedString::from(title)),
+            )
+    }
+
+    fn render_rows(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mut rows = Vec::with_capacity(self.nodes().len());
+        for (index, node) in self.nodes().iter().enumerate() {
+            rows.push(self.render_row(index, node, cx));
+        }
+        div()
+            .id("quickmain-rows")
+            .flex_1()
+            .min_h(px(0.0))
+            .flex()
+            .flex_col()
+            .p(px(4.0))
+            .gap(px(1.0))
+            .overflow_y_scroll()
+            .children(rows)
+    }
+
+    fn render_row(
+        &self,
+        index: usize,
+        node: &MenuNode,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let selected = index == self.selected;
+        let foreground = cx.theme().foreground;
+        let muted = cx.theme().muted_foreground;
+        let hover = cx.theme().secondary;
+        let reason = self.availability.get(index).cloned().flatten();
+        let disabled = reason.is_some();
+        let is_category = node.kind == NodeKind::Category;
+
+        div()
+            .id(("quickmain-row", index))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .h(px(ROW_HEIGHT))
+            .px(px(10.0))
+            .rounded(px(6.0))
+            .cursor_pointer()
+            .when(selected, |this| this.bg(cx.theme().selection))
+            .when(!selected, |this| this.hover(move |style| style.bg(hover)))
+            .on_click(cx.listener(move |this, _event, window, cx| {
+                this.activate(index, window, cx);
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(px(13.0))
+                    .text_color(if disabled {
+                        muted.opacity(0.55)
+                    } else {
+                        foreground
+                    })
+                    .child(SharedString::from(node.name.clone())),
+            )
+            .when_some(node.local_key(), |this, key| {
+                this.child(
+                    div()
+                        .flex_shrink_0()
+                        .px(px(5.0))
+                        .rounded(px(4.0))
+                        .bg(cx.theme().secondary)
+                        .text_size(px(10.5))
+                        .text_color(muted)
+                        .child(SharedString::from(key.to_ascii_uppercase().to_string())),
+                )
+            })
+            .when_some(reason, |this, reason| {
+                this.child(
+                    div()
+                        .flex_shrink_0()
+                        .max_w(px(120.0))
+                        .truncate()
+                        .text_size(px(10.5))
+                        .text_color(muted.opacity(0.55))
+                        .child(SharedString::from(reason)),
+                )
+            })
+            .when(is_category, |this| {
+                this.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(11.0))
+                        .text_color(muted)
+                        .child("›"),
+                )
+            })
+    }
+
+    fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let hint = if self.trail.is_empty() {
+            "↑↓ 选择 · Enter 运行 · Esc 关闭"
+        } else {
+            "↑↓ 选择 · ← Esc 返回 · Enter 运行"
+        };
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .justify_between()
+            .h(px(FOOTER_HEIGHT))
+            .px(px(12.0))
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .text_size(px(10.5))
+            .text_color(cx.theme().muted_foreground)
+            .child(SharedString::from(hint))
+            .child(SharedString::from(format!("{} 项", self.nodes().len())))
+    }
+}
+
+fn render_notice(notice: &Notice, cx: &mut App) -> impl IntoElement + use<> {
+    let tone = if notice.error {
+        cx.theme().danger
+    } else {
+        cx.theme().muted_foreground
+    };
+    div()
+        .flex_shrink_0()
+        .mx(px(6.0))
+        .mt(px(6.0))
+        .px(px(8.0))
+        .py(px(5.0))
+        .rounded(px(5.0))
+        .bg(cx.theme().danger.opacity(0.10))
+        .text_size(px(11.0))
+        .text_color(tone)
+        .child(SharedString::from(notice.text.clone()))
+}

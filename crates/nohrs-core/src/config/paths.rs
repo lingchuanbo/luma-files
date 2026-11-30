@@ -189,8 +189,18 @@ pub fn quick_launch_file() -> PathBuf {
     active_config_dir().join("quicklaunch.toml")
 }
 
-/// Where extracted quick-launch icons are cached.
+/// Full path to `quickmain.toml`, the QuickMain category menu
+/// (docs/QuickMain-设计文档.md §6.2).
 ///
+/// A file of its own for the same reason `quicklaunch.toml` is: the menu is
+/// rewritten whenever it is edited, and keeping it apart leaves the hand-written
+/// comments in `config.toml` untouched. It follows the portable-profile switch
+/// with everything else, so a copied `userdata` folder carries the menu along.
+pub fn quick_main_file() -> PathBuf {
+    active_config_dir().join("quickmain.toml")
+}
+
+/// Where extracted quick-launch icons are cached.
 /// Under the cache directory, not the data directory: the files are derived
 /// from what is already on disk (`path` + size + mtime), so losing them costs
 /// one re-extraction and nothing else.
@@ -354,6 +364,23 @@ mod tests {
             assert_eq!(
                 quick_launch_file(),
                 portable_config_dir().join("quicklaunch.toml")
+            );
+        }
+    }
+
+    #[test]
+    fn the_quick_menu_file_sits_beside_config_toml() {
+        let _guard = env_lock();
+        assert_eq!(
+            quick_main_file(),
+            active_config_dir().join("quickmain.toml")
+        );
+        // A copied `userdata` folder carries the menu with the rest of the
+        // profile, which is what makes portable mode portable.
+        if portable_mode_enabled() {
+            assert_eq!(
+                quick_main_file(),
+                portable_config_dir().join("quickmain.toml")
             );
         }
     }

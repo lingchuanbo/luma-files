@@ -75,6 +75,7 @@ pub mod terminal;
 pub mod welcome;
 
 pub use root::RootView;
+pub use root::quick_menu_selection;
 
 /// Identifies which top-level page is currently selected.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

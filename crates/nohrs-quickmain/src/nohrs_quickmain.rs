@@ -1,0 +1,158 @@
+//! QuickMain: the category menu a global hotkey summons.
+//!
+//! The menu is a tree of categories and commands the user writes in
+//! `quickmain.toml`; choosing a command runs it against what the file manager
+//! has selected (docs/QuickMain-设计文档.md). This crate is the menu's own half
+//! of the feature — its model, its file, its variable and placeholder expansion,
+//! its runner and its window. It knows nothing about the explorer: what is
+//! selected arrives through [`set_context_source`], which the binary installs,
+//! the same shape the launcher uses for its quick-launch hooks.
+//!
+//! The milestone this implements is M1 of §14: a fixed menu file, the global
+//! hotkey, the pop-up and the command runner. The editor UI (M2) and the
+//! remaining placeholder edge cases of M3 are not here yet.
+
+pub mod config;
+pub mod hotkey;
+pub mod menu;
+pub mod placeholders;
+pub mod runner;
+pub mod variables;
+pub mod view;
+pub mod window;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{App, Global};
+
+use crate::config::QuickMainConfig;
+use crate::placeholders::SelectionContext;
+use crate::view::Notice;
+
+pub use view::QuickMainView;
+
+/// Where the menu asks what the file manager has selected.
+///
+/// A function pointer rather than a trait object: the binary installs it once,
+/// it never changes, and it must be callable from any window's update.
+#[derive(Clone, Copy)]
+pub struct ContextSource {
+    /// The current selection, or `None` when no explorer window can answer.
+    pub snapshot: fn(&App) -> Option<SelectionContext>,
+}
+
+/// The source, once the binary has installed it.
+#[derive(Clone, Copy)]
+struct InstalledSource(Option<ContextSource>);
+
+impl Global for InstalledSource {}
+
+/// Installs what the menu reads the selection from.
+pub fn set_context_source(cx: &mut App, source: ContextSource) {
+    cx.set_global(InstalledSource(Some(source)));
+}
+
+/// The selection the menu acts on.
+///
+/// Nothing selected and no answer from the explorer are the same thing to a
+/// menu entry: `%D` still works, and everything else is greyed out (§8).
+#[must_use]
+pub fn current_selection(cx: &App) -> SelectionContext {
+    cx.try_global::<InstalledSource>()
+        .and_then(|installed| installed.0)
+        .and_then(|source| (source.snapshot)(cx))
+        .unwrap_or_default()
+}
+
+/// Where the menu file lives for this run.
+#[derive(Clone)]
+struct ConfigurationFile(PathBuf);
+
+impl Global for ConfigurationFile {}
+
+/// What the menu needs to be summoned from anywhere in the program.
+#[derive(Clone)]
+struct Installed {
+    /// The chord, while it is registered.
+    hotkey: Option<hotkey::HotkeyId>,
+}
+
+impl Global for Installed {}
+
+/// Reads the menu file and registers its hotkey (§3.1, §6).
+///
+/// Never fatal: a chord the OS will not give up, or a menu file that could not
+/// be read, leaves the program running — the menu is simply not summoned by the
+/// chord until it is fixed.
+pub fn start(cx: &mut App) {
+    let file = nohrs_core::config::paths::quick_main_file();
+    cx.set_global(ConfigurationFile(file.clone()));
+    cx.set_global(Installed { hotkey: None });
+
+    let loaded = config::load(&file);
+    report(&loaded.notices);
+    if loaded.recovered {
+        tracing::warn!(
+            "the quick menu file {} was damaged and the menu started empty",
+            file.display()
+        );
+    }
+    install_hotkey(cx, &loaded.config.global_hotkey);
+}
+
+/// Registers `text` as the menu's chord, replacing whatever was registered.
+///
+/// This is what the editor (M2) will call after a change; M1 calls it once from
+/// [`start`].
+pub fn install_hotkey(cx: &mut App, text: &str) {
+    if cx.try_global::<Installed>().is_none() {
+        cx.set_global(Installed { hotkey: None });
+    }
+    if let Some(previous) = cx
+        .try_global::<Installed>()
+        .and_then(|installed| installed.hotkey)
+    {
+        if let Err(error) = hotkey::remove(cx, previous) {
+            tracing::warn!("could not take back the previous quick menu chord: {error:#}");
+        }
+        cx.global_mut::<Installed>().hotkey = None;
+    }
+    match hotkey::install(cx, text, toggle) {
+        Ok(id) => {
+            cx.global_mut::<Installed>().hotkey = Some(id);
+            tracing::info!("quick menu listening on {text}");
+        }
+        Err(error) => tracing::warn!(
+            "could not register the quick menu chord {text:?}; the menu has no hotkey: {error:#}"
+        ),
+    }
+}
+
+/// Opens the menu, or closes it when it is already open.
+///
+/// The file is read on every summon so a hand edit takes effect on the next
+/// press of the hotkey, without a restart.
+pub fn toggle(cx: &mut App) {
+    let file = cx
+        .try_global::<ConfigurationFile>()
+        .map(|installed| installed.0.clone())
+        .unwrap_or_else(nohrs_core::config::paths::quick_main_file);
+    let loaded = config::load(&file);
+    report(&loaded.notices);
+    let notice = loaded
+        .notices
+        .first()
+        .map(|notice| Notice::warning(notice.clone()));
+    let config: Arc<QuickMainConfig> = Arc::new(loaded.config);
+    if let Err(error) = window::toggle(cx, config, current_selection(cx), notice) {
+        tracing::error!("could not open the quick menu: {error:#}");
+    }
+}
+
+/// Logs every notice the file produced, once.
+fn report(notices: &[String]) {
+    for notice in notices {
+        tracing::warn!("quick menu: {notice}");
+    }
+}

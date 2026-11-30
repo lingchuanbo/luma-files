@@ -10,6 +10,7 @@ members = [
   "crates/nohrs-ui",
   "crates/nohrs-pages",
   "crates/nohrs-launcher",
+  "crates/nohrs-quickmain",
   "crates/nohrs-indexer",
 ]
 # P4 以降に追加:

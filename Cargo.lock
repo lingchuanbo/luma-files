@@ -4498,6 +4498,7 @@ dependencies = [
  "nohrs-launcher",
  "nohrs-models",
  "nohrs-pages",
+ "nohrs-quickmain",
  "nohrs-services",
  "nohrs-store",
  "nohrs-ui",
@@ -4615,6 +4616,21 @@ dependencies = [
  "windows 0.61.3",
  "windows-core 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "nohrs-quickmain"
+version = "0.3.4"
+dependencies = [
+ "anyhow",
+ "gpui",
+ "gpui-component",
+ "nohrs-core",
+ "nohrs-launcher",
+ "serde",
+ "thiserror 2.0.17",
+ "toml 0.9.8",
+ "tracing",
 ]
 
 [[package]]

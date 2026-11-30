@@ -25,5 +25,8 @@ pub const LAUNCHER: &str = "LumaFiles_Launcher_WinClass";
 /// The batch rename window.
 pub const BATCH_RENAME: &str = "LumaFiles_BatchRename_WinClass";
 
+/// The QuickMain category menu, summoned by its own global chord.
+pub const QUICK_MAIN: &str = "LumaFiles_QuickMain_WinClass";
+
 /// The window resident mode keeps open while it waits for its hotkey.
 pub const KEEP_ALIVE: &str = "LumaFiles_KeepAlive_WinClass";

@@ -1,0 +1,688 @@
+//! The QuickMain menu tree and its own configuration file.
+//!
+//! docs/QuickMain-设计文档.md §6: QuickMain keeps `quickmain.toml` separate from
+//! `config.toml` and from `quicklaunch.toml`. The file is read when the menu is
+//! summoned, so a hand edit takes effect on the next press of the hotkey, and it
+//! is written back with a temporary file and an atomic rename so a crash during
+//! a save cannot leave a truncated menu behind.
+//!
+//! The reads and writes here are synchronous on purpose: the file sits beside
+//! `config.toml` and is a few kilobytes, and the menu is being opened anyway —
+//! a background round trip would only make the panel appear in two steps.
+
+#![allow(clippy::disallowed_methods)]
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+/// The schema version this build writes.
+pub const CURRENT_VERSION: u32 = 1;
+
+/// Where the pop-up lands when the menu is summoned (§10).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PopupPosition {
+    /// At the pointer.
+    #[default]
+    Cursor,
+    /// Centred on the display the pointer is on.
+    Fixed,
+}
+
+/// How much of a window a command gets (§6.3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunMode {
+    /// An ordinary window.
+    #[default]
+    Normal,
+    /// No console window at all.
+    Hidden,
+    /// The platform's default window, requested minimised.
+    Minimized,
+}
+
+/// Which selection a command accepts (§6.3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scope {
+    /// Files only.
+    File,
+    /// Folders only.
+    Folder,
+    /// Either.
+    #[default]
+    Any,
+}
+
+/// What a command does when more than one item is selected (§4.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MultiSelect {
+    /// The command is greyed out for a multiple selection.
+    #[default]
+    Disabled,
+    /// One invocation, with every selected path in the expanded arguments.
+    Joined,
+    /// One invocation per selected item.
+    Foreach,
+}
+
+/// Whether a node groups other nodes or does something itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NodeKind {
+    /// A category: a submenu, and nothing to run.
+    Category,
+    /// A command: a program and its arguments.
+    Command,
+}
+
+/// One node of the menu tree (§6.3).
+///
+/// A single struct covers both kinds, as the document's field list does: the
+/// kind decides which fields are read, and an unused one is simply absent from
+/// the file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MenuNode {
+    /// Stable identity, used by the editor and by imports.
+    #[serde(default)]
+    pub id: String,
+    /// Category or command.
+    #[serde(rename = "type")]
+    pub kind: NodeKind,
+    /// The label the menu shows.
+    #[serde(default)]
+    pub name: String,
+    /// A built-in icon name, or a path to an image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Ordering weight among siblings; ties keep file order.
+    #[serde(default)]
+    pub sort_order: i32,
+    /// A one-character key that runs this node while the menu is open (§3.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotkey_local: Option<String>,
+    /// A category's children.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<MenuNode>,
+
+    /// The program or script a command runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    /// The command line template, with `%P`/`%S`-style placeholders (§4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<String>,
+    /// The working directory; absent means the program's own folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// How much of a window the command gets.
+    #[serde(default)]
+    pub run_mode: RunMode,
+    /// Whether the command asks for elevation.
+    #[serde(default)]
+    pub elevated: bool,
+    /// Which selection the command accepts.
+    #[serde(default)]
+    pub scope: Scope,
+    /// File extensions the command accepts, with or without the dot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<Vec<String>>,
+    /// What a multiple selection means for this command.
+    #[serde(default)]
+    pub multi_select: MultiSelect,
+}
+
+impl MenuNode {
+    /// A category with `name` and no children.
+    #[must_use]
+    pub fn category(name: impl Into<String>) -> Self {
+        Self::empty(NodeKind::Category, name)
+    }
+
+    /// A command with `name`, `program` and `args`.
+    #[must_use]
+    pub fn command(
+        name: impl Into<String>,
+        program: impl Into<String>,
+        args: impl Into<String>,
+    ) -> Self {
+        let mut node = Self::empty(NodeKind::Command, name);
+        node.program = Some(program.into());
+        node.args = Some(args.into());
+        node
+    }
+
+    fn empty(kind: NodeKind, name: impl Into<String>) -> Self {
+        Self {
+            id: String::new(),
+            kind,
+            name: name.into(),
+            icon: None,
+            sort_order: 0,
+            hotkey_local: None,
+            children: Vec::new(),
+            program: None,
+            args: None,
+            cwd: None,
+            run_mode: RunMode::Normal,
+            elevated: false,
+            scope: Scope::Any,
+            extensions: None,
+            multi_select: MultiSelect::Disabled,
+        }
+    }
+
+    /// The node's children as a slice, empty for a command.
+    #[must_use]
+    pub fn children(&self) -> &[MenuNode] {
+        &self.children
+    }
+
+    /// The single character that runs this node while the menu is open.
+    ///
+    /// The field is user text, so more than one character is not a key: it is
+    /// ignored (and reported by [`validate`]) rather than silently matching the
+    /// first character of it.
+    #[must_use]
+    pub fn local_key(&self) -> Option<char> {
+        let text = self.hotkey_local.as_deref()?.trim();
+        let mut characters = text.chars();
+        match (characters.next(), characters.next()) {
+            (Some(key), None) => Some(key.to_ascii_lowercase()),
+            _ => None,
+        }
+    }
+}
+
+/// The whole of `quickmain.toml` (§6.3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuickMainConfig {
+    /// The schema version, used by the migration chain (§6.5).
+    #[serde(default)]
+    pub version: u32,
+    /// The chord that summons the menu, in `global-hotkey` syntax.
+    #[serde(default = "default_hotkey")]
+    pub global_hotkey: String,
+    /// Where the menu opens.
+    #[serde(default)]
+    pub popup_position: PopupPosition,
+    /// The top-level nodes.
+    #[serde(default, rename = "category", skip_serializing_if = "Vec::is_empty")]
+    pub menu: Vec<MenuNode>,
+}
+
+fn default_hotkey() -> String {
+    "Alt+G".to_string()
+}
+
+impl Default for QuickMainConfig {
+    fn default() -> Self {
+        Self {
+            version: CURRENT_VERSION,
+            global_hotkey: default_hotkey(),
+            popup_position: PopupPosition::Cursor,
+            menu: Vec::new(),
+        }
+    }
+}
+
+impl QuickMainConfig {
+    /// The nodes at `trail`, where each step is an index into the level above.
+    ///
+    /// An out-of-range or non-category step answers an empty slice, so a menu
+    /// left open while the file is edited by hand cannot panic on a stale path.
+    #[must_use]
+    pub fn level(&self, trail: &[usize]) -> &[MenuNode] {
+        let mut level: &[MenuNode] = &self.menu;
+        for step in trail {
+            let Some(node) = level.get(*step) else {
+                return &[];
+            };
+            level = &node.children;
+        }
+        level
+    }
+
+    /// The node at `trail`, when the trail names one.
+    #[must_use]
+    pub fn node_at(&self, trail: &[usize]) -> Option<&MenuNode> {
+        let (last, parent) = trail.split_last()?;
+        self.level(parent).get(*last)
+    }
+}
+
+/// Why the file could not be read as a menu.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ConfigError {
+    /// The TOML syntax or a field type is wrong.
+    #[error("the quick menu file could not be read: {0}")]
+    Parse(String),
+    /// The file was written for a newer build.
+    #[error("the quick menu file has version {found}, newer than {CURRENT_VERSION}")]
+    FutureVersion {
+        /// The version the file names.
+        found: u32,
+    },
+    /// The file could not be written.
+    #[error("the quick menu file could not be written: {0}")]
+    Write(String),
+}
+
+/// What reading a menu produced.
+#[derive(Debug, Clone)]
+pub struct Loaded {
+    /// The menu to use, which is the default one when reading failed.
+    pub config: QuickMainConfig,
+    /// Everything the user should be told: invalid nodes, a recovered file, a
+    /// file from a newer build.
+    pub notices: Vec<String>,
+    /// Whether the file on disk was replaced by a backup because it could not
+    /// be read (§6.6).
+    pub recovered: bool,
+    /// Whether the configuration came from the file rather than the defaults.
+    pub from_file: bool,
+}
+
+/// Reads and checks `path`, falling back to the default menu (§6.5, §6.6).
+///
+/// A file that cannot be parsed is renamed to `quickmain.toml.corrupted-<stamp>`
+/// rather than deleted, so a user can still recover a hand-written menu. A file
+/// from a newer build is left alone: overwriting it would lose a menu the user
+/// wrote with a build they still have.
+#[must_use]
+pub fn load(path: &Path) -> Loaded {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Loaded {
+                config: QuickMainConfig::default(),
+                notices: Vec::new(),
+                recovered: false,
+                from_file: false,
+            };
+        }
+        Err(error) => {
+            return Loaded {
+                config: QuickMainConfig::default(),
+                notices: vec![format!("could not read {}: {error}", path.display())],
+                recovered: false,
+                from_file: false,
+            };
+        }
+    };
+
+    match parse(&text) {
+        Ok(config) => Loaded {
+            notices: validate(&config),
+            config,
+            recovered: false,
+            from_file: true,
+        },
+        Err(error @ ConfigError::FutureVersion { .. }) => Loaded {
+            config: QuickMainConfig::default(),
+            notices: vec![format!("{error}; the file was left as it is")],
+            recovered: false,
+            from_file: false,
+        },
+        Err(error) => {
+            let backup = backup_corrupted(path);
+            let mut notices = vec![format!("{error}")];
+            match backup {
+                Ok(backup) => {
+                    notices.push(format!("the damaged file was kept as {}", backup.display()))
+                }
+                Err(error) => notices.push(format!(
+                    "the damaged file could not be moved aside: {error}"
+                )),
+            }
+            Loaded {
+                config: QuickMainConfig::default(),
+                notices,
+                recovered: true,
+                from_file: false,
+            }
+        }
+    }
+}
+
+/// Reads `text` into a menu, without touching the disk.
+///
+/// Fields the file leaves out take their documented defaults, so a menu can be
+/// written by hand with only the parts that matter.
+pub fn parse(text: &str) -> Result<QuickMainConfig, ConfigError> {
+    let config: QuickMainConfig =
+        toml::from_str(text).map_err(|error| ConfigError::Parse(error.to_string()))?;
+    if config.version > CURRENT_VERSION {
+        return Err(ConfigError::FutureVersion {
+            found: config.version,
+        });
+    }
+    Ok(config)
+}
+
+/// Writes `config` to `path`, keeping the previous file as `.bak` (§11.8).
+///
+/// The write goes to a sibling temporary file that is then renamed over the
+/// target: a crash cannot leave half a menu behind, which a direct write can.
+pub fn save(path: &Path, config: &QuickMainConfig) -> Result<(), ConfigError> {
+    let text = to_toml(config)?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|error| ConfigError::Write(error.to_string()))?;
+    }
+    if path.exists() {
+        let backup = path.with_extension("toml.bak");
+        std::fs::copy(path, &backup).map_err(|error| ConfigError::Write(error.to_string()))?;
+    }
+    let temporary = path.with_extension("toml.tmp");
+    std::fs::write(&temporary, text).map_err(|error| ConfigError::Write(error.to_string()))?;
+    std::fs::rename(&temporary, path).map_err(|error| ConfigError::Write(error.to_string()))
+}
+
+/// `config` as the text of `quickmain.toml`.
+pub fn to_toml(config: &QuickMainConfig) -> Result<String, ConfigError> {
+    toml::to_string_pretty(config).map_err(|error| ConfigError::Write(error.to_string()))
+}
+
+/// Moves a file that could not be parsed aside, and reports where it went.
+fn backup_corrupted(path: &Path) -> std::io::Result<PathBuf> {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default();
+    let backup = path.with_extension(format!("toml.corrupted-{stamp}"));
+    std::fs::rename(path, &backup)?;
+    Ok(backup)
+}
+
+/// Everything wrong with `config` that the menu can still open around.
+///
+/// These are warnings, not errors: a node that cannot run is greyed out, and the
+/// rest of the menu stays usable.
+#[must_use]
+pub fn validate(config: &QuickMainConfig) -> Vec<String> {
+    let mut notices = Vec::new();
+    if config.global_hotkey.trim().is_empty() {
+        notices.push(
+            "the global hotkey is empty, so the menu can only be opened \
+                      from the settings page"
+                .to_string(),
+        );
+    }
+    check_level(&config.menu, &mut notices, 0);
+    notices
+}
+
+fn check_level(nodes: &[MenuNode], notices: &mut Vec<String>, depth: usize) {
+    let mut ids: Vec<&str> = Vec::new();
+    let mut keys: Vec<(char, &str)> = Vec::new();
+    for node in nodes {
+        let label = if node.name.trim().is_empty() {
+            "(unnamed)"
+        } else {
+            node.name.as_str()
+        };
+        if !node.id.trim().is_empty() {
+            if ids.contains(&node.id.as_str()) {
+                notices.push(format!("the id {:?} is used twice", node.id));
+            } else {
+                ids.push(&node.id);
+            }
+        }
+        match node.kind {
+            NodeKind::Command => {
+                if node
+                    .program
+                    .as_deref()
+                    .is_none_or(|program| program.trim().is_empty())
+                {
+                    notices.push(format!("the command {label:?} has no program"));
+                }
+            }
+            NodeKind::Category => {
+                if node
+                    .hotkey_local
+                    .as_deref()
+                    .is_some_and(|key| !key.trim().is_empty())
+                    && node.local_key().is_none()
+                {
+                    notices.push(format!(
+                        "the category {label:?} has a key that is not a single character"
+                    ));
+                }
+            }
+        }
+        if let Some(key) = node.local_key() {
+            match keys.iter().find(|(taken, _)| *taken == key) {
+                Some((_, owner)) => notices.push(format!(
+                    "the key {key} is used by both {owner:?} and {label:?}"
+                )),
+                None => keys.push((key, label)),
+            }
+        }
+        if node.children.is_empty() {
+            continue;
+        }
+        if node.kind == NodeKind::Command {
+            notices.push(format!(
+                "the command {label:?} has children, which a command cannot show"
+            ));
+        }
+        check_level(&node.children, notices, depth + 1);
+    }
+    if depth == 5 {
+        notices.push(format!(
+            "the menu is {depth} levels deep; consider splitting it"
+        ));
+    }
+}
+
+#[cfg(test)]
+// Tests build menus and files by hand; a panic is the failure a test wants.
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    /// A directory under the workspace's own `target` folder.
+    ///
+    /// The test process can always write there; `%TEMP%` is occasionally locked
+    /// down on a developer machine, which would make these tests fail for a
+    /// reason that has nothing to do with the menu.
+    fn scratch(name: &str) -> PathBuf {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/quickmain-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("the scratch directory should be made");
+        directory
+    }
+
+    const SAMPLE: &str = r#"
+version = 1
+global_hotkey = "Alt+G"
+popup_position = "cursor"
+
+[[category]]
+id = "cat-format-convert"
+type = "category"
+name = "A. 格式转换"
+icon = "convert"
+
+  [[category.children]]
+  id = "cmd-mov2mp4"
+  type = "command"
+  name = "1. mov 转 mp4"
+  program = "%LumaFiles%\\tools\\ffmpeg.exe"
+  args = "-i %S -c:v libx264 -c:a aac \"%P\\%N.mp4\""
+  cwd = "%LumaFiles%\\tools"
+  run_mode = "hidden"
+  scope = "file"
+  extensions = [".mov"]
+  multi_select = "foreach"
+  hotkey_local = "1"
+
+[[category]]
+id = "cat-image-convert"
+type = "category"
+name = "B. 图片转换"
+hotkey_local = "b"
+"#;
+
+    #[test]
+    fn a_menu_is_read_with_the_documents_field_names() {
+        let config = parse(SAMPLE).expect("the sample menu parses");
+        assert_eq!(config.version, 1);
+        assert_eq!(config.global_hotkey, "Alt+G");
+        assert_eq!(config.popup_position, PopupPosition::Cursor);
+        assert_eq!(config.menu.len(), 2);
+        let convert = &config.menu[0];
+        assert_eq!(convert.kind, NodeKind::Category);
+        assert_eq!(convert.children.len(), 1);
+        let command = &convert.children[0];
+        assert_eq!(command.kind, NodeKind::Command);
+        assert_eq!(command.run_mode, RunMode::Hidden);
+        assert_eq!(command.scope, Scope::File);
+        assert_eq!(command.multi_select, MultiSelect::Foreach);
+        assert_eq!(
+            command.extensions.as_deref(),
+            Some([".mov".to_string()].as_slice())
+        );
+        assert_eq!(command.local_key(), Some('1'));
+        assert_eq!(config.menu[1].local_key(), Some('b'));
+    }
+
+    #[test]
+    fn the_document_example_survives_a_round_trip() {
+        let config = parse(SAMPLE).expect("the sample menu parses");
+        let text = to_toml(&config).expect("the menu writes");
+        let again = parse(&text).expect("what was written is read back");
+        assert_eq!(config, again);
+    }
+
+    #[test]
+    fn the_defaults_fill_in_a_minimal_file() {
+        let config = parse("[[category]]\ntype = \"category\"\nname = \"x\"\n").expect("minimal");
+        assert_eq!(config.version, 0, "no version is written as the oldest one");
+        assert_eq!(config.global_hotkey, "Alt+G");
+        assert_eq!(config.popup_position, PopupPosition::Cursor);
+        assert_eq!(config.menu[0].run_mode, RunMode::Normal);
+        assert_eq!(config.menu[0].children.len(), 0);
+    }
+
+    #[test]
+    fn a_file_from_a_newer_build_is_refused_not_read() {
+        let error = parse("version = 99\n").expect_err("a newer version is not read");
+        assert_eq!(error, ConfigError::FutureVersion { found: 99 });
+    }
+
+    #[test]
+    fn a_syntax_error_names_the_file_it_could_not_read() {
+        let directory = scratch("corrupted");
+        let path = directory.join("quickmain.toml");
+        std::fs::write(&path, "[[category]\ntype = ").expect("the damaged file is written");
+
+        let loaded = load(&path);
+        assert!(loaded.recovered);
+        assert!(!path.exists(), "the damaged file is moved aside");
+        assert_eq!(loaded.config, QuickMainConfig::default());
+        let backups: Vec<PathBuf> = std::fs::read_dir(&directory)
+            .expect("the directory lists")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.contains(".corrupted-"))
+            })
+            .collect();
+        assert_eq!(backups.len(), 1, "the damaged file is kept");
+    }
+
+    #[test]
+    fn a_missing_file_is_the_default_menu_and_nothing_else() {
+        let directory = scratch("missing");
+        let loaded = load(&directory.join("quickmain.toml"));
+        assert!(!loaded.recovered);
+        assert!(!loaded.from_file);
+        assert!(loaded.notices.is_empty());
+        assert_eq!(loaded.config, QuickMainConfig::default());
+    }
+
+    #[test]
+    fn saving_keeps_the_previous_file_as_a_backup() {
+        let directory = scratch("backup");
+        let path = directory.join("quickmain.toml");
+        let first = QuickMainConfig::default();
+        save(&path, &first).expect("the first save");
+        let second = QuickMainConfig {
+            global_hotkey: "Ctrl+Alt+M".to_string(),
+            ..QuickMainConfig::default()
+        };
+        save(&path, &second).expect("the second save");
+        let backup = path.with_extension("toml.bak");
+        assert_eq!(
+            std::fs::read_to_string(&backup).expect("the backup is there"),
+            to_toml(&first).expect("the first menu writes")
+        );
+        assert_eq!(load(&path).config.global_hotkey, "Ctrl+Alt+M");
+        let leftovers: Vec<PathBuf> = std::fs::read_dir(&directory)
+            .expect("the directory lists")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|extension| extension == "tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "the temporary file is renamed away");
+    }
+
+    #[test]
+    fn a_command_without_a_program_is_reported() {
+        let config = parse("[[category]]\ntype = \"command\"\nname = \"x\"\n").expect("minimal");
+        let notices = validate(&config);
+        assert!(
+            notices
+                .iter()
+                .any(|notice| notice.contains("has no program")),
+            "{notices:?}"
+        );
+    }
+
+    #[test]
+    fn a_key_used_twice_in_one_level_is_reported() {
+        let config = parse(
+            r#"
+[[category]]
+type = "category"
+name = "a"
+hotkey_local = "1"
+[[category]]
+type = "category"
+name = "b"
+hotkey_local = "1"
+"#,
+        )
+        .expect("minimal");
+        let notices = validate(&config);
+        assert!(
+            notices
+                .iter()
+                .any(|notice| notice.contains("is used by both")),
+            "{notices:?}"
+        );
+    }
+
+    #[test]
+    fn a_nested_trail_names_a_node() {
+        let config = parse(SAMPLE).expect("the sample menu parses");
+        assert_eq!(config.level(&[]).len(), 2);
+        assert_eq!(config.level(&[0]).len(), 1);
+        assert_eq!(
+            config.node_at(&[0, 0]).map(|node| node.name.as_str()),
+            Some("1. mov 转 mp4")
+        );
+        assert!(config.level(&[9]).is_empty());
+        assert!(config.node_at(&[0, 9]).is_none());
+    }
+}
