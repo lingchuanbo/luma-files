@@ -140,10 +140,10 @@ fn render_table_with_header(
             // The Shell draws icons at the exact pixel size asked for, so
             // the row's 16px icon is fetched at the screen's scale.
             let icon_px = ((row::ICON_SIZE * window.scale_factor()).round() as u32).max(16);
-            // The property column reads only the rows on screen, one background
-            // trip at a time; a row scrolled back into view is not asked again.
-            if !view.property_column.is_empty() {
-                let mut wanted: Vec<String> = Vec::new();
+            // The property columns read only the rows on screen, one background trip
+            // at a time; a row scrolled back into view is not asked again.
+            if !view.property_columns.is_empty() {
+                let mut wanted: Vec<(usize, String, String)> = Vec::new();
                 for visible in visible_range.clone() {
                     let index = match (header_fixed, visible) {
                         (true, index) => index,
@@ -152,36 +152,40 @@ fn render_table_with_header(
                     };
                     if let Some(ListRow::Entry(data)) = rows.get(index)
                         && let Some(entry) = view.filtered_entries.get(*data)
-                        && !view.property_values.contains_key(&entry.path)
-                        && !view.property_pending.contains(&entry.path)
                     {
-                        wanted.push(entry.path.clone());
+                        for (column, canonical) in view.property_columns.iter().enumerate() {
+                            let key = (column, entry.path.clone());
+                            if !view.property_values.contains_key(&key)
+                                && !view.property_pending.contains(&key)
+                            {
+                                wanted.push((column, canonical.clone(), entry.path.clone()));
+                            }
+                        }
                     }
                 }
                 if !wanted.is_empty() {
-                    for path in &wanted {
-                        view.property_pending.insert(path.clone());
+                    for (column, _, path) in &wanted {
+                        view.property_pending.insert((*column, path.clone()));
                     }
-                    let canonical = view.property_column.clone();
                     let task = cx.background_spawn(async move {
                         wanted
                             .into_iter()
-                            .map(|path| {
+                            .map(|(column, canonical, path)| {
                                 let value = crate::explorer::property_column::read_value(
                                     std::path::Path::new(&path),
                                     &canonical,
                                 );
-                                (path, value)
+                                ((column, path), value)
                             })
                             .collect::<Vec<_>>()
                     });
                     cx.spawn(async move |this, cx| {
                         let values = task.await;
                         this.update(cx, |page, cx| {
-                            for (path, value) in values {
-                                page.property_pending.remove(&path);
+                            for (key, value) in values {
+                                page.property_pending.remove(&key);
                                 page.property_values
-                                    .insert(path, value.unwrap_or_else(|| "-".to_string()));
+                                    .insert(key, value.unwrap_or_else(|| "-".to_string()));
                             }
                             // A session visits many folders; the cache is for
                             // the rows being looked at, not a second index.
@@ -347,23 +351,20 @@ fn render_header_row(
                     page.col_path_width,
                     cx,
                 ))
-                .when(!page.property_column.is_empty(), |row| {
-                    let label =
-                        crate::explorer::property_column::column_label(&page.property_column);
-                    row.child(
-                        div()
-                            .w(px(crate::explorer::property_column::WIDTH))
-                            .h_full()
-                            .flex_shrink_0()
-                            .pl(px(super::row::CELL_INSET))
-                            .flex()
-                            .items_center()
-                            .overflow_hidden()
-                            .text_sm()
-                            .text_color(rgb(theme::fg_secondary()))
-                            .child(label),
-                    )
-                })
+                .children(page.property_columns.iter().map(|canonical| {
+                    let label = crate::explorer::property_column::column_label(canonical);
+                    div()
+                        .w(px(crate::explorer::property_column::WIDTH))
+                        .h_full()
+                        .flex_shrink_0()
+                        .pl(px(super::row::CELL_INSET))
+                        .flex()
+                        .items_center()
+                        .overflow_hidden()
+                        .text_sm()
+                        .text_color(rgb(theme::fg_secondary()))
+                        .child(label)
+                }))
                 .child(div().w(px(col_action)).flex_shrink_0()),
         )
 }

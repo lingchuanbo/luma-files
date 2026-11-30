@@ -202,12 +202,13 @@ pub struct ExplorerPane {
     pub col_path_width: f32,
     /// Width of the action column.
     pub col_action_width: f32,
-    /// A canonical Shell property shown as an extra column; empty hides it.
-    pub(crate) property_column: String,
-    /// The property column's values, by path, as the Shell spelled them.
-    pub(crate) property_values: std::collections::HashMap<String, String>,
-    /// Paths whose property is being read right now, so one frame asks once.
-    pub(crate) property_pending: std::collections::HashSet<String>,
+    /// The canonical Shell properties shown as extra columns, in order.
+    pub(crate) property_columns: Vec<String>,
+    /// The property columns' values, by (column, path), as the Shell spelled
+    /// them.
+    pub(crate) property_values: std::collections::HashMap<(usize, String), String>,
+    /// A (column, path) being read right now, so one frame asks once.
+    pub(crate) property_pending: std::collections::HashSet<(usize, String)>,
     // The width each column had before it was hidden from the header's menu
     // (0 while it is shown). A hidden column is one of width 0, so every
     // layout that sums or reads the widths already leaves it out.
@@ -743,7 +744,7 @@ impl ExplorerPane {
             col_path_width: 0.0,
             col_action_width: config::COL_ACTION_WIDTH,
             hidden_column_widths: [0.0, 0.0, 0.0, 0.0, config::COL_PATH_WIDTH],
-            property_column: String::new(),
+            property_columns: Vec::new(),
             property_values: std::collections::HashMap::new(),
             property_pending: std::collections::HashSet::new(),
             resizing_column: None,
@@ -1359,11 +1360,7 @@ impl ExplorerPane {
             + self.col_size_width
             + self.col_modified_width
             + self.col_path_width
-            + if self.property_column.is_empty() {
-                0.0
-            } else {
-                super::property_column::WIDTH
-            }
+            + super::property_column::WIDTH * self.property_columns.len() as f32
             + self.col_action_width
             + config::TABLE_HORIZONTAL_PADDING
     }
@@ -1519,11 +1516,22 @@ impl ExplorerPane {
             self.show_hidden = ui.show_hidden;
             changed = true;
         }
-        // A property column is a different width and different values; what was
-        // read for the old one means nothing for the new one.
-        let property_column = ui.property_column.trim().to_string();
-        if self.property_column != property_column {
-            self.property_column = property_column;
+        // The property columns are a different width and different values; what
+        // was read for the old set means nothing for the new one.
+        let mut property_columns: Vec<String> = ui
+            .property_columns
+            .iter()
+            .map(|column| column.trim().to_string())
+            .filter(|column| !column.is_empty())
+            .collect();
+        if property_columns.is_empty() {
+            let single = ui.property_column.trim();
+            if !single.is_empty() {
+                property_columns.push(single.to_string());
+            }
+        }
+        if self.property_columns != property_columns {
+            self.property_columns = property_columns;
             self.property_values.clear();
             self.property_pending.clear();
             self.update_item_sizes();

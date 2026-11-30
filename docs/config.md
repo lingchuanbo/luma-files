@@ -57,6 +57,8 @@ icon_pack = "default"
 # 常用：System.DateCreated、System.DateAccessed、System.FileOwner、
 #       System.Video.FrameWidth、System.Author、System.Size
 property_column = ""
+# 多列：每个属性一列；设置后覆盖 property_column。
+property_columns = []
 file_type_colors = [
   { pattern = "*.webp;*.svg", color = "#ff8800" },
   { pattern = "README*", color = "#22aaff" },

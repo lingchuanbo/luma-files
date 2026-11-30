@@ -1160,6 +1160,14 @@
           "description": "A canonical Shell property (`System.DateCreated`,\n`System.Video.FrameWidth`, …) shown as one extra column; empty hides it.",
           "type": "string"
         },
+        "property_columns": {
+          "default": [],
+          "description": "Several canonical Shell properties, one column each. When set it wins\nover `property_column`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "scroll_smoothness": {
           "default": 50,
           "description": "How smoothly the mouse wheel scrolls the listing, 0..=100: 0 moves\nin steps, 100 glides for longest.",
@@ -1449,6 +1457,7 @@
         "name_lines": 0,
         "preview_autoplay": false,
         "property_column": "",
+        "property_columns": [],
         "scroll_smoothness": 50,
         "selection_outline": false,
         "show_hidden": false,
