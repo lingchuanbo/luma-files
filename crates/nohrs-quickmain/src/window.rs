@@ -316,6 +316,7 @@ pub fn toggle(
     config: Arc<QuickMainConfig>,
     selection: SelectionContext,
     file: PathBuf,
+    trail: Vec<usize>,
     notice: Option<Notice>,
 ) -> anyhow::Result<()> {
     if let Some(handle) = open_window(cx) {
@@ -332,10 +333,10 @@ pub fn toggle(
     }
 
     let anchor = position(cx, &config);
-    let rows = config.level(&[]).len();
+    let rows = config.level(&trail).len();
     let options = window_options(bounds_at(anchor, rows, cx));
     let handle = cx.open_window(options, move |window, cx| {
-        cx.new(|cx| QuickMainView::new(config, selection, file, notice, window, cx))
+        cx.new(|cx| QuickMainView::new(config, selection, file, trail, notice, window, cx))
     })?;
     cx.set_global(OpenMenu(Some(handle)));
     Ok(())
@@ -436,6 +437,7 @@ mod tests {
                 config.clone(),
                 SelectionContext::default(),
                 menu_file(),
+                Vec::new(),
                 None,
             )
         })
@@ -448,6 +450,7 @@ mod tests {
                 config.clone(),
                 SelectionContext::default(),
                 menu_file(),
+                Vec::new(),
                 None,
             )
         })
@@ -465,6 +468,7 @@ mod tests {
                 Arc::new(QuickMainConfig::default()),
                 SelectionContext::default(),
                 menu_file(),
+                Vec::new(),
                 None,
             )
         })
@@ -489,6 +493,7 @@ mod tests {
                 Arc::new(QuickMainConfig::default()),
                 SelectionContext::default(),
                 menu_file(),
+                Vec::new(),
                 None,
             )
         })
@@ -509,6 +514,37 @@ mod tests {
             "only the editor should be left"
         );
         assert!(cx.update(|cx| editor_window(cx)).is_some());
+    }
+
+    #[gpui::test]
+    fn a_category_chord_opens_the_menu_at_that_category(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        cx.update(|cx| {
+            toggle(
+                cx,
+                sample_menu(),
+                sample_selection(),
+                menu_file(),
+                vec![0],
+                None,
+            )
+        })
+        .expect("the menu should open");
+        let handle = cx
+            .update(|cx| open_window(cx))
+            .expect("the menu window should be remembered");
+
+        handle
+            .update(cx, |view, window, cx| {
+                assert_eq!(view.trail(), &[0], "the category is the menu's root");
+                assert_eq!(view.nodes().len(), 1, "its children are the entries");
+                // `Esc` at the summoned level closes instead of walking up to a
+                // level the chord never opened.
+                view.back(window, cx);
+            })
+            .expect("the window should still be open");
+        cx.run_until_parked();
+        assert_eq!(cx.update(|cx| cx.windows().len()), 0);
     }
 
     /// A menu with one category ("格式转换") holding one command that needs a
@@ -535,8 +571,17 @@ mod tests {
     #[gpui::test]
     fn entering_a_category_shows_its_own_level(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);
-        cx.update(|cx| toggle(cx, sample_menu(), sample_selection(), menu_file(), None))
-            .expect("the menu should open");
+        cx.update(|cx| {
+            toggle(
+                cx,
+                sample_menu(),
+                sample_selection(),
+                menu_file(),
+                Vec::new(),
+                None,
+            )
+        })
+        .expect("the menu should open");
         let handle = cx
             .update(|cx| open_window(cx))
             .expect("the menu window should be remembered");
@@ -560,8 +605,17 @@ mod tests {
     #[gpui::test]
     fn a_command_that_cannot_run_says_why_instead_of_starting(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);
-        cx.update(|cx| toggle(cx, sample_menu(), sample_selection(), menu_file(), None))
-            .expect("the menu should open");
+        cx.update(|cx| {
+            toggle(
+                cx,
+                sample_menu(),
+                sample_selection(),
+                menu_file(),
+                Vec::new(),
+                None,
+            )
+        })
+        .expect("the menu should open");
         let handle = cx
             .update(|cx| open_window(cx))
             .expect("the menu window should be remembered");

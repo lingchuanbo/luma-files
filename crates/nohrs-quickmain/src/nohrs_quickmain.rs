@@ -72,13 +72,20 @@ struct ConfigurationFile(PathBuf);
 
 impl Global for ConfigurationFile {}
 
-/// What the menu needs to be summoned from anywhere in the program.
-#[derive(Clone)]
+/// One chord the process currently holds, and where it opens the menu.
+struct Registration {
+    /// The text it was registered from, to recognize a re-save of it.
+    text: String,
+    /// The category the chord opens at; empty for the menu's own root.
+    trail: Vec<usize>,
+    /// The OS handle, for taking the chord back.
+    id: hotkey::HotkeyId,
+}
+
+/// The chords the process holds while the menu runs.
+#[derive(Default)]
 struct Installed {
-    /// The chord, while it is registered.
-    hotkey: Option<hotkey::HotkeyId>,
-    /// The text that chord was registered from, to recognize a re-save of it.
-    text: Option<String>,
+    registrations: Vec<Registration>,
 }
 
 impl Global for Installed {}
@@ -125,10 +132,7 @@ fn watch_failures(cx: &mut App) {
 pub fn start(cx: &mut App) {
     let file = nohrs_core::config::paths::quick_main_file();
     cx.set_global(ConfigurationFile(file.clone()));
-    cx.set_global(Installed {
-        hotkey: None,
-        text: None,
-    });
+    cx.set_global(Installed::default());
     watch_failures(cx);
 
     // A first run has no menu at all: writing the starter entries is what makes
@@ -150,77 +154,106 @@ pub fn start(cx: &mut App) {
             file.display()
         );
     }
-    install_hotkey(cx, &loaded.config.global_hotkey);
-}
-
-/// Registers `text` as the menu's chord, replacing whatever was registered.
-///
-/// This is what the editor (M2) calls after a change; M1 calls it once from
-/// [`start`].
-pub fn install_hotkey(cx: &mut App, text: &str) {
-    if let Err(error) = try_install_hotkey(cx, text) {
-        tracing::warn!(
-            "could not register the quick menu chord {text:?}; the menu has no hotkey: {error}"
-        );
+    let problems = sync_hotkeys(cx, &loaded.config);
+    for problem in problems {
+        tracing::warn!("quick menu hotkey: {problem}");
     }
 }
 
-/// Registers `text`, reporting the reason when the system refuses it.
+/// The chords a menu asks for: the root's first, then the categories that name
+/// their own, in tree order (§3.1).
 ///
-/// The new chord is registered **before** the previous one is given up, so a
-/// chord the system will not grant leaves the working one in place; and a save
-/// that only changed the capitals of the same chord registers nothing.
-fn try_install_hotkey(cx: &mut App, text: &str) -> Result<(), String> {
-    if cx.try_global::<Installed>().is_none() {
-        cx.set_global(Installed {
-            hotkey: None,
-            text: None,
-        });
-    }
-    let (previous, previous_text) = cx
-        .try_global::<Installed>()
-        .map(|installed| (installed.hotkey, installed.text.clone()))
-        .unwrap_or((None, None));
-    if previous_text
-        .as_deref()
-        .is_some_and(|registered| hotkey::same_chord(registered, text))
-    {
-        return Ok(());
-    }
-    hotkey::check(text)?;
-    match hotkey::install(cx, text, toggle) {
-        Ok(id) => {
-            if let Some(previous) = previous
-                && let Err(error) = hotkey::remove(cx, previous)
-            {
-                tracing::warn!("could not take back the previous quick menu chord: {error:#}");
-            }
-            let installed = cx.global_mut::<Installed>();
-            installed.hotkey = Some(id);
-            installed.text = Some(text.to_string());
-            tracing::info!("quick menu listening on {text}");
-            Ok(())
+/// One chord can only mean one thing, so the first spelling of it wins and every
+/// later one is reported instead: the root chord beats a category's, and an
+/// earlier category beats a later one with the same chord.
+pub(crate) fn desired_hotkeys(
+    config: &QuickMainConfig,
+) -> (Vec<(String, Vec<usize>)>, Vec<String>) {
+    let mut desired: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut problems = Vec::new();
+    let mut chords: Vec<String> = Vec::new();
+
+    let mut add = |text: &str, trail: Vec<usize>, problems: &mut Vec<String>| {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
         }
-        Err(error) => Err(format!("{error:#}")),
+        let key = text.to_ascii_lowercase();
+        if chords.contains(&key) {
+            problems.push(format!("热键 {text:?} 被重复使用,后一个已忽略"));
+            return;
+        }
+        chords.push(key);
+        desired.push((text.to_string(), trail));
+    };
+
+    add(&config.global_hotkey, Vec::new(), &mut problems);
+    for (trail, text) in config.hotkey_bindings() {
+        add(&text, trail, &mut problems);
     }
+    (desired, problems)
 }
 
-/// Re-registers the chord for a configuration change (§3.1).
+/// Brings the registered chords in line with `config` (§3.1).
 ///
-/// Does nothing until [`start`] has run: an editor opened on its own — a test, or
-/// a future standalone settings window — must not grab a system-wide key.
-pub(crate) fn refresh_hotkey(cx: &mut App, text: &str) -> Result<(), String> {
+/// Chords that are no longer wanted are taken back; the ones that are stay
+/// registered, so a re-save does not churn them; new ones are registered and a
+/// refusal is reported rather than hidden. Does nothing until [`start`] has run,
+/// so an editor opened on its own never grabs a system-wide key.
+pub(crate) fn sync_hotkeys(cx: &mut App, config: &QuickMainConfig) -> Vec<String> {
     if cx.try_global::<Installed>().is_none() {
-        return Ok(());
+        return Vec::new();
     }
-    try_install_hotkey(cx, text)
+    let (desired, mut problems) = desired_hotkeys(config);
+    let previous = std::mem::take(&mut cx.global_mut::<Installed>().registrations);
+    let mut kept: Vec<Registration> = Vec::new();
+    for registration in previous {
+        let wanted = desired.iter().any(|(text, trail)| {
+            registration.trail == *trail && hotkey::same_chord(&registration.text, text)
+        });
+        if wanted {
+            kept.push(registration);
+        } else if let Err(error) = hotkey::remove(cx, registration.id) {
+            tracing::warn!("could not take back a quick menu chord: {error:#}");
+        }
+    }
+    for (text, trail) in desired {
+        let already = kept.iter().any(|registration| {
+            registration.trail == trail && hotkey::same_chord(&registration.text, &text)
+        });
+        if already {
+            continue;
+        }
+        let open_at = trail.clone();
+        match hotkey::install(cx, &text, move |cx| toggle_at(cx, open_at.clone())) {
+            Ok(id) => {
+                kept.push(Registration {
+                    text: text.clone(),
+                    trail,
+                    id,
+                });
+                tracing::info!("quick menu listening on {text}");
+            }
+            Err(error) => problems.push(format!("热键 {text} 注册失败: {error:#}")),
+        }
+    }
+    cx.global_mut::<Installed>().registrations = kept;
+    problems
 }
 
-/// Opens the menu, or closes it when it is already open.
+/// Opens the menu at its root, or closes it when it is already open.
 ///
 /// The file is read on every summon so a hand edit takes effect on the next
 /// press of the hotkey, without a restart.
 pub fn toggle(cx: &mut App) {
+    toggle_at(cx, Vec::new());
+}
+
+/// Opens the menu at `trail`, or closes it when it is already open.
+///
+/// A chord that belongs to a category passes that category's trail, which is how
+/// a second group (`Alt+H`) opens its own level instead of the root.
+pub fn toggle_at(cx: &mut App, trail: Vec<usize>) {
     let file = configuration_file(cx);
     let loaded = config::load(&file);
     report(&loaded.notices);
@@ -233,7 +266,7 @@ pub fn toggle(cx: &mut App) {
         }
     });
     let config: Arc<QuickMainConfig> = Arc::new(loaded.config);
-    if let Err(error) = window::toggle(cx, config, current_selection(cx), file, notice) {
+    if let Err(error) = window::toggle(cx, config, current_selection(cx), file, trail, notice) {
         tracing::error!("could not open the quick menu: {error:#}");
     }
 }
@@ -265,15 +298,64 @@ mod tests {
     use super::*;
 
     /// An editor opened on its own — as the tests do — must not grab a
-    /// system-wide key, so the refresh is a no-op until `start` has run.
+    /// system-wide key, so syncing is a no-op until `start` has run.
     #[gpui::test]
-    fn refreshing_the_hotkey_before_start_touches_nothing(cx: &mut TestAppContext) {
+    fn syncing_hotkeys_before_start_touches_nothing(cx: &mut TestAppContext) {
         cx.update(|cx| {
-            assert!(refresh_hotkey(cx, "Alt+G").is_ok());
+            assert!(sync_hotkeys(cx, &QuickMainConfig::default()).is_empty());
             assert!(
                 cx.try_global::<Installed>().is_none(),
                 "starting the menu is what installs the registry entry"
             );
         });
+    }
+
+    #[test]
+    fn the_desired_chords_are_the_root_first_then_each_category() {
+        let config = config::parse(
+            r#"
+global_hotkey = "Alt+G"
+[[category]]
+type = "category"
+name = "格式转换"
+hotkey = "Alt+H"
+[[category]]
+type = "category"
+name = "无热键"
+[[category]]
+type = "category"
+name = "图片处理"
+hotkey = "Alt+I"
+"#,
+        )
+        .expect("the menu parses");
+        let (desired, problems) = desired_hotkeys(&config);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(
+            desired,
+            vec![
+                ("Alt+G".to_string(), Vec::new()),
+                ("Alt+H".to_string(), vec![0]),
+                ("Alt+I".to_string(), vec![2]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_repeated_chord_is_reported_and_kept_once() {
+        let config = config::parse(
+            r#"
+global_hotkey = "Alt+G"
+[[category]]
+type = "category"
+name = "a"
+hotkey = "alt+g"
+"#,
+        )
+        .expect("the menu parses");
+        let (desired, problems) = desired_hotkeys(&config);
+        assert_eq!(desired.len(), 1, "the root chord wins");
+        assert_eq!(desired[0].1, Vec::<usize>::new());
+        assert_eq!(problems.len(), 1, "{problems:?}");
     }
 }

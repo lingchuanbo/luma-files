@@ -105,6 +105,12 @@ pub struct MenuNode {
     /// A one-character key that runs this node while the menu is open (§3.6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hotkey_local: Option<String>,
+    /// A chord that opens the menu at this node, for a second (or third) group.
+    ///
+    /// Only a category can carry one: what the chord does is show that
+    /// category's children as the menu's root, which a command has none of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotkey: Option<String>,
     /// A category's children.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<MenuNode>,
@@ -163,6 +169,7 @@ impl MenuNode {
             icon: None,
             sort_order: 0,
             hotkey_local: None,
+            hotkey: None,
             children: Vec::new(),
             program: None,
             args: None,
@@ -251,6 +258,36 @@ impl QuickMainConfig {
     pub fn node_at(&self, trail: &[usize]) -> Option<&MenuNode> {
         let (last, parent) = trail.split_last()?;
         self.level(parent).get(*last)
+    }
+
+    /// Every category that names its own global chord, in tree order.
+    ///
+    /// The chord opens the menu with that category as its root, which is what
+    /// makes a second group (`Alt+H`) independent of the first (`Alt+G`).
+    #[must_use]
+    pub fn hotkey_bindings(&self) -> Vec<(Vec<usize>, String)> {
+        let mut bindings = Vec::new();
+        collect_hotkeys(&self.menu, &mut Vec::new(), &mut bindings);
+        bindings
+    }
+}
+
+/// Collects `hotkey` bindings below `nodes`, keeping the trail of each one.
+fn collect_hotkeys(
+    nodes: &[MenuNode],
+    parent: &mut Vec<usize>,
+    out: &mut Vec<(Vec<usize>, String)>,
+) {
+    for (index, node) in nodes.iter().enumerate() {
+        parent.push(index);
+        if node.kind == NodeKind::Category
+            && let Some(hotkey) = node.hotkey.as_deref().map(str::trim)
+            && !hotkey.is_empty()
+        {
+            out.push((parent.clone(), hotkey.to_string()));
+        }
+        collect_hotkeys(&node.children, parent, out);
+        parent.pop();
     }
 }
 
@@ -460,6 +497,7 @@ popup_position = "cursor"
 
 # QuickMain 快捷菜单:每次按下热键都会重新读取本文件,改完再按一次即可生效。
 # 字段说明见 docs/QuickMain-设计文档.md 第 6 章;%S 是选中项,%P 是所在目录。
+# 主热键 global_hotkey 打开整棵菜单;分类上的 hotkey 让它成为第二组入口。
 # 不需要的条目直接删掉即可,整个文件删掉会重新生成本示例。
 
 [[category]]
@@ -495,6 +533,8 @@ type = "category"
 name = "当前目录"
 icon = "folder"
 sort_order = 1
+# 分类可以有自己的全局热键:按 Alt+H 直接以「当前目录」为根打开菜单。
+hotkey = "Alt+H"
 
   [[category.children]]
   id = "cmd-terminal"
@@ -551,6 +591,18 @@ pub fn validate(config: &QuickMainConfig) -> Vec<String> {
         );
     }
     check_level(&config.menu, &mut notices, 0);
+
+    // Chords have to be unique across the whole menu: two groups on one chord
+    // would fight over which one opens.
+    let mut chords: Vec<String> = vec![config.global_hotkey.trim().to_ascii_lowercase()];
+    for (_trail, hotkey) in config.hotkey_bindings() {
+        let key = hotkey.trim().to_ascii_lowercase();
+        if chords.contains(&key) {
+            notices.push(format!("the hotkey {hotkey:?} is used more than once"));
+        } else {
+            chords.push(key);
+        }
+    }
     notices
 }
 
@@ -578,6 +630,15 @@ fn check_level(nodes: &[MenuNode], notices: &mut Vec<String>, depth: usize) {
                     .is_none_or(|program| program.trim().is_empty())
                 {
                     notices.push(format!("the command {label:?} has no program"));
+                }
+                if node
+                    .hotkey
+                    .as_deref()
+                    .is_some_and(|hotkey| !hotkey.trim().is_empty())
+                {
+                    notices.push(format!(
+                        "the command {label:?} names a global hotkey, which only a category can use"
+                    ));
                 }
             }
             NodeKind::Category => {
@@ -895,6 +956,74 @@ hotkey_local = "1"
         assert!(
             path.exists(),
             "another program's file is not ours to move aside"
+        );
+    }
+
+    #[test]
+    fn a_category_can_own_a_second_hotkey() {
+        let config = parse(
+            r#"
+global_hotkey = "Alt+J"
+
+[[category]]
+type = "category"
+name = "格式转换"
+hotkey = "Alt+G"
+
+[[category]]
+type = "category"
+name = "图片处理"
+hotkey = "Alt+H"
+"#,
+        )
+        .expect("two groups parse");
+        assert_eq!(
+            config.hotkey_bindings(),
+            vec![
+                (vec![0], "Alt+G".to_string()),
+                (vec![1], "Alt+H".to_string()),
+            ]
+        );
+        assert!(validate(&config).is_empty(), "{:?}", validate(&config));
+
+        // The same chord twice is the one thing to refuse.
+        let duplicated = parse(
+            r#"
+global_hotkey = "Alt+G"
+[[category]]
+type = "category"
+name = "a"
+hotkey = "alt+g"
+"#,
+        )
+        .expect("the file still parses");
+        assert!(
+            validate(&duplicated)
+                .iter()
+                .any(|notice| notice.contains("is used more than once")),
+            "{:?}",
+            validate(&duplicated)
+        );
+    }
+
+    #[test]
+    fn a_command_cannot_own_a_global_hotkey() {
+        let config = parse(
+            r#"
+[[category]]
+type = "command"
+name = "x"
+program = "notepad.exe"
+hotkey = "Alt+H"
+"#,
+        )
+        .expect("the file parses");
+        assert!(
+            validate(&config)
+                .iter()
+                .any(|notice| notice.contains("only a category can use")),
+            "{:?}",
+            validate(&config)
         );
     }
 

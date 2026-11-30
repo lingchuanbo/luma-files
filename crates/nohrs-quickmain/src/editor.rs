@@ -49,6 +49,8 @@ struct FormInputs {
     name: Entity<InputState>,
     icon: Entity<InputState>,
     key: Entity<InputState>,
+    /// The category's own global chord, for a second group.
+    global_hotkey: Option<Entity<InputState>>,
     program: Option<Entity<InputState>>,
     arguments: Option<Entity<InputState>>,
     cwd: Option<Entity<InputState>>,
@@ -261,6 +263,10 @@ impl EditorView {
         let name = inputs.name.read(cx).value().trim().to_string();
         let icon = inputs.icon.read(cx).value().trim().to_string();
         let key = inputs.key.read(cx).value().trim().to_string();
+        let node_hotkey = inputs
+            .global_hotkey
+            .as_ref()
+            .map(|input| input.read(cx).value().trim().to_string());
         let program = inputs
             .program
             .as_ref()
@@ -284,6 +290,9 @@ impl EditorView {
         node.name = name;
         node.icon = (!icon.is_empty()).then_some(icon);
         node.hotkey_local = (!key.is_empty()).then_some(key);
+        if kind == NodeKind::Category {
+            node.hotkey = node_hotkey.filter(|hotkey| !hotkey.is_empty());
+        }
         if kind == NodeKind::Command {
             node.program = program.filter(|program| !program.is_empty());
             node.args = arguments;
@@ -326,6 +335,14 @@ impl EditorView {
             cx,
         );
         let command = node.kind == NodeKind::Command;
+        let global_hotkey = (!command).then(|| {
+            Self::text_field(
+                node.hotkey.as_deref().unwrap_or_default(),
+                "Alt+H(可留空)",
+                window,
+                cx,
+            )
+        });
         let program = command.then(|| {
             Self::text_field(
                 node.program.as_deref().unwrap_or_default(),
@@ -361,6 +378,7 @@ impl EditorView {
         let mut subscriptions = Vec::new();
         for input in [&name, &icon, &key]
             .into_iter()
+            .chain(global_hotkey.iter())
             .chain(program.iter())
             .chain(arguments.iter())
             .chain(cwd.iter())
@@ -384,6 +402,7 @@ impl EditorView {
             name,
             icon,
             key,
+            global_hotkey,
             program,
             arguments,
             cwd,
@@ -528,12 +547,15 @@ impl EditorView {
     fn save(&mut self, cx: &mut Context<Self>) {
         self.sync(cx);
         let notices = config::validate(&self.config);
-        // The chord is taken before the file is written: a menu that names a
+        // Every chord is taken before the file is written: a menu that names a
         // chord the system will not give up must not be saved as if it worked.
-        if self.config.global_hotkey != self.saved.global_hotkey
-            && let Err(error) = crate::refresh_hotkey(cx, &self.config.global_hotkey)
-        {
-            self.notice = Some(Notice::error(format!("该热键不可用,未保存: {error}")));
+        // Unchanged chords stay registered, so saving does not churn them.
+        let problems = crate::sync_hotkeys(cx, &self.config);
+        if !problems.is_empty() {
+            self.notice = Some(Notice::error(format!(
+                "热键未就绪,未保存: {}",
+                problems.join(";")
+            )));
             cx.notify();
             return;
         }
@@ -1513,6 +1535,20 @@ impl EditorView {
                     ),
             );
 
+            if node.kind == NodeKind::Category
+                && let Some(hotkey) = inputs.global_hotkey.as_ref()
+            {
+                form = form.child(labeled(
+                    "全局热键(可选)",
+                    Input::new(hotkey).small().into_any_element(),
+                    Some(
+                        "按下它直接以本分类为根打开菜单,例如 Alt+H;留空表示只从主热键进入"
+                            .to_string(),
+                    ),
+                    muted,
+                ));
+            }
+
             if node.kind == NodeKind::Command {
                 if let Some(program) = inputs.program.as_ref() {
                     form = form.child(labeled(
@@ -2238,6 +2274,49 @@ name = "B"
                 "the refusal should be visible"
             );
             assert_eq!(view.config().menu.len(), 2, "nothing was lost");
+        });
+    }
+
+    #[gpui::test]
+    fn a_category_form_can_set_its_own_global_chord(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let directory = scratch("editor-group-chord");
+        let path = directory.join("quickmain.toml");
+        std::fs::write(
+            &path,
+            r#"
+[[category]]
+type = "category"
+name = "格式转换"
+"#,
+        )
+        .expect("the fixture should be written");
+        let handle = open(cx, &path);
+
+        on_editor(&handle, cx, |view, window, cx| {
+            let input = view
+                .inputs
+                .as_ref()
+                .and_then(|inputs| inputs.global_hotkey.clone())
+                .expect("a category has a global chord field");
+            input.update(cx, |state, cx| {
+                state.set_value(SharedString::from("Alt+H"), window, cx);
+            });
+            view.sync(cx);
+            assert_eq!(
+                view.config().hotkey_bindings(),
+                vec![(vec![0], "Alt+H".to_string())]
+            );
+
+            // A command has no such field: only a category can open a menu.
+            view.add(NodeKind::Command, window, cx);
+            assert!(
+                view.inputs
+                    .as_ref()
+                    .is_some_and(|inputs| inputs.global_hotkey.is_none()),
+                "a command cannot own a global chord"
+            );
+            view.save(cx);
         });
     }
 

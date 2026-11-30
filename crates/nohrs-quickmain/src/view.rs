@@ -96,6 +96,12 @@ pub struct QuickMainView {
     focus_handle: FocusHandle,
     /// The indices walked from the root to the level being shown.
     trail: Vec<usize>,
+    /// How deep the trail was when the menu was summoned.
+    ///
+    /// A chord that belongs to a category opens the menu at that category; `Esc`
+    /// there closes the menu rather than walking up to a level the user never
+    /// opened.
+    base_depth: usize,
     selected: usize,
     /// Why each entry at the current level cannot be used, indexed the same way.
     availability: Vec<Option<String>>,
@@ -103,15 +109,24 @@ pub struct QuickMainView {
 }
 
 impl QuickMainView {
-    /// Builds the view at the root of `config`.
+    /// Builds the view at the root of `config`, or at `trail` when a category's
+    /// own chord summoned it.
     pub fn new(
         config: Arc<QuickMainConfig>,
         selection: SelectionContext,
         file: PathBuf,
+        trail: Vec<usize>,
         notice: Option<Notice>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // A trail that no longer names a category (the file changed under the
+        // chord) falls back to the root rather than showing nothing.
+        let trail = match config.node_at(&trail) {
+            Some(node) if node.kind == NodeKind::Category => trail,
+            _ => Vec::new(),
+        };
+        let base_depth = trail.len();
         let variables = VariableContext::current();
         let mut view = Self {
             config,
@@ -119,7 +134,8 @@ impl QuickMainView {
             file,
             variables,
             focus_handle: cx.focus_handle(),
-            trail: Vec::new(),
+            trail,
+            base_depth,
             selected: 0,
             availability: Vec::new(),
             notice,
@@ -268,11 +284,14 @@ impl QuickMainView {
     }
 
     /// Leaves the current level, closing the menu when already at the root.
-    fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.trail.pop().is_none() {
+    /// Leaves the current level, closing the menu once the summoned level is
+    /// reached again.
+    pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.trail.len() <= self.base_depth {
             window.remove_window();
             return;
         }
+        self.trail.pop();
         self.selected = 0;
         self.refresh();
         self.resize(window);
@@ -588,7 +607,7 @@ impl QuickMainView {
     }
 
     fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let hint = if self.trail.is_empty() {
+        let hint = if self.trail.len() <= self.base_depth {
             "↑↓ 选择 · Enter 运行 · Esc 关闭"
         } else {
             "↑↓ 选择 · ← Esc 返回 · Enter 运行"
