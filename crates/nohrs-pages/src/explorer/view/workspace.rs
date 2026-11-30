@@ -7,6 +7,7 @@
 //! first time the workspace opens and is kept until it changes.
 
 use nohrs_core::i18n;
+use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
 use std::time::{Duration, SystemTime};
 
@@ -130,53 +131,6 @@ impl Render for CardDragPreview {
             .text_sm()
             .child(self.name.clone())
     }
-}
-
-/// Asks Windows for a folder, with the window as the dialog's owner: what the
-/// add card does. `None` when the dialog was cancelled.
-#[cfg(windows)]
-#[allow(unsafe_code)]
-pub(crate) fn pick_folder(owner: i64) -> Option<String> {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{
-        BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
-        SHGetPathFromIDListW,
-    };
-    use windows::core::{PCWSTR, PWSTR};
-
-    let mut display = [0u16; 260];
-    let title: Vec<u16> = format!("{}\0", nohrs_core::t!("Escolher uma pasta"))
-        .encode_utf16()
-        .collect();
-    let browse = BROWSEINFOW {
-        hwndOwner: HWND(owner as *mut std::ffi::c_void),
-        pszDisplayName: PWSTR(display.as_mut_ptr()),
-        lpszTitle: PCWSTR(title.as_ptr()),
-        ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE,
-        ..Default::default()
-    };
-    let pidl = unsafe { SHBrowseForFolderW(&browse) };
-    if pidl.is_null() {
-        return None;
-    }
-    let mut path = [0u16; 260];
-    let read = unsafe { SHGetPathFromIDListW(pidl, &mut path) }.as_bool();
-    unsafe { CoTaskMemFree(Some(pidl.cast())) };
-    if !read {
-        return None;
-    }
-    let end = path
-        .iter()
-        .position(|unit| *unit == 0)
-        .unwrap_or(path.len());
-    Some(String::from_utf16_lossy(&path[..end]))
-}
-
-/// Without Windows there is no folder dialog to ask.
-#[cfg(not(windows))]
-pub(crate) fn pick_folder(_owner: i64) -> Option<String> {
-    None
 }
 
 /// A folder icon that follows its workspace colour.
@@ -421,13 +375,38 @@ pub(crate) fn page(
                 .text_color(rgb(theme::muted()))
                 .child(t!("Arraste pastas para cá")),
         )
-        .on_click(cx.listener(move |this, _, window, cx| {
-            let owner = crate::ipc::window_hwnd(window).unwrap_or(0);
-            if let Some(folder) = pick_folder(owner) {
-                tags::Tags::add(&[folder], tag, cx);
-                this.refresh_workspace(cx);
-                this.reload(cx);
-            }
+        .on_click(cx.listener(move |_this, _, window, cx| {
+            // The folder dialog is asked for asynchronously — the way the quick
+            // launch and the settings do. A modal Shell dialog run from inside
+            // this handler pumps window messages while the app is borrowed, and
+            // the next update the pump triggers panics with "RefCell already
+            // borrowed"; `prompt_for_paths` hands the dialog to a task instead.
+            let prompt = crate::quick_launch::path_prompt_for(
+                cx,
+                crate::quick_launch::PathWant::Folders,
+                true,
+                t!("Escolher uma pasta"),
+            );
+            let receiver = cx.prompt_for_paths(prompt);
+            cx.spawn_in(window, async move |this, cx| {
+                let Ok(Ok(Some(picked))) = receiver.await else {
+                    return;
+                };
+                let folders: Vec<String> = picked
+                    .iter()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .collect();
+                if folders.is_empty() {
+                    return;
+                }
+                this.update_in(cx, |pane, _window, cx| {
+                    tags::Tags::add(&folders, tag, cx);
+                    pane.refresh_workspace(cx);
+                    pane.reload(cx);
+                })
+                .log_err();
+            })
+            .detach();
         }))
         .into_any_element();
 
