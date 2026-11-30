@@ -2,6 +2,7 @@ mod address_command;
 mod archive;
 mod archive_ops;
 mod batch_rename;
+pub(crate) mod columns_view;
 pub(crate) mod command_palette;
 pub(crate) mod commands;
 pub(crate) mod context_menu;

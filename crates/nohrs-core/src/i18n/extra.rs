@@ -1825,7 +1825,7 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     ),
     (
         "Colunas",
-        ["Colonnes", "Spalten", "Colonne", "Столбцы", "列", "列"],
+        ["Colonnes", "Spalten", "Colonne", "Колонки", "列", "分栏"],
     ),
     (
         "Colunas da lista",

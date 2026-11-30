@@ -31,6 +31,11 @@ pub fn render(
     page.waveforms.begin_frame();
     page.sync_hit_boxes();
 
+    // The Miller-columns view replaces the listing entirely while it is on.
+    if page.columns_mode {
+        return crate::explorer::columns_view::render(page, window, cx);
+    }
+
     let file_list = match page.view_mode {
         ViewMode::List | ViewMode::Tree => list::render(page, cx),
         ViewMode::Compact => compact::render(page, window, cx),

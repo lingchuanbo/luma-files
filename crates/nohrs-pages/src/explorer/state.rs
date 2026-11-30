@@ -223,6 +223,10 @@ pub struct ExplorerPane {
     pub last_click_info: Option<LastClickInfo>,
     /// Whether the listing is shown as a list or a grid.
     pub view_mode: ViewMode,
+    /// The Miller-columns view is on instead of `view_mode`.
+    pub(crate) columns_mode: bool,
+    /// The columns that view shows.
+    pub(crate) columns: super::columns_view::Model,
     /// Whether the left quick-access sidebar is shown (toggled with `Cmd/Ctrl+B`).
     pub sidebar_visible: bool,
     /// `D:` instead of the drive's label on a tab rooted at a drive.
@@ -747,6 +751,8 @@ impl ExplorerPane {
             focus_requested: false,
             last_click_info: None,
             view_mode: ViewMode::List,
+            columns_mode: false,
+            columns: super::columns_view::Model::default(),
             // Hidden by default; the root pane is revealed by `ExplorerPage::new`,
             // split-created panes stay collapsed (issue #164, §2).
             sidebar_visible: false,
@@ -928,6 +934,8 @@ impl ExplorerPane {
     }
 
     pub(crate) fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        // The columns view is a mode of its own, not a zoom level.
+        self.leave_columns_view();
         // Against where the glide is headed, not the view on screen: choosing
         // List again while a glide to Grid is still in List would otherwise
         // be ignored, and the glide would carry on to Grid.
@@ -944,6 +952,7 @@ impl ExplorerPane {
 
     /// Switches views without passing through the intermediate zoom modes.
     pub(crate) fn set_view_mode_immediately(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        self.leave_columns_view();
         let zoom = match mode {
             ViewMode::List => 0.0,
             ViewMode::Tree => super::zoom::TREE,
@@ -1424,6 +1433,7 @@ impl ExplorerPane {
             );
         }
         self.prune_selection();
+        self.sync_columns_root();
         self.update_item_sizes();
     }
 

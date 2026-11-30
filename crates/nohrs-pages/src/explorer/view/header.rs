@@ -664,6 +664,49 @@ fn render_view_mode_toggle(
             t!("Grade"),
             cx,
         ))
+        .child(columns_mode_button(page, cx))
+}
+
+/// The columns view's own segment: it is not a zoom level, so it is lit by a
+/// flag rather than by `view_mode`.
+fn columns_mode_button(
+    page: &mut ExplorerPane,
+    cx: &mut Context<ExplorerPane>,
+) -> impl IntoElement + use<> {
+    let is_active = page.columns_mode;
+    ListItem::new("view-mode-columns")
+        .px(px(8.0))
+        .py(px(4.0))
+        .rounded(px(6.0))
+        .when(is_active, |this| this.bg(rgb(theme::bg())).shadow_sm())
+        .on_click(cx.listener(|this, _, _, cx| this.enter_columns_view(cx)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    Icon::new(Icon::empty())
+                        .path(SharedString::from("icons/columns.svg"))
+                        .size_4()
+                        .text_color(if is_active {
+                            rgb(theme::accent())
+                        } else {
+                            rgb(theme::gray_500())
+                        }),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .when(is_active, |this| this.font_weight(gpui::FontWeight::MEDIUM))
+                        .text_color(if is_active {
+                            rgb(theme::fg())
+                        } else {
+                            rgb(theme::fg_secondary())
+                        })
+                        .child(t!("Colunas")),
+                ),
+        )
 }
 
 fn view_mode_button(
@@ -675,7 +718,8 @@ fn view_mode_button(
     cx: &mut Context<ExplorerPane>,
 ) -> impl IntoElement + use<> {
     // Tree and List are views of the list side, so its button stays lit.
-    let is_active = (page.view_mode == ViewMode::Grid) == (mode == ViewMode::Grid);
+    let is_active =
+        !page.columns_mode && (page.view_mode == ViewMode::Grid) == (mode == ViewMode::Grid);
     // The active segment lifts onto white so its accent icon reads against the
     // group's tinted track, rather than accent-on-gray.
     ListItem::new(id)
