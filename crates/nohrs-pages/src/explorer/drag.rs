@@ -8,7 +8,8 @@
 //! only has to handle that.
 
 use gpui::{
-    Context, ExternalPaths, InteractiveElement, MouseMoveEvent, Pixels, Point, Styled, Window, rgb,
+    AppContext as _, Context, ExternalPaths, InteractiveElement, MouseMoveEvent, Pixels, Point,
+    Styled, Window, rgb,
 };
 use nohrs_core::{t, tf};
 use nohrs_ui::theme::theme;
@@ -215,6 +216,54 @@ impl ExplorerPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Dropping onto an archive address adds the files to the zip being
+        // browsed; it is not a folder on disk to move into.
+        match archive_drop(&dest.to_string_lossy(), paths) {
+            ArchiveDrop::NotArchive => {}
+            ArchiveDrop::ReadOnly => {
+                self.set_status(
+                    StatusLevel::Warning,
+                    t!("Este formato ainda não aceita edição dentro do arquivo."),
+                );
+                cx.notify();
+                return;
+            }
+            ArchiveDrop::Files {
+                archive,
+                folder,
+                files,
+            } => {
+                if files.is_empty() {
+                    return;
+                }
+                use nohrs_core::telemetry::LogErr as _;
+                let count = files.len();
+                let task = cx.background_spawn(async move {
+                    super::archive::add_files(&archive, &folder, &files)
+                });
+                cx.spawn(async move |this, cx| {
+                    let result = task.await;
+                    this.update(cx, |pane, cx| {
+                        match result {
+                            Ok(()) => pane.set_status(
+                                StatusLevel::Info,
+                                tf!("Editado: {name}", name = format!("{count}")),
+                            ),
+                            Err(error) => pane.set_status(
+                                StatusLevel::Error,
+                                tf!("Não foi possível editar o arquivo: {error}", error = error),
+                            ),
+                        }
+                        pane.reload(cx);
+                        cx.notify();
+                    })
+                    .log_err();
+                })
+                .detach();
+                cx.notify();
+                return;
+            }
+        }
         let modifiers = window.modifiers();
         let mode = if modifiers.shift {
             ClipMode::Cut
@@ -274,6 +323,43 @@ pub(crate) fn drop_into<E: InteractiveElement + Styled>(
         .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
             this.drop_paths(paths.paths(), dest.clone(), window, cx);
         }))
+}
+
+// What a drop onto `dest` means when `dest` is an archive address.
+#[derive(Debug, PartialEq, Eq)]
+enum ArchiveDrop {
+    /// An ordinary folder: the usual copy/move.
+    NotArchive,
+    /// An archive address whose format this build cannot write into.
+    ReadOnly,
+    /// A zip, with the files that exist on disk and would go into `folder`.
+    Files {
+        archive: PathBuf,
+        folder: String,
+        files: Vec<(PathBuf, String)>,
+    },
+}
+
+fn archive_drop(dest: &str, paths: &[PathBuf]) -> ArchiveDrop {
+    let Some((archive, inner)) = super::archive::split(dest) else {
+        return ArchiveDrop::NotArchive;
+    };
+    if !archive.to_ascii_lowercase().ends_with(".zip") {
+        return ArchiveDrop::ReadOnly;
+    }
+    let files = paths
+        .iter()
+        .filter(|path| path.is_file())
+        .filter_map(|path| {
+            path.file_name()
+                .map(|name| (path.clone(), name.to_string_lossy().into_owned()))
+        })
+        .collect();
+    ArchiveDrop::Files {
+        archive: PathBuf::from(archive),
+        folder: inner.trim_matches('/').to_string(),
+        files,
+    }
 }
 
 // Whether `a` and `b` are on the same drive, by their prefix (`C:`, or a UNC
@@ -353,7 +439,10 @@ mod platform {
 
 #[cfg(test)]
 mod tests {
-    use super::same_volume;
+    // The fixture writes a file; there is no worker thread here.
+    #![allow(clippy::disallowed_methods)]
+
+    use super::{ArchiveDrop, archive_drop, same_volume};
     use std::path::Path;
 
     #[test]
@@ -364,5 +453,25 @@ mod tests {
             Path::new(r"I:\Meu Drive\a.mp4"),
             Path::new(r"C:\Users")
         ));
+    }
+
+    #[test]
+    fn a_drop_onto_a_zip_lists_its_files_and_other_archives_are_read_only() {
+        let directory = tempfile::tempdir().expect("temp folder");
+        let source = directory.path().join("nota.txt");
+        std::fs::write(&source, b"x").expect("write");
+        let archive = directory.path().join("pacote.zip");
+        let dest = format!("arc:{}|docs", archive.display());
+        match archive_drop(&dest, &[source, directory.path().join("sumiu.txt")]) {
+            ArchiveDrop::Files { folder, files, .. } => {
+                assert_eq!(folder, "docs");
+                assert_eq!(files.len(), 1, "only the file that exists goes in");
+                assert_eq!(files[0].1, "nota.txt");
+            }
+            other => panic!("{other:?}"),
+        }
+        let rar = format!("arc:{}|", directory.path().join("a.rar").display());
+        assert_eq!(archive_drop(&rar, &[]), ArchiveDrop::ReadOnly);
+        assert_eq!(archive_drop(r"C:\pasta", &[]), ArchiveDrop::NotArchive);
     }
 }
