@@ -213,6 +213,8 @@ pub(crate) fn extract(address: &str) -> Result<std::path::PathBuf, String> {
         .to_lowercase();
     if extension == "zip" {
         extract_zip(archive_path, inner, &target)?;
+    } else if extension == "7z" {
+        extract_sevenz(archive_path, inner, &target)?;
     } else {
         extract_with_7z(archive_path, inner, &folder)?;
     }
@@ -261,6 +263,28 @@ fn extract_zip(archive: &Path, inner: &str, target: &Path) -> Result<(), String>
     let mut out = std::fs::File::create(target).map_err(|error| error.to_string())?;
     std::io::copy(&mut reader, &mut out).map_err(|error| error.to_string())?;
     Ok(())
+}
+
+// A 7z entry unpacked in Rust, for the same reason the directory is read in
+// Rust: no 7-Zip to install, and `tar.exe` cannot read LZMA.
+#[allow(clippy::disallowed_methods)]
+fn extract_sevenz(archive: &Path, inner: &str, target: &Path) -> Result<(), String> {
+    let wanted = inner.replace('\\', "/");
+    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+        .map_err(|error| error.to_string())?;
+    let mut result: Result<(), String> = Err("not found inside the archive".to_string());
+    reader
+        .for_each_entries(|entry, data| {
+            if !entry.is_directory && entry.name.replace('\\', "/") == wanted {
+                result = std::fs::File::create(target)
+                    .and_then(|mut out| std::io::copy(data, &mut out).map(|_| ()))
+                    .map_err(|error| error.to_string());
+                return Ok(false);
+            }
+            Ok(true)
+        })
+        .map_err(|error| error.to_string())?;
+    result
 }
 
 // 7-Zip unpacks one entry: `e` writes it flat into the folder, which is what
@@ -401,14 +425,31 @@ pub(crate) fn delete_entries(archive: &Path, folder: &str, names: &[String]) -> 
     if targets.is_empty() {
         return Err("没有选中要删除的项目".to_string());
     }
+    let dropped = |entry: &str| -> bool {
+        let trimmed = normalized_entry(entry).trim_end_matches('/').to_string();
+        targets.iter().any(|target| {
+            let target = target.trim_end_matches('/');
+            trimmed == target || trimmed.starts_with(&format!("{target}/"))
+        })
+    };
+    if is_sevenz(archive) {
+        return rewrite_sevenz(
+            archive,
+            |entry, _is_dir| {
+                if dropped(entry) {
+                    None
+                } else {
+                    Some(normalized_entry(entry))
+                }
+            },
+            &[],
+            &[],
+        );
+    }
     rewrite_zip(archive, |entry, _is_dir| {
         let entry = normalized_entry(entry);
-        let trimmed = entry.trim_end_matches('/');
-        for target in &targets {
-            let target = target.trim_end_matches('/');
-            if trimmed == target || trimmed.starts_with(&format!("{target}/")) {
-                return None;
-            }
+        if dropped(&entry) {
+            return None;
         }
         Some(entry)
     })
@@ -427,7 +468,12 @@ pub(crate) fn rename_entry(
     if from_path == to_path {
         return Ok(());
     }
-    if entry_names(archive)?
+    let names = if is_sevenz(archive) {
+        sevenz_entry_names(archive)?
+    } else {
+        entry_names(archive)?
+    };
+    if names
         .iter()
         .any(|name| normalized_entry(name).trim_end_matches('/') == to_path)
     {
@@ -435,7 +481,7 @@ pub(crate) fn rename_entry(
     }
     let mut found = false;
     let prefix = format!("{from_path}/");
-    rewrite_zip(archive, |entry, is_dir| {
+    let renamed = |entry: &str, is_dir: bool| -> Option<String> {
         let entry = normalized_entry(entry);
         if entry.trim_end_matches('/') == from_path {
             found = true;
@@ -449,7 +495,12 @@ pub(crate) fn rename_entry(
             return Some(format!("{to_path}/{rest}"));
         }
         Some(entry)
-    })?;
+    };
+    if is_sevenz(archive) {
+        rewrite_sevenz(archive, renamed, &[], &[])?;
+    } else {
+        rewrite_zip(archive, renamed)?;
+    }
     if !found {
         return Err(format!("压缩包里没有 {from}"));
     }
@@ -499,22 +550,32 @@ fn append_entries(
 pub(crate) fn create_folder(archive: &Path, folder: &str, name: &str) -> Result<(), String> {
     valid_new_name(name)?;
     let path = normalized_entry(&inside(folder, name));
-    if entry_names(archive)?
+    let names = if is_sevenz(archive) {
+        sevenz_entry_names(archive)?
+    } else {
+        entry_names(archive)?
+    };
+    if names
         .iter()
         .any(|entry| normalized_entry(entry).trim_end_matches('/') == path)
     {
         return Err(format!("{name} 已经存在"));
+    }
+    if is_sevenz(archive) {
+        return rewrite_sevenz(
+            archive,
+            |entry, _| Some(normalized_entry(entry)),
+            &[path],
+            &[],
+        );
     }
     append_entries(archive, &[(format!("{path}/"), None)])
 }
 
 /// Adds files from outside the archive into `folder` inside it. Each item is
 /// `(file on disk, name in the archive)`; the caller has already checked the
-/// names against the entries on screen.
-///
-/// Wired when the "add files to this archive" command lands; the editing
-/// engine and its tests are already here.
-#[allow(dead_code)]
+/// names against the entries on screen. Reached by dropping files onto the
+/// archive while it is open as a folder.
 pub(crate) fn add_files(
     archive: &Path,
     folder: &str,
@@ -531,7 +592,11 @@ pub(crate) fn add_files(
             Some(source.clone()),
         ));
     }
-    let existing = entry_names(archive)?;
+    let existing = if is_sevenz(archive) {
+        sevenz_entry_names(archive)?
+    } else {
+        entry_names(archive)?
+    };
     for (name, _) in &entries {
         if existing
             .iter()
@@ -540,7 +605,89 @@ pub(crate) fn add_files(
             return Err(format!("压缩包里已经有 {name}"));
         }
     }
+    if is_sevenz(archive) {
+        let files: Vec<(String, std::path::PathBuf)> = entries
+            .iter()
+            .filter_map(|(name, source)| source.clone().map(|source| (name.clone(), source)))
+            .collect();
+        return rewrite_sevenz(
+            archive,
+            |entry, _| Some(normalized_entry(entry)),
+            &[],
+            &files,
+        );
+    }
     append_entries(archive, &entries)
+}
+
+fn is_sevenz(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("7z"))
+}
+
+/// Every entry name in a 7z, as written.
+fn sevenz_entry_names(archive: &Path) -> Result<Vec<String>, String> {
+    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+        .map_err(|error| format!("无法打开 7z：{error}"))?;
+    let mut names = Vec::new();
+    reader
+        .for_each_entries(|entry, _data| {
+            names.push(normalized_entry(&entry.name));
+            Ok(true)
+        })
+        .map_err(|error| format!("无法读取 7z：{error}"))?;
+    Ok(names)
+}
+
+/// Rewrites a 7z into a temporary one (the crate cannot edit in place), adding
+/// the folders and files asked for, then replaces the original atomically.
+fn rewrite_sevenz(
+    archive: &Path,
+    mut rename: impl FnMut(&str, bool) -> Option<String>,
+    extra_dirs: &[String],
+    extra_files: &[(String, std::path::PathBuf)],
+) -> Result<(), String> {
+    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+        .map_err(|error| format!("无法打开 7z：{error}"))?;
+    let temporary = archive.with_extension("7z.editing");
+    let mut writer = sevenz_rust2::ArchiveWriter::create(&temporary)
+        .map_err(|error| format!("无法写入临时文件：{error}"))?;
+    reader
+        .for_each_entries(|entry, data| {
+            let Some(new_name) = rename(&entry.name, entry.is_directory) else {
+                return Ok(true);
+            };
+            let mut changed = entry.clone();
+            changed.name = new_name;
+            if entry.is_directory || !entry.has_stream {
+                writer.push_archive_entry(changed, None::<&mut dyn std::io::Read>)?;
+            } else {
+                writer.push_archive_entry(changed, Some(data))?;
+            }
+            Ok(true)
+        })
+        .map_err(|error| format!("无法重写 7z：{error}"))?;
+    for directory in extra_dirs {
+        let entry = sevenz_rust2::ArchiveEntry::new_directory(directory);
+        writer
+            .push_archive_entry(entry, None::<&mut dyn std::io::Read>)
+            .map_err(|error| format!("无法添加目录：{error}"))?;
+    }
+    for (name, source) in extra_files {
+        let mut input = std::fs::File::open(source)
+            .map_err(|error| format!("无法读取 {}：{error}", source.display()))?;
+        let entry = sevenz_rust2::ArchiveEntry::new_file(name);
+        writer
+            .push_archive_entry(entry, Some(&mut input))
+            .map_err(|error| format!("无法添加文件：{error}"))?;
+    }
+    writer
+        .finish()
+        .map_err(|error| format!("无法完成 7z：{error}"))?;
+    std::fs::rename(&temporary, archive).map_err(|error| {
+        let _ = std::fs::remove_file(&temporary);
+        format!("无法替换 7z：{error}")
+    })
 }
 
 #[cfg(test)]
@@ -802,5 +949,97 @@ mod tests {
         let source = outside.path().join("dup.txt");
         std::fs::write(&source, "dup").expect("write");
         assert!(add_files(&path, "", &[(source, "nota.txt".to_string())]).is_err());
+    }
+
+    // A 7z holding `nota.txt`, `docs/` and `docs/leiame.md`.
+    fn sevenz_fixture() -> (tempfile::TempDir, std::path::PathBuf) {
+        let folder = tempfile::tempdir().expect("temp folder");
+        let path = folder.path().join("pacote.7z");
+        {
+            let mut writer = sevenz_rust2::ArchiveWriter::create(&path).expect("create");
+            let mut note: &[u8] = b"oi";
+            writer
+                .push_archive_entry(
+                    sevenz_rust2::ArchiveEntry::new_file("nota.txt"),
+                    Some(&mut note),
+                )
+                .expect("entry");
+            writer
+                .push_archive_entry(
+                    sevenz_rust2::ArchiveEntry::new_directory("docs/"),
+                    None::<&mut dyn std::io::Read>,
+                )
+                .expect("folder");
+            let mut readme: &[u8] = b"# oi";
+            writer
+                .push_archive_entry(
+                    sevenz_rust2::ArchiveEntry::new_file("docs/leiame.md"),
+                    Some(&mut readme),
+                )
+                .expect("entry");
+            writer.finish().expect("finish");
+        }
+        (folder, path)
+    }
+
+    fn sevenz_entries_of(path: &Path) -> Vec<String> {
+        let mut reader =
+            sevenz_rust2::ArchiveReader::open(path, sevenz_rust2::Password::empty()).expect("read");
+        let mut names = Vec::new();
+        reader
+            .for_each_entries(|entry, _data| {
+                names.push(entry.name.clone());
+                Ok(true)
+            })
+            .expect("entries");
+        names
+    }
+
+    #[test]
+    fn a_sevenz_is_rewritten_for_deletes_and_renames() {
+        let (_folder, path) = sevenz_fixture();
+        delete_entries(&path, "", &["nota.txt".to_string()]).expect("delete a file");
+        assert!(
+            !sevenz_entries_of(&path)
+                .iter()
+                .any(|name| name == "nota.txt")
+        );
+
+        let (_folder, path) = sevenz_fixture();
+        rename_entry(&path, "", "nota.txt", "nota2.txt").expect("rename a file");
+        assert!(
+            sevenz_entries_of(&path)
+                .iter()
+                .any(|name| name == "nota2.txt")
+        );
+
+        rename_entry(&path, "", "docs", "documentos").expect("rename a folder");
+        let names = sevenz_entries_of(&path);
+        assert!(
+            names.iter().any(|name| name == "documentos/leiame.md"),
+            "{names:?}"
+        );
+        assert!(names.iter().all(|name| !name.starts_with("docs/")));
+    }
+
+    #[test]
+    fn folders_and_dropped_files_are_added_to_a_sevenz() {
+        let (_folder, path) = sevenz_fixture();
+        create_folder(&path, "docs", "novo").expect("make a folder");
+        assert!(
+            sevenz_entries_of(&path)
+                .iter()
+                .any(|name| name == "docs/novo" || name == "docs/novo/")
+        );
+
+        let outside = tempfile::tempdir().expect("temp folder");
+        let source = outside.path().join("fora.txt");
+        std::fs::write(&source, "fora").expect("write");
+        add_files(&path, "docs", &[(source, "dentro.txt".to_string())]).expect("add a file");
+        assert!(
+            sevenz_entries_of(&path)
+                .iter()
+                .any(|name| name == "docs/dentro.txt")
+        );
     }
 }

@@ -99,9 +99,27 @@ pub(crate) fn archive_entries(path: &Path) -> Result<Vec<(String, bool, u64)>, S
         .to_lowercase();
     if extension == "zip" {
         zip_entries(path)
+    } else if extension == "7z" {
+        sevenz_entries(path)
     } else {
         other_entries(path)
     }
+}
+
+/// The 7z directory, read in Rust: browsing a 7z needs no 7-Zip or `tar.exe`
+/// installed, and it is the same reader edits and previews use.
+#[allow(clippy::disallowed_methods)]
+fn sevenz_entries(path: &Path) -> Result<Vec<(String, bool, u64)>, String> {
+    let mut reader = sevenz_rust2::ArchiveReader::open(path, sevenz_rust2::Password::empty())
+        .map_err(|error| error.to_string())?;
+    let mut entries = Vec::new();
+    reader
+        .for_each_entries(|entry, _data| {
+            entries.push((entry.name.clone(), entry.is_directory, entry.size));
+            Ok(true)
+        })
+        .map_err(|error| error.to_string())?;
+    Ok(entries)
 }
 
 #[allow(clippy::disallowed_methods)]

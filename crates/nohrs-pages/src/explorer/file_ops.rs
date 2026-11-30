@@ -908,7 +908,8 @@ impl ExplorerPane {
         &self,
     ) -> Option<std::result::Result<(std::path::PathBuf, String), String>> {
         let (archive, inner) = super::archive::split(&self.cwd)?;
-        Some(if archive.to_ascii_lowercase().ends_with(".zip") {
+        let lower = archive.to_ascii_lowercase();
+        Some(if lower.ends_with(".zip") || lower.ends_with(".7z") {
             Ok((
                 std::path::PathBuf::from(archive),
                 inner.trim_matches('/').to_string(),
