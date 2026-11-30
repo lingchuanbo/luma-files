@@ -13,7 +13,7 @@ use gpui::{
 };
 use gpui_component::Root;
 use gpui_component::resizable::ResizableState;
-use nohrs_core::config::{self, ConfigOverride, ThemeMode};
+use nohrs_core::config::{self, Config, ConfigOverride, ThemeMode};
 use nohrs_core::telemetry::logging::{FileLogConfig, init_logging_with_file};
 use nohrs_launcher::{LauncherIndex, ToggleLauncher};
 use nohrs_pages::RootView;
@@ -52,6 +52,81 @@ async fn wait_until_active(mut is_active: impl FnMut(&mut AsyncApp) -> bool, cx:
 }
 
 actions!(nohrs, [OpenStandaloneSearch]);
+
+/// Everything a second Explorer window needs, copied from the first one at
+/// startup: the config file state, the shared store, the trash ledger and the
+/// toolbar chrome. `nohrs_pages::multi_window` keeps the installed hook; the
+/// explorer asks for a window through it.
+#[derive(Clone)]
+struct ExplorerWindow {
+    resizable: gpui::Entity<ResizableState>,
+    config: Config,
+    config_path: std::path::PathBuf,
+    config_overrides: Vec<ConfigOverride>,
+    config_error: Option<String>,
+    store: Option<Arc<dyn KvStore>>,
+    trash_ledger: trash::Ledger,
+    traffic_lights: TrafficLightsHook,
+}
+
+impl ExplorerWindow {
+    /// Opens an Explorer window at `path` (or the program's start folder when
+    /// `None`), or `None` when the window could not be made.
+    fn open(&self, cx: &mut App, path: Option<String>) -> Option<gpui::WindowHandle<Root>> {
+        let bounds = Bounds::centered(
+            None,
+            size(
+                px(nohrs_core::config::WINDOW_WIDTH),
+                px(nohrs_core::config::WINDOW_HEIGHT),
+            ),
+            cx,
+        );
+        let options = window::unified_window_options(bounds, &self.traffic_lights);
+        let resizable = self.resizable.clone();
+        let config = self.config.clone();
+        let config_path = self.config_path.clone();
+        let config_overrides = self.config_overrides.clone();
+        let config_error = self.config_error.clone();
+        let store = self.store.clone();
+        let trash_ledger = self.trash_ledger.clone();
+        cx.open_window(options, move |window, cx| {
+            let search_service: Option<Arc<SearchService>> = match SearchService::new() {
+                Ok(service) => Some(Arc::new(service)),
+                Err(error) => {
+                    tracing::error!("could not start search in the new window: {error}");
+                    None
+                }
+            };
+            if let Some(service) = &search_service
+                && let Some(job) = service.take_initial_indexing_job()
+            {
+                cx.background_spawn(async move { job.run() }).detach();
+            }
+            let view = cx.new(|cx| {
+                RootView::new(
+                    resizable,
+                    search_service,
+                    store,
+                    trash_ledger,
+                    config,
+                    config_path,
+                    config_overrides,
+                    config_error,
+                    window,
+                    cx,
+                )
+            });
+            if let Some(path) = &path {
+                view.update(cx, |root, cx| {
+                    root.open_initial_path(std::path::Path::new(path), window, cx)
+                });
+            }
+            nohrs_pages::jumplist::install();
+            cx.new(|cx| Root::new(view, window, cx))
+        })
+        .ok()
+    }
+}
 
 impl NohrsApp {
     pub fn run(cli: &Cli, startup_window: Option<StartupWindow>) {
@@ -185,6 +260,24 @@ impl NohrsApp {
             // become "no ledger needed" either — `Ledger` carries the difference
             // so Delete can refuse rather than silently lose the way back.
             let trash_ledger = trash::Ledger::open();
+
+            // A second Explorer window (a tab asked to open in its own window,
+            // and later a tab dragged out) is built from the same config, store
+            // and ledger as this one.
+            let explorer_windows = ExplorerWindow {
+                resizable: resizable.clone(),
+                config: config.clone(),
+                config_path: config_path.clone(),
+                config_overrides: config_overrides.clone(),
+                config_error: config_error.clone(),
+                store: store.clone(),
+                trash_ledger: trash_ledger.clone(),
+                traffic_lights: traffic_lights.clone(),
+            };
+            nohrs_pages::multi_window::install({
+                let explorer_windows = explorer_windows.clone();
+                move |cx, path| explorer_windows.open(cx, Some(path))
+            });
 
             let opened = app.open_window(window_options, {
                 let config = config.clone();
