@@ -25,7 +25,7 @@ pub mod window;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{App, Global};
+use gpui::{App, AsyncApp, Global};
 
 use crate::config::QuickMainConfig;
 use crate::placeholders::SelectionContext;
@@ -83,6 +83,40 @@ struct Installed {
 
 impl Global for Installed {}
 
+/// The channel a command reports a failure on after the menu has closed (§7 ⑨).
+struct FailureReporter(async_channel::Sender<String>);
+
+impl Global for FailureReporter {}
+
+/// Where a background run sends its failure, when this process has a menu.
+pub(crate) fn failure_reporter(cx: &App) -> Option<async_channel::Sender<String>> {
+    cx.try_global::<FailureReporter>()
+        .map(|reporter| reporter.0.clone())
+}
+
+/// Starts the listener that turns a reported failure into a panel.
+///
+/// The task belongs to the application, not to a window: the failure arrives
+/// precisely when the menu window is already gone.
+fn watch_failures(cx: &mut App) {
+    let (sender, receiver) = async_channel::unbounded::<String>();
+    cx.set_global(FailureReporter(sender));
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        while let Ok(text) = receiver.recv().await {
+            let opened = cx.update(|cx| {
+                if let Err(error) = window::open_message(cx, "QuickMain 命令执行失败", &text)
+                {
+                    tracing::error!("could not open the command failure panel: {error:#}");
+                }
+            });
+            if opened.is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
 /// Reads the menu file and registers its hotkey (§3.1, §6).
 ///
 /// Never fatal: a chord the OS will not give up, or a menu file that could not
@@ -95,6 +129,7 @@ pub fn start(cx: &mut App) {
         hotkey: None,
         text: None,
     });
+    watch_failures(cx);
 
     // A first run has no menu at all: writing the starter entries is what makes
     // the hotkey show something instead of an empty panel.
@@ -189,10 +224,14 @@ pub fn toggle(cx: &mut App) {
     let file = configuration_file(cx);
     let loaded = config::load(&file);
     report(&loaded.notices);
-    let notice = loaded
-        .notices
-        .first()
-        .map(|notice| Notice::warning(notice.clone()));
+    let notice = loaded.notices.first().map(|notice| {
+        if loaded.recovered {
+            // A damaged file is the one thing the menu paints in red (§6.6).
+            Notice::error(notice.clone())
+        } else {
+            Notice::warning(notice.clone())
+        }
+    });
     let config: Arc<QuickMainConfig> = Arc::new(loaded.config);
     if let Err(error) = window::toggle(cx, config, current_selection(cx), file, notice) {
         tracing::error!("could not open the quick menu: {error:#}");

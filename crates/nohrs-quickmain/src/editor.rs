@@ -14,16 +14,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, KeyDownEvent, SharedString,
-    Subscription, Window, div, px,
+    App, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, KeyDownEvent,
+    PathPromptOptions, SharedString, Subscription, Window, div, px,
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{ActiveTheme, Sizable};
+use nohrs_core::telemetry::LogErr;
 
 use crate::config::{self, MenuNode, MultiSelect, NodeKind, QuickMainConfig, RunMode, Scope};
 use crate::menu::{self, Lookup};
 use crate::placeholders::{self, SelectionContext};
+use crate::runner;
 use crate::variables::{self, VariableContext};
 use crate::view::Notice;
 
@@ -71,6 +73,50 @@ struct PreviewLine {
     undefined: Vec<String>,
 }
 
+/// What the editor's test run produced (§11.7).
+struct TestResult {
+    /// The command line the test ran.
+    label: String,
+    /// Exit code, or the reason it never finished.
+    outcome: String,
+    /// What the program wrote, both streams.
+    output: String,
+    /// Whether it ended the way a command is expected to.
+    failed: bool,
+}
+
+/// Which field a "浏览…" button fills.
+#[derive(Clone, Copy)]
+enum Browse {
+    Program,
+    WorkingDir,
+}
+
+/// A menu node being dragged to another place in the tree.
+#[derive(Clone)]
+struct NodeDrag {
+    trail: Vec<usize>,
+    name: String,
+}
+
+/// What follows the pointer while a node is dragged.
+struct DragPreview {
+    name: String,
+}
+
+impl Render for DragPreview {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(8.0))
+            .py(px(3.0))
+            .rounded(px(4.0))
+            .bg(cx.theme().primary)
+            .text_color(cx.theme().primary_foreground)
+            .text_size(px(11.0))
+            .child(SharedString::from(self.name.clone()))
+    }
+}
+
 /// The QuickMain settings window's root view.
 pub struct EditorView {
     path: PathBuf,
@@ -85,6 +131,10 @@ pub struct EditorView {
     notice: Option<Notice>,
     /// Set when a close or reload was refused once for unsaved changes.
     close_armed: bool,
+    /// A menu read from another file, waiting for "replace" or "merge".
+    pending_import: Option<(QuickMainConfig, String)>,
+    /// What the last test run produced.
+    test_result: Option<TestResult>,
     focus_handle: FocusHandle,
 }
 
@@ -92,13 +142,17 @@ impl EditorView {
     /// Opens the editor over the menu at `path`.
     pub fn new(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let loaded = config::load(&path);
-        let notice = loaded
-            .notices
-            .first()
-            .map(|notice| Notice::warning(notice.clone()));
         for notice in &loaded.notices {
             tracing::warn!("quick menu editor: {notice}");
         }
+        let notice = loaded.notices.first().map(|notice| {
+            if loaded.recovered {
+                // A damaged file is the one thing worth painting in red here.
+                Notice::error(notice.clone())
+            } else {
+                Notice::warning(notice.clone())
+            }
+        });
         let config = loaded.config;
         let selected = (!config.menu.is_empty()).then(|| vec![0]);
         let global_hotkey = Self::text_field(&config.global_hotkey, "Alt+G", window, cx);
@@ -114,6 +168,8 @@ impl EditorView {
             variables: VariableContext::current(),
             notice,
             close_armed: false,
+            pending_import: None,
+            test_result: None,
             focus_handle: cx.focus_handle(),
         };
         view._global_subscription = Some(cx.subscribe_in(
@@ -472,15 +528,19 @@ impl EditorView {
     fn save(&mut self, cx: &mut Context<Self>) {
         self.sync(cx);
         let notices = config::validate(&self.config);
+        // The chord is taken before the file is written: a menu that names a
+        // chord the system will not give up must not be saved as if it worked.
+        if self.config.global_hotkey != self.saved.global_hotkey
+            && let Err(error) = crate::refresh_hotkey(cx, &self.config.global_hotkey)
+        {
+            self.notice = Some(Notice::error(format!("该热键不可用,未保存: {error}")));
+            cx.notify();
+            return;
+        }
         match config::save(&self.path, &self.config) {
             Ok(()) => {
                 self.saved = self.config.clone();
                 let mut message = format!("已保存到 {}", self.path.display());
-                if let Err(error) = crate::refresh_hotkey(cx, &self.config.global_hotkey) {
-                    self.notice = Some(Notice::error(format!("已保存,但热键注册失败: {error}")));
-                    cx.notify();
-                    return;
-                }
                 if let Some(first) = notices.first() {
                     message.push(';');
                     message.push_str(first);
@@ -549,6 +609,271 @@ impl EditorView {
             state.set_value(SharedString::from(next), window, cx);
         });
         self.sync(cx);
+        cx.notify();
+    }
+
+    /// Fills the program or working-directory field from the system's picker
+    /// (§11.4).
+    fn browse(&mut self, target: Browse, window: &mut Window, cx: &mut Context<Self>) {
+        let (files, directories, prompt) = match target {
+            Browse::Program => (true, false, "选择程序或脚本"),
+            Browse::WorkingDir => (false, true, "选择工作目录"),
+        };
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files,
+            directories,
+            multiple: false,
+            prompt: Some(SharedString::from(prompt)),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let picked = match receiver.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                _ => None,
+            };
+            let Some(path) = picked else {
+                return;
+            };
+            this.update_in(cx, |this, window, cx| {
+                let input = this.inputs.as_ref().and_then(|inputs| match target {
+                    Browse::Program => inputs.program.clone(),
+                    Browse::WorkingDir => inputs.cwd.clone(),
+                });
+                let Some(input) = input else {
+                    return;
+                };
+                input.update(cx, |state, cx| {
+                    state.set_value(
+                        SharedString::from(path.to_string_lossy().into_owned()),
+                        window,
+                        cx,
+                    );
+                });
+                this.sync(cx);
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    /// Writes the working copy to a file the user picks (§11.8).
+    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync(cx);
+        let directory = self
+            .path
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_default();
+        let receiver = cx.prompt_for_new_path(&directory, Some("quickmain-export.toml"));
+        let config = self.config.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let picked = match receiver.await {
+                Ok(Ok(Some(path))) => Some(path),
+                _ => None,
+            };
+            let Some(path) = picked else {
+                return;
+            };
+            let result = config::export_to(&path, &config);
+            this.update_in(cx, |this, _window, cx| {
+                this.notice = Some(match result {
+                    Ok(()) => Notice::warning(format!("已导出到 {}", path.display())),
+                    Err(error) => Notice::error(error.to_string()),
+                });
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    /// Reads another menu file and offers to replace or merge it (§11.8).
+    fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(SharedString::from("选择要导入的菜单文件")),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let picked = match receiver.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                _ => None,
+            };
+            let Some(path) = picked else {
+                return;
+            };
+            let result = config::read_import(&path);
+            this.update_in(cx, |this, _window, cx| {
+                match result {
+                    Ok(config) => {
+                        this.pending_import = Some((config, path.display().to_string()));
+                    }
+                    Err(error) => this.notice = Some(Notice::error(error.to_string())),
+                }
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    /// Applies the pending import, replacing the tree or adding to it.
+    fn apply_import(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((imported, _source)) = self.pending_import.take() else {
+            return;
+        };
+        self.sync(cx);
+        if replace {
+            self.config.menu = imported.menu;
+            if !imported.global_hotkey.trim().is_empty() {
+                self.config.global_hotkey = imported.global_hotkey.clone();
+                self.global_hotkey.update(cx, |state, cx| {
+                    state.set_value(
+                        SharedString::from(imported.global_hotkey.clone()),
+                        window,
+                        cx,
+                    );
+                });
+            }
+        } else {
+            self.config.menu.extend(imported.menu);
+        }
+        renumber(&mut self.config.menu);
+        self.selected = (!self.config.menu.is_empty()).then(|| vec![0]);
+        self.rebuild_form(window, cx);
+        self.notice = Some(Notice::warning("已导入到编辑区,记得保存".to_string()));
+        cx.notify();
+    }
+
+    /// Runs the selected command once against files the user picks (§11.7).
+    fn test_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync(cx);
+        let Some(node) = self.selected_node().cloned() else {
+            return;
+        };
+        let variables = self.variables.clone();
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(SharedString::from("选择用于测试的文件")),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let picked = match receiver.await {
+                Ok(Ok(Some(paths))) => paths,
+                _ => return,
+            };
+            let Some(folder) = picked
+                .first()
+                .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
+            else {
+                return;
+            };
+            let selection = SelectionContext {
+                folder: Some(folder),
+                selected: picked,
+            };
+            let mut invocations = match runner::plan(&node, &selection, &variables) {
+                Ok(invocations) => invocations,
+                Err(error) => {
+                    this.update_in(cx, |this, _window, cx| {
+                        this.test_result = Some(TestResult {
+                            label: node.name.clone(),
+                            outcome: error.to_string(),
+                            output: String::new(),
+                            failed: true,
+                        });
+                        cx.notify();
+                    })
+                    .log_err();
+                    return;
+                }
+            };
+            for invocation in &mut invocations {
+                // A test run must not open windows of its own: its output comes
+                // back through the pipes instead.
+                invocation.run_mode = RunMode::Hidden;
+            }
+            let captured = cx
+                .background_spawn(async move {
+                    invocations
+                        .iter()
+                        .map(|invocation| runner::run_capture(invocation, runner::RUN_TIMEOUT))
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            this.update_in(cx, |this, _window, cx| {
+                this.test_result = Some(summarise_test_run(&node.name, &captured));
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    /// Takes the node at `trail` out of the tree, for a move.
+    fn take_node(&mut self, trail: &[usize]) -> Option<MenuNode> {
+        let (last, parent) = trail.split_last()?;
+        let level = self.level_mut(parent)?;
+        if *last >= level.len() {
+            return None;
+        }
+        let node = level.remove(*last);
+        renumber(level);
+        Some(node)
+    }
+
+    /// Puts a dragged node at `target_index` inside `target_parent` (§11.2).
+    ///
+    /// A category cannot be dropped into itself or into its own descendants: that
+    /// would detach the subtree from the tree and lose it.
+    fn drop_node(
+        &mut self,
+        target_parent: &[usize],
+        target_index: usize,
+        drag: &NodeDrag,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if target_parent.starts_with(&drag.trail) {
+            self.notice = Some(Notice::warning(
+                "不能把条目拖进它自己或它的子级".to_string(),
+            ));
+            cx.notify();
+            return;
+        }
+        let Some((source_index, source_parent)) = drag
+            .trail
+            .split_last()
+            .map(|(last, parent)| (*last, parent.to_vec()))
+        else {
+            return;
+        };
+        let Some(node) = self.take_node(&drag.trail) else {
+            return;
+        };
+        let mut target_index = target_index;
+        if source_parent.as_slice() == target_parent && source_index < target_index {
+            target_index -= 1;
+        }
+        let Some(level) = self.level_mut(target_parent) else {
+            // The target moved out from under the drag: put the node back where
+            // it was rather than dropping it on the floor.
+            if let Some(level) = self.level_mut(&source_parent) {
+                let at = source_index.min(level.len());
+                level.insert(at, node);
+                renumber(level);
+            }
+            return;
+        };
+        let index = target_index.min(level.len());
+        level.insert(index, node);
+        renumber(level);
+        let mut trail = target_parent.to_vec();
+        trail.push(index);
+        self.selected = Some(trail);
+        self.rebuild_form(window, cx);
         cx.notify();
     }
 
@@ -652,6 +977,46 @@ fn renumber(level: &mut [MenuNode]) {
     }
 }
 
+/// Reduces a test run's outcomes to the one block the editor shows (§11.7).
+fn summarise_test_run(
+    name: &str,
+    results: &[Result<runner::Captured, runner::RunError>],
+) -> TestResult {
+    let mut failed = false;
+    let mut outcome = String::from("退出码 0");
+    let mut output = String::new();
+    for result in results {
+        match result {
+            Ok(captured) if captured.succeeded() => {
+                outcome = format!("退出码 {}", captured.code.unwrap_or(0));
+            }
+            Ok(captured) => {
+                failed = true;
+                outcome = captured.summary(200);
+                if !captured.stdout.trim().is_empty() {
+                    output.push_str("stdout:\n");
+                    output.push_str(&runner::truncate(&captured.stdout, 2000));
+                    output.push('\n');
+                }
+                if !captured.stderr.trim().is_empty() {
+                    output.push_str("stderr:\n");
+                    output.push_str(&runner::truncate(&captured.stderr, 2000));
+                }
+            }
+            Err(error) => {
+                failed = true;
+                outcome = error.to_string();
+            }
+        }
+    }
+    TestResult {
+        label: name.to_string(),
+        outcome,
+        output,
+        failed,
+    }
+}
+
 /// A unique id for a new node.
 fn new_id(kind: NodeKind) -> String {
     let stamp = SystemTime::now()
@@ -709,6 +1074,9 @@ impl Render for EditorView {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(self.render_toolbar(cx))
+            .when_some(self.pending_import.clone(), |this, (imported, source)| {
+                this.child(self.render_import_bar(imported, source, cx))
+            })
             .child(
                 div()
                     .flex_1()
@@ -769,6 +1137,24 @@ impl EditorView {
                     })),
             )
             .child(
+                Button::new("qm-import")
+                    .label("导入")
+                    .small()
+                    .ghost()
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.import(window, cx);
+                    })),
+            )
+            .child(
+                Button::new("qm-export")
+                    .label("导出")
+                    .small()
+                    .ghost()
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.export(window, cx);
+                    })),
+            )
+            .child(
                 Button::new("qm-save")
                     .label("保存")
                     .small()
@@ -793,6 +1179,60 @@ impl EditorView {
                     .ghost()
                     .on_click(cx.listener(|this, _event, window, cx| {
                         this.close(window, cx);
+                    })),
+            )
+    }
+
+    /// The bar that asks what to do with a menu read from another file (§11.8).
+    fn render_import_bar(
+        &self,
+        imported: QuickMainConfig,
+        source: String,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        div()
+            .id("qm-import-bar")
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(14.0))
+            .py(px(6.0))
+            .bg(cx.theme().secondary)
+            .text_size(px(11.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .child(SharedString::from(format!(
+                        "导入 {source}:{} 个顶层项",
+                        imported.menu.len()
+                    ))),
+            )
+            .child(
+                Button::new("qm-import-replace")
+                    .label("替换")
+                    .xsmall()
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.apply_import(true, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("qm-import-merge")
+                    .label("合并")
+                    .xsmall()
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.apply_import(false, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("qm-import-cancel")
+                    .label("取消")
+                    .xsmall()
+                    .ghost()
+                    .on_click(cx.listener(|this, _event, _window, cx| {
+                        this.pending_import = None;
+                        cx.notify();
                     })),
             )
     }
@@ -930,6 +1370,9 @@ impl EditorView {
                         trail.push(index);
                         let is_selected = selected.as_deref() == Some(trail.as_slice());
                         let trail_for_click = trail.clone();
+                        let trail_for_drag = trail.clone();
+                        let drag_name = name.clone();
+                        let drop_parent = parent.clone();
                         div()
                             .id(("qm-child", index))
                             .flex()
@@ -945,6 +1388,20 @@ impl EditorView {
                             })
                             .on_click(cx.listener(move |this, _event, window, cx| {
                                 this.select(Some(trail_for_click.clone()), window, cx);
+                            }))
+                            .on_drag(
+                                NodeDrag {
+                                    trail: trail_for_drag,
+                                    name: drag_name,
+                                },
+                                |drag, _offset, _window, cx| {
+                                    cx.new(|_| DragPreview {
+                                        name: drag.name.clone(),
+                                    })
+                                },
+                            )
+                            .on_drop(cx.listener(move |this, drag: &NodeDrag, window, cx| {
+                                this.drop_node(&drop_parent, index, drag, window, cx);
                             }))
                             .child(
                                 div()
@@ -1060,7 +1517,26 @@ impl EditorView {
                 if let Some(program) = inputs.program.as_ref() {
                     form = form.child(labeled(
                         "程序或脚本",
-                        Input::new(program).small().into_any_element(),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .child(Input::new(program).small()),
+                            )
+                            .child(
+                                Button::new("qm-browse-program")
+                                    .label("浏览…")
+                                    .xsmall()
+                                    .ghost()
+                                    .on_click(cx.listener(|this, _event, window, cx| {
+                                        this.browse(Browse::Program, window, cx);
+                                    })),
+                            )
+                            .into_any_element(),
                         Some(
                             "支持 %SystemRoot%、%LumaFiles%、{luma} 等;裸程序名会在 PATH 中查找"
                                 .to_string(),
@@ -1104,7 +1580,21 @@ impl EditorView {
                 if let Some(cwd) = inputs.cwd.as_ref() {
                     form = form.child(labeled(
                         "工作目录",
-                        Input::new(cwd).small().into_any_element(),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(div().flex_1().min_w(px(0.0)).child(Input::new(cwd).small()))
+                            .child(
+                                Button::new("qm-browse-cwd")
+                                    .label("浏览…")
+                                    .xsmall()
+                                    .ghost()
+                                    .on_click(cx.listener(|this, _event, window, cx| {
+                                        this.browse(Browse::WorkingDir, window, cx);
+                                    })),
+                            )
+                            .into_any_element(),
                         None,
                         muted,
                     ));
@@ -1243,6 +1733,25 @@ impl EditorView {
                                 })
                         })),
                 );
+                form = form.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .pt(px(2.0))
+                        .child(
+                            Button::new("qm-test-run")
+                                .label("测试运行")
+                                .small()
+                                .on_click(cx.listener(|this, _event, window, cx| {
+                                    this.test_run(window, cx);
+                                })),
+                        )
+                        .child(div().text_size(px(10.0)).text_color(muted).child(
+                            SharedString::from("选择示例文件,按当前表单配置立即运行一次"),
+                        )),
+                );
+                form = form.child(self.render_test_result(cx));
             }
         }
 
@@ -1252,6 +1761,42 @@ impl EditorView {
             .min_w(px(0.0))
             .overflow_y_scroll()
             .child(form)
+            .into_any_element()
+    }
+
+    /// What the last test run wrote, when there is one (§11.7).
+    fn render_test_result(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let Some(result) = self.test_result.as_ref() else {
+            return div().into_any_element();
+        };
+        let danger = cx.theme().danger;
+        let muted = cx.theme().muted_foreground;
+        div()
+            .id("qm-test-result")
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .p(px(8.0))
+            .rounded(px(6.0))
+            .bg(cx.theme().secondary)
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(if result.failed { danger } else { muted })
+                    .child(SharedString::from(format!(
+                        "测试运行:{} · {}",
+                        result.label, result.outcome
+                    ))),
+            )
+            .when(!result.output.trim().is_empty(), |this| {
+                this.child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(muted)
+                        .font_family(SharedString::from("Consolas"))
+                        .child(SharedString::from(result.output.clone())),
+                )
+            })
             .into_any_element()
     }
 
@@ -1330,6 +1875,18 @@ fn collect_tree(
 fn tree_row(row: TreeRow, cx: &mut Context<EditorView>) -> impl IntoElement + use<> {
     let muted = cx.theme().muted_foreground;
     let trail = row.trail;
+    // Dropping onto a category appends to it; dropping onto a command lands just
+    // before that command among its siblings (§11.2).
+    let (drop_parent, drop_index) = if row.is_category {
+        (trail.clone(), usize::MAX)
+    } else {
+        trail
+            .split_last()
+            .map(|(last, parent)| (parent.to_vec(), *last))
+            .unwrap_or_default()
+    };
+    let drag_trail = trail.clone();
+    let drag_name = row.name.clone();
     div()
         .id(SharedString::from(format!(
             "qm-tree-{}",
@@ -1353,6 +1910,20 @@ fn tree_row(row: TreeRow, cx: &mut Context<EditorView>) -> impl IntoElement + us
         })
         .on_click(cx.listener(move |this, _event, window, cx| {
             this.select(Some(trail.clone()), window, cx);
+        }))
+        .on_drag(
+            NodeDrag {
+                trail: drag_trail,
+                name: drag_name,
+            },
+            |drag, _offset, _window, cx| {
+                cx.new(|_| DragPreview {
+                    name: drag.name.clone(),
+                })
+            },
+        )
+        .on_drop(cx.listener(move |this, drag: &NodeDrag, window, cx| {
+            this.drop_node(&drop_parent, drop_index, drag, window, cx);
         }))
         .child(
             div()
@@ -1531,6 +2102,137 @@ mod tests {
             .expect("the window should still be open");
         cx.run_until_parked();
         assert_eq!(cx.update(|cx| cx.windows().len()), 0);
+    }
+
+    /// Two categories, the first holding one command.
+    const DRAG_FIXTURE: &str = r#"
+[[category]]
+type = "category"
+name = "A"
+
+  [[category.children]]
+  type = "command"
+  name = "cmd1"
+  program = "%SystemRoot%\\System32\\notepad.exe"
+  args = ""
+
+[[category]]
+type = "category"
+name = "B"
+"#;
+
+    fn imported_menu() -> QuickMainConfig {
+        let mut config = QuickMainConfig::default();
+        let mut category = MenuNode::category("导入的分类");
+        category.children.push(MenuNode::command(
+            "导入的命令",
+            "%SystemRoot%\\System32\\notepad.exe",
+            "",
+        ));
+        config.menu.push(category);
+        config
+    }
+
+    #[gpui::test]
+    fn an_import_can_merge_or_replace_the_tree(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let directory = scratch("editor-import");
+        let path = directory.join("quickmain.toml");
+        std::fs::write(&path, DRAG_FIXTURE).expect("the fixture should be written");
+        let handle = open(cx, &path);
+
+        handle
+            .update(cx, |view, window, cx| {
+                let before = view.config().menu.len();
+                view.pending_import = Some((imported_menu(), "fixture.toml".to_string()));
+                view.apply_import(false, window, cx);
+                assert_eq!(view.config().menu.len(), before + 1, "merge appends");
+                assert_eq!(view.config().menu[before].name, "导入的分类");
+                assert!(view.is_dirty(), "an import is not saved until asked");
+
+                view.pending_import = Some((imported_menu(), "fixture.toml".to_string()));
+                view.apply_import(true, window, cx);
+                assert_eq!(view.config().menu.len(), 1, "replace drops the old tree");
+                assert_eq!(view.config().menu[0].name, "导入的分类");
+            })
+            .expect("the editor window should still be open");
+    }
+
+    #[gpui::test]
+    fn a_dragged_node_moves_into_the_category_it_is_dropped_on(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let directory = scratch("editor-drop");
+        let path = directory.join("quickmain.toml");
+        std::fs::write(&path, DRAG_FIXTURE).expect("the fixture should be written");
+        let handle = open(cx, &path);
+
+        handle
+            .update(cx, |view, window, cx| {
+                assert_eq!(view.config().menu[0].children.len(), 1);
+                view.drop_node(
+                    &[1],
+                    0,
+                    &NodeDrag {
+                        trail: vec![0, 0],
+                        name: "cmd1".to_string(),
+                    },
+                    window,
+                    cx,
+                );
+                assert_eq!(view.config().menu[0].children.len(), 0, "removed from A");
+                assert_eq!(view.config().menu[1].children.len(), 1, "added to B");
+                assert_eq!(view.config().menu[1].children[0].name, "cmd1");
+                assert_eq!(
+                    view.config().menu[1].children[0].sort_order,
+                    0,
+                    "the order is rewritten for the new place"
+                );
+                assert_eq!(view.selected_trail(), Some([1, 0].as_slice()));
+
+                // A category cannot be dropped into its own subtree: that would
+                // detach it from the tree.
+                view.drop_node(
+                    &[0, 0],
+                    0,
+                    &NodeDrag {
+                        trail: vec![0],
+                        name: "A".to_string(),
+                    },
+                    window,
+                    cx,
+                );
+                assert!(
+                    view.notice()
+                        .is_some_and(|notice| notice.text.contains("不能把条目拖进")),
+                    "the refusal should be visible"
+                );
+                assert_eq!(view.config().menu.len(), 2, "nothing was lost");
+            })
+            .expect("the editor window should still be open");
+    }
+
+    #[test]
+    fn a_test_run_summary_reports_the_failure() {
+        let ok = Ok(runner::Captured {
+            timed_out: false,
+            code: Some(0),
+            stdout: "hi".to_string(),
+            stderr: String::new(),
+        });
+        let summary = summarise_test_run("命令", &[ok]);
+        assert!(!summary.failed);
+        assert!(summary.outcome.contains('0'), "{}", summary.outcome);
+
+        let failed = Ok(runner::Captured {
+            timed_out: false,
+            code: Some(3),
+            stdout: String::new(),
+            stderr: "boom".to_string(),
+        });
+        let summary = summarise_test_run("命令", &[failed]);
+        assert!(summary.failed);
+        assert!(summary.output.contains("boom"), "{}", summary.output);
+        assert!(summary.outcome.contains('3'), "{}", summary.outcome);
     }
 
     #[test]

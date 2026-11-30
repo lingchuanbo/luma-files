@@ -363,7 +363,11 @@ pub fn parse(text: &str) -> Result<QuickMainConfig, ConfigError> {
     Ok(config)
 }
 
-/// Writes `config` to `path`, keeping the previous file as `.bak` (§11.8).
+/// How many previous versions of the menu are kept (§11.8): five copies,
+/// `.bak` being the newest and `.bak5` the oldest.
+pub const BACKUP_COPIES: usize = 5;
+
+/// Writes `config` to `path`, keeping the previous versions as backups (§11.8).
 ///
 /// The write goes to a sibling temporary file that is then renamed over the
 /// target: a crash cannot leave half a menu behind, which a direct write can.
@@ -375,6 +379,7 @@ pub fn save(path: &Path, config: &QuickMainConfig) -> Result<(), ConfigError> {
         std::fs::create_dir_all(parent).map_err(|error| ConfigError::Write(error.to_string()))?;
     }
     if path.exists() {
+        rotate_backups(path);
         let backup = path.with_extension("toml.bak");
         std::fs::copy(path, &backup).map_err(|error| ConfigError::Write(error.to_string()))?;
     }
@@ -383,9 +388,64 @@ pub fn save(path: &Path, config: &QuickMainConfig) -> Result<(), ConfigError> {
     std::fs::rename(&temporary, path).map_err(|error| ConfigError::Write(error.to_string()))
 }
 
+/// Slides the backups one slot older, dropping the last (§11.8).
+///
+/// `.bak` is the newest copy, `.bak2` the one before it, and so on. Nothing here
+/// is important enough to fail a save over, so a missing slot is skipped and a
+/// refused move is logged.
+fn rotate_backups(path: &Path) {
+    let oldest = path.with_extension(format!("toml.bak{BACKUP_COPIES}"));
+    if oldest.exists()
+        && let Err(error) = std::fs::remove_file(&oldest)
+    {
+        tracing::warn!("could not drop the oldest quick menu backup: {error}");
+    }
+    for index in (2..BACKUP_COPIES).rev() {
+        let from = path.with_extension(format!("toml.bak{index}"));
+        if !from.exists() {
+            continue;
+        }
+        let to = path.with_extension(format!("toml.bak{}", index + 1));
+        if let Err(error) = std::fs::rename(&from, &to) {
+            tracing::warn!("could not move a quick menu backup: {error}");
+        }
+    }
+    let newest = path.with_extension("toml.bak");
+    if newest.exists()
+        && let Err(error) = std::fs::rename(&newest, path.with_extension("toml.bak2"))
+    {
+        tracing::warn!("could not move the newest quick menu backup: {error}");
+    }
+}
+
 /// `config` as the text of `quickmain.toml`.
 pub fn to_toml(config: &QuickMainConfig) -> Result<String, ConfigError> {
     toml::to_string_pretty(config).map_err(|error| ConfigError::Write(error.to_string()))
+}
+
+/// Writes `config` to `path` as an export (§11.8).
+///
+/// No backup and no temporary file: the target is a file the user just picked,
+/// so there is nothing of theirs to protect, and a half-written export is only a
+/// file to delete.
+pub fn export_to(path: &Path, config: &QuickMainConfig) -> Result<(), ConfigError> {
+    let text = to_toml(config)?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|error| ConfigError::Write(error.to_string()))?;
+    }
+    std::fs::write(path, text).map_err(|error| ConfigError::Write(error.to_string()))
+}
+
+/// Reads a menu from another file for §11.8's import.
+///
+/// Unlike [`load`], a file that cannot be read is reported and left alone: it is
+/// not this program's file to move aside.
+pub fn read_import(path: &Path) -> Result<QuickMainConfig, ConfigError> {
+    let text =
+        std::fs::read_to_string(path).map_err(|error| ConfigError::Parse(error.to_string()))?;
+    parse(&text)
 }
 
 /// The menu a fresh installation starts with.
@@ -705,6 +765,24 @@ hotkey_local = "b"
             to_toml(&first).expect("the first menu writes")
         );
         assert_eq!(load(&path).config.global_hotkey, "Ctrl+Alt+M");
+
+        // A third save slides the previous ones one slot older, so the file a
+        // user wants back is still there after an edit they regret (§11.8).
+        let third = QuickMainConfig {
+            global_hotkey: "Ctrl+Alt+N".to_string(),
+            ..QuickMainConfig::default()
+        };
+        save(&path, &third).expect("the third save");
+        assert_eq!(
+            std::fs::read_to_string(&backup).expect("the newest backup"),
+            to_toml(&second).expect("the second menu writes")
+        );
+        assert_eq!(
+            std::fs::read_to_string(path.with_extension("toml.bak2"))
+                .expect("the backup before it"),
+            to_toml(&first).expect("the first menu writes")
+        );
+
         let leftovers: Vec<PathBuf> = std::fs::read_dir(&directory)
             .expect("the directory lists")
             .filter_map(Result::ok)
@@ -787,6 +865,36 @@ hotkey_local = "1"
         assert!(
             commands(&loaded.config.menu) >= 3,
             "the starter should offer something to run"
+        );
+    }
+
+    #[test]
+    fn an_export_can_be_imported_back_unchanged() {
+        let directory = scratch("export-roundtrip");
+        let source = directory.join("quickmain.toml");
+        if source.exists() {
+            std::fs::remove_file(&source).expect("the scratch file should be cleared");
+        }
+        ensure_exists(&source).expect("the starter menu should be written");
+        let config = load(&source).config;
+        let export = directory.join("export.toml");
+
+        export_to(&export, &config).expect("the export should be written");
+        let imported = read_import(&export).expect("the export should be read back");
+        assert_eq!(imported, config, "an export is the menu, in another file");
+    }
+
+    #[test]
+    fn an_import_that_cannot_be_read_is_reported_not_moved() {
+        let directory = scratch("import-broken");
+        let path = directory.join("broken.toml");
+        std::fs::write(&path, "this is not a menu ==\n").expect("the fixture should be written");
+
+        let error = read_import(&path).expect_err("a broken import is an error");
+        assert!(matches!(error, ConfigError::Parse(_)), "{error:?}");
+        assert!(
+            path.exists(),
+            "another program's file is not ours to move aside"
         );
     }
 

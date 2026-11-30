@@ -3,10 +3,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use gpui::prelude::*;
 use gpui::{
-    App, AppContext as _, Bounds, Global, Pixels, Point, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions, point, px, size,
+    App, Bounds, Context, FocusHandle, Focusable, Global, Pixels, Point, Render, SharedString,
+    Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, px, size,
 };
+use gpui_component::button::Button;
+use gpui_component::{ActiveTheme, Sizable};
 use nohrs_core::telemetry::LogErr;
 
 use crate::config::{PopupPosition, QuickMainConfig};
@@ -61,7 +64,12 @@ pub fn cursor_point(cx: &mut App) -> Point<Pixels> {
 /// The bounds of a panel with `rows` entries, placed at `anchor`.
 #[must_use]
 pub fn bounds_at(anchor: Point<Pixels>, rows: usize, cx: &App) -> Bounds<Pixels> {
-    let height = panel_height(rows).min(MAX_HEIGHT);
+    clamped_bounds(anchor, MENU_WIDTH, panel_height(rows).min(MAX_HEIGHT), cx)
+}
+
+/// A `width`×`height` panel placed near `anchor` and kept on its display.
+#[must_use]
+pub fn clamped_bounds(anchor: Point<Pixels>, width: f32, height: f32, cx: &App) -> Bounds<Pixels> {
     let wanted = point(anchor.x + px(CURSOR_INSET), anchor.y + px(CURSOR_INSET));
     let Some(display) = cx
         .displays()
@@ -71,18 +79,18 @@ pub fn bounds_at(anchor: Point<Pixels>, rows: usize, cx: &App) -> Bounds<Pixels>
     else {
         return Bounds {
             origin: wanted,
-            size: size(px(MENU_WIDTH), px(height)),
+            size: size(px(width), px(height)),
         };
     };
     let screen = display.bounds();
-    let max_x = screen.origin.x + screen.size.width - px(MENU_WIDTH) - px(CURSOR_INSET);
+    let max_x = screen.origin.x + screen.size.width - px(width) - px(CURSOR_INSET);
     let max_y = screen.origin.y + screen.size.height - px(height) - px(CURSOR_INSET);
     Bounds {
         origin: point(
             wanted.x.min(max_x).max(screen.origin.x + px(CURSOR_INSET)),
             wanted.y.min(max_y).max(screen.origin.y + px(CURSOR_INSET)),
         ),
-        size: size(px(MENU_WIDTH), px(height)),
+        size: size(px(width), px(height)),
     }
 }
 
@@ -179,6 +187,119 @@ pub fn open_editor(cx: &mut App) -> anyhow::Result<WindowHandle<crate::editor::E
     })?;
     cx.set_global(OpenEditor(Some(handle)));
     Ok(handle)
+}
+
+/// A small panel for something the menu has to report after it closed: a command
+/// that failed or timed out (§7 ⑨).
+pub struct MessageView {
+    title: SharedString,
+    body: SharedString,
+    focus_handle: FocusHandle,
+}
+
+impl MessageView {
+    /// Builds the panel over `title` and `body`.
+    pub fn new(
+        title: impl Into<SharedString>,
+        body: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus_handle = cx.focus_handle();
+        window.focus(&focus_handle);
+        Self {
+            title: title.into(),
+            body: body.into(),
+            focus_handle,
+        }
+    }
+
+    fn close(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
+        window.remove_window();
+    }
+}
+
+impl Focusable for MessageView {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for MessageView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        div()
+            .track_focus(&self.focus_handle)
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    this.close(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .p(px(16.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().popover)
+            .text_color(cx.theme().popover_foreground)
+            .child(div().text_size(px(13.0)).child(self.title.clone()))
+            .child(
+                div()
+                    .id("quickmain-message-body")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .text_size(px(11.0))
+                    .text_color(muted)
+                    .child(self.body.clone()),
+            )
+            .child(
+                div().flex().justify_end().child(
+                    Button::new("quickmain-message-close")
+                        .label("关闭")
+                        .small()
+                        .on_click(cx.listener(|this, _event, window, cx| {
+                            this.close(window, cx);
+                        })),
+                ),
+            )
+    }
+}
+
+/// Opens a message panel near the pointer, for a command that failed after the
+/// menu had already closed.
+pub fn open_message(
+    cx: &mut App,
+    title: &str,
+    body: &str,
+) -> anyhow::Result<WindowHandle<MessageView>> {
+    let bounds = clamped_bounds(cursor_point(cx), 460.0, 240.0, cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
+        focus: true,
+        show: true,
+        kind: WindowKind::PopUp,
+        window_class: Some(nohrs_core::window_class::QUICK_MAIN),
+        is_movable: true,
+        is_resizable: false,
+        is_minimizable: false,
+        display_id: None,
+        window_background: gpui::WindowBackgroundAppearance::Transparent,
+        app_id: None,
+        window_min_size: None,
+        window_decorations: None,
+        tabbing_identifier: None,
+    };
+    let title = title.to_string();
+    let body = body.to_string();
+    cx.open_window(options, move |window, cx| {
+        cx.new(|cx| MessageView::new(title, body, window, cx))
+    })
 }
 
 /// Opens the menu, or closes it when it is already open.

@@ -151,6 +151,215 @@ pub fn run(_invocation: &Invocation) -> Result<(), RunError> {
     ))
 }
 
+/// What a finished run produced, for the menu's feedback and for the editor's
+/// test-run pane (§7 ⑨, §8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Captured {
+    /// Whether the timeout ran out and the process was stopped.
+    pub timed_out: bool,
+    /// The exit code, when the process ended on its own.
+    pub code: Option<i32>,
+    /// Standard output, as UTF-8 with lossy replacement.
+    pub stdout: String,
+    /// Standard error, as UTF-8 with lossy replacement.
+    pub stderr: String,
+}
+
+impl Captured {
+    /// Whether the command finished the way a command is expected to.
+    #[must_use]
+    pub fn succeeded(&self) -> bool {
+        !self.timed_out && self.code == Some(0)
+    }
+
+    /// A one-line report for a failure, since stderr can be long.
+    #[must_use]
+    pub fn summary(&self, limit: usize) -> String {
+        let mut text = if self.timed_out {
+            "命令超时,已强制结束".to_string()
+        } else {
+            format!(
+                "退出码 {}",
+                self.code
+                    .map_or("未知".to_string(), |code| code.to_string())
+            )
+        };
+        let detail = if self.stderr.trim().is_empty() {
+            self.stdout.trim()
+        } else {
+            self.stderr.trim()
+        };
+        if !detail.is_empty() {
+            text.push('\n');
+            text.push_str(&truncate(detail, limit));
+        }
+        text
+    }
+}
+
+/// Cuts `text` to at most `limit` characters, marking that it was cut.
+#[must_use]
+pub fn truncate(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text.to_string();
+    }
+    let mut cut: String = text.chars().take(limit).collect();
+    cut.push('…');
+    cut
+}
+
+/// The default timeout for one command (§8): 30 seconds.
+pub const RUN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Runs one command to completion, capturing its output (§8).
+///
+/// The wait loop only polls, so the caller can put this on a background thread;
+/// the pipes are drained by two reader threads so a chatty command cannot block
+/// on a full pipe. On timeout the process tree is killed, not just the process:
+/// a shell that started something else would otherwise leave it behind.
+#[cfg(windows)]
+pub fn run_capture(
+    invocation: &Invocation,
+    timeout: std::time::Duration,
+) -> Result<Captured, RunError> {
+    capture(invocation, Some(timeout))
+}
+
+/// Runs one command and waits for it with no deadline, capturing its output.
+///
+/// What the menu itself uses: a conversion can legitimately run for minutes, so
+/// a deadline there would kill work the user asked for. The failure report
+/// simply arrives when the command ends.
+#[cfg(windows)]
+pub fn run_and_wait(invocation: &Invocation) -> Result<Captured, RunError> {
+    capture(invocation, None)
+}
+
+#[cfg(windows)]
+fn capture(
+    invocation: &Invocation,
+    timeout: Option<std::time::Duration>,
+) -> Result<Captured, RunError> {
+    use std::io::Read as _;
+    use std::os::windows::process::CommandExt as _;
+
+    let mut command = std::process::Command::new(&invocation.program);
+    if !invocation.arguments.trim().is_empty() {
+        command.raw_arg(&invocation.arguments);
+    }
+    if let Some(directory) = &invocation.working_dir {
+        command.current_dir(directory);
+    }
+    // Capturing output and giving the process a console of its own are not in
+    // conflict: only the standard handles are redirected, so the run mode still
+    // decides whether a window appears.
+    let flags = match invocation.run_mode {
+        RunMode::Hidden => CREATE_NO_WINDOW,
+        RunMode::Normal | RunMode::Minimized => CREATE_NEW_CONSOLE,
+    };
+    command.creation_flags(flags);
+    command.stdout(std::process::Stdio::piped());
+    command.stderr(std::process::Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|error| RunError::Spawn(error.to_string()))?;
+    let process_id = child.id();
+
+    let stdout = child.stdout.take().map(|stream| {
+        std::thread::spawn(move || {
+            let mut buffer = Vec::new();
+            let mut stream = stream;
+            if let Err(error) = stream.read_to_end(&mut buffer) {
+                tracing::debug!("reading a command's stdout: {error}");
+            }
+            buffer
+        })
+    });
+    let stderr = child.stderr.take().map(|stream| {
+        std::thread::spawn(move || {
+            let mut buffer = Vec::new();
+            let mut stream = stream;
+            if let Err(error) = stream.read_to_end(&mut buffer) {
+                tracing::debug!("reading a command's stderr: {error}");
+            }
+            buffer
+        })
+    });
+
+    let start = std::time::Instant::now();
+    let mut timed_out = false;
+    let code = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code(),
+            Ok(None) => {
+                if timeout.is_some_and(|timeout| start.elapsed() >= timeout) {
+                    timed_out = true;
+                    kill_tree(process_id);
+                    if let Err(error) = child.kill() {
+                        tracing::debug!("stopping a timed-out command: {error}");
+                    }
+                    match child.wait() {
+                        Ok(status) => break status.code(),
+                        Err(error) => {
+                            tracing::debug!("waiting for a stopped command: {error}");
+                            break None;
+                        }
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(error) => return Err(RunError::Spawn(error.to_string())),
+        }
+    };
+    // The child is gone (or killed), so both pipes reach end-of-file and the
+    // readers finish.
+    let stdout = stdout
+        .and_then(|reader| reader.join().ok())
+        .unwrap_or_default();
+    let stderr = stderr
+        .and_then(|reader| reader.join().ok())
+        .unwrap_or_default();
+
+    Ok(Captured {
+        timed_out,
+        code,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    })
+}
+
+/// Stops a process and everything it started, since §8 asks for the tree.
+#[cfg(windows)]
+fn kill_tree(process_id: u32) {
+    use std::os::windows::process::CommandExt as _;
+    let outcome = std::process::Command::new("taskkill")
+        .args(["/PID", &process_id.to_string(), "/T", "/F"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    if let Err(error) = outcome {
+        tracing::warn!("could not stop process tree {process_id}: {error}");
+    }
+}
+
+/// A menu that runs commands is a Windows feature (§1.3).
+#[cfg(not(windows))]
+pub fn run_capture(
+    _invocation: &Invocation,
+    _timeout: std::time::Duration,
+) -> Result<Captured, RunError> {
+    Err(RunError::Unsupported(
+        "QuickMain 只支持在 Windows 上运行命令".to_string(),
+    ))
+}
+
+/// A menu that runs commands is a Windows feature (§1.3).
+#[cfg(not(windows))]
+pub fn run_and_wait(_invocation: &Invocation) -> Result<Captured, RunError> {
+    Err(RunError::Unsupported(
+        "QuickMain 只支持在 Windows 上运行命令".to_string(),
+    ))
+}
+
 #[cfg(test)]
 // Tests build nodes by hand; a panic is the failure a test wants.
 #[allow(clippy::unwrap_used)]
@@ -268,5 +477,26 @@ mod tests {
                 "暂不支持以管理员权限运行".to_string()
             ))
         );
+    }
+
+    #[test]
+    fn truncation_counts_characters_not_bytes() {
+        assert_eq!(truncate("abcdef", 3), "abc…");
+        assert_eq!(truncate("中文测试", 2), "中文…");
+        assert_eq!(truncate("abc", 3), "abc");
+    }
+
+    /// §8: the exit code and the streams are what a failure report is made of.
+    #[cfg(windows)]
+    #[test]
+    fn a_command_runs_and_its_output_is_captured() {
+        let mut node = node("", MultiSelect::Disabled);
+        node.program = Some("%SystemRoot%\\System32\\cmd.exe".to_string());
+        node.args = Some("/c echo quickmain".to_string());
+        let planned = plan(&node, &selection(&[]), &variables()).expect("the plan should hold");
+        let captured = run_capture(&planned[0], std::time::Duration::from_secs(20))
+            .expect("the command should start");
+        assert!(captured.succeeded(), "{captured:?}");
+        assert!(captured.stdout.contains("quickmain"), "{captured:?}");
     }
 }

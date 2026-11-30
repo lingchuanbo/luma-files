@@ -22,6 +22,9 @@ gpui-component = "0.5"
 anyhow.workspace  = true
 thiserror.workspace = true
 tracing.workspace = true
+# A command that finishes after the menu closed reports back over this channel;
+# the listener is an application task, not a window's.
+async-channel = "2"
 serde.workspace   = true
 toml = "0.9"
 # The process-wide global-hotkey registry lives in the launcher crate

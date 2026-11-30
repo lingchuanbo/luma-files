@@ -17,7 +17,7 @@ use gpui::{
 };
 use gpui_component::ActiveTheme;
 
-use crate::config::{MenuNode, NodeKind, QuickMainConfig};
+use crate::config::{MenuNode, NodeKind, QuickMainConfig, RunMode};
 use crate::menu::{self, Lookup};
 use crate::placeholders::SelectionContext;
 use crate::runner;
@@ -246,12 +246,23 @@ impl QuickMainView {
                 return;
             }
         };
-        for invocation in &invocations {
-            if let Err(error) = runner::run(invocation) {
-                self.notice = Some(Notice::error(error.to_string()));
-                cx.notify();
-                return;
+        // The window closes before the command ends, so anything that has to be
+        // reported belongs to a thread of its own (§7 ⑨). A command that opens
+        // its own window keeps it: its output is on its console, and the pipes
+        // here would only hide it.
+        let reporter = crate::failure_reporter(cx);
+        for invocation in invocations {
+            if invocation.run_mode != RunMode::Hidden {
+                if let Err(error) = runner::run(&invocation) {
+                    self.notice = Some(Notice::error(error.to_string()));
+                    cx.notify();
+                    return;
+                }
+                continue;
             }
+            let name = node.name.clone();
+            let reporter = reporter.clone();
+            std::thread::spawn(move || report_run(name, invocation, reporter));
         }
         window.remove_window();
     }
@@ -622,6 +633,33 @@ impl QuickMainView {
                     )
                     .child(SharedString::from(format!("{} 项", self.nodes().len()))),
             )
+    }
+}
+
+/// Waits for one command and reports a failure to the application (§7 ⑨, §8).
+///
+/// Runs on a thread of its own: nothing about a command's lifetime belongs on
+/// the foreground, and the menu window is already gone by the time it ends.
+fn report_run(
+    name: String,
+    invocation: runner::Invocation,
+    reporter: Option<async_channel::Sender<String>>,
+) {
+    let report = match runner::run_and_wait(&invocation) {
+        Ok(captured) if captured.succeeded() => {
+            tracing::info!("quick menu: {name} finished");
+            return;
+        }
+        Ok(captured) => format!("{name}: {}", captured.summary(500)),
+        Err(error) => format!("{name}: {error}"),
+    };
+    match reporter {
+        Some(reporter) => {
+            if let Err(error) = reporter.try_send(report) {
+                tracing::warn!("could not report a failed quick menu command: {error}");
+            }
+        }
+        None => tracing::error!("quick menu command failed: {report}"),
     }
 }
 

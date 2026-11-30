@@ -296,6 +296,35 @@ mod tests {
     }
 
     #[test]
+    fn the_placeholder_set_is_frozen() {
+        // §4.1's table, one row per placeholder, so an accidental change to the
+        // set or its meaning fails here rather than in a user's menu.
+        let selection = context();
+        let cases = [
+            ("%P", "\"D:\\视频\""),
+            ("%N", "clip"),
+            ("%S", "\"D:\\视频\\clip.mov\""),
+            ("%E", "mov"),
+            ("%D", "\"D:\\视频\""),
+            ("%%", "%"),
+            ("%p", "\"D:\\视频\""),
+            ("%n", "clip"),
+            ("%s", "\"D:\\视频\\clip.mov\""),
+            ("%e", "mov"),
+            ("%d", "\"D:\\视频\""),
+            // Not a placeholder: it reaches the program as written.
+            ("%X", "%X"),
+        ];
+        for (template, expected) in cases {
+            assert_eq!(
+                expanded(template, &selection, false),
+                expected,
+                "the template {template}"
+            );
+        }
+    }
+
+    #[test]
     fn placeholders_are_case_insensitive() {
         let selection = context();
         assert_eq!(
