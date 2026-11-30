@@ -1753,6 +1753,20 @@ impl ExplorerPage {
             cx.notify();
             return;
         }
+        // Move this tab to a window of its own: opened first, then closed here,
+        // so a window that fails to open leaves the tab where it was.
+        if action == 20 {
+            let opened = self
+                .group
+                .tab(pane, index)
+                .map(|tab| tab.read(cx).cwd.clone())
+                .is_some_and(|cwd| crate::multi_window::open(&cwd, cx).is_some());
+            if opened {
+                self.close_tab_in_pane(pane, index, window, cx);
+            }
+            cx.notify();
+            return;
+        }
         let mut meta = self.group.tab_metadata(id);
         match action {
             0 => meta.pinned = !meta.pinned,
@@ -1883,6 +1897,7 @@ impl ExplorerPage {
                 (11, "关闭其它所有标签".to_string()),
                 (14, "关闭重复标签".to_string()),
                 (19, "在新窗口打开".to_string()),
+                (20, "移到新窗口".to_string()),
             ]
         } else {
             vec![
@@ -1909,6 +1924,7 @@ impl ExplorerPage {
                 (11, "关闭其它所有标签".to_string()),
                 (14, "关闭重复标签".to_string()),
                 (19, "在新窗口打开".to_string()),
+                (20, "移到新窗口".to_string()),
             ]
         };
         let mut rows = labels
