@@ -713,6 +713,20 @@ impl RootView {
         self.set_page(PageKind::Explorer, cx);
     }
 
+    /// What the QuickMain menu acts on, when the explorer is the page on screen.
+    ///
+    /// The menu is about files, so any other page answers nothing rather than
+    /// acting on a selection the user cannot see (§8).
+    pub(crate) fn quick_menu_selection(
+        &self,
+        cx: &App,
+    ) -> Option<(std::path::PathBuf, Vec<std::path::PathBuf>)> {
+        if self.current_page != PageKind::Explorer {
+            return None;
+        }
+        self.explorer.read(cx).quick_menu_selection(cx)
+    }
+
     /// Switches the active page, notifying for a redraw only if it changed.
     pub fn set_page(&mut self, page: PageKind, cx: &mut Context<Self>) {
         if self.current_page != page {
@@ -923,4 +937,40 @@ impl RootView {
             .child(div().flex_1().min_h(px(0.0)).child(page))
             .into_any_element()
     }
+}
+
+/// What the QuickMain menu acts on: the focused Explorer window's active tab.
+///
+/// The menu is summoned by a chord that belongs to no window, so it has nothing
+/// of its own to ask. The focused Explorer window is what the user is looking
+/// at; a window that is not in front answers only when no front one can, which
+/// is what keeps a second window from hijacking the menu.
+pub fn quick_menu_selection(
+    cx: &App,
+) -> Option<(std::path::PathBuf, Vec<std::path::PathBuf>)> {
+    let front = cx.active_window().map(|window| window.window_id());
+    let mut fallback = None;
+    for handle in cx.windows() {
+        let Some(root) = handle.downcast::<Root>() else {
+            continue;
+        };
+        let mut found = None;
+        let read = root.read_with(cx, |root, cx| {
+            let Ok(view) = root.view().clone().downcast::<RootView>() else {
+                return;
+            };
+            found = view.read(cx).quick_menu_selection(cx);
+        });
+        if read.is_err() {
+            continue;
+        }
+        let Some(selection) = found else {
+            continue;
+        };
+        if front == Some(handle.window_id()) {
+            return Some(selection);
+        }
+        fallback.get_or_insert(selection);
+    }
+    fallback
 }

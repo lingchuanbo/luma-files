@@ -1,0 +1,361 @@
+//! QuickMain: the category menu a global hotkey summons.
+//!
+//! The menu is a tree of categories and commands the user writes in
+//! `quickmain.toml`; choosing a command runs it against what the file manager
+//! has selected (docs/QuickMain-设计文档.md). This crate is the menu's own half
+//! of the feature — its model, its file, its variable and placeholder expansion,
+//! its runner and its window. It knows nothing about the explorer: what is
+//! selected arrives through [`set_context_source`], which the binary installs,
+//! the same shape the launcher uses for its quick-launch hooks.
+//!
+//! The milestone this implements is M1 of §14: a fixed menu file, the global
+//! hotkey, the pop-up and the command runner. The editor UI (M2) and the
+//! remaining placeholder edge cases of M3 are not here yet.
+
+pub mod config;
+pub mod editor;
+pub mod hotkey;
+pub mod menu;
+pub mod placeholders;
+pub mod runner;
+pub mod variables;
+pub mod view;
+pub mod window;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{App, AsyncApp, Global};
+
+use crate::config::QuickMainConfig;
+use crate::placeholders::SelectionContext;
+use crate::view::Notice;
+
+pub use view::QuickMainView;
+
+/// Where the menu asks what the file manager has selected.
+///
+/// A function pointer rather than a trait object: the binary installs it once,
+/// it never changes, and it must be callable from any window's update.
+#[derive(Clone, Copy)]
+pub struct ContextSource {
+    /// The current selection, or `None` when no explorer window can answer.
+    pub snapshot: fn(&App) -> Option<SelectionContext>,
+}
+
+/// The source, once the binary has installed it.
+#[derive(Clone, Copy)]
+struct InstalledSource(Option<ContextSource>);
+
+impl Global for InstalledSource {}
+
+/// Installs what the menu reads the selection from.
+pub fn set_context_source(cx: &mut App, source: ContextSource) {
+    cx.set_global(InstalledSource(Some(source)));
+}
+
+/// The selection the menu acts on.
+///
+/// Nothing selected and no answer from the explorer are the same thing to a
+/// menu entry: `%D` still works, and everything else is greyed out (§8).
+#[must_use]
+pub fn current_selection(cx: &App) -> SelectionContext {
+    cx.try_global::<InstalledSource>()
+        .and_then(|installed| installed.0)
+        .and_then(|source| (source.snapshot)(cx))
+        .unwrap_or_default()
+}
+
+/// Where the menu file lives for this run.
+#[derive(Clone)]
+struct ConfigurationFile(PathBuf);
+
+impl Global for ConfigurationFile {}
+
+/// One chord the process currently holds, and where it opens the menu.
+struct Registration {
+    /// The text it was registered from, to recognize a re-save of it.
+    text: String,
+    /// The category the chord opens at; empty for the menu's own root.
+    trail: Vec<usize>,
+    /// The OS handle, for taking the chord back.
+    id: hotkey::HotkeyId,
+}
+
+/// The chords the process holds while the menu runs.
+#[derive(Default)]
+struct Installed {
+    registrations: Vec<Registration>,
+}
+
+impl Global for Installed {}
+
+/// The channel a command reports a failure on after the menu has closed (§7 ⑨).
+struct FailureReporter(async_channel::Sender<String>);
+
+impl Global for FailureReporter {}
+
+/// Where a background run sends its failure, when this process has a menu.
+pub(crate) fn failure_reporter(cx: &App) -> Option<async_channel::Sender<String>> {
+    cx.try_global::<FailureReporter>()
+        .map(|reporter| reporter.0.clone())
+}
+
+/// Starts the listener that turns a reported failure into a panel.
+///
+/// The task belongs to the application, not to a window: the failure arrives
+/// precisely when the menu window is already gone.
+fn watch_failures(cx: &mut App) {
+    let (sender, receiver) = async_channel::unbounded::<String>();
+    cx.set_global(FailureReporter(sender));
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        while let Ok(text) = receiver.recv().await {
+            let opened = cx.update(|cx| {
+                if let Err(error) = window::open_message(cx, "QuickMain 命令执行失败", &text)
+                {
+                    tracing::error!("could not open the command failure panel: {error:#}");
+                }
+            });
+            if opened.is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
+/// Reads the menu file and registers its hotkey (§3.1, §6).
+///
+/// Never fatal: a chord the OS will not give up, or a menu file that could not
+/// be read, leaves the program running — the menu is simply not summoned by the
+/// chord until it is fixed.
+pub fn start(cx: &mut App) {
+    let file = nohrs_core::config::paths::quick_main_file();
+    cx.set_global(ConfigurationFile(file.clone()));
+    cx.set_global(Installed::default());
+    watch_failures(cx);
+
+    // A first run has no menu at all: writing the starter entries is what makes
+    // the hotkey show something instead of an empty panel.
+    match config::ensure_exists(&file) {
+        Ok(true) => tracing::info!("wrote the starter quick menu to {}", file.display()),
+        Ok(false) => {}
+        Err(error) => tracing::warn!(
+            "could not write the starter quick menu to {}: {error}",
+            file.display()
+        ),
+    }
+
+    let loaded = config::load(&file);
+    report(&loaded.notices);
+    if loaded.recovered {
+        tracing::warn!(
+            "the quick menu file {} was damaged and the menu started empty",
+            file.display()
+        );
+    }
+    let problems = sync_hotkeys(cx, &loaded.config);
+    for problem in problems {
+        tracing::warn!("quick menu hotkey: {problem}");
+    }
+}
+
+/// The chords a menu asks for: the root's first, then the categories that name
+/// their own, in tree order (§3.1).
+///
+/// One chord can only mean one thing, so the first spelling of it wins and every
+/// later one is reported instead: the root chord beats a category's, and an
+/// earlier category beats a later one with the same chord.
+pub(crate) fn desired_hotkeys(
+    config: &QuickMainConfig,
+) -> (Vec<(String, Vec<usize>)>, Vec<String>) {
+    let mut desired: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut problems = Vec::new();
+    let mut chords: Vec<String> = Vec::new();
+
+    let mut add = |text: &str, trail: Vec<usize>, problems: &mut Vec<String>| {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        let key = text.to_ascii_lowercase();
+        if chords.contains(&key) {
+            problems.push(format!("热键 {text:?} 被重复使用,后一个已忽略"));
+            return;
+        }
+        chords.push(key);
+        desired.push((text.to_string(), trail));
+    };
+
+    add(&config.global_hotkey, Vec::new(), &mut problems);
+    for (trail, text) in config.hotkey_bindings() {
+        add(&text, trail, &mut problems);
+    }
+    (desired, problems)
+}
+
+/// Brings the registered chords in line with `config` (§3.1).
+///
+/// Chords that are no longer wanted are taken back; the ones that are stay
+/// registered, so a re-save does not churn them; new ones are registered and a
+/// refusal is reported rather than hidden. Does nothing until [`start`] has run,
+/// so an editor opened on its own never grabs a system-wide key.
+pub(crate) fn sync_hotkeys(cx: &mut App, config: &QuickMainConfig) -> Vec<String> {
+    if cx.try_global::<Installed>().is_none() {
+        return Vec::new();
+    }
+    let (desired, mut problems) = desired_hotkeys(config);
+    let previous = std::mem::take(&mut cx.global_mut::<Installed>().registrations);
+    let mut kept: Vec<Registration> = Vec::new();
+    for registration in previous {
+        let wanted = desired.iter().any(|(text, trail)| {
+            registration.trail == *trail && hotkey::same_chord(&registration.text, text)
+        });
+        if wanted {
+            kept.push(registration);
+        } else if let Err(error) = hotkey::remove(cx, registration.id) {
+            tracing::warn!("could not take back a quick menu chord: {error:#}");
+        }
+    }
+    for (text, trail) in desired {
+        let already = kept.iter().any(|registration| {
+            registration.trail == trail && hotkey::same_chord(&registration.text, &text)
+        });
+        if already {
+            continue;
+        }
+        let open_at = trail.clone();
+        match hotkey::install(cx, &text, move |cx| toggle_at(cx, open_at.clone())) {
+            Ok(id) => {
+                kept.push(Registration {
+                    text: text.clone(),
+                    trail,
+                    id,
+                });
+                tracing::info!("quick menu listening on {text}");
+            }
+            Err(error) => problems.push(format!("热键 {text} 注册失败: {error:#}")),
+        }
+    }
+    cx.global_mut::<Installed>().registrations = kept;
+    problems
+}
+
+/// Opens the menu at its root, or closes it when it is already open.
+///
+/// The file is read on every summon so a hand edit takes effect on the next
+/// press of the hotkey, without a restart.
+pub fn toggle(cx: &mut App) {
+    toggle_at(cx, Vec::new());
+}
+
+/// Opens the menu at `trail`, or closes it when it is already open.
+///
+/// A chord that belongs to a category passes that category's trail, which is how
+/// a second group (`Alt+H`) opens its own level instead of the root.
+pub fn toggle_at(cx: &mut App, trail: Vec<usize>) {
+    let file = configuration_file(cx);
+    let loaded = config::load(&file);
+    report(&loaded.notices);
+    let notice = loaded.notices.first().map(|notice| {
+        if loaded.recovered {
+            // A damaged file is the one thing the menu paints in red (§6.6).
+            Notice::error(notice.clone())
+        } else {
+            Notice::warning(notice.clone())
+        }
+    });
+    let config: Arc<QuickMainConfig> = Arc::new(loaded.config);
+    if let Err(error) = window::toggle(cx, config, current_selection(cx), file, trail, notice) {
+        tracing::error!("could not open the quick menu: {error:#}");
+    }
+}
+
+/// Logs every notice the file produced, once.
+fn report(notices: &[String]) {
+    for notice in notices {
+        tracing::warn!("quick menu: {notice}");
+    }
+}
+
+/// Where this run's menu file is: the one [`start`] chose, or the default path.
+pub(crate) fn configuration_file(cx: &App) -> PathBuf {
+    cx.try_global::<ConfigurationFile>()
+        .map(|installed| installed.0.clone())
+        .unwrap_or_else(nohrs_core::config::paths::quick_main_file)
+}
+
+/// Points the editor at `path` for a test, without starting the menu.
+#[cfg(test)]
+pub(crate) fn use_configuration_file_for_tests(cx: &mut App, path: PathBuf) {
+    cx.set_global(ConfigurationFile(path));
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+
+    use super::*;
+
+    /// An editor opened on its own — as the tests do — must not grab a
+    /// system-wide key, so syncing is a no-op until `start` has run.
+    #[gpui::test]
+    fn syncing_hotkeys_before_start_touches_nothing(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            assert!(sync_hotkeys(cx, &QuickMainConfig::default()).is_empty());
+            assert!(
+                cx.try_global::<Installed>().is_none(),
+                "starting the menu is what installs the registry entry"
+            );
+        });
+    }
+
+    #[test]
+    fn the_desired_chords_are_the_root_first_then_each_category() {
+        let config = config::parse(
+            r#"
+global_hotkey = "Alt+G"
+[[category]]
+type = "category"
+name = "格式转换"
+hotkey = "Alt+H"
+[[category]]
+type = "category"
+name = "无热键"
+[[category]]
+type = "category"
+name = "图片处理"
+hotkey = "Alt+I"
+"#,
+        )
+        .expect("the menu parses");
+        let (desired, problems) = desired_hotkeys(&config);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(
+            desired,
+            vec![
+                ("Alt+G".to_string(), Vec::new()),
+                ("Alt+H".to_string(), vec![0]),
+                ("Alt+I".to_string(), vec![2]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_repeated_chord_is_reported_and_kept_once() {
+        let config = config::parse(
+            r#"
+global_hotkey = "Alt+G"
+[[category]]
+type = "category"
+name = "a"
+hotkey = "alt+g"
+"#,
+        )
+        .expect("the menu parses");
+        let (desired, problems) = desired_hotkeys(&config);
+        assert_eq!(desired.len(), 1, "the root chord wins");
+        assert_eq!(desired[0].1, Vec::<usize>::new());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+    }
+}

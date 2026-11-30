@@ -199,6 +199,16 @@ impl NohrsApp {
             install_in_app_launcher_key(launcher.clone(), app);
             install_standalone_search_key(app);
             install_quick_launch_action(app);
+            // The QuickMain category menu: its own chord, and the explorer
+            // selection it acts on, wired here because `nohrs-quickmain` may not
+            // depend on the pages layer.
+            nohrs_quickmain::set_context_source(
+                app,
+                nohrs_quickmain::ContextSource {
+                    snapshot: quick_menu_selection,
+                },
+            );
+            nohrs_quickmain::start(app);
 
             if launcher_only {
                 // Resident mode: nohrs is a background process whose only job is
@@ -431,6 +441,19 @@ fn quick_launch_snapshot(cx: &App) -> Vec<nohrs_launcher::QuickLaunchEntry> {
 /// Starts or reveals one entry of the quick launch (M3 D).
 fn quick_launch_activate(cx: &mut App, group: &str, slot: u32, reveal: bool) {
     nohrs_pages::quick_launch::activate_by_id(cx, group, slot, reveal);
+}
+
+/// What the QuickMain menu acts on: the focused explorer window's selection.
+///
+/// The pages layer answers with its own paths, so the conversion into the menu's
+/// types happens here — the same boundary the launcher's quick-launch hooks use.
+fn quick_menu_selection(cx: &App) -> Option<nohrs_quickmain::placeholders::SelectionContext> {
+    nohrs_pages::quick_menu_selection(cx).map(|(folder, selected)| {
+        nohrs_quickmain::placeholders::SelectionContext {
+            folder: Some(folder),
+            selected,
+        }
+    })
 }
 
 /// Answers the `ToggleQuickLaunch` action, which is how the tray menu and (from

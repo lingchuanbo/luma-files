@@ -1666,6 +1666,29 @@ impl ExplorerPage {
         self.group.active_pane().read(cx).cwd.clone()
     }
 
+    /// The folder and selection the QuickMain menu acts on: the active pane's.
+    ///
+    /// The active pane is the one on screen — a split tab has one per side and
+    /// only one of them has the keyboard — so the menu sees the same files the
+    /// user last clicked on.
+    pub(crate) fn quick_menu_selection(
+        &self,
+        cx: &App,
+    ) -> Option<(std::path::PathBuf, Vec<std::path::PathBuf>)> {
+        let pane = self.group.active_pane().read(cx);
+        let folder = pane.cwd.trim();
+        if folder.is_empty() {
+            return None;
+        }
+        Some((
+            std::path::PathBuf::from(folder),
+            pane.selected_paths()
+                .into_iter()
+                .map(std::path::PathBuf::from)
+                .collect(),
+        ))
+    }
+
     // Captures the current panes/tabs into a persistable snapshot (§4).
     fn session_snapshot(&self, cx: &App) -> SessionSnapshot {
         let panes = (0..self.group.pane_count())
