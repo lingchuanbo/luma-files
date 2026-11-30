@@ -7655,6 +7655,17 @@
     "ru": "Просмотр в отдельном процессе",
     "zh": "在新进程预览"
   },
+  "Pré-visualizar embutido (novo processo)": {
+    "de": "Eingebettet ansehen (neuer Prozess)",
+    "en": "Preview embedded (new process)",
+    "es": "Previsualizar incrustado (proceso nuevo)",
+    "fr": "Aperçu intégré (nouveau processus)",
+    "it": "Anteprima incorporata (nuovo processo)",
+    "ja": "埋め込みプレビュー（別プロセス）",
+    "pt": "Pré-visualizar embutido (novo processo)",
+    "ru": "Встроенный просмотр (новый процесс)",
+    "zh": "内嵌预览（独立进程）"
+  },
   "Próxima aba": {
     "de": "Nächster Tab",
     "en": "Next tab",

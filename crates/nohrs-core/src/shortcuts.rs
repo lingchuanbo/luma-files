@@ -43,6 +43,8 @@ pub enum Action {
     OrganizeFolder,
     /// Draws the selected file in a process of its own (`LumaPreview.exe`).
     PreviewInProcess,
+    /// Parks that preview process's window over the listing (DirectLook's host).
+    PreviewEmbedded,
     CopyCustomColumns,
     FocusAddressBar,
     OpenDesktop,
@@ -252,6 +254,13 @@ pub const ACTIONS: &[ActionInfo] = &[
         "preview_in_process",
         FILES,
         crate::k!("Pré-visualizar em novo processo"),
+        &[],
+    ),
+    info(
+        Action::PreviewEmbedded,
+        "preview_embedded",
+        FILES,
+        crate::k!("Pré-visualizar embutido (novo processo)"),
         &[],
     ),
     info(

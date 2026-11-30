@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 /// The preview program that sits next to `current` (this binary), when the
 /// build put one there.
-fn binary_beside(current: &Path) -> Option<PathBuf> {
+pub(crate) fn binary_beside(current: &Path) -> Option<PathBuf> {
     let directory = current.parent()?;
     let name = if cfg!(windows) {
         "LumaPreview.exe"
@@ -18,6 +18,12 @@ fn binary_beside(current: &Path) -> Option<PathBuf> {
     };
     let candidate = directory.join(name);
     candidate.is_file().then_some(candidate)
+}
+
+/// The preview program beside the running program, for the modules that start
+/// it with arguments of their own (the embedded host does).
+pub fn binary_beside_public(current: &Path) -> Option<PathBuf> {
+    binary_beside(current)
 }
 
 /// Opens `path` in the out-of-process preview. Errors are for the status bar:

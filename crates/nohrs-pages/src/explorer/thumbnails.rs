@@ -1431,6 +1431,9 @@ pub(crate) enum Mode {
 }
 
 #[cfg(windows)]
+pub(crate) use platform::extract_pixels;
+pub(crate) use platform::init_thread;
+#[cfg(windows)]
 pub(crate) use platform::read_bitmap;
 
 pub(crate) fn render_image(width: u32, height: u32, bgra: Vec<u8>) -> Option<RenderImage> {
@@ -1477,6 +1480,13 @@ pub(crate) mod platform {
     }
 
     pub fn extract(path: &str, size: u32, mode: Mode) -> Option<RenderImage> {
+        let (width, height, bgra) = extract_pixels(path, size, mode)?;
+        super::render_image(width, height, bgra)
+    }
+
+    /// The picture's pixels instead of a GPU image: what a separate process
+    /// sends back to the window that shows it.
+    pub fn extract_pixels(path: &str, size: u32, mode: Mode) -> Option<(u32, u32, Vec<u8>)> {
         let edge = i32::try_from(size).ok()?;
         // A list row wants the icon even for a photo, as Explorer's small
         // icons do: a 16px picture of the photo reads as a smudge.
@@ -1502,9 +1512,9 @@ pub(crate) mod platform {
             factory.GetImage(SIZE { cx: edge, cy: edge }, flags).ok()?
         };
 
-        let image = read_bitmap(bitmap);
+        let pixels = read_bitmap_pixels(bitmap);
         unsafe { DeleteObject(HGDIOBJ(bitmap.0)) }.ok().ok();
-        image
+        pixels
     }
 
     /// Whether every file with this `extension` shows the same icon, as
@@ -1596,7 +1606,7 @@ pub(crate) mod platform {
 
     /// The pixels of a 32-bit `bitmap`, which stays the caller's to free.
     /// Also reads the bitmaps the Shell puts beside its menu entries.
-    pub fn read_bitmap(bitmap: HBITMAP) -> Option<RenderImage> {
+    pub fn read_bitmap_pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
         let pixels = unsafe {
             let mut info = BITMAP::default();
             let filled = GetObjectW(
@@ -1650,6 +1660,12 @@ pub(crate) mod platform {
                 pixel[3] = 0xFF;
             }
         }
+        Some((width, height, bgra))
+    }
+
+    /// The same pixels as a GPU image, for drawing them here.
+    pub fn read_bitmap(bitmap: HBITMAP) -> Option<RenderImage> {
+        let (width, height, bgra) = read_bitmap_pixels(bitmap)?;
         super::render_image(width, height, bgra)
     }
 }

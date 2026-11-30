@@ -163,6 +163,9 @@ pub struct ExplorerPane {
     pub(crate) shelf: Option<super::shelf::State>,
     /// The organizer preview, while it is open over the listing.
     pub(crate) organize: Option<super::organize::State>,
+    /// The embedded preview process, while its window is parked over the
+    /// listing.
+    pub(crate) embedded_preview: Option<super::embedded_preview::State>,
     /// State of the resizable split between listing and preview.
     pub resizable: Entity<ResizableState>,
     /// The listing's virtualized list entity, once initialized.
@@ -727,6 +730,7 @@ impl ExplorerPane {
             recycle_bin: None,
             shelf: None,
             organize: None,
+            embedded_preview: None,
             resizable,
             list: None,
             subs: Vec::new(),

@@ -75,7 +75,7 @@ fn legacy_endpoint_file() -> Option<PathBuf> {
     Some(PathBuf::from(local).join("nohrs").join("ipc.json"))
 }
 /// The native handle of `window`, for Win32 calls that need an owner.
-pub(crate) fn window_hwnd(window: &Window) -> Option<i64> {
+pub fn window_hwnd(window: &Window) -> Option<i64> {
     platform::window_handle(window)
 }
 

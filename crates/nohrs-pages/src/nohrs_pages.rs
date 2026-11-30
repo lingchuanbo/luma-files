@@ -31,6 +31,8 @@ pub(crate) mod explorer_link;
 pub mod file_dialog;
 /// Taking the foreground back when another program's window has it.
 pub(crate) mod foreground;
+/// Which language "auto" means on this machine.
+pub mod frame;
 /// The git page.
 pub mod git;
 /// The local channel other programs (a second `LumaFiles.exe`, the Listary
@@ -38,7 +40,6 @@ pub mod git;
 pub mod ipc;
 pub mod jumplist;
 pub mod listary;
-/// Which language "auto" means on this machine.
 pub mod locale;
 pub mod multi_window;
 pub mod pane_group;

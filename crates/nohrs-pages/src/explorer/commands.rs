@@ -65,6 +65,7 @@ impl ExplorerPane {
                     cx.notify();
                 }
             }
+            Action::PreviewEmbedded => self.open_embedded_preview(window, cx),
             Action::Refresh => self.reload(cx),
             Action::Trash => self.trash_selection(cx),
             Action::DeletePermanently => self.request_permanent_delete(window, cx),

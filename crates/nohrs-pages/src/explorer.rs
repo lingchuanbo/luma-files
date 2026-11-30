@@ -10,6 +10,7 @@ mod creative;
 mod documents;
 mod drag;
 pub(crate) mod drives;
+pub(crate) mod embedded_preview;
 mod entries;
 pub(crate) mod everything;
 pub(crate) mod favorites;

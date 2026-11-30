@@ -7195,6 +7195,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pré-visualizar embutido (novo processo)",
+        [
+            "Aperçu intégré (nouveau processus)",
+            "Eingebettet ansehen (neuer Prozess)",
+            "Anteprima incorporata (nuovo processo)",
+            "Встроенный просмотр (новый процесс)",
+            "埋め込みプレビュー（別プロセス）",
+            "内嵌预览（独立进程）",
+        ],
+    ),
+    (
         "Próxima aba",
         [
             "Onglet suivant",

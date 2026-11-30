@@ -150,6 +150,14 @@ pub fn render(
                 }
                 return;
             }
+            // The embedded preview: Escape ends the process and the panel.
+            if this.embedded_preview_open() {
+                if key_lc.as_str() == "escape" {
+                    this.close_embedded_preview(window, cx);
+                    cx.stop_propagation();
+                }
+                return;
+            }
             // The organizer preview: Escape closes it, Enter applies the plan.
             if this.organize_open() {
                 match key_lc.as_str() {
@@ -540,6 +548,7 @@ pub fn render(
         .children(super::recycle_bin::render(page, window, cx))
         .children(super::shelf::render(page, window, cx))
         .children(super::organize::render(page, window, cx))
+        .children(super::embedded_preview::render(page, window, cx))
         .children(self::dialogs::transfer_dialog(page, window, cx))
 }
 

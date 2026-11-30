@@ -1,16 +1,18 @@
-//! The out-of-process preview: one file, one window, its own process.
+//! The out-of-process preview.
 //!
-//! Started by the explorer ("在新进程预览") as `LumaPreview.exe <path>`. It is
-//! deliberately small: a picture is drawn with GPUI's image loader, anything
-//! else shows the file's name, size and a line saying to use its own program.
-//! Nothing here can take the explorer down — a codec that crashes the preview
-//! crashes this process only, which is the point of the separate binary.
+//! Two jobs:
+//! - `LumaPreview.exe <file>` opens a window of its own showing the file; the
+//!   explorer starts this for "在新进程预览".
+//! - `LumaPreview.exe --frame <file> <max-edge>` decodes the first frame and
+//!   writes it to stdout for the embedded host ("内嵌预览（独立进程）"). It never
+//!   opens a window then, so a codec that crashes takes only this process down.
 //!
-//! It never writes anywhere and never talks back; closing the window closes the
-//! process.
+//! Both keep the explorer out of the decode: a picture or video frame is the
+//! one thing here that can hang or crash in a third-party decoder.
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use gpui::{
@@ -21,8 +23,9 @@ use gpui::{
 use nohrs_ui::assets::Assets;
 use nohrs_ui::theme::theme;
 
-/// Extensions the preview draws itself. Anything else is handed to its own
-/// program: this window is for looking, not for hosting a decoder per format.
+/// Extensions the preview window draws itself. Anything else is handed to its
+/// own program: this window is for looking, not for hosting a decoder per
+/// format.
 const PICTURES: [&str; 10] = [
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "avif",
 ];
@@ -173,11 +176,49 @@ fn window_options(bounds: Bounds<gpui::Pixels>, title: String) -> WindowOptions 
     }
 }
 
-fn main() {
-    let Some(path) = std::env::args_os().nth(1).map(PathBuf::from) else {
-        eprintln!("usage: LumaPreview <file>");
-        std::process::exit(2);
-    };
+/// `--frame`: decode one frame, write it to stdout as `width`, `height`, `len`
+/// and BGRA bytes (all little-endian), then exit. No window, no GPUI: this is
+/// the process the embedded preview trusts with the decoder.
+fn write_frame(path: &Path, max_edge: u32) -> std::process::ExitCode {
+    match nohrs_pages::frame::render_frame(&path.to_string_lossy(), max_edge) {
+        Ok((width, height, pixels)) => {
+            let mut out = std::io::stdout().lock();
+            let write = out
+                .write_all(&width.to_le_bytes())
+                .and_then(|()| out.write_all(&height.to_le_bytes()))
+                .and_then(|()| out.write_all(&(pixels.len() as u32).to_le_bytes()))
+                .and_then(|()| out.write_all(&pixels))
+                .and_then(|()| out.flush());
+            match write {
+                Ok(()) => std::process::ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("无法写出画面：{error}");
+                    std::process::ExitCode::FAILURE
+                }
+            }
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    let mut arguments = std::env::args_os().skip(1);
+    let first = arguments.next().unwrap_or_default();
+    if first == "--frame" {
+        let Some(path) = arguments.next() else {
+            eprintln!("usage: LumaPreview --frame <file> [max-edge]");
+            return std::process::ExitCode::FAILURE;
+        };
+        let max_edge = arguments
+            .next()
+            .and_then(|value| value.to_str().and_then(|value| value.parse().ok()))
+            .unwrap_or(1600);
+        return write_frame(&PathBuf::from(path), max_edge);
+    }
+    let path = PathBuf::from(first);
     let title = format!(
         "预览 - {}",
         path.file_name()
@@ -208,6 +249,7 @@ fn main() {
             .ok();
             cx.activate(true);
         });
+    std::process::ExitCode::SUCCESS
 }
 
 #[cfg(test)]

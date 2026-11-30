@@ -2335,6 +2335,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Preview in a new process",
         "Previsualizar en un proceso nuevo",
     ),
+    (
+        "Pré-visualizar embutido (novo processo)",
+        "Preview embedded (new process)",
+        "Previsualizar incrustado (proceso nuevo)",
+    ),
     ("Próxima aba", "Next tab", "Pestaña siguiente"),
     ("Próximo", "Next", "Siguiente"),
     ("Próximo painel", "Next pane", "Panel siguiente"),
