@@ -150,12 +150,16 @@ pub fn render(
                 }
                 return;
             }
-            // The embedded preview: Escape ends the process and the panel.
+            // The embedded preview: Escape ends it, +/− zoom, 0 fits again.
             if this.embedded_preview_open() {
-                if key_lc.as_str() == "escape" {
-                    this.close_embedded_preview(window, cx);
-                    cx.stop_propagation();
+                match key_lc.as_str() {
+                    "escape" => this.close_embedded_preview(window, cx),
+                    "+" | "=" => this.zoom_embedded_preview(1.25, cx),
+                    "-" => this.zoom_embedded_preview(0.8, cx),
+                    "0" => this.reset_embedded_zoom(cx),
+                    _ => {}
                 }
+                cx.stop_propagation();
                 return;
             }
             // The organizer preview: Escape closes it, Enter applies the plan.
