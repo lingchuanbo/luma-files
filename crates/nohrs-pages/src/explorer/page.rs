@@ -18,7 +18,7 @@ use gpui_component::resizable::ResizableState;
 use gpui_component::scroll::ScrollableElement;
 use nohrs_core::config::{
     Archive, Compact, ContextMenu as ContextMenuConfig, DockSide, Explorer as ExplorerConfig,
-    Layout, SpaceMap, SplitDirection, Ui,
+    Layout, Organize, SpaceMap, SplitDirection, Ui,
 };
 use nohrs_core::telemetry::LogErr;
 use nohrs_services::fs::trash::Ledger as TrashLedger;
@@ -326,6 +326,8 @@ pub struct ExplorerPage {
     copy_speed_limit_kib: u64,
     // The right-click menus' rows from `[context_menu]`, replayed the same way.
     context_menu: ContextMenuConfig,
+    // The `[organize]` rules, replayed onto tabs like the menus.
+    organize: Organize,
     // Host KV store for session persistence (§4). `None` disables save/restore
     // (e.g. when the store failed to open, or in tests).
     store: Option<Arc<dyn KvStore>>,
@@ -419,6 +421,7 @@ impl ExplorerPage {
             total_commander: String::new(),
             copy_speed_limit_kib: 0,
             context_menu: ContextMenuConfig::default(),
+            organize: Organize::default(),
             store,
             save_task: None,
             focus_handle: cx.focus_handle(),
@@ -563,12 +566,14 @@ impl ExplorerPage {
         let total_commander = self.total_commander.clone();
         let copy_speed_limit_kib = self.copy_speed_limit_kib;
         let context_menu = self.context_menu.clone();
+        let organize = self.organize.clone();
         tab.update(cx, |pane, cx| {
             pane.apply_config_ui(&ui, cx);
             pane.apply_config_space_map(&space_map, cx);
             pane.total_commander = total_commander;
             pane.copy_speed_limit_kib = copy_speed_limit_kib;
             pane.context_menu_config = context_menu;
+            pane.apply_config_organize(&organize, cx);
             pane.sidebar_visible = sidebar_visible;
             pane.preview_visible = self.preview_visible;
             if let Some(cwd) = cwd {
@@ -1255,6 +1260,15 @@ impl ExplorerPage {
     pub fn apply_config_archive(&mut self, archive: &Archive, cx: &mut Context<Self>) {
         for tab in self.group.all_tabs() {
             tab.update(cx, |pane, cx| pane.apply_config_archive(archive, cx));
+        }
+    }
+
+    /// Applies the `[organize]` config section to every tab: the rules the
+    /// organizer previews.
+    pub fn apply_config_organize(&mut self, organize: &Organize, cx: &mut Context<Self>) {
+        self.organize = organize.clone();
+        for tab in self.group.all_tabs() {
+            tab.update(cx, |pane, cx| pane.apply_config_organize(organize, cx));
         }
     }
 

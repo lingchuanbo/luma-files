@@ -431,6 +431,50 @@ mod tests {
     }
 
     #[test]
+    fn the_json_source_holds_every_row_in_every_language() {
+        // The JSON is what translators edit; the tables are generated from it.
+        // This catches a table edited by hand (or a generation run forgotten)
+        // without needing python in the test suite.
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../locales/translations.json"
+        ));
+        let json: serde_json::Value =
+            serde_json::from_str(source).expect("locales/translations.json parses");
+        let entries = json.as_object().expect("an object keyed by the texts");
+        assert_eq!(
+            entries.len(),
+            strings::STRINGS.len(),
+            "one JSON entry per row in i18n/strings.rs"
+        );
+        for &(pt, en, es) in strings::STRINGS {
+            let entry = entries
+                .get(pt)
+                .unwrap_or_else(|| panic!("{pt:?} is missing from locales/translations.json"));
+            for (language, expected) in [("pt", pt), ("en", en), ("es", es)] {
+                assert_eq!(
+                    entry[language].as_str(),
+                    Some(expected),
+                    "{pt:?} in {language}"
+                );
+            }
+        }
+        const EXTRA_LANGUAGES: [&str; 6] = ["fr", "de", "it", "ru", "ja", "zh"];
+        for &(pt, ref row) in extra::EXTRA {
+            let entry = entries
+                .get(pt)
+                .unwrap_or_else(|| panic!("{pt:?} is missing from locales/translations.json"));
+            for (language, expected) in EXTRA_LANGUAGES.iter().zip(row) {
+                assert_eq!(
+                    entry[*language].as_str(),
+                    Some(*expected),
+                    "{pt:?} in {language}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn every_row_has_every_extra_language_with_its_placeholders() {
         let extra: std::collections::HashMap<&str, &[&str; 6]> =
             extra::EXTRA.iter().map(|(pt, row)| (*pt, row)).collect();

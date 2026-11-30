@@ -161,6 +161,8 @@ pub struct ExplorerPane {
     pub(crate) recycle_bin: Option<super::recycle_bin::State>,
     /// The shelf panel, while it is open over the listing.
     pub(crate) shelf: Option<super::shelf::State>,
+    /// The organizer preview, while it is open over the listing.
+    pub(crate) organize: Option<super::organize::State>,
     /// State of the resizable split between listing and preview.
     pub resizable: Entity<ResizableState>,
     /// The listing's virtualized list entity, once initialized.
@@ -221,6 +223,10 @@ pub struct ExplorerPane {
     pub last_click_info: Option<LastClickInfo>,
     /// Whether the listing is shown as a list or a grid.
     pub view_mode: ViewMode,
+    /// The Miller-columns view is on instead of `view_mode`.
+    pub(crate) columns_mode: bool,
+    /// The columns that view shows.
+    pub(crate) columns: super::columns_view::Model,
     /// Whether the left quick-access sidebar is shown (toggled with `Cmd/Ctrl+B`).
     pub sidebar_visible: bool,
     /// `D:` instead of the drive's label on a tab rooted at a drive.
@@ -467,6 +473,8 @@ pub struct ExplorerPane {
     pub(crate) space_map_style: config::SpaceMap,
     /// The program that unpacks archives (`[archive]` in the config).
     pub(crate) archive_tool: config::ArchiveTool,
+    /// The `[organize]` rules the organizer preview applies.
+    pub(crate) organize_rules: Vec<config::OrganizeRule>,
     /// Total Commander's executable for the context menu (`[explorer]` in the
     /// config): empty = look it up where it usually is installed.
     pub(crate) total_commander: String,
@@ -717,6 +725,7 @@ impl ExplorerPane {
             command_palette: None,
             recycle_bin: None,
             shelf: None,
+            organize: None,
             resizable,
             list: None,
             subs: Vec::new(),
@@ -742,6 +751,8 @@ impl ExplorerPane {
             focus_requested: false,
             last_click_info: None,
             view_mode: ViewMode::List,
+            columns_mode: false,
+            columns: super::columns_view::Model::default(),
             // Hidden by default; the root pane is revealed by `ExplorerPage::new`,
             // split-created panes stay collapsed (issue #164, §2).
             sidebar_visible: false,
@@ -846,6 +857,7 @@ impl ExplorerPane {
             space: None,
             space_map_style: config::SpaceMap::default(),
             archive_tool: config::ArchiveTool::default(),
+            organize_rules: Vec::new(),
             total_commander: String::new(),
             copy_speed_limit_kib: 0,
             context_menu_config: config::ContextMenu::default(),
@@ -922,6 +934,8 @@ impl ExplorerPane {
     }
 
     pub(crate) fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        // The columns view is a mode of its own, not a zoom level.
+        self.leave_columns_view();
         // Against where the glide is headed, not the view on screen: choosing
         // List again while a glide to Grid is still in List would otherwise
         // be ignored, and the glide would carry on to Grid.
@@ -938,6 +952,7 @@ impl ExplorerPane {
 
     /// Switches views without passing through the intermediate zoom modes.
     pub(crate) fn set_view_mode_immediately(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        self.leave_columns_view();
         let zoom = match mode {
             ViewMode::List => 0.0,
             ViewMode::Tree => super::zoom::TREE,
@@ -1418,6 +1433,7 @@ impl ExplorerPane {
             );
         }
         self.prune_selection();
+        self.sync_columns_root();
         self.update_item_sizes();
     }
 
@@ -1744,6 +1760,15 @@ impl ExplorerPane {
     pub fn apply_config_archive(&mut self, archive: &config::Archive, cx: &mut Context<Self>) {
         if self.archive_tool != archive.tool {
             self.archive_tool = archive.tool;
+            cx.notify();
+        }
+    }
+
+    /// Applies the `[organize]` config section: the rules the organizer preview
+    /// uses when it opens next.
+    pub fn apply_config_organize(&mut self, organize: &config::Organize, cx: &mut Context<Self>) {
+        if self.organize_rules != organize.rules {
+            self.organize_rules = organize.rules.clone();
             cx.notify();
         }
     }

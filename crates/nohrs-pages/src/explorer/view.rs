@@ -150,6 +150,21 @@ pub fn render(
                 }
                 return;
             }
+            // The organizer preview: Escape closes it, Enter applies the plan.
+            if this.organize_open() {
+                match key_lc.as_str() {
+                    "escape" => {
+                        this.close_organize(window, cx);
+                        cx.stop_propagation();
+                    }
+                    "enter" => {
+                        this.apply_organize(cx);
+                        cx.stop_propagation();
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // The command palette owns Escape and the arrows while it is open,
             // and nothing else: the field keeps the rest of the keys and runs
             // the selection from its own Enter event.
@@ -524,6 +539,7 @@ pub fn render(
         .children(super::command_palette::render(page, window, cx))
         .children(super::recycle_bin::render(page, window, cx))
         .children(super::shelf::render(page, window, cx))
+        .children(super::organize::render(page, window, cx))
         .children(self::dialogs::transfer_dialog(page, window, cx))
 }
 

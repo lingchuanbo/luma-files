@@ -78,6 +78,8 @@ pub struct Config {
     pub space_map: SpaceMap,
     /// Unpacking archives.
     pub archive: Archive,
+    /// Rules that move a folder's entries into subfolders (the organizer).
+    pub organize: Organize,
     /// Which rows the right-click menus show, on each surface, and in what
     /// order.
     pub context_menu: ContextMenu,
@@ -102,6 +104,7 @@ impl Default for Config {
             diagnostics: Diagnostics::default(),
             space_map: SpaceMap::default(),
             archive: Archive::default(),
+            organize: Organize::default(),
             context_menu: ContextMenu::default(),
         }
     }
@@ -207,6 +210,59 @@ impl Default for Archive {
         // …) falls back to HatchZip or 7-Zip when one of them is there.
         Self {
             tool: ArchiveTool::Builtin,
+        }
+    }
+}
+
+/// The folder organizer: rules that move a folder's entries into subfolders.
+///
+/// Nothing runs by itself: the settings only carry the rules, and "Organizar a
+/// pasta" shows what they would do before anything moves (the preview and the
+/// Apply are the explorer's).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(default)]
+pub struct Organize {
+    /// The rules, tried in order; an entry is moved by the first that matches.
+    pub rules: Vec<OrganizeRule>,
+}
+
+/// One organizer rule: conditions on a folder's entries and where matching ones
+/// go. The conditions are ANDed; an empty condition does not restrict.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct OrganizeRule {
+    /// Shown in the preview. Optional: the rule runs unnamed too.
+    pub name: String,
+    /// A disabled rule stays in the file but not in any plan.
+    pub enabled: bool,
+    /// Extensions to match, without the dot (`jpg`, `png`). Empty matches any.
+    pub extensions: Vec<String>,
+    /// Part of the name that must appear (case-insensitive). Empty matches any.
+    pub name_contains: String,
+    /// Smallest entry that matches, in KiB; 0 = no lower bound.
+    pub min_size_kib: u64,
+    /// Largest entry that matches, in KiB; 0 = no upper bound.
+    pub max_size_kib: u64,
+    /// Only entries at least this many days old; 0 = any age.
+    pub older_than_days: u64,
+    /// Folder the matching entries are moved into, relative to the folder being
+    /// organized. `{ext}`, `{year}`, `{month}` and `{kind}` expand; e.g.
+    /// `{ext}` or `{year}/{month}`. Empty would rename onto themselves, so the
+    /// rule is ignored.
+    pub into: String,
+}
+
+impl Default for OrganizeRule {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            enabled: true,
+            extensions: Vec::new(),
+            name_contains: String::new(),
+            min_size_kib: 0,
+            max_size_kib: 0,
+            older_than_days: 0,
+            into: String::new(),
         }
     }
 }
@@ -1676,6 +1732,12 @@ impl Config {
                 None => diagnostics.push(Diagnostic::warn("[archive] is not a table; ignoring")),
             }
         }
+        if let Some(value) = table.get("organize") {
+            match value.as_table() {
+                Some(organize) => read_organize(organize, &mut config.organize, &mut diagnostics),
+                None => diagnostics.push(Diagnostic::warn("[organize] is not a table; ignoring")),
+            }
+        }
         if let Some(value) = table.get("context_menu") {
             match value.as_table() {
                 Some(menu) => {
@@ -1706,6 +1768,7 @@ impl Config {
                 "diagnostics",
                 "space_map",
                 "archive",
+                "organize",
                 "context_menu",
             ],
             "",
@@ -1865,6 +1928,18 @@ impl Config {
              # which also reads bz2/zst/cab/iso).\n\
              [archive]\n\
              tool = \"builtin\"   # \"builtin\" | \"hatchzip\" | \"sevenzip\"\n\
+             \n\
+             # Organizing a folder: each rule's conditions are ANDed and the\n\
+             # first match moves the entry into its `into` folder (relative to\n\
+             # the folder being organized). \"Organizar a pasta\" only moves\n\
+             # after the preview is applied. Placeholders: {{ext}}, {{year}},\n\
+             # {{month}}, {{kind}}.\n\
+             [organize]\n\
+             rules = []\n\
+             # rules = [\n\
+             #   {{ name = \"Fotos por mês\", extensions = [\"jpg\", \"png\"], into = \"Fotos/{{year}}/{{month}}\" }},\n\
+             #   {{ name = \"Arquivos grandes\", min_size_kib = 102400, into = \"Grandes\" }},\n\
+             # ]\n\
              \n\
              # The right-click menus: preset = \"full\" | \"standard\" | \"slim\" |\n\
              # \"custom\", and per surface the hidden rows and their order. Row\n\
@@ -3064,6 +3139,27 @@ fn read_diagnostics_store(
     );
 }
 
+/// Reads `[organize]`: the folder organizer's rules.
+fn read_organize(table: &toml::Table, organize: &mut Organize, diagnostics: &mut Vec<Diagnostic>) {
+    if let Some(value) = table.get("rules") {
+        match value.as_array() {
+            Some(rules) => {
+                organize.rules.clear();
+                for (index, value) in rules.iter().enumerate() {
+                    match value.clone().try_into::<OrganizeRule>() {
+                        Ok(rule) => organize.rules.push(rule),
+                        Err(error) => diagnostics.push(Diagnostic::warn(format!(
+                            "invalid organize.rules[{index}]: {error}"
+                        ))),
+                    }
+                }
+            }
+            None => diagnostics.push(Diagnostic::warn("organize.rules is not an array; ignoring")),
+        }
+    }
+    warn_unknown_keys(table, &["rules"], "organize.", diagnostics);
+}
+
 /// Reads `[archive]`: which program unpacks an archive.
 fn read_archive(table: &toml::Table, archive: &mut Archive, diagnostics: &mut Vec<Diagnostic>) {
     if let Some(value) = table.get("tool") {
@@ -4052,6 +4148,37 @@ mod tests {
         assert_eq!(config.space_map.color_for_bytes(30 * GB), Some(0x111111));
         assert_eq!(config.space_map.color_for_bytes(3 * GB), Some(0x333333));
         assert_eq!(config.space_map.color_for_bytes(GB), Some(0x444444));
+    }
+
+    #[test]
+    fn organize_section_reads_rules_with_defaults_for_what_is_left_out() {
+        let toml = r#"
+            [organize]
+            rules = [
+                { name = "Fotos por mês", extensions = ["jpg", "png"], into = "Fotos/{year}/{month}" },
+                { min_size_kib = 1024, into = "Grandes", enabled = false },
+            ]
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.organize.rules.len(), 2);
+        let photos = &config.organize.rules[0];
+        assert_eq!(photos.name, "Fotos por mês");
+        assert!(photos.enabled, "enabled by default");
+        assert_eq!(photos.extensions, ["jpg", "png"]);
+        assert_eq!(photos.into, "Fotos/{year}/{month}");
+        assert_eq!(photos.min_size_kib, 0);
+        assert_eq!(photos.older_than_days, 0);
+        let large = &config.organize.rules[1];
+        assert!(!large.enabled);
+        assert_eq!(large.min_size_kib, 1024);
+        assert_eq!(Config::default().organize.rules, Vec::new());
+
+        // A rule that is not a table is reported and the others still load.
+        let (config, diagnostics) =
+            Config::from_toml_str("[organize]\nrules = [3, { into = \"X\" }]\n");
+        assert_eq!(config.organize.rules.len(), 1, "{diagnostics:?}");
+        assert_eq!(diagnostics.len(), 1);
     }
 
     #[test]

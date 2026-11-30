@@ -62,6 +62,16 @@ file_type_colors = [
   { pattern = "README*", color = "#22aaff" },
 ]
 
+[organize]
+# 文件夹整理规则：条件全部满足才命中，按顺序取第一条命中的规则。
+# into 是相对“当前文件夹”的子目录模板，可用 {ext} {year} {month} {kind}。
+# 命令面板里的“整理文件夹”只做预览，点“应用”才移动；移动可撤销。
+rules = [
+  { name = "照片按月", extensions = ["jpg", "png"], into = "Fotos/{year}/{month}" },
+  { name = "大文件", min_size_kib = 102400, into = "Grandes" },
+  # { name = "旧视频", extensions = ["mp4"], older_than_days = 365, into = "Antigos" },
+]
+
 [keybindings]
 # 草案 (P3 で本格化)。`action = "chord"` の自由マップ。空ならデフォルトは built-in。
 # 任意のアクション名を forward-compat のため warn なしで受理 (値は string のみ)。

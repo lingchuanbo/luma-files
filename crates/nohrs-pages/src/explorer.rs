@@ -2,6 +2,7 @@ mod address_command;
 mod archive;
 mod archive_ops;
 mod batch_rename;
+pub(crate) mod columns_view;
 pub(crate) mod command_palette;
 pub(crate) mod commands;
 pub(crate) mod context_menu;
@@ -29,6 +30,8 @@ mod media;
 mod model3d;
 mod navigation;
 pub(crate) mod network;
+/// One configurable column fed by the Windows Shell property system.
+pub(crate) mod organize;
 mod page;
 mod path_edit;
 mod pdf;
@@ -37,7 +40,6 @@ mod pinyin;
 mod places;
 mod preview;
 pub(crate) mod preview_listing;
-/// One configurable column fed by the Windows Shell property system.
 pub(crate) mod property_column;
 mod quick_search;
 mod recent;

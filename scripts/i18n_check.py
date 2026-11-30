@@ -1,77 +1,51 @@
 #!/usr/bin/env python3
-"""Checks the i18n tables the way the Rust tests do, but as a quick tool.
+"""Validates the translation source, `locales/translations.json`.
 
     python scripts/i18n_check.py            # report and exit 1 on problems
     python scripts/i18n_check.py --list     # per-language row counts too
 
-It reads the two tables by hand (no build needed):
-
-  crates/nohrs-core/src/i18n/strings.rs   ("Portuguese key", "English", "Spanish")
-  crates/nohrs-core/src/i18n/extra.rs     ("key", ["fr", "de", "it", "ru", "ja", "zh"])
-
-Checks: a key appears once, every strings.rs key has an extra.rs row, every row
-has six languages, and the `{placeholders}` of each translation match the
-English text they translate.
+The JSON is the source the Rust tables are generated from
+(`scripts/i18n_generate.py`). This checks what a translator can break there:
+a key without every one of the nine languages, an empty text, or a `{placeholder}`
+that does not match the others. The Rust tests check the generated tables (and
+that every key the code uses has a row); `i18n_generate.py --check` says whether
+the tables are stale.
 """
 import argparse
+import json
 import pathlib
 import re
 import sys
 
-# Windows consoles default to a legacy code page; the texts are in every script.
 sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-STRINGS = ROOT / "crates" / "nohrs-core" / "src" / "i18n" / "strings.rs"
-EXTRA = ROOT / "crates" / "nohrs-core" / "src" / "i18n" / "extra.rs"
-
+JSON_FILE = ROOT / "locales" / "translations.json"
+LANGUAGES = ["pt", "en", "es", "fr", "de", "it", "ru", "ja", "zh"]
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
-LANGUAGES = ["fr", "de", "it", "ru", "ja", "zh"]
-
-
-def read(path):
-    return path.read_text(encoding="utf-8")
 
 
 def placeholders(text):
     return sorted(PLACEHOLDER.findall(text))
 
 
-def rows(text):
-    """Yields the string literals of every `    ( ... ),` row, in order.
+def load():
+    """Reads the file keeping every duplicate key, so one can be reported."""
+    duplicates = []
 
-    Walked by hand rather than with a regex: the texts hold quotes, brackets
-    and escapes that a pattern would have to see inside of anyway.
-    """
-    for start in re.finditer(r"^    \(", text, re.M):
-        index = start.start()
-        depth = 0
-        in_string = False
-        escaped = False
-        opening = 0
-        values = []
-        while index < len(text):
-            character = text[index]
-            if in_string:
-                if escaped:
-                    escaped = False
-                elif character == "\\":
-                    escaped = True
-                elif character == '"':
-                    in_string = False
-                    values.append(text[opening:index])
-            else:
-                if character == '"':
-                    in_string = True
-                    opening = index + 1
-                elif character == "(":
-                    depth += 1
-                elif character == ")":
-                    depth -= 1
-                    if depth == 0:
-                        break
-            index += 1
-        yield values
+    def pairs(items):
+        seen = set()
+        result = {}
+        for key, value in items:
+            if key in seen:
+                duplicates.append(key)
+            seen.add(key)
+            result[key] = value
+        return result
+
+    with JSON_FILE.open(encoding="utf-8") as handle:
+        translations = json.load(handle, object_pairs_hook=pairs)
+    return translations, duplicates
 
 
 def main():
@@ -79,54 +53,37 @@ def main():
     parser.add_argument("--list", action="store_true", help="print per-language row counts")
     args = parser.parse_args()
 
-    base = {}
-    problems = []
-    for values in rows(read(STRINGS)):
-        if len(values) != 3:
-            problems.append(f"strings.rs row with {len(values)} strings: {values[:1]!r}")
-            continue
-        key, english, spanish = values
-        if key in base:
-            problems.append(f"duplicate key in strings.rs: {key!r}")
-        base[key] = (english, spanish)
-        if placeholders(english) != placeholders(spanish):
-            problems.append(f"placeholders differ (es) for {key!r}: {english!r} -> {spanish!r}")
-
-    seen = set()
+    translations, duplicates = load()
+    problems = [f"duplicate key: {key!r}" for key in duplicates]
     per_language = {language: 0 for language in LANGUAGES}
-    for values in rows(read(EXTRA)):
-        if not values:
+    for key, values in translations.items():
+        if not isinstance(values, dict):
+            problems.append(f"{key!r} is not an object")
             continue
-        key = values[0]
-        translations = values[1:]
-        if key in seen:
-            problems.append(f"duplicate key in extra.rs: {key!r}")
-        seen.add(key)
-        if key not in base:
-            problems.append(f"extra.rs has no strings.rs row: {key!r}")
+        missing = [language for language in LANGUAGES if language not in values]
+        if missing:
+            problems.append(f"{key!r} is missing {', '.join(missing)}")
             continue
-        if len(translations) != len(LANGUAGES):
-            problems.append(
-                f"{key!r} has {len(translations)} translations, expected {len(LANGUAGES)}"
-            )
-            continue
-        english = base[key][0]
-        for language, translation in zip(LANGUAGES, translations):
+        for language in LANGUAGES:
+            text = values[language]
+            if not isinstance(text, str) or not text.strip():
+                problems.append(f"{key!r} has an empty {language} text")
             per_language[language] += 1
-            if placeholders(english) != placeholders(translation):
+        reference = placeholders(values["en"])
+        for language in LANGUAGES:
+            if language == "en":
+                continue
+            if placeholders(values[language]) != reference:
                 problems.append(
-                    f"placeholders differ ({language}) for {key!r}: {english!r} -> {translation!r}"
+                    f"placeholders differ ({language}) for {key!r}: "
+                    f"{values['en']!r} -> {values[language]!r}"
                 )
 
-    for key in base:
-        if key not in seen:
-            problems.append(f"strings.rs key has no extra.rs row: {key!r}")
-
     if args.list:
-        print(f"strings.rs rows: {len(base)}")
+        print(f"keys: {len(translations)}")
         for language in LANGUAGES:
             print(f"  {language}: {per_language[language]}")
-    print(f"{len(base)} strings.rs rows, {len(seen)} extra.rs rows")
+    print(f"{len(translations)} keys, {len(LANGUAGES)} languages")
     for problem in problems:
         print(f"  {problem}")
     if problems:

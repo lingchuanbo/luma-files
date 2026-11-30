@@ -684,6 +684,72 @@
         }
       ]
     },
+    "Organize": {
+      "description": "The folder organizer: rules that move a folder's entries into subfolders.\n\nNothing runs by itself: the settings only carry the rules, and \"Organizar a\npasta\" shows what they would do before anything moves (the preview and the\nApply are the explorer's).",
+      "properties": {
+        "rules": {
+          "default": [],
+          "description": "The rules, tried in order; an entry is moved by the first that matches.",
+          "items": {
+            "$ref": "#/$defs/OrganizeRule"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "OrganizeRule": {
+      "description": "One organizer rule: conditions on a folder's entries and where matching ones\ngo. The conditions are ANDed; an empty condition does not restrict.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "A disabled rule stays in the file but not in any plan.",
+          "type": "boolean"
+        },
+        "extensions": {
+          "default": [],
+          "description": "Extensions to match, without the dot (`jpg`, `png`). Empty matches any.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "into": {
+          "default": "",
+          "description": "Folder the matching entries are moved into, relative to the folder being\norganized. `{ext}`, `{year}`, `{month}` and `{kind}` expand; e.g.\n`{ext}` or `{year}/{month}`. Empty would rename onto themselves, so the\nrule is ignored.",
+          "type": "string"
+        },
+        "max_size_kib": {
+          "default": 0,
+          "description": "Largest entry that matches, in KiB; 0 = no upper bound.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_size_kib": {
+          "default": 0,
+          "description": "Smallest entry that matches, in KiB; 0 = no lower bound.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "default": "",
+          "description": "Shown in the preview. Optional: the rule runs unnamed too.",
+          "type": "string"
+        },
+        "name_contains": {
+          "default": "",
+          "description": "Part of the name that must appear (case-insensitive). Empty matches any.",
+          "type": "string"
+        },
+        "older_than_days": {
+          "default": 0,
+          "description": "Only entries at least this many days old; 0 = any age.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "Plugins": {
       "description": "Plugin selection (config.md 搂2, reserved for P4).\n\nType definition / reservation only: the lists are parsed and stored, but no\nplugin host loads them yet (that lands in P4).",
       "properties": {
@@ -1285,6 +1351,13 @@
         "vertical_tabs_side": "left"
       },
       "description": "Where the sidebar, preview and terminal dock, and the tabs' layout."
+    },
+    "organize": {
+      "$ref": "#/$defs/Organize",
+      "default": {
+        "rules": []
+      },
+      "description": "Rules that move a folder's entries into subfolders (the organizer)."
     },
     "plugins": {
       "$ref": "#/$defs/Plugins",

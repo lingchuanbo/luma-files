@@ -29,9 +29,10 @@ pub use settings::{
     ContextMenu, Diagnostic, DiagnosticLevel, Diagnostics, DiagnosticsStore, DirectoryMenuPosition,
     DockSide, DoubleClickEmpty, Explorer, FileTypeColorRule, IconMode, IndexSource, Indexing,
     IndexingExclude, IndexingMode, Keybindings, Launcher, Layout, ListRowHeight, MenuPreset,
-    Plugins, SCHEMA_URL, Search, SearchBackend, SortMethod, SortOrder, SpaceMap, SpaceMapColor,
-    SplitDirection, Storage, TabWidthMode, Theme, ThemeMode, TrayIcon, Ui, Updates,
-    json_schema_string, load_from_files, load_from_path, name_is_ignored, report_diagnostics,
+    Organize, OrganizeRule, Plugins, SCHEMA_URL, Search, SearchBackend, SortMethod, SortOrder,
+    SpaceMap, SpaceMapColor, SplitDirection, Storage, TabWidthMode, Theme, ThemeMode, TrayIcon, Ui,
+    Updates, json_schema_string, load_from_files, load_from_path, name_is_ignored,
+    report_diagnostics,
 };
 pub use watcher::ConfigWatcher;
 

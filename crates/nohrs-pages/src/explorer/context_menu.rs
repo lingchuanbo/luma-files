@@ -105,10 +105,12 @@ enum Command {
     HashSha1,
     /// Put the selected files' SHA-256 on the clipboard.
     HashSha256,
+    /// The Miller-columns view.
+    ViewColumns,
 }
 
 impl Command {
-    const ALL: [Command; 74] = [
+    const ALL: [Command; 75] = [
         Command::ViewList,
         Command::ViewGrid,
         Command::ViewTree,
@@ -183,6 +185,7 @@ impl Command {
         Command::HashMd5,
         Command::HashSha1,
         Command::HashSha256,
+        Command::ViewColumns,
     ];
 
     fn from_id(id: u32) -> Option<Self> {
@@ -1923,23 +1926,29 @@ impl ExplorerPane {
             Entry::radio(
                 Command::ViewGrid as u32,
                 t!("Ícones"),
-                self.view_mode == ViewMode::Grid,
+                !self.columns_mode && self.view_mode == ViewMode::Grid,
             ),
             Entry::radio(
                 Command::ViewCompact as u32,
                 t!("Lista"),
-                self.view_mode == ViewMode::Compact,
+                !self.columns_mode && self.view_mode == ViewMode::Compact,
             ),
             Entry::radio(
                 Command::ViewTree as u32,
                 t!("Árvore"),
-                self.view_mode == ViewMode::Tree,
+                !self.columns_mode && self.view_mode == ViewMode::Tree,
             ),
             Entry::radio(
                 Command::ViewList as u32,
                 t!("Detalhes"),
-                self.view_mode == ViewMode::List,
+                !self.columns_mode && self.view_mode == ViewMode::List,
             ),
+            Entry::radio(
+                Command::ViewColumns as u32,
+                t!("Colunas"),
+                self.columns_mode,
+            )
+            .with_icon("icons/columns.svg"),
             Entry::Separator,
             // The folder's size, drawn instead of listed.
             Entry::radio(
@@ -2086,6 +2095,7 @@ impl ExplorerPane {
             Command::ViewGrid => self.set_view_mode(ViewMode::Grid, cx),
             Command::ViewTree => self.set_view_mode(ViewMode::Tree, cx),
             Command::ViewCompact => self.set_view_mode(ViewMode::Compact, cx),
+            Command::ViewColumns => self.enter_columns_view(cx),
             Command::ViewSpaceMap => self.toggle_space_map(cx),
             Command::SpaceMapSelection => {
                 let folder = self.selected_paths().into_iter().next();

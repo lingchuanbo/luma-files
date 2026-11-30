@@ -297,6 +297,252 @@ fn extract_with_7z(archive: &Path, inner: &str, folder: &Path) -> Result<(), Str
     Ok(())
 }
 
+// ---- Editing a zip in place ------------------------------------------------
+//
+// Browsing an archive is read-only through the listing; these are the writing
+// half: delete, rename and add inside a `.zip`. The crate cannot edit a zip in
+// place, so each operation rewrites the file into a temporary one beside it and
+// renames that over the original — a crash leaves the old archive, never half
+// of one. Only zip is offered: 7z/rar writing has no pure-Rust implementation
+// here yet, and the external tools do it better than a half port would.
+
+/// A name inside the archive, with `/` separators whichever way the entry spelt
+/// its slashes.
+fn normalized_entry(name: &str) -> String {
+    name.replace('\\', "/")
+}
+
+/// `folder` + `name` as one path inside the archive.
+fn inside(folder: &str, name: &str) -> String {
+    let folder = folder.trim_matches('/');
+    let name = name.trim_start_matches('/');
+    if folder.is_empty() {
+        name.to_string()
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
+/// A new name has to be one plain component: no separators, no climbing out,
+/// no drive letters — the kind of name a folder listing would accept.
+fn valid_new_name(name: &str) -> Result<(), String> {
+    if name.is_empty() || name == "." || name == ".." {
+        return Err("名字不能为空".to_string());
+    }
+    if name.contains('/') || name.contains('\\') || name.contains(':') {
+        return Err(format!("名字里不能有路径分隔符：{name}"));
+    }
+    Ok(())
+}
+
+/// Every entry name in the archive, as written.
+fn entry_names(archive: &Path) -> Result<Vec<String>, String> {
+    let file = std::fs::File::open(archive).map_err(|error| format!("无法打开压缩包：{error}"))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|error| format!("压缩包读取失败：{error}"))?;
+    let mut names = Vec::with_capacity(zip.len());
+    for index in 0..zip.len() {
+        let entry = zip
+            .by_index(index)
+            .map_err(|error| format!("压缩包读取失败：{error}"))?;
+        names.push(normalized_entry(entry.name()));
+    }
+    Ok(names)
+}
+
+/// Rewrites `archive` into a temporary zip, mapping every entry name through
+/// `rename` (`None` drops the entry), then replaces the original atomically.
+fn rewrite_zip(
+    archive: &Path,
+    mut rename: impl FnMut(&str, bool) -> Option<String>,
+) -> Result<(), String> {
+    let file = std::fs::File::open(archive).map_err(|error| format!("无法打开压缩包：{error}"))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|error| format!("压缩包读取失败：{error}"))?;
+    let temporary = archive.with_extension("zip.editing");
+    let output =
+        std::fs::File::create(&temporary).map_err(|error| format!("无法写入临时文件：{error}"))?;
+    let mut writer = zip::ZipWriter::new(output);
+    for index in 0..zip.len() {
+        let mut entry = zip
+            .by_index(index)
+            .map_err(|error| format!("压缩包读取失败：{error}"))?;
+        let Some(new_name) = rename(entry.name(), entry.is_dir()) else {
+            continue;
+        };
+        let mut options =
+            zip::write::SimpleFileOptions::default().compression_method(entry.compression());
+        if let Some(modified) = entry.last_modified() {
+            options = options.last_modified_time(modified);
+        }
+        if entry.is_dir() {
+            writer
+                .add_directory(new_name, options)
+                .map_err(|error| format!("无法写入压缩包：{error}"))?;
+        } else {
+            writer
+                .start_file(new_name, options)
+                .map_err(|error| format!("无法写入压缩包：{error}"))?;
+            std::io::copy(&mut entry, &mut writer)
+                .map_err(|error| format!("无法写入压缩包：{error}"))?;
+        }
+    }
+    writer
+        .finish()
+        .map_err(|error| format!("无法完成压缩包：{error}"))?;
+    std::fs::rename(&temporary, archive).map_err(|error| {
+        let _ = std::fs::remove_file(&temporary);
+        format!("无法替换压缩包：{error}")
+    })
+}
+
+/// Deletes `names` (relative to `folder`) from `archive`; a folder takes the
+/// entries under it with it.
+pub(crate) fn delete_entries(archive: &Path, folder: &str, names: &[String]) -> Result<(), String> {
+    let targets: Vec<String> = names.iter().map(|name| inside(folder, name)).collect();
+    if targets.is_empty() {
+        return Err("没有选中要删除的项目".to_string());
+    }
+    rewrite_zip(archive, |entry, _is_dir| {
+        let entry = normalized_entry(entry);
+        let trimmed = entry.trim_end_matches('/');
+        for target in &targets {
+            let target = target.trim_end_matches('/');
+            if trimmed == target || trimmed.starts_with(&format!("{target}/")) {
+                return None;
+            }
+        }
+        Some(entry)
+    })
+}
+
+/// Renames one entry (or a folder and everything under it) inside `archive`.
+pub(crate) fn rename_entry(
+    archive: &Path,
+    folder: &str,
+    from: &str,
+    new_name: &str,
+) -> Result<(), String> {
+    valid_new_name(new_name)?;
+    let from_path = normalized_entry(&inside(folder, from));
+    let to_path = normalized_entry(&inside(folder, new_name));
+    if from_path == to_path {
+        return Ok(());
+    }
+    if entry_names(archive)?
+        .iter()
+        .any(|name| normalized_entry(name).trim_end_matches('/') == to_path)
+    {
+        return Err(format!("{new_name} 已经存在"));
+    }
+    let mut found = false;
+    let prefix = format!("{from_path}/");
+    rewrite_zip(archive, |entry, is_dir| {
+        let entry = normalized_entry(entry);
+        if entry.trim_end_matches('/') == from_path {
+            found = true;
+            return Some(if is_dir {
+                format!("{to_path}/")
+            } else {
+                to_path.clone()
+            });
+        }
+        if let Some(rest) = entry.strip_prefix(&prefix) {
+            return Some(format!("{to_path}/{rest}"));
+        }
+        Some(entry)
+    })?;
+    if !found {
+        return Err(format!("压缩包里没有 {from}"));
+    }
+    Ok(())
+}
+
+/// Adds a folder entry (and optionally files) to `archive` without rewriting
+/// the whole file: the zip crate appends to the existing one.
+fn append_entries(
+    archive: &Path,
+    entries: &[(String, Option<std::path::PathBuf>)],
+) -> Result<(), String> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(archive)
+        .map_err(|error| format!("无法打开压缩包：{error}"))?;
+    let mut writer =
+        zip::ZipWriter::new_append(file).map_err(|error| format!("压缩包读取失败：{error}"))?;
+    for (name, source) in entries {
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        match source {
+            Some(source) => {
+                writer
+                    .start_file(name, options)
+                    .map_err(|error| format!("无法写入压缩包：{error}"))?;
+                let mut input = std::fs::File::open(source)
+                    .map_err(|error| format!("无法读取 {}：{error}", source.display()))?;
+                std::io::copy(&mut input, &mut writer)
+                    .map_err(|error| format!("无法写入压缩包：{error}"))?;
+            }
+            None => {
+                writer
+                    .add_directory(name, options)
+                    .map_err(|error| format!("无法写入压缩包：{error}"))?;
+            }
+        }
+    }
+    writer
+        .finish()
+        .map_err(|error| format!("无法完成压缩包：{error}"))?;
+    Ok(())
+}
+
+/// Creates a folder inside `archive` (under `folder`).
+pub(crate) fn create_folder(archive: &Path, folder: &str, name: &str) -> Result<(), String> {
+    valid_new_name(name)?;
+    let path = normalized_entry(&inside(folder, name));
+    if entry_names(archive)?
+        .iter()
+        .any(|entry| normalized_entry(entry).trim_end_matches('/') == path)
+    {
+        return Err(format!("{name} 已经存在"));
+    }
+    append_entries(archive, &[(format!("{path}/"), None)])
+}
+
+/// Adds files from outside the archive into `folder` inside it. Each item is
+/// `(file on disk, name in the archive)`; the caller has already checked the
+/// names against the entries on screen.
+///
+/// Wired when the "add files to this archive" command lands; the editing
+/// engine and its tests are already here.
+#[allow(dead_code)]
+pub(crate) fn add_files(
+    archive: &Path,
+    folder: &str,
+    files: &[(std::path::PathBuf, String)],
+) -> Result<(), String> {
+    if files.is_empty() {
+        return Err("没有要添加的文件".to_string());
+    }
+    let mut entries = Vec::with_capacity(files.len());
+    for (source, name) in files {
+        valid_new_name(name)?;
+        entries.push((
+            normalized_entry(&inside(folder, name)),
+            Some(source.clone()),
+        ));
+    }
+    let existing = entry_names(archive)?;
+    for (name, _) in &entries {
+        if existing
+            .iter()
+            .any(|entry| normalized_entry(entry) == *name)
+        {
+            return Err(format!("压缩包里已经有 {name}"));
+        }
+    }
+    append_entries(archive, &entries)
+}
+
 #[cfg(test)]
 // Tests build fixture files; there is no UI thread here.
 #[allow(clippy::disallowed_methods)]
@@ -451,5 +697,110 @@ mod tests {
         let text = folder.path().join("nota.txt");
         std::fs::write(&text, "x").expect("write");
         assert!(read_folder(&location(&text.to_string_lossy(), "")).is_err());
+    }
+
+    // A zip holding `notes.txt`, `docs/`, `docs/leiame.md` and `docs/mais/`.
+    fn editing_fixture() -> (tempfile::TempDir, std::path::PathBuf) {
+        use std::io::Write as _;
+
+        let folder = tempfile::tempdir().expect("temp folder");
+        let path = folder.path().join("pacote.zip");
+        {
+            let file = std::fs::File::create(&path).expect("create");
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file("nota.txt", options).expect("entry");
+            zip.write_all(b"oi").expect("write");
+            zip.add_directory("docs/", options).expect("folder");
+            zip.start_file("docs/leiame.md", options).expect("entry");
+            zip.write_all(b"# oi").expect("write");
+            zip.add_directory("docs/mais/", options).expect("folder");
+            zip.start_file("docs/mais/fundo.txt", options)
+                .expect("entry");
+            zip.write_all(b"x").expect("write");
+            zip.finish().expect("finish");
+        }
+        (folder, path)
+    }
+
+    fn entries_of(path: &Path) -> Vec<String> {
+        let file = std::fs::File::open(path).expect("open");
+        let mut zip = zip::ZipArchive::new(file).expect("read");
+        (0..zip.len())
+            .map(|index| {
+                zip.by_index(index)
+                    .expect("entry")
+                    .name()
+                    .replace('\\', "/")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn deleting_an_entry_or_a_folder_rewrites_the_zip() {
+        let (_folder, path) = editing_fixture();
+        delete_entries(&path, "", &["nota.txt".to_string()]).expect("delete a file");
+        assert_eq!(
+            entries_of(&path),
+            [
+                "docs/",
+                "docs/leiame.md",
+                "docs/mais/",
+                "docs/mais/fundo.txt"
+            ]
+        );
+
+        delete_entries(&path, "", &["docs".to_string()]).expect("delete a folder");
+        assert!(
+            entries_of(&path).is_empty(),
+            "the folder took its children with it"
+        );
+    }
+
+    #[test]
+    fn renaming_a_file_or_a_folder_moves_its_children_too() {
+        let (_folder, path) = editing_fixture();
+        rename_entry(&path, "", "nota.txt", "nota2.txt").expect("rename a file");
+        assert!(entries_of(&path).contains(&"nota2.txt".to_string()));
+
+        rename_entry(&path, "", "docs", "documentos").expect("rename a folder");
+        let names = entries_of(&path);
+        assert!(
+            names.contains(&"documentos/leiame.md".to_string()),
+            "{names:?}"
+        );
+        assert!(
+            names.contains(&"documentos/mais/fundo.txt".to_string()),
+            "{names:?}"
+        );
+        assert!(names.iter().all(|name| !name.starts_with("docs/")));
+    }
+
+    #[test]
+    fn new_folders_and_added_files_land_inside_the_zip() {
+        let (_folder, path) = editing_fixture();
+        create_folder(&path, "docs", "novo").expect("make a folder");
+        assert!(entries_of(&path).contains(&"docs/novo/".to_string()));
+
+        let outside = tempfile::tempdir().expect("temp folder");
+        let source = outside.path().join("fora.txt");
+        std::fs::write(&source, "fora").expect("write");
+        add_files(&path, "docs", &[(source, "dentro.txt".to_string())]).expect("add a file");
+        assert!(entries_of(&path).contains(&"docs/dentro.txt".to_string()));
+    }
+
+    #[test]
+    fn an_edit_that_would_collide_or_escape_is_refused() {
+        let (_folder, path) = editing_fixture();
+        // A name that already exists.
+        assert!(rename_entry(&path, "", "nota.txt", "docs").is_err());
+        // Names that are not one plain component.
+        assert!(rename_entry(&path, "", "nota.txt", "docs/nota.txt").is_err());
+        assert!(create_folder(&path, "", "..").is_err());
+        // A file whose archive name is already taken.
+        let outside = tempfile::tempdir().expect("temp folder");
+        let source = outside.path().join("dup.txt");
+        std::fs::write(&source, "dup").expect("write");
+        assert!(add_files(&path, "", &[(source, "nota.txt".to_string())]).is_err());
     }
 }

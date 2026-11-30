@@ -39,6 +39,8 @@ pub enum Action {
     ShelfAdd,
     /// Opens the shelf panel over the listing.
     OpenShelf,
+    /// Previews and applies the `[organize]` rules to the current folder.
+    OrganizeFolder,
     CopyCustomColumns,
     FocusAddressBar,
     OpenDesktop,
@@ -234,6 +236,13 @@ pub const ACTIONS: &[ActionInfo] = &[
         "open_shelf",
         FILES,
         crate::k!("Abrir a prateleira"),
+        &[],
+    ),
+    info(
+        Action::OrganizeFolder,
+        "organize_folder",
+        FILES,
+        crate::k!("Organizar a pasta"),
         &[],
     ),
     info(
