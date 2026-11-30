@@ -336,6 +336,21 @@ impl ExplorerPane {
         self.request_embedded_video(position_ms, cx);
     }
 
+    /// `r`: decodes the current frame again (after the file changed on disk).
+    pub(crate) fn refresh_embedded_preview(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.embedded_preview.as_ref() else {
+            return;
+        };
+        let position = state.position_ms;
+        let video = state.video;
+        let edge = (BASE_DECODE_EDGE * state.zoom).min(MAX_DECODE_EDGE).round() as u32;
+        if video {
+            self.request_embedded_video(position, cx);
+        } else {
+            self.request_embedded_frame(edge, state.zoom, cx);
+        }
+    }
+
     /// Left/right on the timeline: move the position by `delta_ms`.
     pub(crate) fn seek_embedded_by(&mut self, delta_ms: i64, cx: &mut Context<Self>) {
         let Some(state) = self.embedded_preview.as_ref() else {

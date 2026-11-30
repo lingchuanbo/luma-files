@@ -119,10 +119,8 @@ pub fn plan(
         let to = target_dir.join(&candidate.name);
         #[allow(clippy::disallowed_methods)]
         if to.exists() {
-            plan.skipped.push((
-                candidate.name.clone(),
-                format!("{} 已经存在", to.display()),
-            ));
+            plan.skipped
+                .push((candidate.name.clone(), format!("{} 已经存在", to.display())));
             continue;
         }
         if taken.iter().any(|path| same_path(path, &to)) {
@@ -203,7 +201,11 @@ fn render(template: &str, candidate: &Candidate) -> Option<String> {
     } else {
         extension
     };
-    let kind = if candidate.is_dir { "pastas" } else { "arquivos" };
+    let kind = if candidate.is_dir {
+        "pastas"
+    } else {
+        "arquivos"
+    };
     let rendered = template
         .replace("{ext}", &extension)
         .replace("{year}", &year.to_string())
@@ -308,8 +310,18 @@ mod tests {
         )
         .expect("plan");
         assert_eq!(planned.moves.len(), 2);
-        assert!(planned.moves.iter().any(|entry| entry.to.ends_with("jpg/foto.JPG")));
-        assert!(planned.moves.iter().any(|entry| entry.to.ends_with("txt/nota.txt")));
+        assert!(
+            planned
+                .moves
+                .iter()
+                .any(|entry| entry.to.ends_with("jpg/foto.JPG"))
+        );
+        assert!(
+            planned
+                .moves
+                .iter()
+                .any(|entry| entry.to.ends_with("txt/nota.txt"))
+        );
     }
 
     #[test]
@@ -339,7 +351,8 @@ mod tests {
         )
         .expect("plan");
         let by_name = |name: &str| {
-            planned.moves
+            planned
+                .moves
                 .iter()
                 .find(|entry| entry.from.ends_with(name))
                 .map(|entry| (entry.to.clone(), entry.rule.clone()))
@@ -391,7 +404,11 @@ mod tests {
         .expect("plan");
         assert!(planned.moves.is_empty());
         assert_eq!(planned.skipped.len(), 1);
-        assert!(planned.skipped[0].1.contains("已经存在"), "{:?}", planned.skipped);
+        assert!(
+            planned.skipped[0].1.contains("已经存在"),
+            "{:?}",
+            planned.skipped
+        );
 
         let planned = plan(
             folder.path(),
@@ -416,10 +433,15 @@ mod tests {
             ..OrganizeRule::default()
         };
         assert!(
-            plan(folder.path(), &[candidate("a.txt", 1, now())], &[disabled], now())
-                .expect("plan")
-                .moves
-                .is_empty()
+            plan(
+                folder.path(),
+                &[candidate("a.txt", 1, now())],
+                &[disabled],
+                now()
+            )
+            .expect("plan")
+            .moves
+            .is_empty()
         );
         // The template that renders to nothing is reported, not applied.
         let empty = OrganizeRule {
@@ -440,7 +462,13 @@ mod tests {
             into: "/".into(),
             ..OrganizeRule::default()
         };
-        let planned = plan(folder.path(), &[candidate("a.txt", 1, now())], &[slash], now()).expect("plan");
+        let planned = plan(
+            folder.path(),
+            &[candidate("a.txt", 1, now())],
+            &[slash],
+            now(),
+        )
+        .expect("plan");
         assert!(planned.moves.is_empty());
         assert_eq!(planned.skipped.len(), 1);
     }
@@ -461,7 +489,9 @@ mod tests {
         )
         .expect("plan");
         assert!(
-            planned.moves[0].to.ends_with(Path::new("Fotos").join("2026").join("01").join("a.jpg")),
+            planned.moves[0]
+                .to
+                .ends_with(Path::new("Fotos").join("2026").join("01").join("a.jpg")),
             "{:?}",
             planned.moves[0].to
         );

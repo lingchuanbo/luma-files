@@ -158,6 +158,7 @@ pub fn render(
                     "+" | "=" => this.zoom_embedded_preview(1.25, cx),
                     "-" => this.zoom_embedded_preview(0.8, cx),
                     "0" => this.reset_embedded_zoom(cx),
+                    "r" => this.refresh_embedded_preview(cx),
                     "space" => this.toggle_embedded_playback(cx),
                     "left" => this.seek_embedded_by(-1_000, cx),
                     "right" => this.seek_embedded_by(1_000, cx),
