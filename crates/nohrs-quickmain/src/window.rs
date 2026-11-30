@@ -118,6 +118,69 @@ fn open_window(cx: &App) -> Option<WindowHandle<QuickMainView>> {
         .then_some(handle)
 }
 
+/// Width of the editor window (§11.1), wide enough for the three panes.
+pub const EDITOR_WIDTH: f32 = 980.0;
+/// Height of the editor window.
+pub const EDITOR_HEIGHT: f32 = 620.0;
+
+/// The editor window that is open, if any.
+#[derive(Default)]
+struct OpenEditor(Option<WindowHandle<crate::editor::EditorView>>);
+
+impl Global for OpenEditor {}
+
+/// The editor window, if one is actually open.
+fn editor_window(cx: &App) -> Option<WindowHandle<crate::editor::EditorView>> {
+    let handle = cx.try_global::<OpenEditor>().and_then(|editor| editor.0)?;
+    cx.windows()
+        .iter()
+        .any(|window| window.window_id() == handle.window_id())
+        .then_some(handle)
+}
+
+/// The bounds the editor opens at: centred on the primary display.
+pub fn editor_bounds(cx: &mut App) -> Bounds<Pixels> {
+    Bounds::centered(None, size(px(EDITOR_WIDTH), px(EDITOR_HEIGHT)), cx)
+}
+
+/// The editor's window options: an ordinary, resizable window of its own class.
+pub(crate) fn editor_options(bounds: Bounds<Pixels>) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
+        focus: true,
+        show: true,
+        kind: WindowKind::Normal,
+        window_class: Some(nohrs_core::window_class::QUICK_MAIN_EDITOR),
+        is_movable: true,
+        is_resizable: true,
+        is_minimizable: true,
+        display_id: None,
+        window_background: gpui::WindowBackgroundAppearance::Opaque,
+        app_id: None,
+        window_min_size: Some(size(px(760.0), px(460.0))),
+        window_decorations: None,
+        tabbing_identifier: None,
+    }
+}
+
+/// Opens the menu editor, or brings the one already open to the front.
+pub fn open_editor(cx: &mut App) -> anyhow::Result<WindowHandle<crate::editor::EditorView>> {
+    if let Some(handle) = editor_window(cx) {
+        handle
+            .update(cx, |_, window, _| window.activate_window())
+            .log_err();
+        return Ok(handle);
+    }
+    let path = crate::configuration_file(cx);
+    let bounds = editor_bounds(cx);
+    let handle = cx.open_window(editor_options(bounds), move |window, cx| {
+        cx.new(|cx| crate::editor::EditorView::new(path, window, cx))
+    })?;
+    cx.set_global(OpenEditor(Some(handle)));
+    Ok(handle)
+}
+
 /// Opens the menu, or closes it when it is already open.
 ///
 /// A second press of the hotkey dismisses the menu instead of stacking another
@@ -171,6 +234,9 @@ fn position(cx: &mut App, config: &QuickMainConfig) -> Point<Pixels> {
 }
 
 #[cfg(test)]
+// Tests open windows and write fixture files; a panic is the failure a test
+// wants, and the scratch directories are fixtures rather than UI-thread I/O.
+#[allow(clippy::unwrap_used, clippy::disallowed_methods)]
 mod tests {
     use std::path::PathBuf;
 
@@ -178,6 +244,15 @@ mod tests {
 
     use super::*;
     use crate::config::{MenuNode, NodeKind};
+
+    /// A directory under the workspace's own `target` folder.
+    fn scratch(name: &str) -> PathBuf {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/quickmain-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("the scratch directory should be made");
+        directory
+    }
 
     fn config(rows: usize) -> QuickMainConfig {
         let mut config = QuickMainConfig::default();
@@ -269,6 +344,45 @@ mod tests {
         })
         .expect("the menu should open");
         assert_eq!(cx.update(|cx| cx.windows().len()), 1);
+    }
+
+    /// The sequence the menu's "编辑菜单" button runs: open the editor, then close
+    /// the panel. A window cannot normally be removed while another is opening
+    /// inside the same dispatch, so this is the one path worth pinning.
+    #[gpui::test]
+    fn opening_the_editor_from_the_menu_leaves_the_editor_open(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let directory = scratch("editor-from-menu");
+        let path = directory.join("quickmain.toml");
+        std::fs::write(&path, crate::config::STARTER_MENU).expect("the fixture should be written");
+        cx.update(|cx| crate::use_configuration_file_for_tests(cx, path));
+
+        cx.update(|cx| {
+            toggle(
+                cx,
+                Arc::new(QuickMainConfig::default()),
+                SelectionContext::default(),
+                menu_file(),
+                None,
+            )
+        })
+        .expect("the menu should open");
+        let menu = cx
+            .update(|cx| open_window(cx))
+            .expect("the menu window should be remembered");
+
+        menu.update(cx, |_view, window, cx| {
+            open_editor(cx).expect("the editor should open");
+            window.remove_window();
+        })
+        .expect("the menu window should still be open");
+        cx.run_until_parked();
+        assert_eq!(
+            cx.update(|cx| cx.windows().len()),
+            1,
+            "only the editor should be left"
+        );
+        assert!(cx.update(|cx| editor_window(cx)).is_some());
     }
 
     /// A menu with one category ("格式转换") holding one command that needs a

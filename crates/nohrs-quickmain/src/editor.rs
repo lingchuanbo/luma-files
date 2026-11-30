@@ -1,0 +1,1561 @@
+//! The QuickMain editor: the three-pane window of §11.
+//!
+//! The tree on the left is the whole menu, the middle lists the children of the
+//! selected category — where order and deletion happen — and the right is the
+//! form for whatever is selected.
+//!
+//! The form's inputs hold the text while it is being typed; [`EditorView::sync`]
+//! folds them into the working copy on every change, so the preview and the
+//! "unsaved" mark follow the keyboard. Only [`EditorView::save`] touches the
+//! file, and it re-registers the hotkey afterwards.
+
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use gpui::prelude::*;
+use gpui::{
+    App, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, KeyDownEvent, SharedString,
+    Subscription, Window, div, px,
+};
+use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::{ActiveTheme, Sizable};
+
+use crate::config::{self, MenuNode, MultiSelect, NodeKind, QuickMainConfig, RunMode, Scope};
+use crate::menu::{self, Lookup};
+use crate::placeholders::{self, SelectionContext};
+use crate::variables::{self, VariableContext};
+use crate::view::Notice;
+
+/// Width of the tree pane.
+const TREE_WIDTH: f32 = 210.0;
+/// Width of the children pane.
+const LIST_WIDTH: f32 = 220.0;
+/// Height of the toolbar and of one row.
+const TOOLBAR_HEIGHT: f32 = 46.0;
+const ROW_HEIGHT: f32 = 27.0;
+/// Height of the footer.
+const FOOTER_HEIGHT: f32 = 28.0;
+
+/// The form inputs of the node being edited.
+///
+/// One set at a time: a field belongs to the node it was filled from, so
+/// switching selection drops the old set instead of trying to reuse it.
+struct FormInputs {
+    trail: Vec<usize>,
+    kind: NodeKind,
+    name: Entity<InputState>,
+    icon: Entity<InputState>,
+    key: Entity<InputState>,
+    program: Option<Entity<InputState>>,
+    arguments: Option<Entity<InputState>>,
+    cwd: Option<Entity<InputState>>,
+    extensions: Option<Entity<InputState>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// One row of the left-hand tree, flattened for rendering.
+struct TreeRow {
+    trail: Vec<usize>,
+    depth: usize,
+    name: String,
+    key: Option<char>,
+    is_category: bool,
+    selected: bool,
+}
+
+/// One line of the command preview (§11.6).
+struct PreviewLine {
+    label: &'static str,
+    text: String,
+    undefined: Vec<String>,
+}
+
+/// The QuickMain settings window's root view.
+pub struct EditorView {
+    path: PathBuf,
+    config: QuickMainConfig,
+    /// The configuration as it is on disk, for the "unsaved" mark.
+    saved: QuickMainConfig,
+    selected: Option<Vec<usize>>,
+    inputs: Option<FormInputs>,
+    global_hotkey: Entity<InputState>,
+    _global_subscription: Option<Subscription>,
+    variables: VariableContext,
+    notice: Option<Notice>,
+    /// Set when a close or reload was refused once for unsaved changes.
+    close_armed: bool,
+    focus_handle: FocusHandle,
+}
+
+impl EditorView {
+    /// Opens the editor over the menu at `path`.
+    pub fn new(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let loaded = config::load(&path);
+        let notice = loaded
+            .notices
+            .first()
+            .map(|notice| Notice::warning(notice.clone()));
+        for notice in &loaded.notices {
+            tracing::warn!("quick menu editor: {notice}");
+        }
+        let config = loaded.config;
+        let selected = (!config.menu.is_empty()).then(|| vec![0]);
+        let global_hotkey = Self::text_field(&config.global_hotkey, "Alt+G", window, cx);
+
+        let mut view = Self {
+            path,
+            saved: config.clone(),
+            config,
+            selected,
+            inputs: None,
+            global_hotkey,
+            _global_subscription: None,
+            variables: VariableContext::current(),
+            notice,
+            close_armed: false,
+            focus_handle: cx.focus_handle(),
+        };
+        view._global_subscription = Some(cx.subscribe_in(
+            &view.global_hotkey,
+            window,
+            |this, _input, event: &InputEvent, _window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.sync(cx);
+                    cx.notify();
+                }
+            },
+        ));
+        view.rebuild_form(window, cx);
+        window.focus(&view.focus_handle);
+        view
+    }
+
+    /// The path of the file the editor writes.
+    #[must_use]
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    /// Whether the working copy differs from the file on disk.
+    #[must_use]
+    pub fn is_dirty(&self) -> bool {
+        self.config != self.saved
+    }
+
+    /// The node the form is editing, if any.
+    #[must_use]
+    pub fn selected_trail(&self) -> Option<&[usize]> {
+        self.selected.as_deref()
+    }
+
+    /// The working copy, for tests.
+    #[must_use]
+    pub fn config(&self) -> &QuickMainConfig {
+        &self.config
+    }
+
+    /// What the editor is telling the user, after a save or a refused close.
+    #[must_use]
+    pub fn notice(&self) -> Option<&Notice> {
+        self.notice.as_ref()
+    }
+
+    fn node_at(&self, trail: &[usize]) -> Option<&MenuNode> {
+        self.config.node_at(trail)
+    }
+
+    fn node_mut(&mut self, trail: &[usize]) -> Option<&mut MenuNode> {
+        let (last, parent) = trail.split_last()?;
+        self.level_mut(parent)?.get_mut(*last)
+    }
+
+    /// The children list at `trail`, as a mutable slice of the tree.
+    fn level_mut(&mut self, trail: &[usize]) -> Option<&mut Vec<MenuNode>> {
+        let mut level = &mut self.config.menu;
+        for step in trail {
+            level = &mut level.get_mut(*step)?.children;
+        }
+        Some(level)
+    }
+
+    fn selected_node(&self) -> Option<&MenuNode> {
+        self.selected
+            .as_deref()
+            .and_then(|trail| self.node_at(trail))
+    }
+
+    fn selected_node_mut(&mut self) -> Option<&mut MenuNode> {
+        let trail = self.selected.clone()?;
+        self.node_mut(&trail)
+    }
+
+    /// Folds the form's text into the working copy.
+    ///
+    /// Called on every keystroke through the input subscriptions, before any
+    /// action that depends on the current values, and before the preview is
+    /// computed. It only reads the inputs, so calling it from a render is safe.
+    fn sync(&mut self, cx: &App) {
+        self.config.global_hotkey = self.global_hotkey.read(cx).value().trim().to_string();
+        let Some(inputs) = self.inputs.as_ref() else {
+            return;
+        };
+        let trail = inputs.trail.clone();
+        let kind = inputs.kind;
+        let name = inputs.name.read(cx).value().trim().to_string();
+        let icon = inputs.icon.read(cx).value().trim().to_string();
+        let key = inputs.key.read(cx).value().trim().to_string();
+        let program = inputs
+            .program
+            .as_ref()
+            .map(|input| input.read(cx).value().trim().to_string());
+        let arguments = inputs
+            .arguments
+            .as_ref()
+            .map(|input| input.read(cx).value().to_string());
+        let cwd = inputs
+            .cwd
+            .as_ref()
+            .map(|input| input.read(cx).value().trim().to_string());
+        let extensions = inputs
+            .extensions
+            .as_ref()
+            .map(|input| input.read(cx).value().trim().to_string());
+
+        let Some(node) = self.node_mut(&trail) else {
+            return;
+        };
+        node.name = name;
+        node.icon = (!icon.is_empty()).then_some(icon);
+        node.hotkey_local = (!key.is_empty()).then_some(key);
+        if kind == NodeKind::Command {
+            node.program = program.filter(|program| !program.is_empty());
+            node.args = arguments;
+            node.cwd = cwd.filter(|cwd| !cwd.is_empty());
+            node.extensions = extensions.and_then(|list| {
+                let parsed: Vec<String> = list
+                    .split([',', ';', ' '])
+                    .map(str::trim)
+                    .filter(|extension| !extension.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                (!parsed.is_empty()).then_some(parsed)
+            });
+        }
+    }
+
+    /// Rebuilds the form inputs for the current selection.
+    fn rebuild_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.inputs = None;
+        self.sync(cx);
+        let Some(trail) = self.selected.clone() else {
+            return;
+        };
+        let Some(node) = self.node_at(&trail).cloned() else {
+            self.selected = None;
+            return;
+        };
+
+        let name = Self::text_field(&node.name, "显示名称", window, cx);
+        let icon = Self::text_field(
+            node.icon.as_deref().unwrap_or_default(),
+            "图标名(可留空)",
+            window,
+            cx,
+        );
+        let key = Self::text_field(
+            node.hotkey_local.as_deref().unwrap_or_default(),
+            "单字符",
+            window,
+            cx,
+        );
+        let command = node.kind == NodeKind::Command;
+        let program = command.then(|| {
+            Self::text_field(
+                node.program.as_deref().unwrap_or_default(),
+                "%SystemRoot%\\System32\\notepad.exe",
+                window,
+                cx,
+            )
+        });
+        let arguments = command.then(|| {
+            Self::multi_line_field(node.args.as_deref().unwrap_or_default(), "%S", window, cx)
+        });
+        let cwd = command.then(|| {
+            Self::text_field(
+                node.cwd.as_deref().unwrap_or_default(),
+                "留空则用程序所在目录",
+                window,
+                cx,
+            )
+        });
+        let extensions = command.then(|| {
+            Self::text_field(
+                &node
+                    .extensions
+                    .as_ref()
+                    .map(|list| list.join(", "))
+                    .unwrap_or_default(),
+                ".mov, .gif",
+                window,
+                cx,
+            )
+        });
+
+        let mut subscriptions = Vec::new();
+        for input in [&name, &icon, &key]
+            .into_iter()
+            .chain(program.iter())
+            .chain(arguments.iter())
+            .chain(cwd.iter())
+            .chain(extensions.iter())
+        {
+            subscriptions.push(cx.subscribe_in(
+                input,
+                window,
+                |this, _input, event: &InputEvent, _window, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        this.sync(cx);
+                        cx.notify();
+                    }
+                },
+            ));
+        }
+
+        self.inputs = Some(FormInputs {
+            trail,
+            kind: node.kind,
+            name,
+            icon,
+            key,
+            program,
+            arguments,
+            cwd,
+            extensions,
+            _subscriptions: subscriptions,
+        });
+    }
+
+    fn text_field(
+        value: &str,
+        placeholder: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let input = cx.new(|cx| InputState::new(window, cx));
+        input.update(cx, |state, cx| {
+            state.set_placeholder(SharedString::from(placeholder.to_string()), window, cx);
+            state.set_value(SharedString::from(value.to_string()), window, cx);
+        });
+        input
+    }
+
+    fn multi_line_field(
+        value: &str,
+        placeholder: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let input = cx.new(|cx| InputState::new(window, cx).multi_line(true).rows(4));
+        input.update(cx, |state, cx| {
+            state.set_placeholder(SharedString::from(placeholder.to_string()), window, cx);
+            state.set_value(SharedString::from(value.to_string()), window, cx);
+        });
+        input
+    }
+
+    /// Selects a node, folding pending text into the working copy first.
+    fn select(&mut self, trail: Option<Vec<usize>>, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync(cx);
+        if self.selected == trail {
+            return;
+        }
+        self.selected = trail;
+        self.rebuild_form(window, cx);
+        cx.notify();
+    }
+
+    /// Adds a category or a command beside the selection.
+    fn add(&mut self, kind: NodeKind, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync(cx);
+        let parent = match self.selected.clone() {
+            Some(trail) => match self.node_at(&trail) {
+                Some(node) if node.kind == NodeKind::Category => trail,
+                _ => {
+                    let mut parent = trail;
+                    parent.pop();
+                    parent
+                }
+            },
+            None => Vec::new(),
+        };
+        let mut node = match kind {
+            NodeKind::Category => MenuNode::category("新分类"),
+            NodeKind::Command => {
+                MenuNode::command("新命令", "%SystemRoot%\\System32\\notepad.exe", "%S")
+            }
+        };
+        node.id = new_id(kind);
+        let index = {
+            let Some(level) = self.level_mut(&parent) else {
+                return;
+            };
+            level.push(node);
+            renumber(level);
+            level.len() - 1
+        };
+        let mut trail = parent;
+        trail.push(index);
+        self.selected = Some(trail);
+        self.rebuild_form(window, cx);
+        cx.notify();
+    }
+
+    /// Removes the selected node.
+    fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync(cx);
+        let Some(trail) = self.selected.clone() else {
+            return;
+        };
+        let Some((last, parent)) = trail
+            .split_last()
+            .map(|(last, parent)| (*last, parent.to_vec()))
+        else {
+            return;
+        };
+        if let Some(level) = self.level_mut(&parent)
+            && last < level.len()
+        {
+            level.remove(last);
+            renumber(level);
+        }
+        self.selected = if parent.is_empty() {
+            (!self.config.menu.is_empty()).then(|| vec![0])
+        } else {
+            Some(parent)
+        };
+        self.rebuild_form(window, cx);
+        cx.notify();
+    }
+
+    /// Moves the selected node one place among its siblings.
+    fn reorder(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync(cx);
+        let Some(trail) = self.selected.clone() else {
+            return;
+        };
+        let Some((last, parent)) = trail
+            .split_last()
+            .map(|(last, parent)| (*last, parent.to_vec()))
+        else {
+            return;
+        };
+        let Some(level) = self.level_mut(&parent) else {
+            return;
+        };
+        let Some(target) = last
+            .checked_add_signed(delta)
+            .filter(|target| *target < level.len())
+        else {
+            return;
+        };
+        level.swap(last, target);
+        renumber(level);
+        let mut trail = parent;
+        trail.push(target);
+        self.selected = Some(trail);
+        self.rebuild_form(window, cx);
+        cx.notify();
+    }
+
+    /// Writes the working copy to the file and re-registers the hotkey.
+    fn save(&mut self, cx: &mut Context<Self>) {
+        self.sync(cx);
+        let notices = config::validate(&self.config);
+        match config::save(&self.path, &self.config) {
+            Ok(()) => {
+                self.saved = self.config.clone();
+                let mut message = format!("已保存到 {}", self.path.display());
+                if let Err(error) = crate::refresh_hotkey(cx, &self.config.global_hotkey) {
+                    self.notice = Some(Notice::error(format!("已保存,但热键注册失败: {error}")));
+                    cx.notify();
+                    return;
+                }
+                if let Some(first) = notices.first() {
+                    message.push(';');
+                    message.push_str(first);
+                }
+                self.notice = Some(Notice::warning(message));
+            }
+            Err(error) => self.notice = Some(Notice::error(error.to_string())),
+        }
+        cx.notify();
+    }
+
+    /// Re-reads the file, discarding unsaved changes only after a second ask.
+    fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_dirty() && !self.close_armed {
+            self.close_armed = true;
+            self.notice = Some(Notice::warning(
+                "有未保存的改动;再按一次「重新载入」会丢弃它们".to_string(),
+            ));
+            cx.notify();
+            return;
+        }
+        let loaded = config::load(&self.path);
+        let hotkey = loaded.config.global_hotkey.clone();
+        self.close_armed = false;
+        self.config = loaded.config;
+        self.saved = self.config.clone();
+        self.selected = (!self.config.menu.is_empty()).then(|| vec![0]);
+        self.global_hotkey.update(cx, |state, cx| {
+            state.set_value(SharedString::from(hotkey), window, cx);
+        });
+        self.rebuild_form(window, cx);
+        self.notice = Some(Notice::warning("已重新载入".to_string()));
+        cx.notify();
+    }
+
+    /// Closes the window, asking once when there are unsaved changes.
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_dirty() && !self.close_armed {
+            self.close_armed = true;
+            self.notice = Some(Notice::warning(
+                "有未保存的改动;再按一次「关闭」会丢弃它们".to_string(),
+            ));
+            cx.notify();
+            return;
+        }
+        window.remove_window();
+    }
+
+    /// Appends a placeholder to the end of the arguments field.
+    fn insert_placeholder(&mut self, token: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(arguments) = self
+            .inputs
+            .as_ref()
+            .and_then(|inputs| inputs.arguments.clone())
+        else {
+            return;
+        };
+        let current = arguments.read(cx).value().to_string();
+        let spacer = if current.is_empty() || current.ends_with(' ') {
+            ""
+        } else {
+            " "
+        };
+        let next = format!("{current}{spacer}{token}");
+        arguments.update(cx, |state, cx| {
+            state.set_value(SharedString::from(next), window, cx);
+        });
+        self.sync(cx);
+        cx.notify();
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = event.keystroke.modifiers;
+        match event.keystroke.key.as_str() {
+            "escape" => {
+                self.close(window, cx);
+                cx.stop_propagation();
+            }
+            "s" if modifiers.secondary() => {
+                self.save(cx);
+                cx.stop_propagation();
+            }
+            _ => {}
+        }
+    }
+
+    /// The parent whose children the middle pane lists.
+    fn list_parent(&self) -> Vec<usize> {
+        match self.selected.as_deref() {
+            Some(trail) => match self.node_at(trail) {
+                Some(node) if node.kind == NodeKind::Category => trail.to_vec(),
+                _ => {
+                    let mut parent = trail.to_vec();
+                    parent.pop();
+                    parent
+                }
+            },
+            None => Vec::new(),
+        }
+    }
+
+    /// The command line each sample context produces, for the preview (§11.6).
+    fn preview_lines(&self, node: &MenuNode) -> Vec<PreviewLine> {
+        if node.kind != NodeKind::Command {
+            return Vec::new();
+        }
+        let program = node.program.as_deref().unwrap_or_default();
+        let template = node.args.as_deref().unwrap_or_default();
+        let joined = node.multi_select == MultiSelect::Joined;
+        [
+            ("选中 1 个文件", sample_single()),
+            ("选中 2 个文件", sample_multiple()),
+            ("未选中", sample_none()),
+        ]
+        .into_iter()
+        .map(|(label, selection)| {
+            let arguments = placeholders::expand(template, &selection, joined);
+            let program = variables::expand(program, &self.variables);
+            let arguments = variables::expand(&arguments.text, &self.variables);
+            let mut undefined = program.undefined;
+            for name in arguments.undefined {
+                if !undefined.contains(&name) {
+                    undefined.push(name);
+                }
+            }
+            let text = format!("{} {}", program.text, arguments.text);
+            PreviewLine {
+                label,
+                text: text.trim().to_string(),
+                undefined,
+            }
+        })
+        .collect()
+    }
+}
+
+/// A sample selection of one file, for the preview.
+fn sample_single() -> SelectionContext {
+    SelectionContext {
+        folder: Some(PathBuf::from("D:\\素材")),
+        selected: vec![PathBuf::from("D:\\素材\\clip.mov")],
+    }
+}
+
+/// A sample selection of two files, for the preview.
+fn sample_multiple() -> SelectionContext {
+    SelectionContext {
+        folder: Some(PathBuf::from("D:\\素材")),
+        selected: vec![
+            PathBuf::from("D:\\素材\\clip.mov"),
+            PathBuf::from("D:\\素材\\b 2.mov"),
+        ],
+    }
+}
+
+/// A sample with nothing selected, for the preview.
+fn sample_none() -> SelectionContext {
+    SelectionContext {
+        folder: Some(PathBuf::from("D:\\素材")),
+        selected: Vec::new(),
+    }
+}
+
+/// Rewrites `sort_order` to follow the array order, so the file a hand editor
+/// sees agrees with what the menu does after a move or a delete.
+fn renumber(level: &mut [MenuNode]) {
+    for (index, node) in level.iter_mut().enumerate() {
+        node.sort_order = i32::try_from(index).unwrap_or(i32::MAX);
+    }
+}
+
+/// A unique id for a new node.
+fn new_id(kind: NodeKind) -> String {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or_default();
+    match kind {
+        NodeKind::Category => format!("cat-{stamp}"),
+        NodeKind::Command => format!("cmd-{stamp}"),
+    }
+}
+
+/// Sets the selected command's run mode.
+fn set_run_mode(this: &mut EditorView, value: RunMode) {
+    if let Some(node) = this.selected_node_mut() {
+        node.run_mode = value;
+    }
+}
+
+/// Sets the selected command's scope.
+fn set_scope(this: &mut EditorView, value: Scope) {
+    if let Some(node) = this.selected_node_mut() {
+        node.scope = value;
+    }
+}
+
+/// Sets what the selected command does with a multiple selection.
+fn set_multi_select(this: &mut EditorView, value: MultiSelect) {
+    if let Some(node) = this.selected_node_mut() {
+        node.multi_select = value;
+    }
+}
+
+/// Sets whether the selected command asks for elevation.
+fn set_elevated(this: &mut EditorView, value: bool) {
+    if let Some(node) = this.selected_node_mut() {
+        node.elevated = value;
+    }
+}
+
+impl Focusable for EditorView {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for EditorView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .track_focus(&self.focus_handle)
+            .capture_key_down(cx.listener(Self::on_key_down))
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(self.render_toolbar(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .flex()
+                    .child(self.render_tree(cx))
+                    .child(self.render_list(cx))
+                    .child(self.render_form(cx)),
+            )
+            .child(self.render_footer(cx))
+    }
+}
+
+impl EditorView {
+    fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let border = cx.theme().border;
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .h(px(TOOLBAR_HEIGHT))
+            .px(px(14.0))
+            .border_b_1()
+            .border_color(border)
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(SharedString::from("QuickMain 菜单")),
+            )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(muted)
+                    .child(SharedString::from("全局热键")),
+            )
+            .child(
+                div()
+                    .w(px(130.0))
+                    .child(Input::new(&self.global_hotkey).small()),
+            )
+            .child(div().flex_1())
+            .child(
+                Button::new("qm-add-category")
+                    .label("＋ 分类")
+                    .small()
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.add(NodeKind::Category, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("qm-add-command")
+                    .label("＋ 命令")
+                    .small()
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.add(NodeKind::Command, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("qm-save")
+                    .label("保存")
+                    .small()
+                    .primary()
+                    .on_click(cx.listener(|this, _event, _window, cx| {
+                        this.save(cx);
+                    })),
+            )
+            .child(
+                Button::new("qm-reload")
+                    .label("重新载入")
+                    .small()
+                    .ghost()
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.reload(window, cx);
+                    })),
+            )
+            .child(
+                Button::new("qm-close")
+                    .label("关闭")
+                    .small()
+                    .ghost()
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.close(window, cx);
+                    })),
+            )
+    }
+
+    fn render_tree(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mut rows = Vec::new();
+        collect_tree(
+            &self.config.menu,
+            &mut Vec::new(),
+            0,
+            self.selected.as_deref(),
+            &mut rows,
+        );
+        let muted = cx.theme().muted_foreground;
+        div()
+            .w(px(TREE_WIDTH))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .h(px(28.0))
+                    .px(px(10.0))
+                    .text_size(px(10.5))
+                    .text_color(muted)
+                    .child(SharedString::from("菜单树")),
+            )
+            .child(
+                div()
+                    .id("qm-tree")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .py(px(2.0))
+                    .children(rows.into_iter().map(|row| tree_row(row, cx))),
+            )
+    }
+
+    fn render_list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let parent = self.list_parent();
+        let title = if parent.is_empty() {
+            "顶层".to_string()
+        } else {
+            self.node_at(&parent)
+                .map(|node| node.name.clone())
+                .unwrap_or_else(|| "顶层".to_string())
+        };
+        let children: Vec<(usize, String, bool, Option<char>)> = self
+            .config
+            .level(&parent)
+            .iter()
+            .enumerate()
+            .map(|(index, node)| {
+                (
+                    index,
+                    node.name.clone(),
+                    node.kind == NodeKind::Category,
+                    node.local_key(),
+                )
+            })
+            .collect();
+        let muted = cx.theme().muted_foreground;
+        let selected = self.selected.clone();
+
+        div()
+            .w(px(LIST_WIDTH))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(px(28.0))
+                    .px(px(10.0))
+                    .text_size(px(10.5))
+                    .text_color(muted)
+                    .child(SharedString::from(format!(
+                        "{title} · {} 项",
+                        children.len()
+                    ))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .px(px(8.0))
+                    .pb(px(4.0))
+                    .child(
+                        Button::new("qm-move-up")
+                            .label("↑")
+                            .xsmall()
+                            .ghost()
+                            .on_click(cx.listener(|this, _event, window, cx| {
+                                this.reorder(-1, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("qm-move-down")
+                            .label("↓")
+                            .xsmall()
+                            .ghost()
+                            .on_click(cx.listener(|this, _event, window, cx| {
+                                this.reorder(1, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("qm-delete")
+                            .label("删除")
+                            .xsmall()
+                            .ghost()
+                            .on_click(cx.listener(|this, _event, window, cx| {
+                                this.delete(window, cx);
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .id("qm-children")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .px(px(6.0))
+                    .py(px(2.0))
+                    .children(children.into_iter().map(|(index, name, is_category, key)| {
+                        let mut trail = parent.clone();
+                        trail.push(index);
+                        let is_selected = selected.as_deref() == Some(trail.as_slice());
+                        let trail_for_click = trail.clone();
+                        div()
+                            .id(("qm-child", index))
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .h(px(ROW_HEIGHT))
+                            .px(px(8.0))
+                            .rounded(px(5.0))
+                            .cursor_pointer()
+                            .when(is_selected, |this| this.bg(cx.theme().selection))
+                            .when(!is_selected, |this| {
+                                this.hover(|style| style.bg(cx.theme().secondary))
+                            })
+                            .on_click(cx.listener(move |this, _event, window, cx| {
+                                this.select(Some(trail_for_click.clone()), window, cx);
+                            }))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .truncate()
+                                    .text_size(px(12.0))
+                                    .child(SharedString::from(name)),
+                            )
+                            .when(is_category, |this| {
+                                this.child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(SharedString::from("分类")),
+                                )
+                            })
+                            .when_some(key, |this, key| {
+                                this.child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(SharedString::from(
+                                            key.to_ascii_uppercase().to_string(),
+                                        )),
+                                )
+                            })
+                    })),
+            )
+    }
+
+    fn render_form(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let Some(node) = self.selected_node().cloned() else {
+            return div()
+                .id("qm-form-empty")
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .p(px(20.0))
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .child(SharedString::from("从左侧选择一个条目,或新建一个")),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(cx.theme().muted_foreground)
+                        .child(SharedString::from(
+                            "「＋ 分类」用于分组,「＋ 命令」绑定程序与参数;改动要点「保存」才写入文件。",
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(cx.theme().muted_foreground)
+                        .child(SharedString::from(self.path.display().to_string())),
+                )
+                .into_any_element();
+        };
+
+        let muted = cx.theme().muted_foreground;
+        let mut form = div().flex().flex_col().gap(px(10.0)).p(px(18.0)).child(
+            div()
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(SharedString::from(match node.kind {
+                    NodeKind::Category => "分类",
+                    NodeKind::Command => "命令",
+                })),
+        );
+
+        if let Some(inputs) = self.inputs.as_ref() {
+            form = form.child(labeled(
+                "名称",
+                Input::new(&inputs.name).small().into_any_element(),
+                None,
+                muted,
+            ));
+            form = form.child(labeled(
+                "图标(可选)",
+                Input::new(&inputs.icon).small().into_any_element(),
+                Some("内置图标名,暂不绘制".to_string()),
+                muted,
+            ));
+            form = form.child(
+                div()
+                    .flex()
+                    .gap(px(12.0))
+                    .child(div().w(px(110.0)).child(labeled(
+                        "菜单内子热键",
+                        Input::new(&inputs.key).small().into_any_element(),
+                        Some("单个字符".to_string()),
+                        muted,
+                    )))
+                    .child(
+                        div().flex_1().child(labeled(
+                            "排序",
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(muted)
+                                .child(SharedString::from("用中间栏的 ↑ ↓ 调整"))
+                                .into_any_element(),
+                            None,
+                            muted,
+                        )),
+                    ),
+            );
+
+            if node.kind == NodeKind::Command {
+                if let Some(program) = inputs.program.as_ref() {
+                    form = form.child(labeled(
+                        "程序或脚本",
+                        Input::new(program).small().into_any_element(),
+                        Some(
+                            "支持 %SystemRoot%、%LumaFiles%、{luma} 等;裸程序名会在 PATH 中查找"
+                                .to_string(),
+                        ),
+                        muted,
+                    ));
+                }
+                if let Some(arguments) = inputs.arguments.as_ref() {
+                    let placeholder_chips = ["%P", "%N", "%S", "%E", "%D", "%T"].into_iter().fold(
+                        div().flex().items_center().gap(px(4.0)),
+                        |row, token| {
+                            row.child(
+                                div()
+                                    .id(SharedString::from(format!("qm-insert-{token}")))
+                                    .px(px(6.0))
+                                    .py(px(2.0))
+                                    .rounded(px(4.0))
+                                    .bg(cx.theme().secondary)
+                                    .cursor_pointer()
+                                    .text_size(px(10.5))
+                                    .on_click(cx.listener(move |this, _event, window, cx| {
+                                        this.insert_placeholder(token, window, cx);
+                                    }))
+                                    .child(SharedString::from(token)),
+                            )
+                        },
+                    );
+                    form = form.child(labeled(
+                        "命令行参数",
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(5.0))
+                            .child(Input::new(arguments).small())
+                            .child(placeholder_chips)
+                            .into_any_element(),
+                        Some("点上面的占位符可追加到末尾;引号内的占位符不会重复加引号".to_string()),
+                        muted,
+                    ));
+                }
+                if let Some(cwd) = inputs.cwd.as_ref() {
+                    form = form.child(labeled(
+                        "工作目录",
+                        Input::new(cwd).small().into_any_element(),
+                        None,
+                        muted,
+                    ));
+                }
+                if let Some(extensions) = inputs.extensions.as_ref() {
+                    form = form.child(labeled(
+                        "扩展名过滤",
+                        Input::new(extensions).small().into_any_element(),
+                        Some("逗号分隔,例如 .mov, .gif;留空表示不限制".to_string()),
+                        muted,
+                    ));
+                }
+
+                form = form.child(labeled(
+                    "适用对象",
+                    chips(
+                        "qm-scope",
+                        &[
+                            (Scope::File, "文件"),
+                            (Scope::Folder, "文件夹"),
+                            (Scope::Any, "任意"),
+                        ],
+                        node.scope,
+                        set_scope,
+                        cx,
+                    ),
+                    None,
+                    muted,
+                ));
+                form = form.child(labeled(
+                    "多选处理",
+                    chips(
+                        "qm-multi",
+                        &[
+                            (MultiSelect::Disabled, "禁止多选"),
+                            (MultiSelect::Joined, "合并为一次"),
+                            (MultiSelect::Foreach, "逐个执行"),
+                        ],
+                        node.multi_select,
+                        set_multi_select,
+                        cx,
+                    ),
+                    None,
+                    muted,
+                ));
+                form = form.child(labeled(
+                    "运行方式",
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.0))
+                        .child(chips(
+                            "qm-run",
+                            &[
+                                (RunMode::Normal, "正常窗口"),
+                                (RunMode::Hidden, "隐藏窗口"),
+                                (RunMode::Minimized, "最小化"),
+                            ],
+                            node.run_mode,
+                            set_run_mode,
+                            cx,
+                        ))
+                        .into_any_element(),
+                    None,
+                    muted,
+                ));
+                form = form.child(labeled(
+                    "管理员权限",
+                    chips(
+                        "qm-elevated",
+                        &[(false, "普通权限"), (true, "管理员")],
+                        node.elevated,
+                        set_elevated,
+                        cx,
+                    ),
+                    Some("管理员权限暂不支持运行,保存后该项会置灰".to_string()),
+                    muted,
+                ));
+
+                let previews = self.preview_lines(&node);
+                let reason = menu::availability(
+                    &node,
+                    &Lookup {
+                        selection: &sample_single(),
+                        variables: &self.variables,
+                    },
+                )
+                .err();
+                form = form.child(
+                    div()
+                        .id("qm-preview")
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .pt(px(4.0))
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(muted)
+                                .child(SharedString::from("实时预览")),
+                        )
+                        .when_some(reason, |this, reason| {
+                            this.child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .text_color(cx.theme().danger)
+                                    .child(SharedString::from(reason)),
+                            )
+                        })
+                        .children(previews.into_iter().map(|line| {
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(1.0))
+                                .child(
+                                    div()
+                                        .text_size(px(10.0))
+                                        .text_color(muted)
+                                        .child(SharedString::from(line.label)),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .child(SharedString::from(line.text)),
+                                )
+                                .when(!line.undefined.is_empty(), |this| {
+                                    this.child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .text_color(cx.theme().danger)
+                                            .child(SharedString::from(format!(
+                                                "未定义的变量: {}",
+                                                line.undefined.join(", ")
+                                            ))),
+                                    )
+                                })
+                        })),
+                );
+            }
+        }
+
+        div()
+            .id("qm-form")
+            .flex_1()
+            .min_w(px(0.0))
+            .overflow_y_scroll()
+            .child(form)
+            .into_any_element()
+    }
+
+    fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let dirty = self.is_dirty();
+        let notices = config::validate(&self.config);
+        let message = self
+            .notice
+            .as_ref()
+            .map(|notice| (notice.text.clone(), notice.error))
+            .or_else(|| notices.first().map(|notice| (notice.clone(), false)));
+        let danger = cx.theme().danger;
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .h(px(FOOTER_HEIGHT))
+            .px(px(14.0))
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_size(px(10.0))
+                    .text_color(muted)
+                    .child(SharedString::from(self.path.display().to_string())),
+            )
+            .when(dirty, |this| {
+                this.child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(danger)
+                        .child(SharedString::from("未保存")),
+                )
+            })
+            .when_some(message, |this, (text, error)| {
+                this.child(
+                    div()
+                        .max_w(px(420.0))
+                        .truncate()
+                        .text_size(px(10.5))
+                        .text_color(if error { danger } else { muted })
+                        .child(SharedString::from(text)),
+                )
+            })
+    }
+}
+
+/// Flattens the tree into the rows the left pane draws.
+fn collect_tree(
+    nodes: &[MenuNode],
+    parent: &mut Vec<usize>,
+    depth: usize,
+    selected: Option<&[usize]>,
+    out: &mut Vec<TreeRow>,
+) {
+    for (index, node) in nodes.iter().enumerate() {
+        parent.push(index);
+        out.push(TreeRow {
+            trail: parent.clone(),
+            depth,
+            name: node.name.clone(),
+            key: node.local_key(),
+            is_category: node.kind == NodeKind::Category,
+            selected: selected == Some(parent.as_slice()),
+        });
+        collect_tree(&node.children, parent, depth + 1, selected, out);
+        parent.pop();
+    }
+}
+
+/// One row of the left pane.
+fn tree_row(row: TreeRow, cx: &mut Context<EditorView>) -> impl IntoElement + use<> {
+    let muted = cx.theme().muted_foreground;
+    let trail = row.trail;
+    div()
+        .id(SharedString::from(format!(
+            "qm-tree-{}",
+            trail
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect::<Vec<String>>()
+                .join("-")
+        )))
+        .flex()
+        .items_center()
+        .gap(px(4.0))
+        .h(px(ROW_HEIGHT))
+        .pl(px(8.0 + row.depth as f32 * 12.0))
+        .pr(px(6.0))
+        .rounded(px(4.0))
+        .cursor_pointer()
+        .when(row.selected, |this| this.bg(cx.theme().selection))
+        .when(!row.selected, |this| {
+            this.hover(|style| style.bg(cx.theme().secondary))
+        })
+        .on_click(cx.listener(move |this, _event, window, cx| {
+            this.select(Some(trail.clone()), window, cx);
+        }))
+        .child(
+            div()
+                .text_size(px(10.0))
+                .text_color(muted)
+                .child(SharedString::from(if row.is_category {
+                    "▸"
+                } else {
+                    "·"
+                })),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .text_size(px(12.0))
+                .child(SharedString::from(row.name)),
+        )
+        .when_some(row.key, |this, key| {
+            this.child(
+                div()
+                    .text_size(px(9.5))
+                    .text_color(muted)
+                    .child(SharedString::from(key.to_ascii_uppercase().to_string())),
+            )
+        })
+}
+
+/// A labelled field: the caption above the control, the hint below it.
+fn labeled(label: &str, control: impl IntoElement, hint: Option<String>, muted: Hsla) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(3.0))
+        .child(
+            div()
+                .text_size(px(10.5))
+                .text_color(muted)
+                .child(SharedString::from(label.to_string())),
+        )
+        .child(control)
+        .when_some(hint, |this, hint| {
+            this.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(muted)
+                    .child(SharedString::from(hint)),
+            )
+        })
+}
+
+/// A row of mutually exclusive chips, one of which is `current`.
+fn chips<T: Copy + PartialEq + 'static>(
+    group: &'static str,
+    options: &[(T, &'static str)],
+    current: T,
+    set: fn(&mut EditorView, T),
+    cx: &mut Context<EditorView>,
+) -> impl IntoElement + use<T> {
+    let mut row = div().flex().items_center().gap(px(4.0));
+    for (value, label) in options {
+        let value = *value;
+        let chosen = value == current;
+        row = row.child(
+            div()
+                .id(SharedString::from(format!("{group}-{label}")))
+                .px(px(8.0))
+                .py(px(3.0))
+                .rounded(px(4.0))
+                .cursor_pointer()
+                .text_size(px(11.0))
+                .when(chosen, |this| {
+                    this.bg(cx.theme().primary)
+                        .text_color(cx.theme().primary_foreground)
+                })
+                .when(!chosen, |this| {
+                    this.bg(cx.theme().secondary)
+                        .text_color(cx.theme().secondary_foreground)
+                        .hover(|style| style.bg(cx.theme().secondary_hover))
+                })
+                .on_click(cx.listener(move |this, _event, _window, cx| {
+                    this.sync(cx);
+                    set(this, value);
+                    cx.notify();
+                }))
+                .child(SharedString::from(*label)),
+        );
+    }
+    row
+}
+
+#[cfg(test)]
+// Tests write fixture files and open windows; a panic is the failure a test
+// wants, and the scratch directories are fixtures rather than UI-thread I/O.
+#[allow(clippy::unwrap_used, clippy::disallowed_methods)]
+mod tests {
+    use std::path::Path;
+
+    use gpui::{Bounds, TestAppContext, px, size};
+
+    use super::*;
+
+    /// A directory under the workspace's own `target` folder.
+    fn scratch(name: &str) -> PathBuf {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/quickmain-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("the scratch directory should be made");
+        directory
+    }
+
+    /// Opens the editor over `path` in a test window.
+    fn open(cx: &mut TestAppContext, path: &Path) -> gpui::WindowHandle<EditorView> {
+        let path = path.to_path_buf();
+        cx.update(|cx| {
+            let bounds = Bounds::centered(None, size(px(900.0), px(600.0)), cx);
+            cx.open_window(crate::window::editor_options(bounds), move |window, cx| {
+                cx.new(|cx| EditorView::new(path, window, cx))
+            })
+            .expect("the editor window should open")
+        })
+    }
+
+    #[gpui::test]
+    fn a_new_command_is_nested_under_the_selected_category_and_saved(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let directory = scratch("editor-add");
+        let path = directory.join("quickmain.toml");
+        std::fs::write(&path, "version = 1\n").expect("the fixture should be written");
+        let handle = open(cx, &path);
+
+        handle
+            .update(cx, |view, window, cx| {
+                assert!(!view.is_dirty());
+                view.add(NodeKind::Category, window, cx);
+                assert_eq!(view.config().menu.len(), 1);
+                assert_eq!(view.selected_trail(), Some([0].as_slice()));
+                assert!(view.is_dirty());
+
+                view.add(NodeKind::Command, window, cx);
+                assert_eq!(view.config().menu[0].children.len(), 1);
+                assert_eq!(view.selected_trail(), Some([0, 0].as_slice()));
+
+                view.save(cx);
+                assert!(!view.is_dirty(), "saving is what clears the mark");
+            })
+            .expect("the editor window should still be open");
+
+        let loaded = config::load(&path);
+        assert_eq!(loaded.config.menu.len(), 1);
+        assert_eq!(loaded.config.menu[0].children.len(), 1);
+        assert_eq!(loaded.config.menu[0].children[0].kind, NodeKind::Command);
+    }
+
+    #[gpui::test]
+    fn closing_with_unsaved_changes_asks_once(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let directory = scratch("editor-close");
+        let path = directory.join("quickmain.toml");
+        std::fs::write(&path, "version = 1\n").expect("the fixture should be written");
+        let handle = open(cx, &path);
+
+        handle
+            .update(cx, |view, window, cx| {
+                view.add(NodeKind::Category, window, cx);
+                assert!(view.is_dirty());
+                view.close(window, cx);
+                assert!(view.notice().is_some_and(|notice| !notice.error));
+            })
+            .expect("the window should still be open");
+        assert_eq!(cx.update(|cx| cx.windows().len()), 1);
+
+        handle
+            .update(cx, |view, window, cx| view.close(window, cx))
+            .expect("the window should still be open");
+        cx.run_until_parked();
+        assert_eq!(cx.update(|cx| cx.windows().len()), 0);
+    }
+
+    #[test]
+    fn the_tree_flattens_in_document_order() {
+        let config = config::parse(config::STARTER_MENU).expect("the starter menu parses");
+        let mut rows = Vec::new();
+        collect_tree(
+            &config.menu,
+            &mut Vec::new(),
+            0,
+            Some([0, 0].as_slice()),
+            &mut rows,
+        );
+        assert_eq!(rows[0].trail, vec![0]);
+        assert_eq!(rows[0].depth, 0);
+        assert!(rows[0].is_category);
+        // The first child of the first category follows its parent, one level in,
+        // and is the selected node when the trail says so.
+        assert_eq!(rows[1].trail, vec![0, 0]);
+        assert_eq!(rows[1].depth, 1);
+        assert!(rows[1].selected);
+        assert!(!rows[1].is_category);
+        assert!(
+            rows.len() > config.menu.len(),
+            "children are rows of their own"
+        );
+    }
+}

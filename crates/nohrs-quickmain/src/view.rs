@@ -594,7 +594,34 @@ impl QuickMainView {
             .text_size(px(10.5))
             .text_color(cx.theme().muted_foreground)
             .child(SharedString::from(hint))
-            .child(SharedString::from(format!("{} 项", self.nodes().len())))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(
+                        div()
+                            .id("quickmain-edit")
+                            .px(px(6.0))
+                            .py(px(2.0))
+                            .rounded(px(4.0))
+                            .bg(cx.theme().secondary)
+                            .cursor_pointer()
+                            .text_size(px(10.5))
+                            .on_click(cx.listener(|this, _event, window, cx| {
+                                match crate::window::open_editor(cx) {
+                                    Ok(_) => window.remove_window(),
+                                    Err(error) => {
+                                        this.notice =
+                                            Some(Notice::error(format!("无法打开编辑器: {error}")));
+                                        cx.notify();
+                                    }
+                                }
+                            }))
+                            .child(SharedString::from("编辑菜单")),
+                    )
+                    .child(SharedString::from(format!("{} 项", self.nodes().len()))),
+            )
     }
 }
 

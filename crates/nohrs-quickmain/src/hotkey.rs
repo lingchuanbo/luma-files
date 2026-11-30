@@ -12,6 +12,29 @@ use gpui::App;
 
 pub use nohrs_launcher::hotkey::HotkeyId;
 
+/// Whether `text` names a chord the registration would accept.
+///
+/// Exposed so a caller can check before giving up the chord it already holds: a
+/// typo must not leave the menu with no hotkey at all.
+pub fn check(text: &str) -> Result<(), String> {
+    nohrs_launcher::hotkey::parse(text)
+        .map(|_chord| ())
+        .map_err(|error| error.to_string())
+}
+
+/// Whether two spellings name the same chord, so a re-save that changed only the
+/// capitals does not count as a registration.
+#[must_use]
+pub fn same_chord(left: &str, right: &str) -> bool {
+    match (
+        nohrs_launcher::hotkey::parse(left),
+        nohrs_launcher::hotkey::parse(right),
+    ) {
+        (Ok(left), Ok(right)) => left.id() == right.id(),
+        _ => false,
+    }
+}
+
 /// Registers `text` as a global chord, running `on_press` whenever it fires.
 ///
 /// A chord another part of the program already registered — or one another
@@ -41,6 +64,8 @@ pub fn is_registered(cx: &App, id: HotkeyId) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::same_chord;
+
     /// The chord `quickmain.toml` ships with has to be one the registry accepts,
     /// or a fresh installation would start with no way to open the menu.
     #[test]
@@ -49,5 +74,12 @@ mod tests {
             nohrs_launcher::hotkey::parse("Alt+G").is_ok(),
             "the default global hotkey should be one the registration takes"
         );
+    }
+
+    #[test]
+    fn the_same_chord_in_other_capitals_is_the_same_chord() {
+        assert!(same_chord("Alt+G", "alt+g"));
+        assert!(!same_chord("Alt+G", "Alt+H"));
+        assert!(!same_chord("not a chord", "Alt+G"));
     }
 }

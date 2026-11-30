@@ -56,6 +56,7 @@ AutoHotkey 等外部脚本可以用窗口类名（`ahk_class`）定位本程序�
 | 启动器面板（`Ctrl+Shift+Space`，程序内 `Ctrl+K`） | `LumaFiles_Launcher_WinClass` |
 | 批量重命名窗口 | `LumaFiles_BatchRename_WinClass` |
 | QuickMain 快捷菜单（全局热键，默认 `Alt+G`） | `LumaFiles_QuickMain_WinClass` |
+| QuickMain 菜单编辑器 | `LumaFiles_QuickMainEditor_WinClass` |
 | 常驻模式的隐藏窗口 | `LumaFiles_KeepAlive_WinClass` |
 
 ```ahk
