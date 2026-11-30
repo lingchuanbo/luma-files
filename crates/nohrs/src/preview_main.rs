@@ -176,11 +176,12 @@ fn window_options(bounds: Bounds<gpui::Pixels>, title: String) -> WindowOptions 
     }
 }
 
-/// `--frame`: decode one frame, write it to stdout as `width`, `height`, `len`
-/// and BGRA bytes (all little-endian), then exit. No window, no GPUI: this is
-/// the process the embedded preview trusts with the decoder.
-fn write_frame(path: &Path, max_edge: u32) -> std::process::ExitCode {
-    match nohrs_pages::frame::render_frame(&path.to_string_lossy(), max_edge) {
+/// `--frame` / `--video-frame`: decode one frame, write it to stdout as
+/// `width`, `height`, `len` and BGRA bytes (all little-endian), then exit. No
+/// window, no GPUI: this is the process the embedded preview trusts with the
+/// decoder.
+fn write_frame(frame: Result<(u32, u32, Vec<u8>), String>) -> std::process::ExitCode {
+    match frame {
         Ok((width, height, pixels)) => {
             let mut out = std::io::stdout().lock();
             let write = out
@@ -204,6 +205,12 @@ fn write_frame(path: &Path, max_edge: u32) -> std::process::ExitCode {
     }
 }
 
+fn parse_edge(value: Option<std::ffi::OsString>) -> u32 {
+    value
+        .and_then(|value| value.to_str().and_then(|value| value.parse().ok()))
+        .unwrap_or(1600)
+}
+
 fn main() -> std::process::ExitCode {
     let mut arguments = std::env::args_os().skip(1);
     let first = arguments.next().unwrap_or_default();
@@ -212,11 +219,46 @@ fn main() -> std::process::ExitCode {
             eprintln!("usage: LumaPreview --frame <file> [max-edge]");
             return std::process::ExitCode::FAILURE;
         };
-        let max_edge = arguments
-            .next()
-            .and_then(|value| value.to_str().and_then(|value| value.parse().ok()))
-            .unwrap_or(1600);
-        return write_frame(&PathBuf::from(path), max_edge);
+        let edge = parse_edge(arguments.next());
+        let path = PathBuf::from(path);
+        return write_frame(nohrs_pages::frame::render_frame(
+            &path.to_string_lossy(),
+            edge,
+        ));
+    }
+    if first == "--video-frame" {
+        let (Some(path), Some(position)) = (arguments.next(), arguments.next()) else {
+            eprintln!("usage: LumaPreview --video-frame <file> <milliseconds> [max-edge]");
+            return std::process::ExitCode::FAILURE;
+        };
+        let edge = parse_edge(arguments.next());
+        let position = position
+            .to_str()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        let path = PathBuf::from(path);
+        return write_frame(nohrs_pages::frame::render_video_frame(
+            &path.to_string_lossy(),
+            position,
+            edge,
+        ));
+    }
+    if first == "--video-duration" {
+        let Some(path) = arguments.next() else {
+            eprintln!("usage: LumaPreview --video-duration <file>");
+            return std::process::ExitCode::FAILURE;
+        };
+        let path = PathBuf::from(path);
+        return match nohrs_pages::frame::video_duration_ms(&path.to_string_lossy()) {
+            Ok(milliseconds) => {
+                println!("{milliseconds}");
+                std::process::ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::ExitCode::FAILURE
+            }
+        };
     }
     let path = PathBuf::from(first);
     let title = format!(

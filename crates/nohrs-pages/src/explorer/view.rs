@@ -150,13 +150,17 @@ pub fn render(
                 }
                 return;
             }
-            // The embedded preview: Escape ends it, +/− zoom, 0 fits again.
+            // The embedded preview: Escape ends it, +/− zoom, 0 fits again,
+            // Space plays a video, the arrows step the timeline.
             if this.embedded_preview_open() {
                 match key_lc.as_str() {
                     "escape" => this.close_embedded_preview(window, cx),
                     "+" | "=" => this.zoom_embedded_preview(1.25, cx),
                     "-" => this.zoom_embedded_preview(0.8, cx),
                     "0" => this.reset_embedded_zoom(cx),
+                    "space" => this.toggle_embedded_playback(cx),
+                    "left" => this.seek_embedded_by(-1_000, cx),
+                    "right" => this.seek_embedded_by(1_000, cx),
                     _ => {}
                 }
                 cx.stop_propagation();
