@@ -51,6 +51,20 @@ impl ExplorerPane {
             Action::ShelfAdd => self.add_selection_to_shelf(cx),
             Action::OpenShelf => self.open_shelf(window, cx),
             Action::OrganizeFolder => self.open_organize(window, cx),
+            Action::PreviewInProcess => {
+                if let Some(path) = self.selected_paths().first()
+                    && let Err(error) = crate::preview_process::open_in_new_process(path)
+                {
+                    self.set_status(
+                        StatusLevel::Error,
+                        tf!(
+                            "Não foi possível abrir a pré-visualização: {error}",
+                            error = error
+                        ),
+                    );
+                    cx.notify();
+                }
+            }
             Action::Refresh => self.reload(cx),
             Action::Trash => self.trash_selection(cx),
             Action::DeletePermanently => self.request_permanent_delete(window, cx),

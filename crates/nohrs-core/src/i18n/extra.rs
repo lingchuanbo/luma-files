@@ -5542,6 +5542,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível abrir a pré-visualização: {error}",
+        [
+            "Impossible d'ouvrir l'aperçu : {error}",
+            "Vorschau konnte nicht geöffnet werden: {error}",
+            "Impossibile aprire l'anteprima: {error}",
+            "Не удалось открыть просмотр: {error}",
+            "プレビューを開けませんでした: {error}",
+            "无法打开预览：{error}",
+        ],
+    ),
+    (
         "Não foi possível abrir as propriedades: {error}",
         [
             "Impossible d'ouvrir les propriétés : {error}",
@@ -7170,6 +7181,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Свойства папки",
             "フォルダーのプロパティ",
             "属性（当前文件夹）",
+        ],
+    ),
+    (
+        "Pré-visualizar em novo processo",
+        [
+            "Aperçu dans un nouveau processus",
+            "In neuem Prozess ansehen",
+            "Anteprima in un nuovo processo",
+            "Просмотр в отдельном процессе",
+            "別プロセスでプレビュー",
+            "在新进程预览",
         ],
     ),
     (

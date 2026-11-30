@@ -5950,6 +5950,17 @@
     "ru": "Не удалось открыть папку: {error}",
     "zh": "无法打开文件夹：{error}"
   },
+  "Não foi possível abrir a pré-visualização: {error}": {
+    "de": "Vorschau konnte nicht geöffnet werden: {error}",
+    "en": "Could not open the preview: {error}",
+    "es": "No se pudo abrir la vista previa: {error}",
+    "fr": "Impossible d'ouvrir l'aperçu : {error}",
+    "it": "Impossibile aprire l'anteprima: {error}",
+    "ja": "プレビューを開けませんでした: {error}",
+    "pt": "Não foi possível abrir a pré-visualização: {error}",
+    "ru": "Не удалось открыть просмотр: {error}",
+    "zh": "无法打开预览：{error}"
+  },
   "Não foi possível abrir as propriedades: {error}": {
     "de": "Eigenschaften konnten nicht geöffnet werden: {error}",
     "en": "Could not open properties: {error}",
@@ -7632,6 +7643,17 @@
     "pt": "Propriedades da pasta",
     "ru": "Свойства папки",
     "zh": "属性（当前文件夹）"
+  },
+  "Pré-visualizar em novo processo": {
+    "de": "In neuem Prozess ansehen",
+    "en": "Preview in a new process",
+    "es": "Previsualizar en un proceso nuevo",
+    "fr": "Aperçu dans un nouveau processus",
+    "it": "Anteprima in un nuovo processo",
+    "ja": "別プロセスでプレビュー",
+    "pt": "Pré-visualizar em novo processo",
+    "ru": "Просмотр в отдельном процессе",
+    "zh": "在新进程预览"
   },
   "Próxima aba": {
     "de": "Nächster Tab",

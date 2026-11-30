@@ -16,6 +16,11 @@ authors.workspace      = true
 name = "LumaFiles"
 path = "src/main.rs"
 
+# The out-of-process preview: one file, one window, its own crash.
+[[bin]]
+name = "LumaPreview"
+path = "src/preview_main.rs"
+
 [dependencies]
 nohrs-core     = { path = "../nohrs-core" }
 nohrs-models   = { path = "../nohrs-models" }

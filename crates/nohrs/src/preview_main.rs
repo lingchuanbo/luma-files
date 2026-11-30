@@ -1,0 +1,231 @@
+//! The out-of-process preview: one file, one window, its own process.
+//!
+//! Started by the explorer ("在新进程预览") as `LumaPreview.exe <path>`. It is
+//! deliberately small: a picture is drawn with GPUI's image loader, anything
+//! else shows the file's name, size and a line saying to use its own program.
+//! Nothing here can take the explorer down — a codec that crashes the preview
+//! crashes this process only, which is the point of the separate binary.
+//!
+//! It never writes anywhere and never talks back; closing the window closes the
+//! process.
+
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+use std::path::{Path, PathBuf};
+
+use gpui::{
+    App, Application, Bounds, Context, ObjectFit, Render, SharedString, TitlebarOptions, Window,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div,
+    img, prelude::*, px, rgb, size,
+};
+use nohrs_ui::assets::Assets;
+use nohrs_ui::theme::theme;
+
+/// Extensions the preview draws itself. Anything else is handed to its own
+/// program: this window is for looking, not for hosting a decoder per format.
+const PICTURES: [&str; 10] = [
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "avif",
+];
+
+fn is_picture(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            PICTURES
+                .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+        })
+}
+
+/// What the window shows, read once from the file.
+struct Preview {
+    path: PathBuf,
+    title: String,
+    /// A picture the image loader can draw.
+    picture: bool,
+    /// `2.1 MB`, or `—` when the file cannot be read.
+    size: String,
+}
+
+impl Preview {
+    fn read(path: PathBuf) -> Self {
+        let title = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        let size = std::fs::metadata(&path)
+            .map(|metadata| human_size(metadata.len()))
+            .unwrap_or_else(|_| "—".to_string());
+        Self {
+            picture: is_picture(&path),
+            path,
+            title,
+            size,
+        }
+    }
+}
+
+impl Render for Preview {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let header = div()
+            .h(px(44.0))
+            .px(px(12.0))
+            .flex()
+            .items_center()
+            .border_b_1()
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::toolbar_bg()))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(rgb(theme::fg()))
+                    .truncate()
+                    .child(self.title.clone()),
+            );
+        let body = if self.picture {
+            div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .p(px(16.0))
+                .child(
+                    img(self.path.clone())
+                        .max_w_full()
+                        .max_h_full()
+                        .object_fit(ObjectFit::Contain),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .p(px(24.0))
+                .child(
+                    div()
+                        .text_lg()
+                        .text_color(rgb(theme::fg()))
+                        .child(self.title.clone()),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(theme::muted()))
+                        .child(self.size.clone()),
+                )
+                .child(div().text_sm().text_color(rgb(theme::muted())).child(
+                    "此格式请用它自己的程序打开；这个窗口在独立进程里，出错不会带走主程序。",
+                ))
+                .into_any_element()
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(theme::bg()))
+            .child(header)
+            .child(body)
+    }
+}
+
+/// A byte count as a person reads it, in the units the listing uses.
+fn human_size(bytes: u64) -> String {
+    const KIB: f64 = 1024.0;
+    let bytes = bytes as f64;
+    if bytes < KIB {
+        return format!("{bytes:.0} B");
+    }
+    if bytes < KIB * 1024.0 {
+        return format!("{:.1} KB", bytes / KIB);
+    }
+    if bytes < KIB * 1024.0 * 1024.0 {
+        return format!("{:.1} MB", bytes / (KIB * 1024.0));
+    }
+    format!("{:.2} GB", bytes / (KIB * 1024.0 * 1024.0))
+}
+
+fn window_options(bounds: Bounds<gpui::Pixels>, title: String) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions {
+            title: Some(SharedString::from(title)),
+            appears_transparent: false,
+            traffic_light_position: None,
+        }),
+        focus: true,
+        show: true,
+        kind: WindowKind::Normal,
+        window_class: Some("LumaFilesPreview"),
+        is_movable: true,
+        is_resizable: true,
+        is_minimizable: true,
+        display_id: None,
+        window_background: WindowBackgroundAppearance::Opaque,
+        app_id: None,
+        window_min_size: None,
+        window_decorations: None,
+        tabbing_identifier: None,
+    }
+}
+
+fn main() {
+    let Some(path) = std::env::args_os().nth(1).map(PathBuf::from) else {
+        eprintln!("usage: LumaPreview <file>");
+        std::process::exit(2);
+    };
+    let title = format!(
+        "预览 - {}",
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    );
+    Application::new()
+        .with_assets(Assets)
+        .run(move |cx: &mut App| {
+            // Follow the system light/dark setting, as the explorer does when
+            // `[theme] mode = "system"`.
+            let dark = matches!(
+                cx.window_appearance(),
+                WindowAppearance::Dark | WindowAppearance::VibrantDark
+            );
+            nohrs_ui::theme::theme::set_dark(dark);
+            let bounds = Bounds::centered(None, size(px(900.0), px(650.0)), cx);
+            let options = window_options(bounds, title.clone());
+            let preview = Preview::read(path.clone());
+            cx.open_window(options, move |_window, cx| {
+                cx.new(|_cx| Preview {
+                    path: preview.path.clone(),
+                    title: preview.title.clone(),
+                    picture: preview.picture,
+                    size: preview.size.clone(),
+                })
+            })
+            .ok();
+            cx.activate(true);
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_picture_extensions_are_drawn_here() {
+        assert!(is_picture(Path::new("C:\\a\\foto.JPG")));
+        assert!(is_picture(Path::new("foto.png")));
+        assert!(!is_picture(Path::new("video.mp4")));
+        assert!(!is_picture(Path::new("sem-extensao")));
+    }
+
+    #[test]
+    fn sizes_read_like_the_listing() {
+        assert_eq!(human_size(512), "512 B");
+        assert_eq!(human_size(2048), "2.0 KB");
+        assert_eq!(human_size(3 * 1024 * 1024), "3.0 MB");
+    }
+}

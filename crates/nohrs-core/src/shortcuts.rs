@@ -41,6 +41,8 @@ pub enum Action {
     OpenShelf,
     /// Previews and applies the `[organize]` rules to the current folder.
     OrganizeFolder,
+    /// Draws the selected file in a process of its own (`LumaPreview.exe`).
+    PreviewInProcess,
     CopyCustomColumns,
     FocusAddressBar,
     OpenDesktop,
@@ -243,6 +245,13 @@ pub const ACTIONS: &[ActionInfo] = &[
         "organize_folder",
         FILES,
         crate::k!("Organizar a pasta"),
+        &[],
+    ),
+    info(
+        Action::PreviewInProcess,
+        "preview_in_process",
+        FILES,
+        crate::k!("Pré-visualizar em novo processo"),
         &[],
     ),
     info(

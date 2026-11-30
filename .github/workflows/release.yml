@@ -70,6 +70,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $folder | Out-Null
           Copy-Item "target\${{ matrix.target }}\dist\LumaFiles.exe" $folder
           Copy-Item "target\${{ matrix.target }}\dist\luma-files-indexer.exe" $folder
+          Copy-Item "target\${{ matrix.target }}\dist\LumaPreview.exe" $folder
           # Beside the program, this is what makes the copy portable: config,
           # data and state live in `userdata` next to the exe.
           New-Item -ItemType Directory -Force -Path "$folder\userdata" | Out-Null
@@ -129,6 +130,7 @@ jobs:
             "/DAppVersion=${{ steps.version.outputs.version }}" `
             "/DExeSource=..\dist\x64\LumaFiles.exe" `
             "/DIndexerSource=..\dist\x64\luma-files-indexer.exe" `
+            "/DPreviewSource=..\dist\x64\LumaPreview.exe" `
             installer\prime-files.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 

@@ -1737,6 +1737,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo abrir la carpeta: {error}",
     ),
     (
+        "Não foi possível abrir a pré-visualização: {error}",
+        "Could not open the preview: {error}",
+        "No se pudo abrir la vista previa: {error}",
+    ),
+    (
         "Não foi possível abrir as propriedades: {error}",
         "Could not open properties: {error}",
         "No se pudieron abrir las propiedades: {error}",
@@ -2324,6 +2329,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Propriedades da pasta",
         "Folder properties",
         "Propiedades de la carpeta",
+    ),
+    (
+        "Pré-visualizar em novo processo",
+        "Preview in a new process",
+        "Previsualizar en un proceso nuevo",
     ),
     ("Próxima aba", "Next tab", "Pestaña siguiente"),
     ("Próximo", "Next", "Siguiente"),

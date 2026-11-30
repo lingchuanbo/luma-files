@@ -42,6 +42,7 @@ pub mod listary;
 pub mod locale;
 pub mod multi_window;
 pub mod pane_group;
+pub mod preview_process;
 /// The quick-launch panel: its state, its window and its view.
 pub mod quick_launch;
 /// Other programs' "show in folder", answered by Nohrs.
