@@ -300,3 +300,14 @@ R1 → R2 → R3 → R4 → 小问题 → O11 → 重跑场景 2b、4、5 和门
 
 ### 8.5 合入
 R5 和 8.3 两处改完、门槛命令通过后，**`perf/memory` 可以合入 main**（O0–O5、O11、R1–R5，加 UI 补审的 3 处）。O6、O7 从合入后的 main 开新分支 `perf/memory-2` 继续做。
+
+
+---
+
+## 9. 合入记录（复查方，2026-11-24）
+
+- R5（`d9b06ec`）和 §8.3（`2bff8a0`）复查通过：两个日志目录的文件合在一起按日期从最旧的删起，`panic.log` 两边都不删，当前目录没有时从旧目录复制过去；空回答时 `shared` 沿用 `slot.shared`。R3 的测试已改为直接调用 `trim_log_history`。
+- 启动验证（复查方读磁盘确认）：`userdata\state\logs` 从 752.4 MB 降到 61.6 MB（删掉了 11-10、11-13、11-14、11-15），`userdata\logs` 是 0.1 MB，合计 61.7 MB，不超过 200 MB；`panic.log` 两边都在。
+- 合入：`main` @ `019bf72 Merge the memory and thumbnail work (O0-O5, O11)`，父提交是 `d9fe342` 和 `2bff8a0`，合并后的树和 `perf/memory` 一致。`LumaFiles.exe` 编译于 2026-11-24 10:15:55。**尚未 push**（`main` 比 `origin/main` 多 23 个提交）。
+- **本方案已完成**：O0、O1、O2（含 O2b）、O3、O4、O5a、O5b、O11，以及 R1–R5。
+- **待做**：O6（后台瘦身）、O7（文件列表去重，先交方案），在新分支 `perf/memory-2` 上做；开始前先按 §8.4 把网格缩放固定，重测场景 4、5 作为新基线。O8、O9 看到时的数字再定；O10 暂缓。
