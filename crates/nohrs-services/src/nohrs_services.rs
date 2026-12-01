@@ -7,6 +7,8 @@ pub mod fs;
 pub mod launch;
 /// Full-text and regex file search services.
 pub mod search;
+/// Runs the tasks listed in `autorun.toml` once, at startup.
+pub mod startup;
 /// Syntax highlighting backed by `syntect`, mapped to GPUI colors.
 #[cfg(feature = "gui")]
 pub mod syntax;

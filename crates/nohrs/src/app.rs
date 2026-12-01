@@ -235,6 +235,17 @@ impl NohrsApp {
                 return;
             }
 
+            // Autorun: the tasks the user listed in `autorun.toml`, run once
+            // in the background so they never delay the first frame
+            // (docs/LumaFiles-自动启动任务方案.md §3). The resident/launcher-only
+            // start returns above, so a background instance that only answers
+            // the hotkey does not also run the list a second time.
+            if config.advanced.autorun_enabled {
+                let path = nohrs_core::config::paths::autorun_file();
+                app.background_spawn(async move { nohrs_services::startup::run_file(&path) })
+                    .detach();
+            }
+
             let resizable = app.new(|_| ResizableState::default());
             let bounds = Bounds::centered(
                 None,

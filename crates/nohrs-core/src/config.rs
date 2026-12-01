@@ -11,6 +11,8 @@
 
 use std::time::Duration;
 
+/// The `autorun.toml` model: tasks run once at startup.
+pub mod autorun;
 pub mod loader;
 pub mod paths;
 /// The `quicklaunch.toml` model.
@@ -25,14 +27,14 @@ pub use loader::{
     set_value_sparse, write_default,
 };
 pub use settings::{
-    Archive, ArchiveTool, BarSize, CURRENT_SCHEMA_VERSION, Compact, Config, ConfigOverride,
-    ContextMenu, Diagnostic, DiagnosticLevel, Diagnostics, DiagnosticsStore, DirectoryMenuPosition,
-    DockSide, DoubleClickEmpty, Explorer, FileTypeColorRule, IconMode, IndexSource, Indexing,
-    IndexingExclude, IndexingMode, Keybindings, Launcher, Layout, ListRowHeight, MenuPreset,
-    Organize, OrganizeRule, Plugins, SCHEMA_URL, Search, SearchBackend, SortMethod, SortOrder,
-    SpaceMap, SpaceMapColor, SplitDirection, Storage, TabWidthMode, Theme, ThemeMode, TrayIcon, Ui,
-    Updates, json_schema_string, load_from_files, load_from_path, name_is_ignored,
-    report_diagnostics,
+    Advanced, Archive, ArchiveTool, BarSize, CURRENT_SCHEMA_VERSION, Compact, Config,
+    ConfigOverride, ContextMenu, Diagnostic, DiagnosticLevel, Diagnostics, DiagnosticsStore,
+    DirectoryMenuPosition, DockSide, DoubleClickEmpty, Explorer, FileTypeColorRule, IconMode,
+    IndexSource, Indexing, IndexingExclude, IndexingMode, Keybindings, Launcher, Layout,
+    ListRowHeight, MenuPreset, Organize, OrganizeRule, Plugins, SCHEMA_URL, Search, SearchBackend,
+    SortMethod, SortOrder, SpaceMap, SpaceMapColor, SplitDirection, Storage, TabWidthMode, Theme,
+    ThemeMode, TrayIcon, Ui, Updates, json_schema_string, load_from_files, load_from_path,
+    name_is_ignored, report_diagnostics,
 };
 pub use watcher::ConfigWatcher;
 
@@ -100,10 +102,11 @@ pub(crate) mod test_env {
 
     // `std::env::set_var`/`remove_var` mutate process-global state that any
     // thread's `getenv` can observe, so every env-mutating test in this crate —
-    // across all `config` submodules, which compile into one test binary — must
-    // serialize through a single lock, not a per-module one. Recover from a
-    // poisoned lock (a panic in another env test) so the offending test's own
-    // assertion surfaces instead of an opaque poison panic in later env tests.
+    // across all `config` submodules, which compile into one test binary —
+    // must serialize through a single lock, not a per-module one. Recover from
+    // a poisoned lock (a panic in another env test) so the offending test's
+    // own assertion surfaces instead of an opaque poison panic in later env
+    // tests.
     static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     /// Acquire the shared environment lock for the duration of an env-mutating test.

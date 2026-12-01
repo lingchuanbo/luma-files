@@ -189,6 +189,14 @@ pub fn quick_launch_file() -> PathBuf {
     active_config_dir().join("quicklaunch.toml")
 }
 
+/// Full path to `autorun.toml`, the advanced "run tasks at startup" list
+/// (docs/LumaFiles-自动启动任务方案.md). A file of its own, same reasoning as
+/// `quick_launch_file`: it is meant to be hand-edited and the advanced
+/// settings panel only toggles whether it runs.
+pub fn autorun_file() -> PathBuf {
+    active_config_dir().join("autorun.toml")
+}
+
 /// Full path to `quickmain.toml`, the QuickMain category menu
 /// (docs/QuickMain-设计文档.md §6.2).
 ///

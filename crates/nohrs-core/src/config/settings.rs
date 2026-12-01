@@ -83,6 +83,9 @@ pub struct Config {
     /// Which rows the right-click menus show, on each surface, and in what
     /// order.
     pub context_menu: ContextMenu,
+    /// Advanced, opt-in features; each one behind its own switch
+    /// (docs/LumaFiles-自动启动任务方案.md).
+    pub advanced: Advanced,
 }
 
 impl Default for Config {
@@ -106,6 +109,8 @@ impl Default for Config {
             archive: Archive::default(),
             organize: Organize::default(),
             context_menu: ContextMenu::default(),
+            advanced: Advanced::default(),
+
         }
     }
 }
@@ -1359,6 +1364,19 @@ impl SearchBackend {
             _ => None,
         }
     }
+}
+
+/// Advanced, opt-in settings: features a user turns on deliberately, each
+/// behind its own switch (docs/LumaFiles-自动启动任务方案.md). The list is
+/// meant to grow; a new feature adds one field here and one row in the
+/// settings page, without disturbing the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(default)]
+pub struct Advanced {
+    /// Runs the tasks listed in `autorun.toml` once, after the window that
+    /// opens it is ready. Off by default: an opt-in feature stays inert
+    /// until the user turns it on, even if the file already has tasks in it.
+    pub autorun_enabled: bool,
 }
 
 /// Launcher window settings.

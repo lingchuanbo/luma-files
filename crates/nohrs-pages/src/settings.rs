@@ -64,12 +64,14 @@ pub enum SettingsSection {
     Shortcuts,
     /// Which rows each right-click menu shows, and in what order.
     ContextMenu,
+    /// Opt-in features behind their own switches.
+    Advanced,
     /// Version, updates and the config file itself.
     About,
 }
 
 impl SettingsSection {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::General,
         Self::Tabs,
         Self::Appearance,
@@ -82,6 +84,7 @@ impl SettingsSection {
         Self::QuickLaunch,
         Self::Shortcuts,
         Self::ContextMenu,
+        Self::Advanced,
         Self::About,
     ];
 
@@ -99,6 +102,7 @@ impl SettingsSection {
             Self::QuickLaunch => t!("Inicialização rápida"),
             Self::Shortcuts => t!("Atalhos"),
             Self::ContextMenu => t!("Menu de contexto"),
+            Self::Advanced => t!("Avançado"),
             Self::About => t!("Sobre"),
         }
     }
@@ -127,6 +131,9 @@ impl SettingsSection {
             Self::ContextMenu => {
                 t!("As linhas de cada menu, mostradas, escondidas e na ordem que você quiser.")
             }
+            Self::Advanced => {
+                t!("Recursos opcionais, cada um atrás do seu próprio interruptor.")
+            }
             Self::About => t!("Versão, atualizações e o arquivo de configuração."),
         }
     }
@@ -147,6 +154,7 @@ impl SettingsSection {
             Self::QuickLaunch => "icons/pin.svg",
             Self::Shortcuts => "icons/case-sensitive.svg",
             Self::ContextMenu => "icons/menu.svg",
+            Self::Advanced => "icons/layers.svg",
             Self::About => "icons/info.svg",
         }
     }
@@ -205,6 +213,8 @@ enum Pick {
     ApplyMenuPreset(config::MenuPreset),
     // Every surface back to the shipped rows and order.
     ResetMenu,
+    // A click inside the "Avançado" section's autorun task editor.
+    Advanced(advanced::Action),
 }
 
 // One setting: its name, what it does, and the control that changes it.
@@ -373,6 +383,8 @@ pub struct SettingsPage {
     quick_launch: quick_launch::Section,
     /// The search index section: its tabs and the fields being edited.
     index: index::Section,
+    /// The "Avançado" section: the autorun task list and its editing form.
+    advanced: advanced::Section,
     // The surface the right-click menu section is arranging (file, folder or
     // the empty space).
     menu_surface: MenuSurface,
@@ -447,6 +459,7 @@ impl SettingsPage {
             recording: None,
             quick_launch: quick_launch::Section::default(),
             index: index::Section::default(),
+            advanced: advanced::Section::default(),
             menu_surface: MenuSurface::File,
         };
         page.refresh_default_explorer(cx);
@@ -673,6 +686,7 @@ impl SettingsPage {
             Pick::ShowMenuRow(surface, row, shown) => self.show_menu_row(surface, row, shown, cx),
             Pick::ApplyMenuPreset(preset) => self.apply_menu_preset(preset, cx),
             Pick::ResetMenu => self.reset_menu(cx),
+            Pick::Advanced(action) => advanced::apply(self, action, cx),
             Pick::ResetAllShortcuts => {
                 self.recording = None;
                 let edits = shortcuts::ACTIONS
@@ -1338,6 +1352,31 @@ impl SettingsPage {
         }
     }
 
+    /// Opens `autorun.toml`, writing a minimal starter file first if it does
+    /// not exist yet (docs/LumaFiles-自动启动任务方案.md).
+    fn open_autorun_file(&mut self, cx: &mut Context<Self>) {
+        let path = config::paths::autorun_file();
+        if let Err(error) = config::autorun::ensure_exists(&path) {
+            self.status = Some((
+                tf!(
+                    "Não foi possível criar {path}: {error}",
+                    path = path.display(),
+                    error = error
+                ),
+                true,
+            ));
+            cx.notify();
+            return;
+        }
+        if let Err(error) = std::process::Command::new("explorer.exe").arg(&path).spawn() {
+            self.status = Some((
+                tf!("Não foi possível abrir {path}: {error}", path = path.display(), error = error),
+                true,
+            ));
+            cx.notify();
+        }
+    }
+
     fn show_config_folder(&mut self, cx: &mut Context<Self>) {
         let path = config::paths::config_file();
         let mut command = std::process::Command::new("explorer.exe");
@@ -1405,6 +1444,7 @@ impl SettingsPage {
             SettingsSection::QuickLaunch => self.quick_launch(cx),
             SettingsSection::Shortcuts => self.shortcuts(cx),
             SettingsSection::ContextMenu => self.context_menu(cx),
+            SettingsSection::Advanced => advanced::groups(self, cx),
             SettingsSection::About => self.about(cx),
         }
     }
@@ -4481,6 +4521,10 @@ impl Render for SettingsPage {
         if searching || self.section == SettingsSection::Index {
             index::ensure_inputs(self, window, cx);
         }
+        // The "Avançado" section's autorun load and its form also need the window.
+        if searching || self.section == SettingsSection::Advanced {
+            advanced::ensure_inputs(self, window, cx);
+        }
         let width = f32::from(window.viewport_size().width);
         let narrow = width < NARROW;
         let content_width = if narrow { width } else { width - NAV_WIDTH };
@@ -4648,6 +4692,7 @@ fn pointer_events(page: Entity<SettingsPage>, part: WheelPart) -> AnyElement {
     .into_any_element()
 }
 
+mod advanced;
 mod index;
 mod quick_launch;
 mod speed_test;
