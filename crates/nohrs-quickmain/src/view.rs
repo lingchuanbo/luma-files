@@ -127,7 +127,7 @@ impl QuickMainView {
             _ => Vec::new(),
         };
         let base_depth = trail.len();
-        let variables = VariableContext::current();
+        let variables = crate::variables(cx);
         let mut view = Self {
             config,
             selection,

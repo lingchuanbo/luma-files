@@ -379,6 +379,7 @@ mod tests {
             program_dir: std::env::current_dir().expect("the test has a working directory"),
             config_dir: std::env::current_dir().expect("the test has a working directory"),
             portable_root: None,
+            environment: crate::variables::EnvironmentOverlay::default(),
         }
     }
 

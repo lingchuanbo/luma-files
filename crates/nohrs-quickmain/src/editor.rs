@@ -143,7 +143,7 @@ pub struct EditorView {
 impl EditorView {
     /// Opens the editor over the menu at `path`.
     pub fn new(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let loaded = config::load(&path);
+        let loaded = crate::load_menu(cx, &path);
         for notice in &loaded.notices {
             tracing::warn!("quick menu editor: {notice}");
         }
@@ -155,7 +155,7 @@ impl EditorView {
                 Notice::warning(notice.clone())
             }
         });
-        let config = loaded.config;
+        let config = (*loaded.config).clone();
         let selected = (!config.menu.is_empty()).then(|| vec![0]);
         let global_hotkey = Self::text_field(&config.global_hotkey, "Alt+G", window, cx);
 
@@ -167,7 +167,7 @@ impl EditorView {
             inputs: None,
             global_hotkey,
             _global_subscription: None,
-            variables: VariableContext::current(),
+            variables: crate::variables(cx),
             notice,
             close_armed: false,
             pending_import: None,
@@ -562,6 +562,9 @@ impl EditorView {
         match config::save(&self.path, &self.config) {
             Ok(()) => {
                 self.saved = self.config.clone();
+                // The next summon reuses what was just written instead of
+                // reading and parsing it again.
+                crate::remember_menu(cx, &self.path, &self.config, notices.clone());
                 let mut message = format!("已保存到 {}", self.path.display());
                 if let Some(first) = notices.first() {
                     message.push(';');
@@ -584,10 +587,10 @@ impl EditorView {
             cx.notify();
             return;
         }
-        let loaded = config::load(&self.path);
+        let loaded = crate::load_menu(cx, &self.path);
         let hotkey = loaded.config.global_hotkey.clone();
         self.close_armed = false;
-        self.config = loaded.config;
+        self.config = (*loaded.config).clone();
         self.saved = self.config.clone();
         self.selected = (!self.config.menu.is_empty()).then(|| vec![0]);
         self.global_hotkey.update(cx, |state, cx| {

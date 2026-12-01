@@ -25,6 +25,8 @@ pub struct VariableContext {
     pub config_dir: PathBuf,
     /// The `userdata` folder of a portable installation, if this is one.
     pub portable_root: Option<PathBuf>,
+    /// Variables the start-up tasks declare, layered over the process's own.
+    pub environment: EnvironmentOverlay,
 }
 
 impl VariableContext {
@@ -43,7 +45,70 @@ impl VariableContext {
             program_dir,
             config_dir: nohrs_core::config::paths::active_config_dir(),
             portable_root,
+            environment: EnvironmentOverlay::default(),
         }
+    }
+
+    /// The same context with `environment` layered over the process's variables.
+    #[must_use]
+    pub fn with_environment(mut self, environment: EnvironmentOverlay) -> Self {
+        self.environment = environment;
+        self
+    }
+}
+
+/// The environment variables the start-up tasks declare (`autorun.toml`).
+///
+/// A `set_env` task in the start-up list sets a variable for the whole run, so a
+/// menu entry may name it (`%PYTHON%`) or even name the program after it
+/// (`python`, resolved against `PYTHON`). QuickMain reads the same file itself
+/// instead of relying on the task list having run already: the file is the
+/// declaration, and using it keeps a menu entry working on a run where the tasks
+/// are switched off or still starting.
+///
+/// Entries keep the order they were declared in (`iter` is the order `set_env`
+/// would have applied them); lookups are case-insensitive, like Windows'.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EnvironmentOverlay {
+    entries: Vec<(String, String)>,
+}
+
+impl EnvironmentOverlay {
+    /// Replaces the value of `key`, or appends it. Matching is case-insensitive,
+    /// so a later `PATH` task overrides an earlier `Path` one.
+    pub fn insert(&mut self, key: impl Into<String>, value: impl Into<String>) {
+        let key = key.into();
+        let value = value.into();
+        match self
+            .entries
+            .iter_mut()
+            .find(|(existing, _)| existing.eq_ignore_ascii_case(&key))
+        {
+            Some((_, existing)) => *existing = value,
+            None => self.entries.push((key, value)),
+        }
+    }
+
+    /// The value of `name`, matched without regard to case.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Every entry, in declaration order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.entries
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+    }
+
+    /// Whether anything was declared.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 
@@ -160,6 +225,12 @@ fn answer(name: &str, context: &VariableContext) -> Option<String> {
     if name.eq_ignore_ascii_case("LumaFiles") {
         return Some(context.program_dir.to_string_lossy().into_owned());
     }
+    // The start-up tasks' declarations win over the environment they are meant
+    // to extend: the author wrote them for this program, and a same-named
+    // variable inherited from the parent process would shadow them.
+    if let Some(value) = context.environment.get(name) {
+        return Some(value.to_string());
+    }
     environment_variable(name)
 }
 
@@ -212,7 +283,31 @@ mod tests {
             program_dir: PathBuf::from("C:\\Apps\\Luma"),
             config_dir: PathBuf::from("C:\\Users\\me\\.config\\nohrs"),
             portable_root: Some(PathBuf::from("P:\\userdata")),
+            environment: EnvironmentOverlay::default(),
         }
+    }
+
+    #[test]
+    fn a_start_up_task_variable_is_answered() {
+        let mut overlay = EnvironmentOverlay::default();
+        overlay.insert("python", "C:\\Python312\\python.exe");
+        let context = context().with_environment(overlay);
+        assert_eq!(
+            expand("%PYTHON%", &context).text,
+            "C:\\Python312\\python.exe",
+            "the variable is matched without regard to case"
+        );
+        // A name nobody declared and the environment cannot answer stays as
+        // written, as before.
+        assert_eq!(expand("%PYTHONX%", &context).text, "%PYTHONX%");
+    }
+
+    #[test]
+    fn the_programs_own_name_still_wins_over_a_declared_variable() {
+        let mut overlay = EnvironmentOverlay::default();
+        overlay.insert("LumaFiles", "D:\\elsewhere");
+        let context = context().with_environment(overlay);
+        assert_eq!(expand("%LumaFiles%\\x", &context).text, "C:\\Apps\\Luma\\x");
     }
 
     #[test]

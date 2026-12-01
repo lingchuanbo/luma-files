@@ -22,13 +22,14 @@ pub mod variables;
 pub mod view;
 pub mod window;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{App, AsyncApp, Global};
 
 use crate::config::QuickMainConfig;
 use crate::placeholders::SelectionContext;
+use crate::variables::{EnvironmentOverlay, VariableContext};
 use crate::view::Notice;
 
 pub use view::QuickMainView;
@@ -133,6 +134,7 @@ pub fn start(cx: &mut App) {
     let file = nohrs_core::config::paths::quick_main_file();
     cx.set_global(ConfigurationFile(file.clone()));
     cx.set_global(Installed::default());
+    cx.set_global(CachedVariables(VariableContext::current()));
     watch_failures(cx);
 
     // A first run has no menu at all: writing the starter entries is what makes
@@ -146,7 +148,7 @@ pub fn start(cx: &mut App) {
         ),
     }
 
-    let loaded = config::load(&file);
+    let loaded = load_menu(cx, &file);
     report(&loaded.notices);
     if loaded.recovered {
         tracing::warn!(
@@ -242,9 +244,6 @@ pub(crate) fn sync_hotkeys(cx: &mut App, config: &QuickMainConfig) -> Vec<String
 }
 
 /// Opens the menu at its root, or closes it when it is already open.
-///
-/// The file is read on every summon so a hand edit takes effect on the next
-/// press of the hotkey, without a restart.
 pub fn toggle(cx: &mut App) {
     toggle_at(cx, Vec::new());
 }
@@ -253,9 +252,13 @@ pub fn toggle(cx: &mut App) {
 ///
 /// A chord that belongs to a category passes that category's trail, which is how
 /// a second group (`Alt+H`) opens its own level instead of the root.
+///
+/// The file is re-read only when its size or modification time changed since the
+/// last read, so pressing the hotkey twice does no disk work the second time
+/// while a hand edit still takes effect on the next press.
 pub fn toggle_at(cx: &mut App, trail: Vec<usize>) {
     let file = configuration_file(cx);
-    let loaded = config::load(&file);
+    let loaded = load_menu(cx, &file);
     report(&loaded.notices);
     let notice = loaded.notices.first().map(|notice| {
         if loaded.recovered {
@@ -265,10 +268,211 @@ pub fn toggle_at(cx: &mut App, trail: Vec<usize>) {
             Notice::warning(notice.clone())
         }
     });
-    let config: Arc<QuickMainConfig> = Arc::new(loaded.config);
-    if let Err(error) = window::toggle(cx, config, current_selection(cx), file, trail, notice) {
+    if let Err(error) = window::toggle(
+        cx,
+        loaded.config,
+        current_selection(cx),
+        file,
+        trail,
+        notice,
+    ) {
         tracing::error!("could not open the quick menu: {error:#}");
     }
+}
+
+/// A menu as read from disk, with what the reader had to report about it.
+#[derive(Clone)]
+pub(crate) struct LoadedMenu {
+    /// The parsed menu, shared so a cached read is a pointer copy.
+    pub config: Arc<QuickMainConfig>,
+    /// Anything wrong the file reports.
+    pub notices: Vec<String>,
+    /// Whether the file was damaged and moved aside.
+    pub recovered: bool,
+}
+
+/// A file's identifying stamp: length and modification time.
+type FileStamp = (u64, Option<std::time::SystemTime>);
+
+/// A stamp tied to the path it was taken from.
+type StampKey = (PathBuf, Option<FileStamp>);
+
+/// The last menu read, keyed by its file's size and modification time.
+#[derive(Default)]
+struct MenuCache {
+    path: Option<PathBuf>,
+    stamp: Option<FileStamp>,
+    config: Option<Arc<QuickMainConfig>>,
+    notices: Vec<String>,
+    recovered: bool,
+}
+
+impl Global for MenuCache {}
+
+/// The identifying stamp of `path`: its length and modification time.
+///
+/// `None` when it cannot be stat-ed (missing, unreadable), which never matches a
+/// cached stamp and so always falls through to a read.
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((metadata.len(), metadata.modified().ok()))
+}
+
+/// Reads the menu at `path`, reusing the last read when the file has not moved.
+///
+/// This is the settings/reload path's only way to the file: the parse and the
+/// file read happen at most once per edit, and every caller gets the same shared
+/// tree afterwards.
+pub(crate) fn load_menu(cx: &mut App, path: &Path) -> LoadedMenu {
+    let stamp = file_stamp(path);
+    if let Some(cache) = cx.try_global::<MenuCache>()
+        && cache.path.as_deref() == Some(path)
+        && cache.stamp == stamp
+        && let Some(config) = cache.config.clone()
+    {
+        return LoadedMenu {
+            config,
+            notices: cache.notices.clone(),
+            recovered: cache.recovered,
+        };
+    }
+    let loaded = config::load(path);
+    let config = Arc::new(loaded.config);
+    // Stamped after the read: a damaged file is renamed by `load`, so the stamp
+    // taken before it would already be stale.
+    cx.set_global(MenuCache {
+        path: Some(path.to_path_buf()),
+        stamp: file_stamp(path),
+        config: Some(config.clone()),
+        notices: loaded.notices.clone(),
+        recovered: loaded.recovered,
+    });
+    LoadedMenu {
+        config,
+        notices: loaded.notices,
+        recovered: loaded.recovered,
+    }
+}
+
+/// Remembers the tree the editor just saved, so the next summon does no reading.
+pub(crate) fn remember_menu(
+    cx: &mut App,
+    path: &Path,
+    config: &QuickMainConfig,
+    notices: Vec<String>,
+) {
+    cx.set_global(MenuCache {
+        path: Some(path.to_path_buf()),
+        stamp: file_stamp(path),
+        config: Some(Arc::new(config.clone())),
+        notices,
+        recovered: false,
+    });
+}
+
+/// The environment the menu expands paths against, resolved once per run.
+///
+/// [`VariableContext::current`] probes portable mode, which reads `config.toml`
+/// twice; none of that can change while the program runs, so resolving it on
+/// every summon would pay for the same answer again.
+#[derive(Clone)]
+struct CachedVariables(VariableContext);
+
+impl Global for CachedVariables {}
+
+/// The start-up list's `set_env` declarations, cached by file stamp.
+#[derive(Default)]
+struct AutorunEnvironment {
+    stamp: Option<StampKey>,
+    overlay: Option<Arc<EnvironmentOverlay>>,
+}
+
+impl Global for AutorunEnvironment {}
+
+/// The variable context the menu resolves against.
+///
+/// The start-up tasks' declarations are layered on top, so a menu entry can use
+/// `%PYTHON%` — or a bare `python` — even when those tasks are switched off,
+/// have not run yet, or were written for exactly this purpose.
+pub(crate) fn variables(cx: &mut App) -> VariableContext {
+    base_variables(cx).with_environment((*environment_overlay(cx)).clone())
+}
+
+/// The paths half of the variable context, from the cache when it has one.
+fn base_variables(cx: &App) -> VariableContext {
+    cx.try_global::<CachedVariables>()
+        .map(|cached| cached.0.clone())
+        .unwrap_or_else(VariableContext::current)
+}
+
+/// The start-up list's declarations, read only when `autorun.toml` changed.
+fn environment_overlay(cx: &mut App) -> Arc<EnvironmentOverlay> {
+    let path = nohrs_core::config::paths::autorun_file();
+    let stamp = file_stamp(&path);
+    let key = (path, stamp);
+    if let Some(cache) = cx.try_global::<AutorunEnvironment>()
+        && cache.stamp.as_ref() == Some(&key)
+        && let Some(overlay) = cache.overlay.clone()
+    {
+        return overlay;
+    }
+    let overlay = Arc::new(read_environment(&key.0));
+    cx.set_global(AutorunEnvironment {
+        stamp: Some(key),
+        overlay: Some(overlay.clone()),
+    });
+    overlay
+}
+
+/// Reads `autorun.toml` and collects its enabled `set_env` tasks.
+///
+/// Synchronous on purpose, like the menu file beside it: the read happens once
+/// per edit of a small file, and the stamp check above skips it otherwise.
+#[allow(clippy::disallowed_methods)]
+fn read_environment(path: &std::path::Path) -> EnvironmentOverlay {
+    match std::fs::read_to_string(path) {
+        Ok(text) => autorun_environment(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => EnvironmentOverlay::default(),
+        Err(error) => {
+            tracing::debug!(
+                "could not read {} for its variables: {error}",
+                path.display()
+            );
+            EnvironmentOverlay::default()
+        }
+    }
+}
+
+/// The variables `text` declares, expanded in the order the tasks would apply.
+///
+/// A task's value may name a variable an earlier task set (`PATH = C:\Python;%PATH%`),
+/// which is exactly what the sequential `set_var` the start-up runner performs
+/// would produce.
+#[must_use]
+fn autorun_environment(text: &str) -> EnvironmentOverlay {
+    use nohrs_core::config::autorun::{self, TaskKind};
+
+    let Ok(parsed) = autorun::parse(text) else {
+        return EnvironmentOverlay::default();
+    };
+    // The file's own pause switch: off means the tasks never run, so QuickMain
+    // must not use what they would have set either.
+    if !parsed.enabled {
+        return EnvironmentOverlay::default();
+    }
+    let base = VariableContext::current();
+    let mut overlay = EnvironmentOverlay::default();
+    for task in parsed.tasks {
+        if !task.enabled {
+            continue;
+        }
+        if let TaskKind::SetEnv { key, value } = task.kind {
+            let context = base.clone().with_environment(overlay.clone());
+            let expanded = crate::variables::expand(&value, &context).text;
+            overlay.insert(key, expanded);
+        }
+    }
+    overlay
 }
 
 /// Logs every notice the file produced, once.
@@ -292,10 +496,122 @@ pub(crate) fn use_configuration_file_for_tests(cx: &mut App, path: PathBuf) {
 }
 
 #[cfg(test)]
+// Tests write fixture files; a panic is the failure a test wants, and the
+// scratch directories are fixtures rather than UI-thread I/O.
+#[allow(clippy::unwrap_used, clippy::disallowed_methods)]
 mod tests {
+    use std::path::PathBuf;
+
     use gpui::TestAppContext;
 
     use super::*;
+
+    /// A directory under the workspace's own `target` folder.
+    fn scratch(name: &str) -> PathBuf {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/quickmain-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("the scratch directory should be made");
+        directory
+    }
+
+    /// A menu read twice with nothing changed in between must not be parsed
+    /// twice: the second call returns the very same tree.
+    #[gpui::test]
+    fn a_menu_is_parsed_once_until_the_file_changes(cx: &mut TestAppContext) {
+        let directory = scratch("menu-cache");
+        let path = directory.join("quickmain.toml");
+        std::fs::write(&path, "version = 1\n").expect("the fixture should be written");
+
+        let first = cx.update(|cx| load_menu(cx, &path));
+        let second = cx.update(|cx| load_menu(cx, &path));
+        assert!(
+            Arc::ptr_eq(&first.config, &second.config),
+            "the second summon should reuse the parsed tree"
+        );
+
+        // A different length changes the stamp, so the next read parses again.
+        std::fs::write(
+            &path,
+            "version = 1\n\n[[category]]\ntype = \"category\"\nname = \"x\"\n",
+        )
+        .expect("the edited fixture should be written");
+        let third = cx.update(|cx| load_menu(cx, &path));
+        assert!(
+            !Arc::ptr_eq(&first.config, &third.config),
+            "an edited file is read again"
+        );
+        assert_eq!(third.config.menu.len(), 1);
+    }
+
+    /// The paths in the variable context cannot change while the program runs,
+    /// so they are resolved once and reused.
+    #[gpui::test]
+    fn the_variable_paths_are_resolved_once(cx: &mut TestAppContext) {
+        let resolved = VariableContext {
+            program_dir: PathBuf::from("C:\\cached"),
+            config_dir: PathBuf::from("C:\\config"),
+            portable_root: None,
+            environment: EnvironmentOverlay::default(),
+        };
+        cx.update(|cx| {
+            cx.set_global(CachedVariables(resolved.clone()));
+            assert_eq!(base_variables(cx), resolved);
+        });
+    }
+
+    #[test]
+    fn the_start_up_tasks_declare_the_environment() {
+        let overlay = autorun_environment(
+            r#"
+[autorun]
+enabled = true
+
+[[task]]
+id = "python-path"
+kind = "set_env"
+key = "PATH"
+value = "C:\\Python312;%PATH%"
+
+[[task]]
+id = "python"
+kind = "set_env"
+key = "PYTHON"
+value = "C:\\Python312\\python.exe"
+
+[[task]]
+id = "off"
+enabled = false
+kind = "set_env"
+key = "SKIPPED"
+value = "x"
+"#,
+        );
+        let path = overlay.get("PATH").expect("PATH is declared");
+        assert!(path.starts_with("C:\\Python312;"), "{path}");
+        assert!(
+            path.len() > "C:\\Python312;".len(),
+            "the inherited PATH is kept after the new folder: {path}"
+        );
+        assert_eq!(
+            overlay.get("python"),
+            Some("C:\\Python312\\python.exe"),
+            "lookups ignore case"
+        );
+        assert_eq!(
+            overlay.get("SKIPPED"),
+            None,
+            "a paused task declares nothing"
+        );
+    }
+
+    #[test]
+    fn a_paused_start_up_list_declares_nothing() {
+        let overlay = autorun_environment(
+            "[autorun]\nenabled = false\n\n[[task]]\nid = \"x\"\nkind = \"set_env\"\nkey = \"A\"\nvalue = \"b\"\n",
+        );
+        assert!(overlay.is_empty());
+    }
 
     /// An editor opened on its own — as the tests do — must not grab a
     /// system-wide key, so syncing is a no-op until `start` has run.

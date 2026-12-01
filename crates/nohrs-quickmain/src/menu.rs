@@ -143,18 +143,56 @@ pub fn resolve_program(raw: &str, variables: &VariableContext) -> Result<PathBuf
             Err(resolved)
         };
     }
-    match find_on_path(&expanded) {
-        Some(found) => Ok(found),
-        None => Err(relative.to_path_buf()),
+    // A start-up task may declare the program under its own name
+    // (`set_env python = C:\Python\python.exe`), which is what lets a menu
+    // entry say `python` on a machine where Python is not on `PATH`. The
+    // declaration is more explicit than a name found on `PATH`, so it wins.
+    if let Some(value) = variables.environment.get(&expanded) {
+        let value = variables::expand(value, variables).text;
+        let declared = Path::new(&value);
+        let candidate = if declared.is_absolute() {
+            declared.to_path_buf()
+        } else {
+            variables.program_dir.join(declared)
+        };
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+        if candidate.is_dir() {
+            let pathext = variables.environment.get("PATHEXT").map(str::to_string);
+            let suffixes = executable_suffixes(&expanded, pathext.as_deref());
+            if let Some(found) = find_in(std::slice::from_ref(&candidate), &expanded, &suffixes) {
+                return Ok(found);
+            }
+        }
     }
+    if let Some(found) = find_on_path(&expanded, variables) {
+        return Ok(found);
+    }
+    Err(relative.to_path_buf())
 }
 
 /// Searches `PATH` for a bare program name.
-fn find_on_path(name: &str) -> Option<PathBuf> {
-    let directories: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).collect())
-        .unwrap_or_default();
-    find_in(&directories, name, &executable_suffixes(name))
+///
+/// The `PATH` a start-up task set wins over the inherited one, mirroring what
+/// `set_env` would have done to the process before the menu ever opened.
+fn find_on_path(name: &str, variables: &VariableContext) -> Option<PathBuf> {
+    let path = variables
+        .environment
+        .get("PATH")
+        .map(str::to_string)
+        .or_else(|| std::env::var_os("PATH").map(|path| path.to_string_lossy().into_owned()))?;
+    let pathext = variables
+        .environment
+        .get("PATHEXT")
+        .map(str::to_string)
+        .or_else(|| std::env::var_os("PATHEXT").map(|path| path.to_string_lossy().into_owned()));
+    let directories: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    find_in(
+        &directories,
+        name,
+        &executable_suffixes(name, pathext.as_deref()),
+    )
 }
 
 /// The first `directory/name+suffix` that is a file.
@@ -172,14 +210,14 @@ fn find_in(directories: &[PathBuf], name: &str, suffixes: &[String]) -> Option<P
 /// A name that already carries an extension is tried as it is: `foo.cmd` is a
 /// complete name, and `foo.cmd.EXE` is not a thing.
 #[cfg(windows)]
-fn executable_suffixes(name: &str) -> Vec<String> {
+fn executable_suffixes(name: &str, pathext: Option<&str>) -> Vec<String> {
     if Path::new(name).extension().is_some() {
         return vec![String::new()];
     }
-    let pathext = std::env::var_os("PATHEXT")
-        .map(|value| value.to_string_lossy().into_owned())
+    let pathext = pathext
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".to_string());
+        .unwrap_or(".COM;.EXE;.BAT;.CMD")
+        .to_string();
     let suffixes: Vec<String> = pathext
         .split(';')
         .map(str::trim)
@@ -195,7 +233,7 @@ fn executable_suffixes(name: &str) -> Vec<String> {
 
 /// Elsewhere a program on `PATH` is a file with no special suffix.
 #[cfg(not(windows))]
-fn executable_suffixes(name: &str) -> Vec<String> {
+fn executable_suffixes(name: &str, _pathext: Option<&str>) -> Vec<String> {
     let _ = name;
     vec![String::new()]
 }
@@ -223,10 +261,16 @@ mod tests {
             .into_owned()
     }
     fn variables() -> VariableContext {
+        variables_with(crate::variables::EnvironmentOverlay::default())
+    }
+
+    /// The same paths, with `environment` layered on top.
+    fn variables_with(environment: crate::variables::EnvironmentOverlay) -> VariableContext {
         VariableContext {
             program_dir: std::env::current_dir().expect("the test has a working directory"),
             config_dir: std::env::current_dir().expect("the test has a working directory"),
             portable_root: None,
+            environment,
         }
     }
 
@@ -377,6 +421,61 @@ mod tests {
             availability(&node, &lookup),
             Err("暂不支持以管理员权限运行".to_string())
         );
+    }
+
+    #[test]
+    fn a_bare_name_resolves_through_a_start_up_variable() {
+        // What a `set_env python = …` task in autorun.toml is for: a menu entry
+        // can say `python` on a machine where it is not on PATH.
+        let directory = scratch("startup-variable");
+        let program = directory.join("python.exe");
+        std::fs::write(&program, b"").expect("the probe program should be written");
+
+        let mut environment = crate::variables::EnvironmentOverlay::default();
+        environment.insert("python", program.to_string_lossy().into_owned());
+        let variables = variables_with(environment);
+        assert_eq!(resolve_program("python", &variables), Ok(program));
+    }
+
+    #[test]
+    fn a_start_up_variable_may_name_the_programs_folder() {
+        let directory = scratch("startup-variable-folder");
+        let program = directory.join("python.exe");
+        std::fs::write(&program, b"").expect("the probe program should be written");
+
+        let mut environment = crate::variables::EnvironmentOverlay::default();
+        environment.insert("PYTHON", directory.to_string_lossy().into_owned());
+        let variables = variables_with(environment);
+        let resolved = resolve_program("python", &variables).expect("the folder should answer");
+        assert_eq!(resolved.parent(), Some(directory.as_path()));
+        assert_eq!(
+            resolved
+                .file_name()
+                .map(|name| name.to_string_lossy().eq_ignore_ascii_case("python.exe")),
+            Some(true),
+            "{resolved:?}"
+        );
+    }
+
+    #[test]
+    fn a_start_up_path_is_searched_for_bare_names() {
+        let directory = scratch("startup-path");
+        let program = directory.join("qm-probe.exe");
+        std::fs::write(&program, b"").expect("the probe program should be written");
+
+        let mut environment = crate::variables::EnvironmentOverlay::default();
+        environment.insert("PATH", directory.to_string_lossy().into_owned());
+        let variables = variables_with(environment);
+        let resolved = resolve_program("qm-probe", &variables).expect("PATH should find it");
+        // The suffix comes back as `PATHEXT` spells it; NTFS does not care.
+        assert_eq!(
+            resolved
+                .file_name()
+                .map(|name| name.to_string_lossy().eq_ignore_ascii_case("qm-probe.exe")),
+            Some(true),
+            "{resolved:?}"
+        );
+        assert_eq!(resolved.parent(), Some(directory.as_path()));
     }
 
     #[test]

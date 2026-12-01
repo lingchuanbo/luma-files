@@ -772,3 +772,33 @@ hotkey = "Alt+H"
 
 ---
 
+## 20. 启动任务变量(autorun 的 `set_env`)
+
+### 20.1 行为
+
+QuickMain 读取 `autorun.toml` 里**启用**的 `set_env` 任务,把这些变量叠加到自己的解析环境上,因此:
+
+- `program = "%PYTHON%\\python.exe"` 能解析,即使本次运行 autorun 的任务还没执行;
+- `program = "python"` 也能解析:同名变量(大小写不敏感)指向的可执行文件、或它指向的**目录**里的 `python.exe` 都可以;
+- `set_env PATH = "C:\\Python312;%PATH%"` 这类值按任务顺序展开(`%PATH%` 取继承的 PATH),声明后的 PATH 用于裸程序名查找,并且**优先于**继承的 PATH;
+- 命令参数里的 `%VAR%` 同样能用到这些声明。
+
+`[autorun] enabled = false` 或单个任务 `enabled = false` 时,对应变量不参与解析——这与启动任务本身不会执行一致。
+
+### 20.2 优先级
+
+1. `%LumaFiles%` / `{luma}` 等内置变量最高;
+2. autorun 的 `set_env` 声明(同名时覆盖系统环境变量);
+3. 系统环境变量(`ExpandEnvironmentStringsW` 语义,未定义时原样保留)。
+
+裸程序名的查找顺序:先看有没有**同名**的 autorun 变量(显式声明优先),再查 `PATH`(声明过的 PATH 优先于继承的 PATH),最后才判为找不到。
+
+### 20.3 实现与开销
+
+- `autorun_environment(text)` 是纯函数:按文件顺序收集 `set_env`,每个值用"此前已声明的变量 + 进程环境"展开,与启动器逐个 `set_var` 的效果一致。
+- 文件只在 `(大小, 修改时间)` 变化时才重读;`quickmain.toml` 与 `autorun.toml` 各有一份这样的缓存,编辑器保存后直接把刚写的树记进缓存,下一次唤起零解析。
+- 变量上下文里的程序目录/配置目录/便携标记在启动时解析一次并复用,不再每次唤起都去探测便携模式。
+- 这些变量只用于 QuickMain 自己的解析;子进程继承的是本进程的环境(autorun 已执行时会包含同样的变量)。
+
+---
+
