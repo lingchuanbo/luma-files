@@ -2890,6 +2890,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Desliga os atalhos globais do menu e a própria janela; o editor continua disponível.",
+        [
+            "Désactive les raccourcis globaux du menu et la fenêtre elle-même ; l'éditeur reste disponible.",
+            "Schaltet die globalen Tastenkürzel des Menüs und das Menüfenster selbst ab; der Editor bleibt verfügbar.",
+            "Disattiva le scorciatoie globali del menu e la finestra stessa; l'editor resta disponibile.",
+            "Отключает глобальные сочетания клавиш меню и само окно меню; редактор остаётся доступен.",
+            "メニューのグローバルホットキーとメニューウィンドウ自体を無効にします。エディターは引き続き利用できます。",
+            "关闭菜单的全局热键和菜单窗口本身;编辑器仍然可用。",
+        ],
+    ),
+    (
         "Desligada",
         [
             "Désactivée",
@@ -4974,6 +4985,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Меню QuickMain",
             "QuickMain メニュー",
             "QuickMain 菜单",
+        ],
+    ),
+    (
+        "Menu QuickMain ativo",
+        [
+            "Menu QuickMain actif",
+            "QuickMain-Menü aktiv",
+            "Menu QuickMain attivo",
+            "Меню QuickMain включено",
+            "QuickMain メニューを有効にする",
+            "启用 QuickMain 菜单",
         ],
     ),
     (

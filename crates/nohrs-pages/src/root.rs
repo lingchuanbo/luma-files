@@ -429,6 +429,10 @@ impl RootView {
         if nohrs_core::i18n::apply_preference(&config.ui.language) {
             cx.refresh_windows();
         }
+        // The QuickMain switch takes effect on the running menu: off releases
+        // its global chords, on registers them again. The hook is installed by
+        // the binary, so a window without one (tests) simply does nothing.
+        crate::quick_main::apply_enabled(cx, config.advanced.quickmenu_enabled);
         // The explorer reads the keymap on every key press and the menus show
         // its keys; only the page's own actions need binding again.
         if nohrs_core::shortcuts::apply(&config.keybindings.bindings) {

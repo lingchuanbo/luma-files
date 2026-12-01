@@ -283,6 +283,15 @@ cargo run -p nohrs-core --example quicklaunch_schema > docs/quicklaunch.schema.j
 生成結果の一致を `cargo test` のたびに確認する。仕様と実装の詳細は
 [`launcher.md`](./launcher.md) の「クイック起動」節を参照。
 
+#### `[advanced]`
+
+設定 › 詳細 (Advanced) で切り替える任意機能。どちらもここに保存される。
+
+| キー | 既定 | 意味 |
+|------|------|------|
+| `autorun_enabled` | `false` | 起動時に `autorun.toml` のタスクを一度だけ実行する |
+| `quickmenu_enabled` | `true` | QuickMain の分類メニュー。オフにするとグローバルホットキーを解放し、メニューを開けなくする (エディターは使用できる) |
+
 ---
 
 ## 3. ロード戦略 (4 層 override)

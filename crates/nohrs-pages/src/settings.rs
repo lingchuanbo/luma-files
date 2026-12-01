@@ -4194,7 +4194,50 @@ impl SettingsPage {
         stacked: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let groups = self.groups(section, cx);
+        let mut groups = self.groups(section, cx);
+        // The two optional features read better side by side: QuickMain on the
+        // left, the start-up tasks on the right. A narrow window keeps the
+        // single column, since two half-width columns squeeze the task list.
+        let body = if !stacked && section == SettingsSection::Advanced && groups.len() > 1 {
+            let right = groups.split_off(1);
+            let left = groups;
+            div()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(22.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(22.0))
+                        .children(
+                            left.into_iter()
+                                .map(|group| self.render_group(group, stacked, cx)),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(22.0))
+                        .children(
+                            right
+                                .into_iter()
+                                .map(|group| self.render_group(group, stacked, cx)),
+                        ),
+                )
+        } else {
+            div().flex().flex_col().gap(px(22.0)).children(
+                groups
+                    .into_iter()
+                    .map(|group| self.render_group(group, stacked, cx)),
+            )
+        };
         div()
             .flex()
             .flex_col()
@@ -4239,11 +4282,7 @@ impl SettingsPage {
             .when(section == SettingsSection::Index, |this| {
                 this.child(self.index.tabs(cx))
             })
-            .children(
-                groups
-                    .into_iter()
-                    .map(|group| self.render_group(group, stacked, cx)),
-            )
+            .child(body)
     }
 
     // Every row whose name, explanation or section matches `query`, under its

@@ -87,6 +87,9 @@ struct Registration {
 #[derive(Default)]
 struct Installed {
     registrations: Vec<Registration>,
+    /// Whether the feature is switched on: off means no chord is held and the
+    /// menu cannot be summoned, while the editor keeps working.
+    enabled: bool,
 }
 
 impl Global for Installed {}
@@ -130,10 +133,13 @@ fn watch_failures(cx: &mut App) {
 /// Never fatal: a chord the OS will not give up, or a menu file that could not
 /// be read, leaves the program running — the menu is simply not summoned by the
 /// chord until it is fixed.
-pub fn start(cx: &mut App) {
+pub fn start(cx: &mut App, enabled: bool) {
     let file = nohrs_core::config::paths::quick_main_file();
     cx.set_global(ConfigurationFile(file.clone()));
-    cx.set_global(Installed::default());
+    cx.set_global(Installed {
+        registrations: Vec::new(),
+        enabled,
+    });
     cx.set_global(CachedVariables(VariableContext::current()));
     watch_failures(cx);
 
@@ -203,7 +209,11 @@ pub(crate) fn desired_hotkeys(
 /// refusal is reported rather than hidden. Does nothing until [`start`] has run,
 /// so an editor opened on its own never grabs a system-wide key.
 pub(crate) fn sync_hotkeys(cx: &mut App, config: &QuickMainConfig) -> Vec<String> {
-    if cx.try_global::<Installed>().is_none() {
+    let Some(installed) = cx.try_global::<Installed>() else {
+        return Vec::new();
+    };
+    if !installed.enabled {
+        clear_hotkeys(cx);
         return Vec::new();
     }
     let (desired, mut problems) = desired_hotkeys(config);
@@ -243,6 +253,47 @@ pub(crate) fn sync_hotkeys(cx: &mut App, config: &QuickMainConfig) -> Vec<String
     problems
 }
 
+/// Gives every held chord back, for a feature switch being turned off.
+fn clear_hotkeys(cx: &mut App) {
+    let Some(installed) = cx.try_global::<Installed>() else {
+        return;
+    };
+    let ids: Vec<hotkey::HotkeyId> = installed
+        .registrations
+        .iter()
+        .map(|registration| registration.id)
+        .collect();
+    for id in ids {
+        if let Err(error) = hotkey::remove(cx, id) {
+            tracing::warn!("could not take back a quick menu chord: {error:#}");
+        }
+    }
+    cx.global_mut::<Installed>().registrations.clear();
+}
+
+/// Turns the feature on or off at runtime, from the settings switch.
+///
+/// Off releases every global chord, so the keys go back to whatever else wanted
+/// them, and the menu stops being summonable; on re-reads the menu file and
+/// registers the chords it names. The editor is unaffected either way.
+pub fn set_enabled(cx: &mut App, enabled: bool) {
+    if cx.try_global::<Installed>().is_none() {
+        return;
+    }
+    cx.global_mut::<Installed>().enabled = enabled;
+    if !enabled {
+        clear_hotkeys(cx);
+        tracing::info!("quick menu switched off");
+        return;
+    }
+    let file = configuration_file(cx);
+    let loaded = load_menu(cx, &file);
+    for problem in sync_hotkeys(cx, &loaded.config) {
+        tracing::warn!("quick menu hotkey: {problem}");
+    }
+    tracing::info!("quick menu switched on");
+}
+
 /// Opens the menu at its root, or closes it when it is already open.
 pub fn toggle(cx: &mut App) {
     toggle_at(cx, Vec::new());
@@ -257,6 +308,12 @@ pub fn toggle(cx: &mut App) {
 /// last read, so pressing the hotkey twice does no disk work the second time
 /// while a hand edit still takes effect on the next press.
 pub fn toggle_at(cx: &mut App, trail: Vec<usize>) {
+    if !cx
+        .try_global::<Installed>()
+        .is_some_and(|installed| installed.enabled)
+    {
+        return;
+    }
     let file = configuration_file(cx);
     let loaded = load_menu(cx, &file);
     report(&loaded.notices);
@@ -476,6 +533,23 @@ mod tests {
         cx.update(|cx| {
             cx.set_global(CachedVariables(resolved.clone()));
             assert_eq!(base_variables(cx), resolved);
+        });
+    }
+
+    /// A switched-off feature holds no chords, and asks the OS for none.
+    #[gpui::test]
+    fn a_switched_off_menu_holds_no_chords(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Installed {
+                registrations: Vec::new(),
+                enabled: false,
+            });
+            let problems = sync_hotkeys(cx, &QuickMainConfig::default());
+            assert!(problems.is_empty(), "{problems:?}");
+            assert!(
+                cx.global::<Installed>().registrations.is_empty(),
+                "no chord should be registered while the switch is off"
+            );
         });
     }
 

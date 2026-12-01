@@ -174,6 +174,10 @@ expression: parsed
             order_folders: [],
             order_background: [],
         },
+        advanced: Advanced {
+            autorun_enabled: false,
+            quickmenu_enabled: true,
+        },
     },
     [
         Diagnostic {

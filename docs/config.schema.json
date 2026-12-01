@@ -1,5 +1,21 @@
 {
   "$defs": {
+    "Advanced": {
+      "description": "Advanced, opt-in settings: features a user turns on deliberately, each\nbehind its own switch (docs/LumaFiles-自动启动任务方案.md). The list is\nmeant to grow; a new feature adds one field here and one row in the\nsettings page, without disturbing the others.",
+      "properties": {
+        "autorun_enabled": {
+          "default": false,
+          "description": "Runs the tasks listed in `autorun.toml` once, after the window that\nopens it is ready. Off by default: an opt-in feature stays inert\nuntil the user turns it on, even if the file already has tasks in it.",
+          "type": "boolean"
+        },
+        "quickmenu_enabled": {
+          "default": true,
+          "description": "Whether the QuickMain category menu is active: its hotkeys are registered\nand the menu can be summoned. On by default, because the menu is a\nheadline feature rather than an opt-in extra; the switch exists so it can\nbe paused and its global chords given back to other programs.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "Archive": {
       "description": "Settings for unpacking archives (\"瑙ｅ帇鍒板悓鍚嶆枃浠跺す\").",
       "properties": {
@@ -1237,6 +1253,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "The fully merged, validated configuration.\n\nModels the P1 surface (`theme` / `ui`) plus the P2 sections: `[indexing]`,\n`[search]`, `[launcher]`, and `[diagnostics]`. `[keybindings]` and\n`[plugins]` are reserved here as forward-compatible drafts 鈥?their types are\ndefined and parsed leniently so files can adopt them now, but the values do\nnot drive behaviour yet (keybindings land in P3, plugins in P4; see\n`docs/config.md` 搂2/搂5).\n\nOnly `theme`, `ui`, and `diagnostics` are consumed at runtime today. The\nremaining sections (`keybindings`, `plugins`, `indexing`, `search`,\n`launcher`) are accepted and validated now so files and editor completion can\nadopt them, but editing them has no effect until the matching subsystem is\nwired in a later phase 鈥?see the per-section notes and `docs/config.md` 搂5.\n\nEvery field is `#[serde(default)]`: the loader starts from\n[`Config::default`] and overlays only the keys present in the file, so a\nmissing section is filled with its default rather than rejected. The\ngenerated schema therefore has no `required` properties, matching the\nloader (an empty `config.toml` is valid).",
   "properties": {
+    "advanced": {
+      "$ref": "#/$defs/Advanced",
+      "default": {
+        "autorun_enabled": false,
+        "quickmenu_enabled": true
+      },
+      "description": "Advanced, opt-in features; each one behind its own switch\n(docs/LumaFiles-自动启动任务方案.md)."
+    },
     "archive": {
       "$ref": "#/$defs/Archive",
       "default": {

@@ -1369,13 +1369,27 @@ impl SearchBackend {
 /// behind its own switch (docs/LumaFiles-自动启动任务方案.md). The list is
 /// meant to grow; a new feature adds one field here and one row in the
 /// settings page, without disturbing the others.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Advanced {
     /// Runs the tasks listed in `autorun.toml` once, after the window that
     /// opens it is ready. Off by default: an opt-in feature stays inert
     /// until the user turns it on, even if the file already has tasks in it.
     pub autorun_enabled: bool,
+    /// Whether the QuickMain category menu is active: its hotkeys are registered
+    /// and the menu can be summoned. On by default, because the menu is a
+    /// headline feature rather than an opt-in extra; the switch exists so it can
+    /// be paused and its global chords given back to other programs.
+    pub quickmenu_enabled: bool,
+}
+
+impl Default for Advanced {
+    fn default() -> Self {
+        Self {
+            autorun_enabled: false,
+            quickmenu_enabled: true,
+        }
+    }
 }
 
 /// Launcher window settings.
@@ -1770,6 +1784,15 @@ impl Config {
             }
         }
 
+        if let Some(value) = table.get("advanced") {
+            match value.as_table() {
+                Some(settings) => {
+                    read_advanced(settings, &mut config.advanced, &mut diagnostics);
+                }
+                None => diagnostics.push(Diagnostic::warn("[advanced] is not a table; ignoring")),
+            }
+        }
+
         warn_unknown_keys(
             table,
             &[
@@ -1791,6 +1814,7 @@ impl Config {
                 "archive",
                 "organize",
                 "context_menu",
+                "advanced",
             ],
             "",
             &mut diagnostics,
@@ -1976,6 +2000,12 @@ impl Config {
              order_files = []\n\
              order_folders = []\n\
              order_background = []\n\
+             \n\
+             # Optional features, switched in Settings › Advanced.\n\
+             [advanced]\n\
+             autorun_enabled = false   # run autorun.toml once after the window is ready\n\
+             quickmenu_enabled = true  # the QuickMain category menu and its global hotkeys\n\
+             \n\
              \n\
              # Draft sections; defaults are built-in, so these stay empty until\n\
              # keybindings (P3) and plugins (P4) are wired up.\n\
@@ -3276,6 +3306,28 @@ fn read_context_menu(
 
 /// Reads `[space_map]`: how the treemap colours its tiles, and the colours by
 /// size.
+/// Reads `[advanced]`, the opt-in feature switches.
+fn read_advanced(table: &toml::Table, advanced: &mut Advanced, diagnostics: &mut Vec<Diagnostic>) {
+    let mut read_bool = |key: &str, slot: &mut bool| {
+        if let Some(value) = table.get(key) {
+            match value.as_bool() {
+                Some(flag) => *slot = flag,
+                None => diagnostics.push(Diagnostic::warn(format!(
+                    "invalid advanced.{key} {value}; using {slot}"
+                ))),
+            }
+        }
+    };
+    read_bool("autorun_enabled", &mut advanced.autorun_enabled);
+    read_bool("quickmenu_enabled", &mut advanced.quickmenu_enabled);
+    warn_unknown_keys(
+        table,
+        &["autorun_enabled", "quickmenu_enabled"],
+        "advanced.",
+        diagnostics,
+    );
+}
+
 fn read_space_map(table: &toml::Table, map: &mut SpaceMap, diagnostics: &mut Vec<Diagnostic>) {
     if let Some(value) = table.get("color") {
         match value.as_str().and_then(SpaceMapColor::parse) {
@@ -4294,6 +4346,31 @@ mod tests {
         "#;
         let parsed = Config::from_toml_str(toml);
         insta::assert_debug_snapshot!(parsed);
+    }
+
+    #[test]
+    fn advanced_section_reads_its_switches() {
+        // The switch the settings page toggles is written into `[advanced]`; the
+        // loader has to read that section back, or flipping it appears to do
+        // nothing.
+        let toml = "[advanced]\nautorun_enabled = true\nquickmenu_enabled = false\n";
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(config.advanced.autorun_enabled);
+        assert!(!config.advanced.quickmenu_enabled);
+
+        // Defaults: the start-up tasks are opt-in, the menu is on.
+        assert_eq!(
+            Advanced::default(),
+            Advanced {
+                autorun_enabled: false,
+                quickmenu_enabled: true,
+            }
+        );
+        // The template ships those same defaults, so a fresh file round-trips.
+        let (fresh, diagnostics) = Config::from_toml_str(&Config::default_toml_template());
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(fresh.advanced, Advanced::default());
     }
 
     #[test]

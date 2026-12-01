@@ -208,13 +208,14 @@ impl NohrsApp {
                     snapshot: quick_menu_selection,
                 },
             );
-            nohrs_quickmain::start(app);
+            nohrs_quickmain::start(app, config.advanced.quickmenu_enabled);
             // The settings page reaches QuickMain through this hook, since
             // `nohrs-pages` may not depend on the crate the editor lives in.
             nohrs_pages::quick_main::set_hooks(
                 app,
                 nohrs_pages::quick_main::QuickMainHooks {
                     open_editor: open_quick_main_editor,
+                    set_enabled: quick_main_set_enabled,
                 },
             );
 
@@ -483,6 +484,11 @@ fn open_quick_main_editor(cx: &mut App) -> Result<(), String> {
     nohrs_quickmain::window::open_editor(cx)
         .map(|_handle| ())
         .map_err(|error| format!("{error:#}"))
+}
+
+/// Applies the Advanced switch to the running menu (chords and all).
+fn quick_main_set_enabled(cx: &mut App, enabled: bool) {
+    nohrs_quickmain::set_enabled(cx, enabled);
 }
 
 /// Answers the `ToggleQuickLaunch` action, which is how the tray menu and (from

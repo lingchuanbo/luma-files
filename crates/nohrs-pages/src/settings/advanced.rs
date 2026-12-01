@@ -158,7 +158,7 @@ pub(crate) struct Section {
 /// The rows of the "Avançado" section.
 pub(crate) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec<Group> {
     let mut groups = vec![
-        Group::titled(t!("Menu QuickMain"), quick_main_rows(cx)),
+        Group::titled(t!("Menu QuickMain"), quick_main_rows(page, cx)),
         Group::titled(t!("Tarefas de inicialização"), switch_rows(page, cx)),
     ];
     match &page.advanced.load {
@@ -214,9 +214,21 @@ pub(crate) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
 /// finds the category menu and the start-up tasks in the same place; QuickMain's
 /// editor is its own window, opened through the hook the binary installs
 /// (`crate::quick_main`).
-fn quick_main_rows(cx: &mut Context<SettingsPage>) -> Vec<Row> {
+fn quick_main_rows(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec<Row> {
     let path = config::paths::quick_main_file();
+    let enabled = page.config.advanced.quickmenu_enabled;
     vec![
+        Row::hint(
+            t!("Menu QuickMain ativo"),
+            t!("Desliga os atalhos globais do menu e a própria janela; o editor continua disponível."),
+            page.switch(
+                "advanced-quickmain-enabled",
+                enabled,
+                ("advanced", "quickmenu_enabled"),
+                cx,
+            ),
+        )
+        .reset(("advanced", "quickmenu_enabled"), !enabled, "true"),
         Row::hint(
             t!("Menu de atalhos"),
             t!("Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria."),

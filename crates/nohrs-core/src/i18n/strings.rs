@@ -905,6 +905,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Undone: {action}",
         "Deshecho: {action}",
     ),
+    (
+        "Desliga os atalhos globais do menu e a própria janela; o editor continua disponível.",
+        "Turns off the menu's global hotkeys and the menu window itself; the editor stays available.",
+        "Desactiva los atajos globales del menú y la propia ventana; el editor sigue disponible.",
+    ),
     ("Desligada", "Off", "Desactivada"),
     ("Desligado", "Off", "Desactivado"),
     ("Desmarcar tudo", "Deselect all", "Deseleccionar todo"),
@@ -1543,6 +1548,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Mide crear, listar y copiar archivos y calcular un hash, en una carpeta temporal que se borra al final.",
     ),
     ("Menu QuickMain", "QuickMain menu", "Menú QuickMain"),
+    (
+        "Menu QuickMain ativo",
+        "QuickMain menu enabled",
+        "Menú QuickMain activo",
+    ),
     ("Menu da aba", "Tab menu", "Menú de la pestaña"),
     ("Menu das colunas", "Columns menu", "Menú de columnas"),
     ("Menu de atalhos", "Shortcut menu", "Menú de atajos"),

@@ -3013,6 +3013,17 @@
     "ru": "Отменено: {action}",
     "zh": "已撤销：{action}"
   },
+  "Desliga os atalhos globais do menu e a própria janela; o editor continua disponível.": {
+    "de": "Schaltet die globalen Tastenkürzel des Menüs und das Menüfenster selbst ab; der Editor bleibt verfügbar.",
+    "en": "Turns off the menu's global hotkeys and the menu window itself; the editor stays available.",
+    "es": "Desactiva los atajos globales del menú y la propia ventana; el editor sigue disponible.",
+    "fr": "Désactive les raccourcis globaux du menu et la fenêtre elle-même ; l'éditeur reste disponible.",
+    "it": "Disattiva le scorciatoie globali del menu e la finestra stessa; l'editor resta disponibile.",
+    "ja": "メニューのグローバルホットキーとメニューウィンドウ自体を無効にします。エディターは引き続き利用できます。",
+    "pt": "Desliga os atalhos globais do menu e a própria janela; o editor continua disponível.",
+    "ru": "Отключает глобальные сочетания клавиш меню и само окно меню; редактор остаётся доступен.",
+    "zh": "关闭菜单的全局热键和菜单窗口本身;编辑器仍然可用。"
+  },
   "Desligada": {
     "de": "Aus",
     "en": "Off",
@@ -5322,6 +5333,17 @@
     "pt": "Menu QuickMain",
     "ru": "Меню QuickMain",
     "zh": "QuickMain 菜单"
+  },
+  "Menu QuickMain ativo": {
+    "de": "QuickMain-Menü aktiv",
+    "en": "QuickMain menu enabled",
+    "es": "Menú QuickMain activo",
+    "fr": "Menu QuickMain actif",
+    "it": "Menu QuickMain attivo",
+    "ja": "QuickMain メニューを有効にする",
+    "pt": "Menu QuickMain ativo",
+    "ru": "Меню QuickMain включено",
+    "zh": "启用 QuickMain 菜单"
   },
   "Menu da aba": {
     "de": "Tab-Menü",
