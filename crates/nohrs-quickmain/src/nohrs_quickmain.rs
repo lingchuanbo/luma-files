@@ -29,7 +29,7 @@ use gpui::{App, AsyncApp, Global};
 
 use crate::config::QuickMainConfig;
 use crate::placeholders::SelectionContext;
-use crate::variables::{EnvironmentOverlay, VariableContext};
+use crate::variables::VariableContext;
 use crate::view::Notice;
 
 pub use view::QuickMainView;
@@ -294,9 +294,6 @@ pub(crate) struct LoadedMenu {
 /// A file's identifying stamp: length and modification time.
 type FileStamp = (u64, Option<std::time::SystemTime>);
 
-/// A stamp tied to the path it was taken from.
-type StampKey = (PathBuf, Option<FileStamp>);
-
 /// The last menu read, keyed by its file's size and modification time.
 #[derive(Default)]
 struct MenuCache {
@@ -380,22 +377,14 @@ struct CachedVariables(VariableContext);
 
 impl Global for CachedVariables {}
 
-/// The start-up list's `set_env` declarations, cached by file stamp.
-#[derive(Default)]
-struct AutorunEnvironment {
-    stamp: Option<StampKey>,
-    overlay: Option<Arc<EnvironmentOverlay>>,
-}
-
-impl Global for AutorunEnvironment {}
-
 /// The variable context the menu resolves against.
 ///
-/// The start-up tasks' declarations are layered on top, so a menu entry can use
-/// `%PYTHON%` — or a bare `python` — even when those tasks are switched off,
-/// have not run yet, or were written for exactly this purpose.
-pub(crate) fn variables(cx: &mut App) -> VariableContext {
-    base_variables(cx).with_environment((*environment_overlay(cx)).clone())
+/// The start-up tasks' declarations are layered on top (shared with the quick
+/// launch), so a menu entry can use `%PYTHON%` — or a bare `python` — even when
+/// those tasks are switched off, have not run yet, or were written for exactly
+/// this purpose.
+pub(crate) fn variables(cx: &App) -> VariableContext {
+    base_variables(cx).with_environment(nohrs_core::config::environment::startup().as_ref().clone())
 }
 
 /// The paths half of the variable context, from the cache when it has one.
@@ -403,76 +392,6 @@ fn base_variables(cx: &App) -> VariableContext {
     cx.try_global::<CachedVariables>()
         .map(|cached| cached.0.clone())
         .unwrap_or_else(VariableContext::current)
-}
-
-/// The start-up list's declarations, read only when `autorun.toml` changed.
-fn environment_overlay(cx: &mut App) -> Arc<EnvironmentOverlay> {
-    let path = nohrs_core::config::paths::autorun_file();
-    let stamp = file_stamp(&path);
-    let key = (path, stamp);
-    if let Some(cache) = cx.try_global::<AutorunEnvironment>()
-        && cache.stamp.as_ref() == Some(&key)
-        && let Some(overlay) = cache.overlay.clone()
-    {
-        return overlay;
-    }
-    let overlay = Arc::new(read_environment(&key.0));
-    cx.set_global(AutorunEnvironment {
-        stamp: Some(key),
-        overlay: Some(overlay.clone()),
-    });
-    overlay
-}
-
-/// Reads `autorun.toml` and collects its enabled `set_env` tasks.
-///
-/// Synchronous on purpose, like the menu file beside it: the read happens once
-/// per edit of a small file, and the stamp check above skips it otherwise.
-#[allow(clippy::disallowed_methods)]
-fn read_environment(path: &std::path::Path) -> EnvironmentOverlay {
-    match std::fs::read_to_string(path) {
-        Ok(text) => autorun_environment(&text),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => EnvironmentOverlay::default(),
-        Err(error) => {
-            tracing::debug!(
-                "could not read {} for its variables: {error}",
-                path.display()
-            );
-            EnvironmentOverlay::default()
-        }
-    }
-}
-
-/// The variables `text` declares, expanded in the order the tasks would apply.
-///
-/// A task's value may name a variable an earlier task set (`PATH = C:\Python;%PATH%`),
-/// which is exactly what the sequential `set_var` the start-up runner performs
-/// would produce.
-#[must_use]
-fn autorun_environment(text: &str) -> EnvironmentOverlay {
-    use nohrs_core::config::autorun::{self, TaskKind};
-
-    let Ok(parsed) = autorun::parse(text) else {
-        return EnvironmentOverlay::default();
-    };
-    // The file's own pause switch: off means the tasks never run, so QuickMain
-    // must not use what they would have set either.
-    if !parsed.enabled {
-        return EnvironmentOverlay::default();
-    }
-    let base = VariableContext::current();
-    let mut overlay = EnvironmentOverlay::default();
-    for task in parsed.tasks {
-        if !task.enabled {
-            continue;
-        }
-        if let TaskKind::SetEnv { key, value } = task.kind {
-            let context = base.clone().with_environment(overlay.clone());
-            let expanded = crate::variables::expand(&value, &context).text;
-            overlay.insert(key, expanded);
-        }
-    }
-    overlay
 }
 
 /// Logs every notice the file produced, once.
@@ -552,65 +471,12 @@ mod tests {
             program_dir: PathBuf::from("C:\\cached"),
             config_dir: PathBuf::from("C:\\config"),
             portable_root: None,
-            environment: EnvironmentOverlay::default(),
+            environment: crate::variables::EnvironmentOverlay::default(),
         };
         cx.update(|cx| {
             cx.set_global(CachedVariables(resolved.clone()));
             assert_eq!(base_variables(cx), resolved);
         });
-    }
-
-    #[test]
-    fn the_start_up_tasks_declare_the_environment() {
-        let overlay = autorun_environment(
-            r#"
-[autorun]
-enabled = true
-
-[[task]]
-id = "python-path"
-kind = "set_env"
-key = "PATH"
-value = "C:\\Python312;%PATH%"
-
-[[task]]
-id = "python"
-kind = "set_env"
-key = "PYTHON"
-value = "C:\\Python312\\python.exe"
-
-[[task]]
-id = "off"
-enabled = false
-kind = "set_env"
-key = "SKIPPED"
-value = "x"
-"#,
-        );
-        let path = overlay.get("PATH").expect("PATH is declared");
-        assert!(path.starts_with("C:\\Python312;"), "{path}");
-        assert!(
-            path.len() > "C:\\Python312;".len(),
-            "the inherited PATH is kept after the new folder: {path}"
-        );
-        assert_eq!(
-            overlay.get("python"),
-            Some("C:\\Python312\\python.exe"),
-            "lookups ignore case"
-        );
-        assert_eq!(
-            overlay.get("SKIPPED"),
-            None,
-            "a paused task declares nothing"
-        );
-    }
-
-    #[test]
-    fn a_paused_start_up_list_declares_nothing() {
-        let overlay = autorun_environment(
-            "[autorun]\nenabled = false\n\n[[task]]\nid = \"x\"\nkind = \"set_env\"\nkey = \"A\"\nvalue = \"b\"\n",
-        );
-        assert!(overlay.is_empty());
     }
 
     /// An editor opened on its own — as the tests do — must not grab a

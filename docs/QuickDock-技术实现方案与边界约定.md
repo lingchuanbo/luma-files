@@ -249,14 +249,20 @@ pub fn migrate(config: QuickLaunchConfig) -> QuickLaunchConfig;  // 目前只有
 
 ```rust
 pub fn expand(raw: &str, context: &ExpandContext) -> Result<PathBuf, ExpandError>;
-pub struct ExpandContext { pub portable_root: Option<PathBuf>, pub program_dir: PathBuf, pub config_dir: PathBuf }
+pub struct ExpandContext {
+    pub portable_root: Option<PathBuf>,
+    pub program_dir: PathBuf,
+    pub config_dir: PathBuf,
+    pub environment: EnvironmentOverlay, // 启动任务的 set_env 声明
+}
 ```
 - 支持的变量：`%NAME%`（环境变量，大小写不敏感）、`%LumaFiles%`（程序所在目录，等价于 `{luma}`，优先于同名环境变量）、`{portable}`、`{luma}`（程序所在目录）、`{config}`。
+- **启动任务变量**：`autorun.toml` 里启用的 `set_env` 任务会先于系统环境变量被查询（`nohrs_core::config::environment`，与 QuickMain 共用一份缓存）。同名时以声明为准；`PATH` 上的声明同样影响 `command` 条目的解释器解析，声明变量也会传给 `command` 的子进程。
 - 变量未定义时返回 `Err(Undefined(name))`；非便携模式下用到 `{portable}` 时返回 `Err(NotPortable)`。**禁止**保留未展开的字符串继续去启动。
 - 只展开一层，不递归。
 - `args` 不是路径，按原文交给 Shell，不展开（`%03d` 这类字面量不能被当成变量）。
 - 相对路径按 `{luma}` 解析。
-- `ExpandContext` 由调用方从 `nohrs_core::config::paths` 构造，services 自己不读全局状态，方便测试。
+- `ExpandContext` 由调用方从 `nohrs_core::config::paths` 构造，services 自己不读全局状态，方便测试；`ExpandContext::current()` 会填入启动任务声明的变量。
 - 配置里存用户写的原始字符串。界面拖入时，如果路径在便携根目录下，自动改写成 `{portable}\…`。
 
 ---

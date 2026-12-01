@@ -19,6 +19,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use nohrs_core::config::environment::{self, EnvironmentOverlay};
 #[cfg(windows)]
 use nohrs_core::config::quick_launch::command_spec;
 use nohrs_core::config::quick_launch::{Item, OnRunning};
@@ -96,13 +97,21 @@ pub struct ExpandContext {
     pub program_dir: PathBuf,
     /// The active configuration directory (`{config}`).
     pub config_dir: PathBuf,
+    /// The variables the start-up tasks declare (`autorun.toml`'s `set_env`).
+    ///
+    /// A quick-launch item may name one of them (`%PYTHON%\\python.exe`), which
+    /// is what makes a folder the user declared at start-up usable from the
+    /// panel without putting it on the system `PATH`.
+    pub environment: EnvironmentOverlay,
 }
 
 impl ExpandContext {
     /// The context of this process.
     ///
     /// Reads the same paths the rest of the application uses, so a portable
-    /// installation expands `{portable}` to the folder it was started from.
+    /// installation expands `{portable}` to the folder it was started from. The
+    /// start-up declarations are read through the shared cache, so an unchanged
+    /// `autorun.toml` costs a `stat` here.
     pub fn current() -> Self {
         let portable_root = nohrs_core::config::paths::portable_mode_enabled()
             .then(nohrs_core::config::paths::portable_config_dir);
@@ -116,6 +125,7 @@ impl ExpandContext {
             portable_root,
             program_dir,
             config_dir: nohrs_core::config::paths::active_config_dir(),
+            environment: environment::startup().as_ref().clone(),
         }
     }
 }
@@ -152,7 +162,14 @@ pub fn expand(raw: &str, context: &ExpandContext) -> Result<PathBuf, ExpandError
                         match installation_variable(&name, context) {
                             Some(folder) => expanded.push_str(&folder.to_string_lossy()),
                             None => {
-                                let value = environment_variable(&name)
+                                // A start-up task's declaration wins over the
+                                // environment it would have set: the author
+                                // wrote it for this program.
+                                let value = context
+                                    .environment
+                                    .get(&name)
+                                    .map(str::to_string)
+                                    .or_else(|| environment_variable(&name))
                                     .ok_or_else(|| ExpandError::Undefined { name: name.clone() })?;
                                 expanded.push_str(&value);
                             }
@@ -660,7 +677,29 @@ mod tests {
             portable_root: Some(PathBuf::from("P:\\userdata")),
             program_dir: PathBuf::from("C:\\Apps\\Luma"),
             config_dir: PathBuf::from("C:\\Users\\me\\.config\\nohrs"),
+            environment: EnvironmentOverlay::default(),
         }
+    }
+
+    #[test]
+    fn a_start_up_task_variable_expands_in_a_launch_path() {
+        let mut environment = EnvironmentOverlay::default();
+        environment.insert("PYTHON", "C:\\Python312\\python.exe");
+        let context = ExpandContext {
+            environment,
+            ..context()
+        };
+        assert_eq!(
+            expand("%PYTHON%\\x", &context).expect("the declared variable answers"),
+            PathBuf::from("C:\\Python312\\python.exe\\x")
+        );
+        // Still an error when nobody can answer it.
+        assert_eq!(
+            expand("%NOPE%\\x", &context),
+            Err(ExpandError::Undefined {
+                name: "NOPE".to_string()
+            })
+        );
     }
 
     fn item(kind: &str, path: &str) -> Item {

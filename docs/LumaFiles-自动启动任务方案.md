@@ -185,7 +185,7 @@ crates/nohrs-pages/src/settings/
 
 > **界面语言**：这一分区的文字全部走 `t!` / `tf!` 翻译表，跟随主程序设置里的语言（`config.ui.language`，见 `docs/config.md`）；切换语言后随配置热重载立即生效，不额外维护自己的语言设置。QuickMain 菜单编辑器目前是独立窗口、文案为中文，尚未接入同一张翻译表。
 >
-> **和 QuickMain 的关系**：`set_env` 任务声明的变量同时会被 QuickMain 读取，用来解析菜单里填写的程序与变量（例如 `set_env python = …` 之后，QuickMain 里填 `python` 或 `%PYTHON%` 都能解析到），不要求启动任务先跑过一遍；细节见 `docs/QuickMain-设计文档.md` §20。
+> **和 QuickMain、快速启动的关系**：`set_env` 任务声明的变量同时会被 QuickMain 与快速启动读取，用来解析条目里填写的程序与变量（例如 `set_env python = …` 之后，QuickMain 里填 `python` 或 `%PYTHON%`、快速启动的 `command` 条目用 `python` 都能解析到），不要求启动任务先跑过一遍；两处共用 `nohrs_core::config::environment` 的同一份缓存，细节见 `docs/QuickMain-设计文档.md` §20。
 
 核心模型草案：
 

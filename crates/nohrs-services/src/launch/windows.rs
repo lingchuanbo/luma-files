@@ -646,7 +646,11 @@ impl LaunchAction for CommandAction {
         let spec = command_spec(item).map_err(LaunchError::Blocked)?;
         let directory = working_directory(item, &request.expand)?;
         let (program, arguments) = command_line(&spec);
+        let program = resolve_interpreter(&program, &request.expand);
         let mut command = Command::new(&program);
+        // A `set_env` task's declarations reach the script too: the child would
+        // otherwise inherit only what the process already had.
+        command.envs(request.expand.environment.iter());
         for argument in arguments {
             match argument {
                 Arg::Literal(value) => {
@@ -680,6 +684,66 @@ impl LaunchAction for CommandAction {
             }
         }
     }
+}
+
+/// The program a `command` item runs, resolved through the start-up variables.
+///
+/// A command names its interpreter (`python`, `pwsh`), not a path. The start-up
+/// tasks may declare that name as a variable, or put its folder on `PATH`; both
+/// are honoured here — the same rule QuickMain applies to its own programs — so
+/// a Python that is deliberately kept off the system `PATH` still runs. A name
+/// that cannot be found is returned unchanged, and the spawn reports it.
+fn resolve_interpreter(program: &str, context: &ExpandContext) -> String {
+    if program.contains(['\\', '/']) {
+        return program.to_string();
+    }
+    if let Some(value) = context.environment.get(program) {
+        let declared = PathBuf::from(value);
+        if declared.is_file() {
+            return declared.to_string_lossy().into_owned();
+        }
+        if declared.is_dir() {
+            for suffix in ["", ".exe", ".EXE", ".cmd", ".bat"] {
+                let candidate = declared.join(format!("{program}{suffix}"));
+                if candidate.is_file() {
+                    return candidate.to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
+    let path = context
+        .environment
+        .get("PATH")
+        .map(str::to_string)
+        .or_else(|| std::env::var_os("PATH").map(|path| path.to_string_lossy().into_owned()));
+    let Some(path) = path else {
+        return program.to_string();
+    };
+    let pathext = context
+        .environment
+        .get("PATHEXT")
+        .map(str::to_string)
+        .or_else(|| std::env::var_os("PATHEXT").map(|value| value.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".to_string());
+    let suffixes: Vec<String> = if Path::new(program).extension().is_some() {
+        vec![String::new()]
+    } else {
+        pathext
+            .split(';')
+            .map(str::trim)
+            .filter(|suffix| !suffix.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    for directory in std::env::split_paths(&path) {
+        for suffix in &suffixes {
+            let candidate = directory.join(format!("{program}{suffix}"));
+            if candidate.is_file() {
+                return candidate.to_string_lossy().into_owned();
+            }
+        }
+    }
+    program.to_string()
 }
 
 /// The folder a `command` item runs in: its own `cwd`, expanded, or the user's
@@ -1070,9 +1134,52 @@ extern "system" fn enum_window(window: HWND, parameter: LPARAM) -> BOOL {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+// A test builds fixture files in the workspace's target folder; a panic is the
+// failure it wants.
+#[allow(clippy::unwrap_used, clippy::disallowed_methods)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_declared_start_up_variable_names_the_command_interpreter() {
+        // `command` items name their interpreter, so the start-up list is what
+        // can point `python` at an installation kept off the system PATH.
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/quickmain-tests")
+            .join(format!("command-interpreter-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("the scratch directory should be made");
+        let python = directory.join("python.exe");
+        std::fs::write(&python, b"").expect("the probe program should be written");
+
+        let mut environment = nohrs_core::config::environment::EnvironmentOverlay::default();
+        environment.insert("python", python.to_string_lossy().into_owned());
+        let context = ExpandContext {
+            portable_root: None,
+            program_dir: directory.clone(),
+            config_dir: directory.clone(),
+            environment,
+        };
+        assert_eq!(
+            resolve_interpreter("python", &context),
+            python.to_string_lossy()
+        );
+
+        // A declared PATH finds it too, the way Windows spells the suffix.
+        let mut environment = nohrs_core::config::environment::EnvironmentOverlay::default();
+        environment.insert("PATH", directory.to_string_lossy().into_owned());
+        let context = ExpandContext {
+            environment,
+            ..context
+        };
+        let resolved = resolve_interpreter("python", &context);
+        assert_eq!(
+            Path::new(&resolved)
+                .file_name()
+                .map(|name| name.to_string_lossy().eq_ignore_ascii_case("python.exe")),
+            Some(true),
+            "{resolved}"
+        );
+    }
 
     #[test]
     fn the_code_inside_a_win32_hresult_is_the_plain_error() {

@@ -78,9 +78,7 @@ impl SearchService {
     /// watching the indicator costs nothing while nothing is being indexed (the
     /// caller used to poll it every frame, which kept the window repainting at
     /// 60 fps for as long as it was open).
-    pub async fn wait_for_progress(
-        receiver: &mut postage::watch::Receiver<f32>,
-    ) -> Option<f32> {
+    pub async fn wait_for_progress(receiver: &mut postage::watch::Receiver<f32>) -> Option<f32> {
         use postage::stream::Stream as _;
         receiver.recv().await
     }

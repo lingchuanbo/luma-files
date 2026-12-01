@@ -59,58 +59,9 @@ impl VariableContext {
 
 /// The environment variables the start-up tasks declare (`autorun.toml`).
 ///
-/// A `set_env` task in the start-up list sets a variable for the whole run, so a
-/// menu entry may name it (`%PYTHON%`) or even name the program after it
-/// (`python`, resolved against `PYTHON`). QuickMain reads the same file itself
-/// instead of relying on the task list having run already: the file is the
-/// declaration, and using it keeps a menu entry working on a run where the tasks
-/// are switched off or still starting.
-///
-/// Entries keep the order they were declared in (`iter` is the order `set_env`
-/// would have applied them); lookups are case-insensitive, like Windows'.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct EnvironmentOverlay {
-    entries: Vec<(String, String)>,
-}
-
-impl EnvironmentOverlay {
-    /// Replaces the value of `key`, or appends it. Matching is case-insensitive,
-    /// so a later `PATH` task overrides an earlier `Path` one.
-    pub fn insert(&mut self, key: impl Into<String>, value: impl Into<String>) {
-        let key = key.into();
-        let value = value.into();
-        match self
-            .entries
-            .iter_mut()
-            .find(|(existing, _)| existing.eq_ignore_ascii_case(&key))
-        {
-            Some((_, existing)) => *existing = value,
-            None => self.entries.push((key, value)),
-        }
-    }
-
-    /// The value of `name`, matched without regard to case.
-    #[must_use]
-    pub fn get(&self, name: &str) -> Option<&str> {
-        self.entries
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-
-    /// Every entry, in declaration order.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.entries
-            .iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
-    }
-
-    /// Whether anything was declared.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-}
+/// Shared with the quick launch, which resolves its own entries against the
+/// same declarations (`nohrs_core::config::environment`).
+pub use nohrs_core::config::environment::EnvironmentOverlay;
 
 /// What expanding a string produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

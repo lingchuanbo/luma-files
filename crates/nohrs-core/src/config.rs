@@ -13,6 +13,7 @@ use std::time::Duration;
 
 /// The `autorun.toml` model: tasks run once at startup.
 pub mod autorun;
+pub mod environment;
 pub mod loader;
 pub mod paths;
 /// The `quicklaunch.toml` model.
