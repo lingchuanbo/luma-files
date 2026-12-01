@@ -179,9 +179,11 @@ crates/nohrs/src/app.rs
     StartupRunner::execute(...)（后台线程，不阻塞首帧）
 
 crates/nohrs-pages/src/settings/
-└── + autorun.rs             # 设置页「自动启动任务」面板：任务列表可视化编辑、启停开关、
-                              #   执行日志查看、"打开 autorun.toml" 按钮
+└── + advanced.rs            # 设置页「高级」分区:QuickMain 菜单入口 + 「自动启动任务」面板
+                              #   (任务列表可视化编辑、启停开关、"打开 autorun.toml" 按钮)
 ```
+
+> **界面语言**：这一分区的文字全部走 `t!` / `tf!` 翻译表，跟随主程序设置里的语言（`config.ui.language`，见 `docs/config.md`）；切换语言后随配置热重载立即生效，不额外维护自己的语言设置。QuickMain 菜单编辑器目前是独立窗口、文案为中文，尚未接入同一张翻译表。
 
 核心模型草案：
 

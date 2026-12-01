@@ -945,9 +945,7 @@ impl RootView {
 /// of its own to ask. The focused Explorer window is what the user is looking
 /// at; a window that is not in front answers only when no front one can, which
 /// is what keeps a second window from hijacking the menu.
-pub fn quick_menu_selection(
-    cx: &App,
-) -> Option<(std::path::PathBuf, Vec<std::path::PathBuf>)> {
+pub fn quick_menu_selection(cx: &App) -> Option<(std::path::PathBuf, Vec<std::path::PathBuf>)> {
     let front = cx.active_window().map(|window| window.window_id());
     let mut fallback = None;
     for handle in cx.windows() {

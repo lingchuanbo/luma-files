@@ -669,7 +669,7 @@ M2(可视化编辑器)、M3 剩余边界(M2 需要复用的实时预览与测试
 
 ### 17.1 入口与布局
 
-- 入口:菜单面板底部的「编辑菜单」按钮(打开编辑器后面板自动关闭);也留了 `window::open_editor` 供后续设置页/托盘引用。
+- 入口:菜单面板底部的「编辑菜单」按钮(打开编辑器后面板自动关闭);设置页 **高级 › QuickMain 菜单** 也有「编辑菜单」与「打开 quickmain.toml」两个入口(`nohrs-pages` 通过 binary 安装的 `QuickMainHooks` 回调打开编辑器,不反向依赖本 crate)。
 - 窗口:独立窗口,980×620 起,可调整大小,窗口类名 `LumaFiles_QuickMainEditor_WinClass`。
 - 窗口根视图必须是 `gpui_component::Root`(`gpui_component::Root::new(editor, …)`):编辑器里的 `Input` 会在绘制/聚焦时按类型查找它,缺了会在 `Root::read` 里 panic 并让整个进程退出(已在 `c80238c` 修复并加了回归测试)。
 - 三栏(§11.1):左侧整棵菜单树;中间是当前分类的直属子项(排序与删除);右侧是选中节点的属性表单。

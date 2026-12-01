@@ -110,7 +110,6 @@ impl Default for Config {
             organize: Organize::default(),
             context_menu: ContextMenu::default(),
             advanced: Advanced::default(),
-
         }
     }
 }

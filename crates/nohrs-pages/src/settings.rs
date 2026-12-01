@@ -1368,9 +1368,67 @@ impl SettingsPage {
             cx.notify();
             return;
         }
-        if let Err(error) = std::process::Command::new("explorer.exe").arg(&path).spawn() {
+        if let Err(error) = std::process::Command::new("explorer.exe")
+            .arg(&path)
+            .spawn()
+        {
             self.status = Some((
-                tf!("Não foi possível abrir {path}: {error}", path = path.display(), error = error),
+                tf!(
+                    "Não foi possível abrir {path}: {error}",
+                    path = path.display(),
+                    error = error
+                ),
+                true,
+            ));
+            cx.notify();
+        }
+    }
+
+    /// Opens QuickMain's menu editor through the hook the binary installs
+    /// (`crate::quick_main`).
+    fn open_quick_main_editor(&mut self, cx: &mut Context<Self>) {
+        match crate::quick_main::open_editor(cx) {
+            Ok(()) => self.status = Some((t!("Editor do QuickMain aberto.").to_string(), false)),
+            Err(error) => {
+                self.status = Some((
+                    tf!(
+                        "Não foi possível abrir o editor do QuickMain: {error}",
+                        error = error
+                    ),
+                    true,
+                ));
+            }
+        }
+        cx.notify();
+    }
+
+    /// Opens `quickmain.toml` in whatever edits `.toml`, when it exists.
+    ///
+    /// Unlike `config.toml` and `autorun.toml`, this file is written by the
+    /// QuickMain menu itself on first summon (its starter entries), so the
+    /// settings page only opens it rather than creating it: creating it here
+    /// would mean duplicating that starter menu.
+    fn open_quick_main_file(&mut self, cx: &mut Context<Self>) {
+        let path = config::paths::quick_main_file();
+        if !path.exists() {
+            self.status = Some((
+                t!("O arquivo quickmain.toml ainda não existe; abra o menu uma vez para criá-lo.")
+                    .to_string(),
+                true,
+            ));
+            cx.notify();
+            return;
+        }
+        if let Err(error) = std::process::Command::new("explorer.exe")
+            .arg(&path)
+            .spawn()
+        {
+            self.status = Some((
+                tf!(
+                    "Não foi possível abrir {path}: {error}",
+                    path = path.display(),
+                    error = error
+                ),
                 true,
             ));
             cx.notify();

@@ -159,9 +159,7 @@ impl Warning {
     /// One line suitable for a log or a status message.
     pub fn message(&self) -> String {
         match self {
-            Self::SchemaVersionZero => {
-                "schema_version is 0 or missing; treated as 1".to_string()
-            }
+            Self::SchemaVersionZero => "schema_version is 0 or missing; treated as 1".to_string(),
             Self::TooManyTasks { found } => {
                 format!("{found} tasks found; only the first {MAX_TASKS} run")
             }
@@ -427,7 +425,11 @@ pub fn to_toml(enabled: bool, tasks: &[Task]) -> Result<String, AutorunError> {
     );
     document.insert("autorun".to_string(), toml::Value::Table(autorun_section));
     if !tasks.is_empty() {
-        let values = tasks.iter().map(task_table).map(toml::Value::Table).collect();
+        let values = tasks
+            .iter()
+            .map(task_table)
+            .map(toml::Value::Table)
+            .collect();
         document.insert("task".to_string(), toml::Value::Array(values));
     }
 
@@ -816,12 +818,9 @@ mod tests {
         let parsed = parse(text).unwrap();
         assert_eq!(parsed.tasks.len(), 1);
         assert_eq!(parsed.tasks[0].id, "fine");
-        assert!(
-            parsed
-                .warnings
-                .iter()
-                .any(|warning| matches!(warning, Warning::InvalidTask { id: Some(id), .. } if id == "broken"))
-        );
+        assert!(parsed.warnings.iter().any(
+            |warning| matches!(warning, Warning::InvalidTask { id: Some(id), .. } if id == "broken")
+        ));
     }
 
     #[test]

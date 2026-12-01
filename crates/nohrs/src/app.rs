@@ -209,6 +209,14 @@ impl NohrsApp {
                 },
             );
             nohrs_quickmain::start(app);
+            // The settings page reaches QuickMain through this hook, since
+            // `nohrs-pages` may not depend on the crate the editor lives in.
+            nohrs_pages::quick_main::set_hooks(
+                app,
+                nohrs_pages::quick_main::QuickMainHooks {
+                    open_editor: open_quick_main_editor,
+                },
+            );
 
             if launcher_only {
                 // Resident mode: nohrs is a background process whose only job is
@@ -465,6 +473,16 @@ fn quick_menu_selection(cx: &App) -> Option<nohrs_quickmain::placeholders::Selec
             selected,
         }
     })
+}
+
+/// Opens the QuickMain menu editor for the settings page.
+///
+/// The editor lives in `nohrs-quickmain`, which `nohrs-pages` may not depend on,
+/// so the settings page calls this through the hook installed above.
+fn open_quick_main_editor(cx: &mut App) -> Result<(), String> {
+    nohrs_quickmain::window::open_editor(cx)
+        .map(|_handle| ())
+        .map_err(|error| format!("{error:#}"))
 }
 
 /// Answers the `ToggleQuickLaunch` action, which is how the tray menu and (from

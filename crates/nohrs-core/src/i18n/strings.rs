@@ -35,6 +35,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("*.pdf; *.docx", "*.pdf; *.docx", "*.pdf; *.docx"),
     ("*.tmp; *~", "*.tmp; *~", "*.tmp; *~"),
+    ("+ Nova tarefa", "+ New task", "+ Nueva tarea"),
     (
         "@ para a inicialização rápida",
         "@ for quick launch",
@@ -71,6 +72,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La fila con Nombre, Tipo, Tamaño y Modificado permanece arriba mientras la lista se desplaza.",
     ),
     (
+        "A lista de tarefas ainda não carregou; tente novamente.",
+        "The task list has not loaded yet; try again.",
+        "La lista de tareas aún no se ha cargado; inténtalo de nuevo.",
+    ),
+    (
         "A lista fica num cartão de cantos arredondados, com uma borda da cor da janela em volta, como no Zen.",
         "The listing sits on a card with rounded corners and a window-coloured border around it, as in Zen.",
         "La lista queda en una tarjeta de esquinas redondeadas, con un borde del color de la ventana alrededor, como en Zen.",
@@ -84,6 +90,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
         "The shelf keeps paths, not copies: the files stay where they are.",
         "La estante guarda rutas, no copias: los archivos siguen donde están.",
+    ),
+    (
+        "A tarefa precisa de um id.",
+        "The task needs an id.",
+        "La tarea necesita un id.",
+    ),
+    (
+        "A variável de ambiente precisa de um nome.",
+        "The environment variable needs a name.",
+        "La variable de entorno necesita un nombre.",
     ),
     (
         "A versão {version} está pronta para instalar.",
@@ -167,6 +183,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Open Listary's folders here",
         "Abrir aquí las carpetas de Listary",
     ),
+    (
+        "Abrir autorun.toml",
+        "Open autorun.toml",
+        "Abrir autorun.toml",
+    ),
     ("Abrir com", "Open with", "Abrir con"),
     (
         "Abrir com o Total Commander",
@@ -226,6 +247,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Abrir outra vez",
         "Open another instance",
         "Abrir otra instancia",
+    ),
+    (
+        "Abrir quickmain.toml",
+        "Open quickmain.toml",
+        "Abrir quickmain.toml",
     ),
     ("Acesso rápido", "Quick access", "Acceso rápido"),
     (
@@ -306,6 +332,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Animação", "Animation", "Animación"),
     ("Ano passado", "Last year", "El año pasado"),
     (
+        "Ao abrir, executa em segundo plano a lista de tarefas de autorun.toml (atraso, variável de ambiente, abrir um programa...). Desligado não lê o arquivo.",
+        "On launch, runs the task list from autorun.toml in the background (delay, environment variable, opening a program...). Off does not read the file.",
+        "Al abrir, ejecuta en segundo plano la lista de tareas de autorun.toml (espera, variable de entorno, abrir un programa...). Desactivado no lee el archivo.",
+    ),
+    (
         "Ao fechar a janela, o LumaFiles fica na bandeja e as cópias e outras tarefas continuam; abrir o LumaFiles de novo traz a janela de volta.",
         "Closing the window keeps LumaFiles in the tray and copies and other tasks continue; opening LumaFiles again brings the window back.",
         "Al cerrar la ventana, LumaFiles queda en la bandeja y las copias y otras tareas continúan; abrir LumaFiles de nuevo restaura la ventana.",
@@ -325,6 +356,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Armazenamento", "Storage", "Almacenamiento"),
     ("Arquivo", "File", "Archivo"),
     (
+        "Arquivo autorun.toml",
+        "The autorun.toml file",
+        "Archivo autorun.toml",
+    ),
+    (
         "Arquivo de configuração",
         "Configuration file",
         "Archivo de configuración",
@@ -333,6 +369,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Arquivo quicklaunch.toml",
         "quicklaunch.toml file",
         "Archivo quicklaunch.toml",
+    ),
+    (
+        "Arquivo quickmain.toml",
+        "quickmain.toml file",
+        "Archivo quickmain.toml",
     ),
     ("Arquivos", "Files", "Archivos"),
     (
@@ -421,6 +462,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Las carpetas que abres desde Listary (Ctrl dos veces) se abren en LumaFiles. Listary se reinicia al cambiar.",
     ),
     (
+        "As tarefas seguintes ainda executam mesmo que esta falhe.",
+        "The following tasks still run even if this one fails.",
+        "Las siguientes tareas se ejecutan aunque esta falle.",
+    ),
+    (
         "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
         "The drives, folders and names the search leaves out are in Search index.",
         "Las unidades, las carpetas y los nombres que la búsqueda deja fuera están en Índice de búsqueda.",
@@ -438,12 +484,14 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Atajo global, apariencia y los grupos de la inicialización rápida.",
     ),
     ("Atalhos", "Shortcuts", "Atajos"),
+    ("Ativada", "Enabled", "Activada"),
     ("Ativar", "Turn on", "Activar"),
     (
         "Ativar lista de exclusão",
         "Enable exclusion list",
         "Activar lista de exclusión",
     ),
+    ("Atraso", "Delay", "Retraso"),
     ("Atualizar", "Refresh", "Actualizar"),
     (
         "Atualizar a pasta",
@@ -476,6 +524,12 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Automático sigue el formato regional de Windows; en este equipo, {language}.",
     ),
     ("Avançado", "Advanced", "Avanzado"),
+    ("Aviso", "Warning", "Aviso"),
+    (
+        "Avisos ao ler o arquivo",
+        "Warnings while reading the file",
+        "Avisos al leer el archivo",
+    ),
     ("Azul", "Blue", "Azul"),
     (
         "Baixando a versão {version}…",
@@ -667,6 +721,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Confirm permanent delete",
         "Confirmar eliminación permanente",
     ),
+    ("Confirmar?", "Confirm?", "¿Confirmar?"),
     ("Confiável", "Trusted", "De confianza"),
     (
         "Conflita com o atalho do buscador.",
@@ -684,6 +739,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Continuar em segundo plano ao fechar",
         "Keep running after closing",
         "Seguir en segundo plano al cerrar",
+    ),
+    (
+        "Continuar se esta tarefa falhar",
+        "Continue if this task fails",
+        "Continuar si esta tarea falla",
     ),
     (
         "Contorno da seleção",
@@ -802,6 +862,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Decrescente", "Descending", "Descendente"),
     (
+        "Definir configuração",
+        "Set a setting",
+        "Definir una configuración",
+    ),
+    (
         "Deixa de fora o que o Windows marca como oculto, com tudo o que houver dentro das pastas ocultas.",
         "Leaves out whatever Windows marks as hidden, with everything inside hidden folders.",
         "Deja fuera lo que Windows marca como oculto, con todo lo que haya dentro de las carpetas ocultas.",
@@ -822,6 +887,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Al cerrar la ventana principal, el proceso sigue en marcha para que el atajo siga funcionando.",
     ),
     ("Desafixar", "Unpin", "Desfijar"),
+    (
+        "Desativada fica no arquivo, mas não executa.",
+        "Disabled stays in the file, but does not run.",
+        "Desactivada se queda en el archivo, pero no se ejecuta.",
+    ),
     (
         "Desativado por padrão. Reinicie para aplicar. Salva logs ao lado do aplicativo; podem conter caminhos de arquivos. Desativar não apaga logs existentes.",
         "Off by default. Restart to apply. Saves logs beside the application; they may contain file paths. Turning off does not delete existing logs.",
@@ -913,10 +983,17 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Editado: {name}", "Edited: {name}", "Editado: {name}"),
     ("Editar", "Edit", "Editar"),
     ("Editar item", "Edit item", "Editar elemento"),
+    ("Editar menu", "Edit menu", "Editar menú"),
     (
         "Editar pela interface reescreve o arquivo e remove os comentários.",
         "Editing through the interface rewrites the file and removes comments.",
         "Editar desde la interfaz reescribe el archivo y elimina los comentarios.",
+    ),
+    ("Editar tarefa", "Edit task", "Editar tarea"),
+    (
+        "Editor do QuickMain aberto.",
+        "QuickMain editor opened.",
+        "Editor de QuickMain abierto.",
     ),
     ("Em cima", "Top", "Arriba"),
     ("Em cima e embaixo", "Top and bottom", "Arriba y abajo"),
@@ -979,6 +1056,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Escolher arquivos nas janelas \"Abrir\" e \"Salvar\" de outros programas",
         "Pick files for other programs' \"Open\" and \"Save\" dialogs",
         "Elegir archivos en las ventanas \"Abrir\" y \"Guardar\" de otros programas",
+    ),
+    (
+        "Escolher o autorun.cfg do TC",
+        "Choose TC's autorun.cfg",
+        "Elegir el autorun.cfg del TC",
     ),
     (
         "Escolher um arquivo ou uma pasta",
@@ -1126,10 +1208,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "¿Ejecutar estos comandos?",
     ),
     ("Executar o teste", "Run the test", "Ejecutar la prueba"),
+    ("Executar programa", "Run program", "Ejecutar programa"),
     (
         "Executar sem janela",
         "Run without a window",
         "Ejecutar sin ventana",
+    ),
+    (
+        "Executar tarefas ao iniciar",
+        "Run tasks at startup",
+        "Ejecutar tareas al iniciar",
     ),
     ("Exibir", "View", "Ver"),
     ("Exibição", "View", "Vista"),
@@ -1227,6 +1315,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Histórico", "History", "Historial"),
     ("Hoje", "Today", "Hoy"),
     ("ID do aplicativo", "App ID", "ID de la aplicación"),
+    ("Id", "Id", "Id"),
     ("Idioma", "Language", "Idioma"),
     ("Idioma + números", "Language + numbers", "Idioma + números"),
     (
@@ -1237,6 +1326,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Igual ao Windows", "Same as Windows", "Igual que Windows"),
     ("Imagens", "Images", "Imágenes"),
     ("Importante", "Important", "Importante"),
+    (
+        "Importar do autorun.cfg do TC",
+        "Import from TC's autorun.cfg",
+        "Importar desde el autorun.cfg del TC",
+    ),
     ("Incluir itens", "Include items", "Incluir elementos"),
     (
         "Incluir somente estes arquivos",
@@ -1324,9 +1418,19 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Ventanas Abrir y Guardar",
     ),
     (
+        "Já em formato TOML, como true ou \"escuro\" com aspas.",
+        "Already in TOML form, like true or \"dark\" with quotes.",
+        "Ya en formato TOML, como true o \"oscuro\" con comillas.",
+    ),
+    (
         "Já estava na prateleira: {n}",
         "Already on the shelf: {n}",
         "Ya estaba en la estante: {n}",
+    ),
+    (
+        "Já existe uma tarefa com o id {id}",
+        "A task with the id {id} already exists",
+        "Ya existe una tarea con el id {id}",
     ),
     ("Lado a lado", "Side by side", "En paralelo"),
     (
@@ -1396,6 +1500,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Linhas zebradas", "Zebra rows", "Filas cebreadas"),
     ("Lista", "List", "Lista"),
     ("Lista de ignorados", "Ignore list", "Lista de ignorados"),
+    ("Lista de tarefas", "Task list", "Lista de tareas"),
     ("Listar a pasta", "List the folder", "Listar la carpeta"),
     ("Lixeira", "Recycle Bin", "Papelera de reciclaje"),
     (
@@ -1437,13 +1542,21 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Times creating, listing and copying files and hashing one, in a temporary folder deleted afterwards.",
         "Mide crear, listar y copiar archivos y calcular un hash, en una carpeta temporal que se borra al final.",
     ),
+    ("Menu QuickMain", "QuickMain menu", "Menú QuickMain"),
     ("Menu da aba", "Tab menu", "Menú de la pestaña"),
     ("Menu das colunas", "Columns menu", "Menú de columnas"),
+    ("Menu de atalhos", "Shortcut menu", "Menú de atajos"),
     ("Menu de contexto", "Context menu", "Menú contextual"),
     (
         "Menu de pastas favoritas",
         "Favorite folders menu",
         "Menú de carpetas favoritas",
+    ),
+    ("Milissegundos", "Milliseconds", "Milisegundos"),
+    (
+        "Milissegundos precisa ser um número.",
+        "Milliseconds needs to be a number.",
+        "Los milisegundos deben ser un número.",
     ),
     (
         "Minúsculos (até 16 KB)",
@@ -1650,11 +1763,21 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No hay reglas configuradas: define [organize] rules en config.toml.",
     ),
     (
+        "Nenhuma tarefa ainda.",
+        "No tasks yet.",
+        "Aún no hay tareas.",
+    ),
+    (
         "Nenhuma unidade fixa encontrada.",
         "No fixed drive found.",
         "No se encontró ninguna unidad fija.",
     ),
     ("Neste programa", "In this program", "En este programa"),
+    (
+        "No formato \"seção.chave\", como ui.show_hidden.",
+        "In \"section.key\" format, like ui.show_hidden.",
+        "En formato \"sección.clave\", como ui.show_hidden.",
+    ),
     (
         "No início da lista",
         "At the top of the list",
@@ -1682,6 +1805,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Nova pasta", "New folder", "Nueva carpeta"),
     ("Nova tag", "New tag", "Nueva etiqueta"),
     ("Nova tag…", "New tag…", "Nueva etiqueta…"),
+    ("Nova tarefa", "New task", "Nueva tarea"),
     ("Novo", "New", "Nuevo"),
     (
         "Novo espaço de trabalho",
@@ -1755,6 +1879,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível abrir o drive {letter}:",
         "Cannot open drive {letter}:",
         "No se pudo abrir la unidad {letter}:",
+    ),
+    (
+        "Não foi possível abrir o editor do QuickMain: {error}",
+        "Could not open the QuickMain editor: {error}",
+        "No se pudo abrir el editor de QuickMain: {error}",
     ),
     (
         "Não foi possível abrir o modelo: {error}",
@@ -1832,6 +1961,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo iniciar {name}: {error}",
     ),
     (
+        "Não foi possível ler o arquivo: {error}",
+        "Could not read the file: {error}",
+        "No se pudo leer el archivo: {error}",
+    ),
+    (
         "Não foi possível ler quicklaunch.toml: {error}",
         "Could not read quicklaunch.toml: {error}",
         "No se pudo leer quicklaunch.toml: {error}",
@@ -1862,6 +1996,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo solicitar la reconstrucción del índice:",
     ),
     (
+        "Não foi possível preparar autorun.toml: {error}",
+        "Could not prepare autorun.toml: {error}",
+        "No se pudo preparar autorun.toml: {error}",
+    ),
+    (
         "Não foi possível registrar o atalho.",
         "Could not register the shortcut.",
         "No se pudo registrar el atajo.",
@@ -1875,6 +2014,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível restaurar: {error}",
         "Could not restore: {error}",
         "No se pudo restaurar: {error}",
+    ),
+    (
+        "Não foi possível salvar autorun.toml: {error}",
+        "Could not save autorun.toml: {error}",
+        "No se pudo guardar autorun.toml: {error}",
     ),
     (
         "Não foi possível salvar o comando. Confira o shell e o script.",
@@ -1975,9 +2119,34 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "LumaFiles atiende a los programas que piden mostrar un archivo, y resalta el archivo cuando llega.",
     ),
     (
+        "O arquivo não pôde ser lido",
+        "The file could not be read",
+        "No se pudo leer el archivo",
+    ),
+    (
+        "O arquivo quickmain.toml ainda não existe; abra o menu uma vez para criá-lo.",
+        "The quickmain.toml file does not exist yet; open the menu once to create it.",
+        "El archivo quickmain.toml aún no existe; abre el menú una vez para crearlo.",
+    ),
+    (
+        "O caminho não pode ficar vazio.",
+        "The path cannot be empty.",
+        "La ruta no puede estar vacía.",
+    ),
+    (
+        "O caminho precisa ser \"seção.chave\", como ui.show_hidden.",
+        "The path needs to be \"section.key\", like ui.show_hidden.",
+        "La ruta debe ser \"sección.clave\", como ui.show_hidden.",
+    ),
+    (
         "O config.toml tem uma cor própria; escolher uma aqui a substitui.",
         "config.toml has a colour of its own; picking one here replaces it.",
         "config.toml tiene un color propio; elegir uno aquí lo reemplaza.",
+    ),
+    (
+        "O editor do QuickMain não está disponível nesta janela",
+        "The QuickMain editor is not available in this window",
+        "El editor de QuickMain no está disponible en esta ventana",
     ),
     (
         "O grupo deste item não existe mais.",
@@ -1988,6 +2157,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "O grupo e os itens dele serão excluídos.",
         "The group and its items will be deleted.",
         "Se eliminarán el grupo y sus elementos.",
+    ),
+    (
+        "O id só pode ter letras, números, \"_\" ou \"-\", até 64 caracteres.",
+        "The id can only have letters, numbers, \"_\" or \"-\", up to 64 characters.",
+        "El id solo puede tener letras, números, \"_\" o \"-\", hasta 64 caracteres.",
     ),
     (
         "O modelo não tem triângulos",
@@ -2083,6 +2257,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Onde:", "Scope:", "Dónde:"),
     ("Ontem", "Yesterday", "Ayer"),
+    ("Opcional", "Optional", "Opcional"),
     ("Operações", "Operations", "Operaciones"),
     ("Ordenar por data", "Sort by date", "Ordenar por fecha"),
     (
@@ -2232,6 +2407,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Pausado", "Paused", "En pausa"),
     ("Pausar", "Pause", "Pausar"),
+    (
+        "Pede elevação (UAC) ao iniciar.",
+        "Asks for elevation (UAC) on launch.",
+        "Pide elevación (UAC) al iniciar.",
+    ),
     (
         "Pedindo para reconstruir o índice…",
         "Requesting index rebuild…",
@@ -2384,6 +2564,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Recentes", "Recent", "Recientes"),
     ("Recortar", "Cut", "Cortar"),
+    (
+        "Recursos opcionais, cada um atrás do seu próprio interruptor.",
+        "Optional features, each behind its own switch.",
+        "Funciones opcionales, cada una detrás de su propio interruptor.",
+    ),
     ("Rede", "Network", "Red"),
     ("Refazer", "Redo", "Rehacer"),
     ("Refazer: {action}", "Redo: {action}", "Rehacer: {action}"),
@@ -2454,6 +2639,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Save color rules",
         "Guardar reglas de color",
     ),
+    ("Salvar tarefa", "Save task", "Guardar tarea"),
     ("Salvo: {name}", "Saved: {name}", "Guardado: {name}"),
     ("Script", "Script", "Script"),
     (
@@ -2589,6 +2775,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "También puedes tirar de un borde de la lista y soltar en la burbuja del panel.",
     ),
     (
+        "Tarefas de inicialização",
+        "Startup tasks",
+        "Tareas de inicio",
+    ),
+    (
         "Tecla não suportada como atalho global.",
         "This key cannot be a global shortcut.",
         "Esta tecla no sirve como atajo global.",
@@ -2623,6 +2814,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Teste de velocidade", "Speed test", "Prueba de velocidad"),
     ("Tipo", "Type", "Tipo"),
+    ("Tipo desconhecido", "Unknown type", "Tipo desconocido"),
     (
         "Tipo não suportado",
         "Unsupported type",
@@ -2674,6 +2866,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Um explorador de arquivos rápido para o Windows. Vamos deixá-lo do seu jeito em menos de um minuto.",
         "A fast file manager for Windows. Let's make it yours in under a minute.",
         "Un explorador de archivos rápido para Windows. Vamos a dejarlo a tu gusto en menos de un minuto.",
+    ),
+    (
+        "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
+        "A menu summoned by a global hotkey (Alt+G by default). Each category can have its own shortcut, such as Alt+H; the editor opens in its own window.",
+        "Un menú abierto con una tecla global (Alt+G por omisión). Cada categoría puede tener su propio atajo, como Alt+H; el editor se abre en su propia ventana.",
     ),
     (
         "Um nome de arquivo ou de pasta; a pasta sai com tudo o que há dentro. Vários separados por ponto e vírgula, como .git; .svn; temp; *.tmp.",
@@ -2736,6 +2933,13 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Vai rodar em segundo plano, sem janela visível.",
         "It will run in the background, with no visible window.",
         "Se ejecutará en segundo plano, sin ventana visible.",
+    ),
+    ("Valor", "Value", "Valor"),
+    ("Variável", "Variable", "Variable"),
+    (
+        "Variável de ambiente",
+        "Environment variable",
+        "Variable de entorno",
     ),
     ("Vazios", "Empty", "Vacíos"),
     ("Ver formatado", "Show formatted", "Ver con formato"),
@@ -2838,6 +3042,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("agora", "just now", "ahora"),
     ("agora mesmo", "just now", "ahora mismo"),
+    ("ex: minha-tarefa", "e.g. my-task", "ej: mi-tarea"),
     ("há {n} dias", "{n} days ago", "hace {n} días"),
     ("há {n} h", "{n} h ago", "hace {n} h"),
     ("há {n} min", "{n} min ago", "hace {n} min"),
@@ -2905,6 +3110,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "{free} livres de {total}",
         "{free} free of {total}",
         "{free} libres de {total}",
+    ),
+    (
+        "{imported} tarefas importadas do autorun.cfg do TC.",
+        "{imported} tasks imported from TC's autorun.cfg.",
+        "{imported} tareas importadas desde el autorun.cfg del TC.",
+    ),
+    (
+        "{imported} tarefas importadas, {skipped} linhas não puderam ser convertidas (veja o log).",
+        "{imported} tasks imported, {skipped} lines could not be converted (see the log).",
+        "{imported} tareas importadas, {skipped} líneas no se pudieron convertir (consulta el registro).",
     ),
     (
         "{installer} não está no {sums}",

@@ -96,6 +96,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "+ Nova tarefa",
+        [
+            "+ Nouvelle tâche",
+            "+ Neue Aufgabe",
+            "+ Nuova attività",
+            "+ Новая задача",
+            "+ 新しいタスク",
+            "+ 新任务",
+        ],
+    ),
+    (
         "@ para a inicialização rápida",
         [
             "@ pour le démarrage rapide",
@@ -173,6 +184,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "A lista de tarefas ainda não carregou; tente novamente.",
+        [
+            "La liste des tâches n'est pas encore chargée ; réessayez.",
+            "Die Aufgabenliste wurde noch nicht geladen; versuchen Sie es erneut.",
+            "L'elenco delle attività non è ancora stato caricato; riprova.",
+            "Список задач ещё не загружен; попробуйте снова.",
+            "タスク一覧はまだ読み込まれていません。もう一度お試しください。",
+            "任务列表尚未加载完成,请重试。",
+        ],
+    ),
+    (
         "A lista fica num cartão de cantos arredondados, com uma borda da cor da janela em volta, como no Zen.",
         [
             "La liste repose sur une carte aux coins arrondis, avec une bordure de la couleur de la fenêtre autour, comme dans Zen.",
@@ -203,6 +225,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Полка хранит пути, а не копии: файлы остаются на месте.",
             "シェルフはコピーではなくパスを保存します。ファイルは元の場所に残ります。",
             "暂存架保存的是路径而不是副本，文件仍在原处。",
+        ],
+    ),
+    (
+        "A tarefa precisa de um id.",
+        [
+            "La tâche a besoin d'un identifiant.",
+            "Die Aufgabe benötigt eine Id.",
+            "L'attività ha bisogno di un id.",
+            "Задаче нужен идентификатор.",
+            "タスクには id が必要です。",
+            "任务需要一个 id。",
+        ],
+    ),
+    (
+        "A variável de ambiente precisa de um nome.",
+        [
+            "La variable d'environnement a besoin d'un nom.",
+            "Die Umgebungsvariable benötigt einen Namen.",
+            "La variabile d'ambiente ha bisogno di un nome.",
+            "Переменной среды нужно имя.",
+            "環境変数には名前が必要です。",
+            "环境变量需要一个名称。",
         ],
     ),
     (
@@ -434,6 +478,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir autorun.toml",
+        [
+            "Ouvrir autorun.toml",
+            "autorun.toml öffnen",
+            "Apri autorun.toml",
+            "Открыть autorun.toml",
+            "autorun.toml を開く",
+            "打开 autorun.toml",
+        ],
+    ),
+    (
         "Abrir com",
         [
             "Ouvrir avec",
@@ -607,6 +662,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Открыть ещё один экземпляр",
             "別のインスタンスを開く",
             "打开另一个实例",
+        ],
+    ),
+    (
+        "Abrir quickmain.toml",
+        [
+            "Ouvrir quickmain.toml",
+            "quickmain.toml öffnen",
+            "Apri quickmain.toml",
+            "Открыть quickmain.toml",
+            "quickmain.toml を開く",
+            "打开 quickmain.toml",
         ],
     ),
     (
@@ -889,6 +955,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Ao abrir, executa em segundo plano a lista de tarefas de autorun.toml (atraso, variável de ambiente, abrir um programa...). Desligado não lê o arquivo.",
+        [
+            "Au lancement, exécute en arrière-plan la liste de tâches d'autorun.toml (délai, variable d'environnement, ouverture d'un programme...). Désactivé, le fichier n'est pas lu.",
+            "Beim Start wird die Aufgabenliste aus autorun.toml im Hintergrund ausgeführt (Verzögerung, Umgebungsvariable, ein Programm öffnen ...). Deaktiviert liest die Datei nicht.",
+            "All'avvio, esegue in background l'elenco di attività di autorun.toml (ritardo, variabile d'ambiente, apertura di un programma...). Disattivato non legge il file.",
+            "При запуске в фоновом режиме выполняется список задач из autorun.toml (задержка, переменная среды, открытие программы...). Если выключено, файл не читается.",
+            "起動時に autorun.toml のタスク一覧をバックグラウンドで実行します(待機、環境変数の設定、プログラムの起動など)。オフのときはファイルを読み込みません。",
+            "打开时在后台执行 autorun.toml 中的任务列表(延迟、设置环境变量、打开程序等)。关闭时不会读取该文件。",
+        ],
+    ),
+    (
         "Ao fechar a janela, o LumaFiles fica na bandeja e as cópias e outras tarefas continuam; abrir o LumaFiles de novo traz a janela de volta.",
         [
             "Fermer la fenêtre garde LumaFiles dans la zone de notification et les copies continuent ; relancer LumaFiles ramène la fenêtre.",
@@ -1003,6 +1080,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Fichier", "Datei", "File", "Файл", "ファイル", "文件"],
     ),
     (
+        "Arquivo autorun.toml",
+        [
+            "Fichier autorun.toml",
+            "Datei autorun.toml",
+            "File autorun.toml",
+            "Файл autorun.toml",
+            "autorun.toml ファイル",
+            "autorun.toml 文件",
+        ],
+    ),
+    (
         "Arquivo de configuração",
         [
             "Fichier de configuration",
@@ -1022,6 +1110,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Файл quicklaunch.toml",
             "quicklaunch.toml ファイル",
             "quicklaunch.toml 文件",
+        ],
+    ),
+    (
+        "Arquivo quickmain.toml",
+        [
+            "Fichier quickmain.toml",
+            "Datei quickmain.toml",
+            "File quickmain.toml",
+            "Файл quickmain.toml",
+            "quickmain.toml ファイル",
+            "quickmain.toml 文件",
         ],
     ),
     (
@@ -1216,6 +1315,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "As tarefas seguintes ainda executam mesmo que esta falhe.",
+        [
+            "Les tâches suivantes s'exécutent même si celle-ci échoue.",
+            "Die folgenden Aufgaben werden auch ausgeführt, wenn diese fehlschlägt.",
+            "Le attività successive vengono eseguite comunque anche se questa fallisce.",
+            "Следующие задачи выполняются, даже если эта завершится ошибкой.",
+            "このタスクが失敗しても、後続のタスクは実行されます。",
+            "即使此任务失败,后续任务仍会执行。",
+        ],
+    ),
+    (
         "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
         [
             "Les disques, les dossiers et les noms exclus de la recherche se trouvent dans Index de recherche.",
@@ -1282,6 +1392,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Ativada",
+        [
+            "Activée",
+            "Aktiviert",
+            "Attivata",
+            "Включено",
+            "有効",
+            "已启用",
+        ],
+    ),
+    (
         "Ativar",
         [
             "Activer",
@@ -1301,6 +1422,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Включить список исключений",
             "除外リストを有効にする",
             "启用排除列表",
+        ],
+    ),
+    (
+        "Atraso",
+        [
+            "Délai",
+            "Verzögerung",
+            "Ritardo",
+            "Задержка",
+            "待機",
+            "延迟",
         ],
     ),
     (
@@ -1433,6 +1565,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Дополнительно",
             "詳細",
             "高级",
+        ],
+    ),
+    (
+        "Aviso",
+        [
+            "Avertissement",
+            "Warnung",
+            "Avviso",
+            "Предупреждение",
+            "警告",
+            "警告",
+        ],
+    ),
+    (
+        "Avisos ao ler o arquivo",
+        [
+            "Avertissements lors de la lecture du fichier",
+            "Warnungen beim Lesen der Datei",
+            "Avvisi durante la lettura del file",
+            "Предупреждения при чтении файла",
+            "ファイル読み込み時の警告",
+            "读取文件时的警告",
         ],
     ),
     ("Azul", ["Bleu", "Blau", "Blu", "Синий", "青", "蓝色"]),
@@ -2114,6 +2268,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Confirmar?",
+        [
+            "Confirmer ?",
+            "Bestätigen?",
+            "Confermare?",
+            "Подтвердить?",
+            "確認しますか?",
+            "确认?",
+        ],
+    ),
+    (
         "Confiável",
         [
             "De confiance",
@@ -2177,6 +2342,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Продолжать работу после закрытия",
             "閉じても動作を続ける",
             "关闭后继续运行",
+        ],
+    ),
+    (
+        "Continuar se esta tarefa falhar",
+        [
+            "Continuer si cette tâche échoue",
+            "Fortsetzen, wenn diese Aufgabe fehlschlägt",
+            "Continua se questa attività fallisce",
+            "Продолжить, если эта задача завершится ошибкой",
+            "このタスクが失敗しても続行する",
+            "此任务失败时仍继续执行",
         ],
     ),
     (
@@ -2582,6 +2758,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Definir configuração",
+        [
+            "Définir un paramètre",
+            "Einstellung festlegen",
+            "Imposta un'opzione",
+            "Задать настройку",
+            "設定値を指定",
+            "设置配置项",
+        ],
+    ),
+    (
         "Deixa de fora o que o Windows marca como oculto, com tudo o que houver dentro das pastas ocultas.",
         [
             "Exclut ce que Windows marque comme caché, avec tout ce que contiennent les dossiers cachés.",
@@ -2634,6 +2821,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Открепить",
             "固定を解除",
             "解除锁定",
+        ],
+    ),
+    (
+        "Desativada fica no arquivo, mas não executa.",
+        [
+            "Désactivée reste dans le fichier, mais ne s'exécute pas.",
+            "Deaktiviert bleibt in der Datei, wird aber nicht ausgeführt.",
+            "Disattivata resta nel file, ma non viene eseguita.",
+            "Отключённая остаётся в файле, но не выполняется.",
+            "無効のときはファイルに残りますが実行されません。",
+            "禁用后仍保留在文件中,但不会执行。",
         ],
     ),
     (
@@ -2957,6 +3155,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Editar menu",
+        [
+            "Modifier le menu",
+            "Menü bearbeiten",
+            "Modifica menu",
+            "Изменить меню",
+            "メニューを編集",
+            "编辑菜单",
+        ],
+    ),
+    (
         "Editar pela interface reescreve o arquivo e remove os comentários.",
         [
             "Modifier depuis l’interface réécrit le fichier et supprime les commentaires.",
@@ -2965,6 +3174,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Изменение через интерфейс перезаписывает файл и удаляет комментарии.",
             "画面から編集するとファイルが書き換えられ、コメントは削除されます。",
             "通过界面编辑会重写文件并删除注释。",
+        ],
+    ),
+    (
+        "Editar tarefa",
+        [
+            "Modifier la tâche",
+            "Aufgabe bearbeiten",
+            "Modifica attività",
+            "Изменить задачу",
+            "タスクを編集",
+            "编辑任务",
+        ],
+    ),
+    (
+        "Editor do QuickMain aberto.",
+        [
+            "Éditeur QuickMain ouvert.",
+            "QuickMain-Editor geöffnet.",
+            "Editor di QuickMain aperto.",
+            "Редактор QuickMain открыт.",
+            "QuickMain エディターを開きました。",
+            "已打开 QuickMain 编辑器。",
         ],
     ),
     (
@@ -3149,6 +3380,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Выбирать файлы в диалогах «Открыть» и «Сохранить» других программ",
             "他のプログラムの「開く」「保存」ダイアログでファイルを選ぶ",
             "为其他程序的「打开」「保存」对话框挑选文件",
+        ],
+    ),
+    (
+        "Escolher o autorun.cfg do TC",
+        [
+            "Choisir l'autorun.cfg du TC",
+            "autorun.cfg des TC auswählen",
+            "Scegli l'autorun.cfg del TC",
+            "Выбрать autorun.cfg TC",
+            "TC の autorun.cfg を選択",
+            "选择 TC 的 autorun.cfg",
         ],
     ),
     (
@@ -3616,6 +3858,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Executar programa",
+        [
+            "Exécuter un programme",
+            "Programm ausführen",
+            "Esegui programma",
+            "Запустить программу",
+            "プログラムを実行",
+            "运行程序",
+        ],
+    ),
+    (
         "Executar sem janela",
         [
             "Exécuter sans fenêtre",
@@ -3624,6 +3877,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Выполнить без окна",
             "ウィンドウなしで実行",
             "无窗口运行",
+        ],
+    ),
+    (
+        "Executar tarefas ao iniciar",
+        [
+            "Exécuter des tâches au démarrage",
+            "Aufgaben beim Start ausführen",
+            "Esegui attività all'avvio",
+            "Выполнять задачи при запуске",
+            "起動時にタスクを実行",
+            "启动时执行任务",
         ],
     ),
     (
@@ -3898,6 +4162,7 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "应用 ID",
         ],
     ),
+    ("Id", ["Id", "Id", "Id", "Id", "Id", "Id"]),
     (
         "Idioma",
         ["Langue", "Sprache", "Lingua", "Язык", "言語", "语言"],
@@ -3955,6 +4220,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Важное",
             "重要",
             "重要",
+        ],
+    ),
+    (
+        "Importar do autorun.cfg do TC",
+        [
+            "Importer depuis l'autorun.cfg du TC",
+            "Aus der autorun.cfg des TC importieren",
+            "Importa dall'autorun.cfg del TC",
+            "Импортировать из autorun.cfg TC",
+            "TC の autorun.cfg から読み込む",
+            "从 TC 的 autorun.cfg 导入",
         ],
     ),
     (
@@ -4244,6 +4520,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Já em formato TOML, como true ou \"escuro\" com aspas.",
+        [
+            "Déjà au format TOML, comme true ou « sombre » avec des guillemets.",
+            "Bereits im TOML-Format, wie true oder „dunkel“ mit Anführungszeichen.",
+            "Già in formato TOML, come true o \"scuro\" tra virgolette.",
+            "Уже в формате TOML, например true или «тёмный» в кавычках.",
+            "すでに TOML 形式です。例: true や \"dark\"(引用符付き)。",
+            "已经是 TOML 格式,例如 true 或带引号的 \"dark\"。",
+        ],
+    ),
+    (
         "Já estava na prateleira: {n}",
         [
             "Déjà sur l'étagère : {n}",
@@ -4252,6 +4539,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Уже было на полке: {n}",
             "すでにシェルフにあります: {n}",
             "已在暂存架中：{n}",
+        ],
+    ),
+    (
+        "Já existe uma tarefa com o id {id}",
+        [
+            "Une tâche avec l'identifiant {id} existe déjà",
+            "Es gibt bereits eine Aufgabe mit der Id {id}",
+            "Esiste già un'attività con l'id {id}",
+            "Задача с идентификатором {id} уже существует",
+            "id が {id} のタスクはすでに存在します",
+            "已存在 id 为 {id} 的任务",
         ],
     ),
     (
@@ -4477,6 +4775,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Lista de tarefas",
+        [
+            "Liste des tâches",
+            "Aufgabenliste",
+            "Elenco attività",
+            "Список задач",
+            "タスク一覧",
+            "任务列表",
+        ],
+    ),
+    (
         "Listar a pasta",
         [
             "Lister le dossier",
@@ -4657,6 +4966,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Menu QuickMain",
+        [
+            "Menu QuickMain",
+            "QuickMain-Menü",
+            "Menu QuickMain",
+            "Меню QuickMain",
+            "QuickMain メニュー",
+            "QuickMain 菜单",
+        ],
+    ),
+    (
         "Menu da aba",
         [
             "Menu de l'onglet",
@@ -4679,6 +4999,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Menu de atalhos",
+        [
+            "Menu de raccourcis",
+            "Tastenkürzel-Menü",
+            "Menu dei tasti di scelta rapida",
+            "Меню сочетаний клавиш",
+            "ショートカットメニュー",
+            "快捷菜单",
+        ],
+    ),
+    (
         "Menu de contexto",
         [
             "Menu contextuel",
@@ -4698,6 +5029,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Меню избранных папок",
             "お気に入りフォルダメニュー",
             "常用目录菜单",
+        ],
+    ),
+    (
+        "Milissegundos",
+        [
+            "Millisecondes",
+            "Millisekunden",
+            "Millisecondi",
+            "Миллисекунды",
+            "ミリ秒",
+            "毫秒",
+        ],
+    ),
+    (
+        "Milissegundos precisa ser um número.",
+        [
+            "Les millisecondes doivent être un nombre.",
+            "Millisekunden müssen eine Zahl sein.",
+            "I millisecondi devono essere un numero.",
+            "Миллисекунды должны быть числом.",
+            "ミリ秒は数値で指定してください。",
+            "毫秒必须是一个数字。",
         ],
     ),
     (
@@ -5272,6 +5625,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Nenhuma tarefa ainda.",
+        [
+            "Aucune tâche pour le moment.",
+            "Noch keine Aufgaben.",
+            "Ancora nessuna attività.",
+            "Пока нет задач.",
+            "タスクはまだありません。",
+            "暂时还没有任务。",
+        ],
+    ),
+    (
         "Nenhuma unidade fixa encontrada.",
         [
             "Aucun disque fixe trouvé.",
@@ -5291,6 +5655,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "В этой программе",
             "このプログラム",
             "本程序",
+        ],
+    ),
+    (
+        "No formato \"seção.chave\", como ui.show_hidden.",
+        [
+            "Au format « section.clé », comme ui.show_hidden.",
+            "Im Format „Abschnitt.Schlüssel“, wie ui.show_hidden.",
+            "Nel formato \"sezione.chiave\", come ui.show_hidden.",
+            "В формате «раздел.ключ», например ui.show_hidden.",
+            "「セクション.キー」形式です。例: ui.show_hidden。",
+            "格式为“分区.键”,例如 ui.show_hidden。",
         ],
     ),
     (
@@ -5395,6 +5770,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Новый тег…",
             "新しいタグ…",
             "新标签…",
+        ],
+    ),
+    (
+        "Nova tarefa",
+        [
+            "Nouvelle tâche",
+            "Neue Aufgabe",
+            "Nuova attività",
+            "Новая задача",
+            "新しいタスク",
+            "新任务",
         ],
     ),
     ("Novo", ["Nouveau", "Neu", "Nuovo", "Новый", "新規", "新增"]),
@@ -5586,6 +5972,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível abrir o editor do QuickMain: {error}",
+        [
+            "Impossible d'ouvrir l'éditeur QuickMain : {error}",
+            "Der QuickMain-Editor konnte nicht geöffnet werden: {error}",
+            "Impossibile aprire l'editor di QuickMain: {error}",
+            "Не удалось открыть редактор QuickMain: {error}",
+            "QuickMain エディターを開けませんでした: {error}",
+            "无法打开 QuickMain 编辑器:{error}",
+        ],
+    ),
+    (
         "Não foi possível abrir o modelo: {error}",
         [
             "Impossible d'ouvrir le modèle : {error}",
@@ -5751,6 +6148,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível ler o arquivo: {error}",
+        [
+            "Impossible de lire le fichier : {error}",
+            "Die Datei konnte nicht gelesen werden: {error}",
+            "Impossibile leggere il file: {error}",
+            "Не удалось прочитать файл: {error}",
+            "ファイルを読み込めませんでした: {error}",
+            "无法读取该文件:{error}",
+        ],
+    ),
+    (
         "Não foi possível ler quicklaunch.toml: {error}",
         [
             "Impossible de lire quicklaunch.toml : {error}",
@@ -5817,6 +6225,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível preparar autorun.toml: {error}",
+        [
+            "Impossible de préparer autorun.toml : {error}",
+            "autorun.toml konnte nicht vorbereitet werden: {error}",
+            "Impossibile preparare autorun.toml: {error}",
+            "Не удалось подготовить autorun.toml: {error}",
+            "autorun.toml を準備できませんでした: {error}",
+            "无法准备 autorun.toml:{error}",
+        ],
+    ),
+    (
         "Não foi possível registrar o atalho.",
         [
             "Impossible d’enregistrer le raccourci.",
@@ -5847,6 +6266,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось восстановить: {error}",
             "元に戻せませんでした: {error}",
             "无法恢复：{error}",
+        ],
+    ),
+    (
+        "Não foi possível salvar autorun.toml: {error}",
+        [
+            "Impossible d'enregistrer autorun.toml : {error}",
+            "autorun.toml konnte nicht gespeichert werden: {error}",
+            "Impossibile salvare autorun.toml: {error}",
+            "Не удалось сохранить autorun.toml: {error}",
+            "autorun.toml を保存できませんでした: {error}",
+            "无法保存 autorun.toml:{error}",
         ],
     ),
     (
@@ -6085,6 +6515,50 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "O arquivo não pôde ser lido",
+        [
+            "Le fichier n'a pas pu être lu",
+            "Die Datei konnte nicht gelesen werden",
+            "Il file non ha potuto essere letto",
+            "Не удалось прочитать файл",
+            "ファイルを読み込めませんでした",
+            "无法读取该文件",
+        ],
+    ),
+    (
+        "O arquivo quickmain.toml ainda não existe; abra o menu uma vez para criá-lo.",
+        [
+            "Le fichier quickmain.toml n'existe pas encore ; ouvrez le menu une fois pour le créer.",
+            "Die Datei quickmain.toml gibt es noch nicht; öffnen Sie das Menü einmal, um sie zu erstellen.",
+            "Il file quickmain.toml non esiste ancora; apri il menu una volta per crearlo.",
+            "Файла quickmain.toml ещё нет; откройте меню один раз, чтобы создать его.",
+            "quickmain.toml はまだありません。メニューを一度開くと作成されます。",
+            "quickmain.toml 还不存在;打开一次菜单即可创建。",
+        ],
+    ),
+    (
+        "O caminho não pode ficar vazio.",
+        [
+            "Le chemin ne peut pas être vide.",
+            "Der Pfad darf nicht leer sein.",
+            "Il percorso non può essere vuoto.",
+            "Путь не может быть пустым.",
+            "パスを空にすることはできません。",
+            "路径不能为空。",
+        ],
+    ),
+    (
+        "O caminho precisa ser \"seção.chave\", como ui.show_hidden.",
+        [
+            "Le chemin doit être « section.clé », comme ui.show_hidden.",
+            "Der Pfad muss „Abschnitt.Schlüssel“ sein, wie ui.show_hidden.",
+            "Il percorso deve essere \"sezione.chiave\", come ui.show_hidden.",
+            "Путь должен быть «раздел.ключ», например ui.show_hidden.",
+            "パスは「セクション.キー」形式にしてください。例: ui.show_hidden。",
+            "路径必须是“分区.键”格式,例如 ui.show_hidden。",
+        ],
+    ),
+    (
         "O config.toml tem uma cor própria; escolher uma aqui a substitui.",
         [
             "config.toml a sa propre couleur ; en choisir une ici la remplace.",
@@ -6093,6 +6567,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "В config.toml задан свой цвет; выбор здесь заменит его.",
             "config.toml に独自の色があります。ここで選ぶと置き換わります。",
             "config.toml 中有自定义颜色；在这里选择会替换它。",
+        ],
+    ),
+    (
+        "O editor do QuickMain não está disponível nesta janela",
+        [
+            "L'éditeur QuickMain n'est pas disponible dans cette fenêtre",
+            "Der QuickMain-Editor ist in diesem Fenster nicht verfügbar",
+            "L'editor di QuickMain non è disponibile in questa finestra",
+            "Редактор QuickMain недоступен в этом окне",
+            "このウィンドウでは QuickMain エディターを利用できません",
+            "此窗口中无法使用 QuickMain 编辑器",
         ],
     ),
     (
@@ -6115,6 +6600,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Группа и её элементы будут удалены.",
             "グループとその項目は削除されます。",
             "分组及其条目将被删除。",
+        ],
+    ),
+    (
+        "O id só pode ter letras, números, \"_\" ou \"-\", até 64 caracteres.",
+        [
+            "L'identifiant ne peut contenir que des lettres, des chiffres, « _ » ou « - », jusqu'à 64 caractères.",
+            "Die Id darf nur Buchstaben, Zahlen, „_“ oder „-“ enthalten, bis zu 64 Zeichen.",
+            "L'id può contenere solo lettere, numeri, \"_\" o \"-\", fino a 64 caratteri.",
+            "Идентификатор может содержать только буквы, цифры, «_» или «-», до 64 символов.",
+            "id に使えるのは英数字、「_」、「-」のみで、最大 64 文字です。",
+            "id 只能包含字母、数字、“_”或“-”,最多 64 个字符。",
         ],
     ),
     (
@@ -6341,6 +6837,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Ontem",
         ["Hier", "Gestern", "Ieri", "Вчера", "昨日", "昨天"],
+    ),
+    (
+        "Opcional",
+        [
+            "Facultatif",
+            "Optional",
+            "Facoltativo",
+            "Необязательно",
+            "任意",
+            "可选",
+        ],
     ),
     (
         "Operações",
@@ -6828,6 +7335,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Пауза",
             "一時停止",
             "暂停",
+        ],
+    ),
+    (
+        "Pede elevação (UAC) ao iniciar.",
+        [
+            "Demande une élévation (UAC) au démarrage.",
+            "Fordert beim Start eine Rechteerweiterung (UAC) an.",
+            "Richiede l'elevazione (UAC) all'avvio.",
+            "Запрашивает повышение прав (UAC) при запуске.",
+            "起動時に昇格(UAC)を要求します。",
+            "启动时请求提升权限(UAC)。",
         ],
     ),
     (
@@ -7368,6 +7886,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Recursos opcionais, cada um atrás do seu próprio interruptor.",
+        [
+            "Fonctionnalités optionnelles, chacune derrière son propre interrupteur.",
+            "Optionale Funktionen, jede hinter ihrem eigenen Schalter.",
+            "Funzionalità opzionali, ciascuna dietro il proprio interruttore.",
+            "Необязательные функции, каждая со своим собственным переключателем.",
+            "オプション機能。それぞれ専用のスイッチの先にあります。",
+            "可选功能,每个功能都有自己的开关。",
+        ],
+    ),
+    (
         "Rede",
         ["Réseau", "Netzwerk", "Rete", "Сеть", "ネットワーク", "网络"],
     ),
@@ -7697,6 +8226,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Сохранить цветовые правила",
             "色ルールを保存",
             "保存颜色规则",
+        ],
+    ),
+    (
+        "Salvar tarefa",
+        [
+            "Enregistrer la tâche",
+            "Aufgabe speichern",
+            "Salva attività",
+            "Сохранить задачу",
+            "タスクを保存",
+            "保存任务",
         ],
     ),
     (
@@ -8161,6 +8701,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Tarefas de inicialização",
+        [
+            "Tâches de démarrage",
+            "Startaufgaben",
+            "Attività di avvio",
+            "Задачи запуска",
+            "起動タスク",
+            "启动任务",
+        ],
+    ),
+    (
         "Tecla não suportada como atalho global.",
         [
             "Cette touche ne peut pas être un raccourci global.",
@@ -8257,6 +8808,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     ("Tipo", ["Type", "Typ", "Tipo", "Тип", "種類", "类型"]),
+    (
+        "Tipo desconhecido",
+        [
+            "Type inconnu",
+            "Unbekannter Typ",
+            "Tipo sconosciuto",
+            "Неизвестный тип",
+            "不明な種類",
+            "未知类型",
+        ],
+    ),
     (
         "Tipo não suportado",
         [
@@ -8397,6 +8959,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Быстрый проводник для Windows. Настроим его под вас меньше чем за минуту.",
             "Windows 向けの高速なファイルエクスプローラー。1 分もかからずに自分好みにしましょう。",
             "一款适用于 Windows 的快速文件管理器。一分钟内按你的习惯设置好。",
+        ],
+    ),
+    (
+        "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
+        [
+            "Un menu ouvert par un raccourci global (Alt+G par défaut). Chaque catégorie peut avoir son propre raccourci, comme Alt+H ; l'éditeur s'ouvre dans sa propre fenêtre.",
+            "Ein Menü auf einer globalen Tastenkombination (standardmäßig Alt+G). Jede Kategorie kann ein eigenes Kürzel haben, etwa Alt+H; der Editor öffnet in einem eigenen Fenster.",
+            "Un menu aperto con una scorciatoia globale (Alt+G per impostazione predefinita). Ogni categoria può avere la propria scorciatoia, come Alt+H; l'editor si apre in una finestra separata.",
+            "Меню, открываемое глобальным сочетанием клавиш (по умолчанию Alt+G). У каждой категории может быть своё сочетание, например Alt+H; редактор открывается в отдельном окне.",
+            "グローバルホットキー (既定は Alt+G) で開くメニューです。カテゴリごとに Alt+H などの独自のショートカットを設定でき、エディターは別ウィンドウで開きます。",
+            "由全局热键 (默认 Alt+G) 打开的菜单。每个分类都可以有自己的快捷键,例如 Alt+H;编辑器在独立窗口中打开。",
         ],
     ),
     (
@@ -8551,6 +9124,32 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Он запустится в фоне, без видимого окна.",
             "バックグラウンドで実行され、ウィンドウは表示されません。",
             "将在后台运行，看不到窗口。",
+        ],
+    ),
+    (
+        "Valor",
+        ["Valeur", "Wert", "Valore", "Значение", "値", "值"],
+    ),
+    (
+        "Variável",
+        [
+            "Variable",
+            "Variable",
+            "Variabile",
+            "Переменная",
+            "変数",
+            "变量",
+        ],
+    ),
+    (
+        "Variável de ambiente",
+        [
+            "Variable d'environnement",
+            "Umgebungsvariable",
+            "Variabile d'ambiente",
+            "Переменная среды",
+            "環境変数",
+            "环境变量",
         ],
     ),
     ("Vazios", ["Vides", "Leer", "Vuoti", "Пустые", "空", "空"]),
@@ -8876,6 +9475,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "ex: minha-tarefa",
+        [
+            "ex. : ma-tâche",
+            "z. B. meine-aufgabe",
+            "es: mia-attività",
+            "напр. моя-задача",
+            "例: my-task",
+            "例如:my-task",
+        ],
+    ),
+    (
         "há {n} dias",
         [
             "il y a {n} jours",
@@ -9049,6 +9659,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "{free} свободно из {total}",
             "{total} 中 {free} 空き",
             "{total} 中可用 {free}",
+        ],
+    ),
+    (
+        "{imported} tarefas importadas do autorun.cfg do TC.",
+        [
+            "{imported} tâches importées depuis l'autorun.cfg du TC.",
+            "{imported} Aufgaben aus der autorun.cfg des TC importiert.",
+            "{imported} attività importate dall'autorun.cfg del TC.",
+            "{imported} задач импортировано из autorun.cfg TC.",
+            "TC の autorun.cfg から {imported} 件のタスクを読み込みました。",
+            "已从 TC 的 autorun.cfg 导入 {imported} 个任务。",
+        ],
+    ),
+    (
+        "{imported} tarefas importadas, {skipped} linhas não puderam ser convertidas (veja o log).",
+        [
+            "{imported} tâches importées, {skipped} lignes n'ont pas pu être converties (voir le journal).",
+            "{imported} Aufgaben importiert, {skipped} Zeilen konnten nicht konvertiert werden (siehe Protokoll).",
+            "{imported} attività importate, {skipped} righe non sono state convertite (vedi il log).",
+            "{imported} задач импортировано, {skipped} строк не удалось преобразовать (см. журнал).",
+            "{imported} 件のタスクを読み込みましたが、{skipped} 行は変換できませんでした(ログを確認してください)。",
+            "已导入 {imported} 个任务,{skipped} 行无法转换(详见日志)。",
         ],
     ),
     (

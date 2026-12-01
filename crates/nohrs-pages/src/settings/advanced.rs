@@ -1,8 +1,9 @@
 //! The "Avançado" ("高级设置") section: optional features, each behind its own
-//! switch (docs/LumaFiles-自动启动任务方案.md). Today there is exactly one:
-//! running the tasks listed in `autorun.toml` once, after the window that
-//! opens it is ready. A future advanced feature adds one field to
-//! `config::Advanced` and one group function here, without touching this one.
+//! switch or entry (docs/LumaFiles-自动启动任务方案.md). Two today: the QuickMain
+//! category menu (its editor is a separate window) and running the tasks listed
+//! in `autorun.toml` once the window that opens them is ready. A future advanced
+//! feature adds one field to `config::Advanced` and one group function here,
+//! without touching this one.
 //!
 //! The task list itself follows the same two-phase dance
 //! `quick_launch::ensure_inputs` uses for its own form: a click only records
@@ -15,8 +16,8 @@
 //! there is nothing to hot-reload.
 
 use gpui::{
-    AnyElement, Context, Div, ElementId, Entity, PathPromptOptions, SharedString, Stateful,
-    Window, div, prelude::*, px, rgb,
+    AnyElement, Context, Div, ElementId, Entity, PathPromptOptions, SharedString, Stateful, Window,
+    div, prelude::*, px, rgb,
 };
 use gpui_component::Sizable as _;
 use gpui_component::input::{Input, InputState};
@@ -156,15 +157,19 @@ pub(crate) struct Section {
 
 /// The rows of the "Avançado" section.
 pub(crate) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec<Group> {
-    let mut groups = vec![Group::titled(
-        t!("Tarefas de inicialização"),
-        switch_rows(page, cx),
-    )];
+    let mut groups = vec![
+        Group::titled(t!("Menu QuickMain"), quick_main_rows(cx)),
+        Group::titled(t!("Tarefas de inicialização"), switch_rows(page, cx)),
+    ];
     match &page.advanced.load {
         Load::Idle | Load::Loading => {
             groups.push(Group::new(vec![
-                Row::new(t!("Lista de tarefas"), None, status_line(t!("Carregando…"), false))
-                    .wide(),
+                Row::new(
+                    t!("Lista de tarefas"),
+                    None,
+                    status_line(t!("Carregando…"), false),
+                )
+                .wide(),
             ]));
         }
         Load::ParseFailed(message) => {
@@ -177,14 +182,19 @@ pub(crate) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
                 .wide(),
             ]));
         }
-        Load::Loaded { tasks, warnings, .. } => {
+        Load::Loaded {
+            tasks, warnings, ..
+        } => {
             if !warnings.is_empty() {
                 groups.push(Group::titled(
                     t!("Avisos ao ler o arquivo"),
                     warning_rows(warnings),
                 ));
             }
-            groups.push(Group::titled(t!("Lista de tarefas"), task_rows(page, tasks, cx)));
+            groups.push(Group::titled(
+                t!("Lista de tarefas"),
+                task_rows(page, tasks, cx),
+            ));
             if let Some(form) = &page.advanced.form {
                 let title = if form.editing.is_some() {
                     t!("Editar tarefa")
@@ -196,6 +206,58 @@ pub(crate) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
         }
     }
     groups
+}
+
+/// The QuickMain group: where its file is and the two ways in.
+///
+/// Both advanced features live here so a user looking for "the optional stuff"
+/// finds the category menu and the start-up tasks in the same place; QuickMain's
+/// editor is its own window, opened through the hook the binary installs
+/// (`crate::quick_main`).
+fn quick_main_rows(cx: &mut Context<SettingsPage>) -> Vec<Row> {
+    let path = config::paths::quick_main_file();
+    vec![
+        Row::hint(
+            t!("Menu de atalhos"),
+            t!("Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria."),
+            div(),
+        )
+        .wide(),
+        Row::new(
+            t!("Arquivo quickmain.toml"),
+            None,
+            div()
+                .flex()
+                .flex_col()
+                .items_end()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(theme::fg_secondary()))
+                        .child(path.display().to_string()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            button("advanced-quickmain-edit", t!("Editar menu"), false).on_click(
+                                cx.listener(|page, _event, _window, cx| {
+                                    page.open_quick_main_editor(cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            button("advanced-quickmain-open", t!("Abrir quickmain.toml"), false)
+                                .on_click(cx.listener(|page, _event, _window, cx| {
+                                    page.open_quick_main_file(cx)
+                                })),
+                        ),
+                ),
+        )
+        .wide(),
+    ]
 }
 
 /// The overall switch and the "open the file" row, unchanged by the task
@@ -271,10 +333,14 @@ fn task_rows(page: &SettingsPage, tasks: &[Task], cx: &mut Context<SettingsPage>
                     )),
                 )
                 .child(
-                    button("advanced-import-tc", t!("Importar do autorun.cfg do TC"), false)
-                        .on_click(cx.listener(|page, _event, _window, cx| {
-                            page.pick(Pick::Advanced(Action::ImportTcCfg), cx)
-                        })),
+                    button(
+                        "advanced-import-tc",
+                        t!("Importar do autorun.cfg do TC"),
+                        false,
+                    )
+                    .on_click(cx.listener(|page, _event, _window, cx| {
+                        page.pick(Pick::Advanced(Action::ImportTcCfg), cx)
+                    })),
                 ),
         )
         .wide(),
@@ -312,7 +378,13 @@ fn task_row(
                 .child(task.kind.name().to_string()),
         );
     if index > 0 {
-        control = control.child(move_button("advanced-task-up", &id, "↑", Action::MoveTaskUp, cx));
+        control = control.child(move_button(
+            "advanced-task-up",
+            &id,
+            "↑",
+            Action::MoveTaskUp,
+            cx,
+        ));
     }
     if index + 1 < total {
         control = control.child(move_button(
@@ -340,11 +412,14 @@ fn task_row(
     };
     let id_for_delete = id.clone();
     control = control.child(
-        button(dynamic_id("advanced-task-delete", &id), delete_label, true).on_click(
-            cx.listener(move |page, _event, _window, cx| {
-                page.pick(Pick::Advanced(Action::DeleteTask(id_for_delete.clone())), cx)
-            }),
-        ),
+        button(dynamic_id("advanced-task-delete", &id), delete_label, true).on_click(cx.listener(
+            move |page, _event, _window, cx| {
+                page.pick(
+                    Pick::Advanced(Action::DeleteTask(id_for_delete.clone())),
+                    cx,
+                )
+            },
+        )),
     );
 
     Row::new(SharedString::from(label), None, control).wide()
@@ -359,9 +434,9 @@ fn move_button(
     cx: &mut Context<SettingsPage>,
 ) -> Stateful<Div> {
     let id = id.to_string();
-    button(dynamic_id(prefix, &id), glyph, false).on_click(cx.listener(move |page, _event, _window, cx| {
-        page.pick(Pick::Advanced(action(id.clone())), cx)
-    }))
+    button(dynamic_id(prefix, &id), glyph, false).on_click(cx.listener(
+        move |page, _event, _window, cx| page.pick(Pick::Advanced(action(id.clone())), cx),
+    ))
 }
 
 /// A stable per-task element id: the prefix plus the task's own id, which is
@@ -387,7 +462,14 @@ fn form_rows(page: &SettingsPage, form: &Form, cx: &mut Context<SettingsPage>) -
                 )
             })
             .collect();
-        rows.push(Row::new(t!("Tipo"), None, page.chips_when("advanced-task-kind", &options, false, true, cx)).wide());
+        rows.push(
+            Row::new(
+                t!("Tipo"),
+                None,
+                page.chips_when("advanced-task-kind", &options, false, true, cx),
+            )
+            .wide(),
+        );
     } else {
         rows.push(Row::new(t!("Tipo"), None, status_line(kind_label(form.kind), false)).wide());
     }
@@ -406,7 +488,14 @@ fn form_rows(page: &SettingsPage, form: &Form, cx: &mut Context<SettingsPage>) -
         "run" => {
             rows.push(Row::new(t!("Caminho"), None, input_row(&form.primary, true)).wide());
             rows.push(Row::new(t!("Argumentos"), None, input_row(&form.secondary, true)).wide());
-            rows.push(Row::new(t!("Pasta de trabalho"), None, input_row(&form.tertiary, true)).wide());
+            rows.push(
+                Row::new(
+                    t!("Pasta de trabalho"),
+                    None,
+                    input_row(&form.tertiary, true),
+                )
+                .wide(),
+            );
             rows.push(Row::hint(
                 t!("Executar como administrador"),
                 t!("Pede elevação (UAC) ao iniciar."),
@@ -462,11 +551,9 @@ fn form_rows(page: &SettingsPage, form: &Form, cx: &mut Context<SettingsPage>) -
                 .flex()
                 .gap_2()
                 .child(
-                    button("advanced-task-save", t!("Salvar tarefa"), false).on_click(
-                        cx.listener(|page, _event, _window, cx| {
-                            page.pick(Pick::Advanced(Action::SaveTask), cx)
-                        }),
-                    ),
+                    button("advanced-task-save", t!("Salvar tarefa"), false).on_click(cx.listener(
+                        |page, _event, _window, cx| page.pick(Pick::Advanced(Action::SaveTask), cx),
+                    )),
                 )
                 .child(
                     button("advanced-task-cancel", t!("Cancelar"), false).on_click(cx.listener(
@@ -522,7 +609,11 @@ fn input_row(input: &Entity<InputState>, enabled: bool) -> AnyElement {
 /// first use. Called every render while this section (or a search) is
 /// showing, the same lifecycle `index::ensure_inputs` and
 /// `quick_launch::ensure_inputs` follow.
-pub(crate) fn ensure_inputs(page: &mut SettingsPage, window: &mut Window, cx: &mut Context<SettingsPage>) {
+pub(crate) fn ensure_inputs(
+    page: &mut SettingsPage,
+    window: &mut Window,
+    cx: &mut Context<SettingsPage>,
+) {
     if matches!(page.advanced.load, Load::Idle) {
         start_load(page, cx);
     }
@@ -598,7 +689,11 @@ fn form_of(task: &Task, window: &mut Window, cx: &mut Context<SettingsPage>) -> 
         TaskKind::Delay { ms } => (ms.to_string(), String::new(), String::new(), false),
         TaskKind::SetEnv { key, value } => (key.clone(), value.clone(), String::new(), false),
         TaskKind::Run {
-            path, args, cwd, admin, ..
+            path,
+            args,
+            cwd,
+            admin,
+            ..
         } => (path.clone(), args.clone(), cwd.clone(), *admin),
         TaskKind::ConfigSet { path, value } => (path.clone(), value.clone(), String::new(), false),
         // `is_editable` keeps these two out of `ensure_inputs`'s `Edit` arm.
@@ -613,7 +708,12 @@ fn form_of(task: &Task, window: &mut Window, cx: &mut Context<SettingsPage>) -> 
         continue_on_error: task.continue_on_error,
         admin,
         id: field(window, cx, t!("ex: minha-tarefa"), &task.id),
-        name: field(window, cx, t!("Opcional"), task.name.as_deref().unwrap_or("")),
+        name: field(
+            window,
+            cx,
+            t!("Opcional"),
+            task.name.as_deref().unwrap_or(""),
+        ),
         primary: field(window, cx, "", &primary),
         secondary: field(window, cx, "", &secondary),
         tertiary: field(window, cx, "", &tertiary),
@@ -810,7 +910,9 @@ fn save_task(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
         return;
     }
     if id.chars().count() > autorun::MAX_ID_CHARS
-        || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     {
         page.status = Some((
             t!("O id só pode ter letras, números, \"_\" ou \"-\", até 64 caracteres.").to_string(),
@@ -836,7 +938,10 @@ fn save_task(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
         .iter()
         .any(|existing| *existing == id && Some(existing.as_str()) != form.editing.as_deref())
     {
-        page.status = Some((tf!("Já existe uma tarefa com o id {id}", id = id.clone()), true));
+        page.status = Some((
+            tf!("Já existe uma tarefa com o id {id}", id = id.clone()),
+            true,
+        ));
         page.advanced.form = Some(form);
         cx.notify();
         return;
@@ -985,7 +1090,10 @@ fn persist(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
         Ok(text) => text,
         Err(error) => {
             page.status = Some((
-                tf!("Não foi possível preparar autorun.toml: {error}", error = error),
+                tf!(
+                    "Não foi possível preparar autorun.toml: {error}",
+                    error = error
+                ),
                 true,
             ));
             cx.notify();
@@ -993,12 +1101,16 @@ fn persist(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
         }
     };
     let path = config::paths::autorun_file();
-    let write = cx.background_spawn(async move { nohrs_services::fs::write_atomically(&path, &text) });
+    let write =
+        cx.background_spawn(async move { nohrs_services::fs::write_atomically(&path, &text) });
     cx.spawn(async move |this: gpui::WeakEntity<SettingsPage>, cx| {
         if let Err(error) = write.await {
             this.update(cx, |page, cx| {
                 page.status = Some((
-                    tf!("Não foi possível salvar autorun.toml: {error}", error = error),
+                    tf!(
+                        "Não foi possível salvar autorun.toml: {error}",
+                        error = error
+                    ),
                     true,
                 ));
                 cx.notify();

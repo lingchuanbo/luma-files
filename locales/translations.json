@@ -87,6 +87,17 @@
     "ru": "*.tmp; *~",
     "zh": "*.tmp; *~"
   },
+  "+ Nova tarefa": {
+    "de": "+ Neue Aufgabe",
+    "en": "+ New task",
+    "es": "+ Nueva tarea",
+    "fr": "+ Nouvelle tâche",
+    "it": "+ Nuova attività",
+    "ja": "+ 新しいタスク",
+    "pt": "+ Nova tarefa",
+    "ru": "+ Новая задача",
+    "zh": "+ 新任务"
+  },
   "@ para a inicialização rápida": {
     "de": "@ für den Schnellstart",
     "en": "@ for quick launch",
@@ -164,6 +175,17 @@
     "ru": "Строка с «Имя», «Тип», «Размер» и «Изменён» остаётся вверху при прокрутке списка.",
     "zh": "滚动列表时，「名称、类型、大小、修改时间」这一行始终留在顶部。"
   },
+  "A lista de tarefas ainda não carregou; tente novamente.": {
+    "de": "Die Aufgabenliste wurde noch nicht geladen; versuchen Sie es erneut.",
+    "en": "The task list has not loaded yet; try again.",
+    "es": "La lista de tareas aún no se ha cargado; inténtalo de nuevo.",
+    "fr": "La liste des tâches n'est pas encore chargée ; réessayez.",
+    "it": "L'elenco delle attività non è ancora stato caricato; riprova.",
+    "ja": "タスク一覧はまだ読み込まれていません。もう一度お試しください。",
+    "pt": "A lista de tarefas ainda não carregou; tente novamente.",
+    "ru": "Список задач ещё не загружен; попробуйте снова.",
+    "zh": "任务列表尚未加载完成,请重试。"
+  },
   "A lista fica num cartão de cantos arredondados, com uma borda da cor da janela em volta, como no Zen.": {
     "de": "Die Liste liegt auf einer Karte mit abgerundeten Ecken und einem Rand in Fensterfarbe, wie in Zen.",
     "en": "The listing sits on a card with rounded corners and a window-coloured border around it, as in Zen.",
@@ -196,6 +218,28 @@
     "pt": "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
     "ru": "Полка хранит пути, а не копии: файлы остаются на месте.",
     "zh": "暂存架保存的是路径而不是副本，文件仍在原处。"
+  },
+  "A tarefa precisa de um id.": {
+    "de": "Die Aufgabe benötigt eine Id.",
+    "en": "The task needs an id.",
+    "es": "La tarea necesita un id.",
+    "fr": "La tâche a besoin d'un identifiant.",
+    "it": "L'attività ha bisogno di un id.",
+    "ja": "タスクには id が必要です。",
+    "pt": "A tarefa precisa de um id.",
+    "ru": "Задаче нужен идентификатор.",
+    "zh": "任务需要一个 id。"
+  },
+  "A variável de ambiente precisa de um nome.": {
+    "de": "Die Umgebungsvariable benötigt einen Namen.",
+    "en": "The environment variable needs a name.",
+    "es": "La variable de entorno necesita un nombre.",
+    "fr": "La variable d'environnement a besoin d'un nom.",
+    "it": "La variabile d'ambiente ha bisogno di un nome.",
+    "ja": "環境変数には名前が必要です。",
+    "pt": "A variável de ambiente precisa de um nome.",
+    "ru": "Переменной среды нужно имя.",
+    "zh": "环境变量需要一个名称。"
   },
   "A versão {version} está pronta para instalar.": {
     "de": "Version {version} ist bereit zur Installation.",
@@ -439,6 +483,17 @@
     "ru": "Открывать папки Listary здесь",
     "zh": "在此打开 Listary 的文件夹"
   },
+  "Abrir autorun.toml": {
+    "de": "autorun.toml öffnen",
+    "en": "Open autorun.toml",
+    "es": "Abrir autorun.toml",
+    "fr": "Ouvrir autorun.toml",
+    "it": "Apri autorun.toml",
+    "ja": "autorun.toml を開く",
+    "pt": "Abrir autorun.toml",
+    "ru": "Открыть autorun.toml",
+    "zh": "打开 autorun.toml"
+  },
   "Abrir com": {
     "de": "Öffnen mit",
     "en": "Open with",
@@ -614,6 +669,17 @@
     "pt": "Abrir outra vez",
     "ru": "Открыть ещё один экземпляр",
     "zh": "打开另一个实例"
+  },
+  "Abrir quickmain.toml": {
+    "de": "quickmain.toml öffnen",
+    "en": "Open quickmain.toml",
+    "es": "Abrir quickmain.toml",
+    "fr": "Ouvrir quickmain.toml",
+    "it": "Apri quickmain.toml",
+    "ja": "quickmain.toml を開く",
+    "pt": "Abrir quickmain.toml",
+    "ru": "Открыть quickmain.toml",
+    "zh": "打开 quickmain.toml"
   },
   "Acesso rápido": {
     "de": "Schnellzugriff",
@@ -901,6 +967,17 @@
     "ru": "В прошлом году",
     "zh": "去年"
   },
+  "Ao abrir, executa em segundo plano a lista de tarefas de autorun.toml (atraso, variável de ambiente, abrir um programa...). Desligado não lê o arquivo.": {
+    "de": "Beim Start wird die Aufgabenliste aus autorun.toml im Hintergrund ausgeführt (Verzögerung, Umgebungsvariable, ein Programm öffnen ...). Deaktiviert liest die Datei nicht.",
+    "en": "On launch, runs the task list from autorun.toml in the background (delay, environment variable, opening a program...). Off does not read the file.",
+    "es": "Al abrir, ejecuta en segundo plano la lista de tareas de autorun.toml (espera, variable de entorno, abrir un programa...). Desactivado no lee el archivo.",
+    "fr": "Au lancement, exécute en arrière-plan la liste de tâches d'autorun.toml (délai, variable d'environnement, ouverture d'un programme...). Désactivé, le fichier n'est pas lu.",
+    "it": "All'avvio, esegue in background l'elenco di attività di autorun.toml (ritardo, variabile d'ambiente, apertura di un programma...). Disattivato non legge il file.",
+    "ja": "起動時に autorun.toml のタスク一覧をバックグラウンドで実行します(待機、環境変数の設定、プログラムの起動など)。オフのときはファイルを読み込みません。",
+    "pt": "Ao abrir, executa em segundo plano a lista de tarefas de autorun.toml (atraso, variável de ambiente, abrir um programa...). Desligado não lê o arquivo.",
+    "ru": "При запуске в фоновом режиме выполняется список задач из autorun.toml (задержка, переменная среды, открытие программы...). Если выключено, файл не читается.",
+    "zh": "打开时在后台执行 autorun.toml 中的任务列表(延迟、设置环境变量、打开程序等)。关闭时不会读取该文件。"
+  },
   "Ao fechar a janela, o LumaFiles fica na bandeja e as cópias e outras tarefas continuam; abrir o LumaFiles de novo traz a janela de volta.": {
     "de": "Beim Schließen bleibt LumaFiles im Infobereich und Kopien und andere Aufgaben laufen weiter; erneutes Öffnen bringt das Fenster zurück.",
     "en": "Closing the window keeps LumaFiles in the tray and copies and other tasks continue; opening LumaFiles again brings the window back.",
@@ -1022,6 +1099,17 @@
     "ru": "Файл",
     "zh": "文件"
   },
+  "Arquivo autorun.toml": {
+    "de": "Datei autorun.toml",
+    "en": "The autorun.toml file",
+    "es": "Archivo autorun.toml",
+    "fr": "Fichier autorun.toml",
+    "it": "File autorun.toml",
+    "ja": "autorun.toml ファイル",
+    "pt": "Arquivo autorun.toml",
+    "ru": "Файл autorun.toml",
+    "zh": "autorun.toml 文件"
+  },
   "Arquivo de configuração": {
     "de": "Konfigurationsdatei",
     "en": "Configuration file",
@@ -1043,6 +1131,17 @@
     "pt": "Arquivo quicklaunch.toml",
     "ru": "Файл quicklaunch.toml",
     "zh": "quicklaunch.toml 文件"
+  },
+  "Arquivo quickmain.toml": {
+    "de": "Datei quickmain.toml",
+    "en": "quickmain.toml file",
+    "es": "Archivo quickmain.toml",
+    "fr": "Fichier quickmain.toml",
+    "it": "File quickmain.toml",
+    "ja": "quickmain.toml ファイル",
+    "pt": "Arquivo quickmain.toml",
+    "ru": "Файл quickmain.toml",
+    "zh": "quickmain.toml 文件"
   },
   "Arquivos": {
     "de": "Dateien",
@@ -1242,6 +1341,17 @@
     "ru": "Папки, открытые через Listary (дважды Ctrl), открываются в LumaFiles. При изменении Listary перезапускается.",
     "zh": "通过 Listary(按两次 Ctrl)打开的文件夹会在 轻寻文件 中打开。更改时会重启 Listary。"
   },
+  "As tarefas seguintes ainda executam mesmo que esta falhe.": {
+    "de": "Die folgenden Aufgaben werden auch ausgeführt, wenn diese fehlschlägt.",
+    "en": "The following tasks still run even if this one fails.",
+    "es": "Las siguientes tareas se ejecutan aunque esta falle.",
+    "fr": "Les tâches suivantes s'exécutent même si celle-ci échoue.",
+    "it": "Le attività successive vengono eseguite comunque anche se questa fallisce.",
+    "ja": "このタスクが失敗しても、後続のタスクは実行されます。",
+    "pt": "As tarefas seguintes ainda executam mesmo que esta falhe.",
+    "ru": "Следующие задачи выполняются, даже если эта завершится ошибкой.",
+    "zh": "即使此任务失败,后续任务仍会执行。"
+  },
   "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.": {
     "de": "Laufwerke, Ordner und Namen, die die Suche auslässt, stehen unter Suchindex.",
     "en": "The drives, folders and names the search leaves out are in Search index.",
@@ -1308,6 +1418,17 @@
     "ru": "Сочетания клавиш",
     "zh": "快捷键"
   },
+  "Ativada": {
+    "de": "Aktiviert",
+    "en": "Enabled",
+    "es": "Activada",
+    "fr": "Activée",
+    "it": "Attivata",
+    "ja": "有効",
+    "pt": "Ativada",
+    "ru": "Включено",
+    "zh": "已启用"
+  },
   "Ativar": {
     "de": "Aktivieren",
     "en": "Turn on",
@@ -1329,6 +1450,17 @@
     "pt": "Ativar lista de exclusão",
     "ru": "Включить список исключений",
     "zh": "启用排除列表"
+  },
+  "Atraso": {
+    "de": "Verzögerung",
+    "en": "Delay",
+    "es": "Retraso",
+    "fr": "Délai",
+    "it": "Ritardo",
+    "ja": "待機",
+    "pt": "Atraso",
+    "ru": "Задержка",
+    "zh": "延迟"
   },
   "Atualizar": {
     "de": "Aktualisieren",
@@ -1461,6 +1593,28 @@
     "pt": "Avançado",
     "ru": "Дополнительно",
     "zh": "高级"
+  },
+  "Aviso": {
+    "de": "Warnung",
+    "en": "Warning",
+    "es": "Aviso",
+    "fr": "Avertissement",
+    "it": "Avviso",
+    "ja": "警告",
+    "pt": "Aviso",
+    "ru": "Предупреждение",
+    "zh": "警告"
+  },
+  "Avisos ao ler o arquivo": {
+    "de": "Warnungen beim Lesen der Datei",
+    "en": "Warnings while reading the file",
+    "es": "Avisos al leer el archivo",
+    "fr": "Avertissements lors de la lecture du fichier",
+    "it": "Avvisi durante la lettura del file",
+    "ja": "ファイル読み込み時の警告",
+    "pt": "Avisos ao ler o arquivo",
+    "ru": "Предупреждения при чтении файла",
+    "zh": "读取文件时的警告"
   },
   "Azul": {
     "de": "Blau",
@@ -2199,6 +2353,17 @@
     "ru": "Подтверждать окончательное удаление",
     "zh": "确认永久删除"
   },
+  "Confirmar?": {
+    "de": "Bestätigen?",
+    "en": "Confirm?",
+    "es": "¿Confirmar?",
+    "fr": "Confirmer ?",
+    "it": "Confermare?",
+    "ja": "確認しますか?",
+    "pt": "Confirmar?",
+    "ru": "Подтвердить?",
+    "zh": "确认?"
+  },
   "Confiável": {
     "de": "Vertrauenswürdig",
     "en": "Trusted",
@@ -2264,6 +2429,17 @@
     "pt": "Continuar em segundo plano ao fechar",
     "ru": "Продолжать работу после закрытия",
     "zh": "关闭后继续运行"
+  },
+  "Continuar se esta tarefa falhar": {
+    "de": "Fortsetzen, wenn diese Aufgabe fehlschlägt",
+    "en": "Continue if this task fails",
+    "es": "Continuar si esta tarea falla",
+    "fr": "Continuer si cette tâche échoue",
+    "it": "Continua se questa attività fallisce",
+    "ja": "このタスクが失敗しても続行する",
+    "pt": "Continuar se esta tarefa falhar",
+    "ru": "Продолжить, если эта задача завершится ошибкой",
+    "zh": "此任务失败时仍继续执行"
   },
   "Contorno da seleção": {
     "de": "Auswahlrahmen",
@@ -2705,6 +2881,17 @@
     "ru": "По убыванию",
     "zh": "降序"
   },
+  "Definir configuração": {
+    "de": "Einstellung festlegen",
+    "en": "Set a setting",
+    "es": "Definir una configuración",
+    "fr": "Définir un paramètre",
+    "it": "Imposta un'opzione",
+    "ja": "設定値を指定",
+    "pt": "Definir configuração",
+    "ru": "Задать настройку",
+    "zh": "设置配置项"
+  },
   "Deixa de fora o que o Windows marca como oculto, com tudo o que houver dentro das pastas ocultas.": {
     "de": "Lässt weg, was Windows als versteckt markiert, samt allem, was in versteckten Ordnern liegt.",
     "en": "Leaves out whatever Windows marks as hidden, with everything inside hidden folders.",
@@ -2759,6 +2946,17 @@
     "pt": "Desafixar",
     "ru": "Открепить",
     "zh": "解除锁定"
+  },
+  "Desativada fica no arquivo, mas não executa.": {
+    "de": "Deaktiviert bleibt in der Datei, wird aber nicht ausgeführt.",
+    "en": "Disabled stays in the file, but does not run.",
+    "es": "Desactivada se queda en el archivo, pero no se ejecuta.",
+    "fr": "Désactivée reste dans le fichier, mais ne s'exécute pas.",
+    "it": "Disattivata resta nel file, ma non viene eseguita.",
+    "ja": "無効のときはファイルに残りますが実行されません。",
+    "pt": "Desativada fica no arquivo, mas não executa.",
+    "ru": "Отключённая остаётся в файле, но не выполняется.",
+    "zh": "禁用后仍保留在文件中,但不会执行。"
   },
   "Desativado por padrão. Reinicie para aplicar. Salva logs ao lado do aplicativo; podem conter caminhos de arquivos. Desativar não apaga logs existentes.": {
     "de": "Standardmäßig deaktiviert. Neustart erforderlich. Protokolle werden neben der Anwendung gespeichert und können Dateipfade enthalten. Das Deaktivieren löscht keine vorhandenen Protokolle.",
@@ -3101,6 +3299,17 @@
     "ru": "Изменить элемент",
     "zh": "编辑条目"
   },
+  "Editar menu": {
+    "de": "Menü bearbeiten",
+    "en": "Edit menu",
+    "es": "Editar menú",
+    "fr": "Modifier le menu",
+    "it": "Modifica menu",
+    "ja": "メニューを編集",
+    "pt": "Editar menu",
+    "ru": "Изменить меню",
+    "zh": "编辑菜单"
+  },
   "Editar pela interface reescreve o arquivo e remove os comentários.": {
     "de": "Bearbeiten über die Oberfläche schreibt die Datei neu und entfernt Kommentare.",
     "en": "Editing through the interface rewrites the file and removes comments.",
@@ -3111,6 +3320,28 @@
     "pt": "Editar pela interface reescreve o arquivo e remove os comentários.",
     "ru": "Изменение через интерфейс перезаписывает файл и удаляет комментарии.",
     "zh": "通过界面编辑会重写文件并删除注释。"
+  },
+  "Editar tarefa": {
+    "de": "Aufgabe bearbeiten",
+    "en": "Edit task",
+    "es": "Editar tarea",
+    "fr": "Modifier la tâche",
+    "it": "Modifica attività",
+    "ja": "タスクを編集",
+    "pt": "Editar tarefa",
+    "ru": "Изменить задачу",
+    "zh": "编辑任务"
+  },
+  "Editor do QuickMain aberto.": {
+    "de": "QuickMain-Editor geöffnet.",
+    "en": "QuickMain editor opened.",
+    "es": "Editor de QuickMain abierto.",
+    "fr": "Éditeur QuickMain ouvert.",
+    "it": "Editor di QuickMain aperto.",
+    "ja": "QuickMain エディターを開きました。",
+    "pt": "Editor do QuickMain aberto.",
+    "ru": "Редактор QuickMain открыт.",
+    "zh": "已打开 QuickMain 编辑器。"
   },
   "Em cima": {
     "de": "Oben",
@@ -3309,6 +3540,17 @@
     "pt": "Escolher arquivos nas janelas \"Abrir\" e \"Salvar\" de outros programas",
     "ru": "Выбирать файлы в диалогах «Открыть» и «Сохранить» других программ",
     "zh": "为其他程序的「打开」「保存」对话框挑选文件"
+  },
+  "Escolher o autorun.cfg do TC": {
+    "de": "autorun.cfg des TC auswählen",
+    "en": "Choose TC's autorun.cfg",
+    "es": "Elegir el autorun.cfg del TC",
+    "fr": "Choisir l'autorun.cfg du TC",
+    "it": "Scegli l'autorun.cfg del TC",
+    "ja": "TC の autorun.cfg を選択",
+    "pt": "Escolher o autorun.cfg do TC",
+    "ru": "Выбрать autorun.cfg TC",
+    "zh": "选择 TC 的 autorun.cfg"
   },
   "Escolher um arquivo ou uma pasta": {
     "de": "Datei oder Ordner wählen",
@@ -3816,6 +4058,17 @@
     "ru": "Запустить тест",
     "zh": "运行测试"
   },
+  "Executar programa": {
+    "de": "Programm ausführen",
+    "en": "Run program",
+    "es": "Ejecutar programa",
+    "fr": "Exécuter un programme",
+    "it": "Esegui programma",
+    "ja": "プログラムを実行",
+    "pt": "Executar programa",
+    "ru": "Запустить программу",
+    "zh": "运行程序"
+  },
   "Executar sem janela": {
     "de": "Ohne Fenster ausführen",
     "en": "Run without a window",
@@ -3826,6 +4079,17 @@
     "pt": "Executar sem janela",
     "ru": "Выполнить без окна",
     "zh": "无窗口运行"
+  },
+  "Executar tarefas ao iniciar": {
+    "de": "Aufgaben beim Start ausführen",
+    "en": "Run tasks at startup",
+    "es": "Ejecutar tareas al iniciar",
+    "fr": "Exécuter des tâches au démarrage",
+    "it": "Esegui attività all'avvio",
+    "ja": "起動時にタスクを実行",
+    "pt": "Executar tarefas ao iniciar",
+    "ru": "Выполнять задачи при запуске",
+    "zh": "启动时执行任务"
   },
   "Exibir": {
     "de": "Ansicht",
@@ -4179,6 +4443,17 @@
     "ru": "Идентификатор приложения",
     "zh": "应用 ID"
   },
+  "Id": {
+    "de": "Id",
+    "en": "Id",
+    "es": "Id",
+    "fr": "Id",
+    "it": "Id",
+    "ja": "Id",
+    "pt": "Id",
+    "ru": "Id",
+    "zh": "Id"
+  },
   "Idioma": {
     "de": "Sprache",
     "en": "Language",
@@ -4244,6 +4519,17 @@
     "pt": "Importante",
     "ru": "Важное",
     "zh": "重要"
+  },
+  "Importar do autorun.cfg do TC": {
+    "de": "Aus der autorun.cfg des TC importieren",
+    "en": "Import from TC's autorun.cfg",
+    "es": "Importar desde el autorun.cfg del TC",
+    "fr": "Importer depuis l'autorun.cfg du TC",
+    "it": "Importa dall'autorun.cfg del TC",
+    "ja": "TC の autorun.cfg から読み込む",
+    "pt": "Importar do autorun.cfg do TC",
+    "ru": "Импортировать из autorun.cfg TC",
+    "zh": "从 TC 的 autorun.cfg 导入"
   },
   "Incluir itens": {
     "de": "Einträge einschließen",
@@ -4531,6 +4817,17 @@
     "ru": "Диалоги «Открыть» и «Сохранить»",
     "zh": "「打开」和「保存」对话框"
   },
+  "Já em formato TOML, como true ou \"escuro\" com aspas.": {
+    "de": "Bereits im TOML-Format, wie true oder „dunkel“ mit Anführungszeichen.",
+    "en": "Already in TOML form, like true or \"dark\" with quotes.",
+    "es": "Ya en formato TOML, como true o \"oscuro\" con comillas.",
+    "fr": "Déjà au format TOML, comme true ou « sombre » avec des guillemets.",
+    "it": "Già in formato TOML, come true o \"scuro\" tra virgolette.",
+    "ja": "すでに TOML 形式です。例: true や \"dark\"(引用符付き)。",
+    "pt": "Já em formato TOML, como true ou \"escuro\" com aspas.",
+    "ru": "Уже в формате TOML, например true или «тёмный» в кавычках.",
+    "zh": "已经是 TOML 格式,例如 true 或带引号的 \"dark\"。"
+  },
   "Já estava na prateleira: {n}": {
     "de": "War schon in der Ablage: {n}",
     "en": "Already on the shelf: {n}",
@@ -4541,6 +4838,17 @@
     "pt": "Já estava na prateleira: {n}",
     "ru": "Уже было на полке: {n}",
     "zh": "已在暂存架中：{n}"
+  },
+  "Já existe uma tarefa com o id {id}": {
+    "de": "Es gibt bereits eine Aufgabe mit der Id {id}",
+    "en": "A task with the id {id} already exists",
+    "es": "Ya existe una tarea con el id {id}",
+    "fr": "Une tâche avec l'identifiant {id} existe déjà",
+    "it": "Esiste già un'attività con l'id {id}",
+    "ja": "id が {id} のタスクはすでに存在します",
+    "pt": "Já existe uma tarefa com o id {id}",
+    "ru": "Задача с идентификатором {id} уже существует",
+    "zh": "已存在 id 为 {id} 的任务"
   },
   "Lado a lado": {
     "de": "Nebeneinander",
@@ -4806,6 +5114,17 @@
     "ru": "Список игнорируемых",
     "zh": "忽略列表"
   },
+  "Lista de tarefas": {
+    "de": "Aufgabenliste",
+    "en": "Task list",
+    "es": "Lista de tareas",
+    "fr": "Liste des tâches",
+    "it": "Elenco attività",
+    "ja": "タスク一覧",
+    "pt": "Lista de tarefas",
+    "ru": "Список задач",
+    "zh": "任务列表"
+  },
   "Listar a pasta": {
     "de": "Ordner auflisten",
     "en": "List the folder",
@@ -4993,6 +5312,17 @@
     "ru": "Измеряет создание, перечисление и копирование файлов и вычисление хеша во временной папке, которая затем удаляется.",
     "zh": "测量创建、列出、复制文件和计算哈希的耗时，使用测试结束后删除的临时文件夹。"
   },
+  "Menu QuickMain": {
+    "de": "QuickMain-Menü",
+    "en": "QuickMain menu",
+    "es": "Menú QuickMain",
+    "fr": "Menu QuickMain",
+    "it": "Menu QuickMain",
+    "ja": "QuickMain メニュー",
+    "pt": "Menu QuickMain",
+    "ru": "Меню QuickMain",
+    "zh": "QuickMain 菜单"
+  },
   "Menu da aba": {
     "de": "Tab-Menü",
     "en": "Tab menu",
@@ -5015,6 +5345,17 @@
     "ru": "Меню столбцов",
     "zh": "自定义列菜单"
   },
+  "Menu de atalhos": {
+    "de": "Tastenkürzel-Menü",
+    "en": "Shortcut menu",
+    "es": "Menú de atajos",
+    "fr": "Menu de raccourcis",
+    "it": "Menu dei tasti di scelta rapida",
+    "ja": "ショートカットメニュー",
+    "pt": "Menu de atalhos",
+    "ru": "Меню сочетаний клавиш",
+    "zh": "快捷菜单"
+  },
   "Menu de contexto": {
     "de": "Kontextmenü",
     "en": "Context menu",
@@ -5036,6 +5377,28 @@
     "pt": "Menu de pastas favoritas",
     "ru": "Меню избранных папок",
     "zh": "常用目录菜单"
+  },
+  "Milissegundos": {
+    "de": "Millisekunden",
+    "en": "Milliseconds",
+    "es": "Milisegundos",
+    "fr": "Millisecondes",
+    "it": "Millisecondi",
+    "ja": "ミリ秒",
+    "pt": "Milissegundos",
+    "ru": "Миллисекунды",
+    "zh": "毫秒"
+  },
+  "Milissegundos precisa ser um número.": {
+    "de": "Millisekunden müssen eine Zahl sein.",
+    "en": "Milliseconds needs to be a number.",
+    "es": "Los milisegundos deben ser un número.",
+    "fr": "Les millisecondes doivent être un nombre.",
+    "it": "I millisecondi devono essere un numero.",
+    "ja": "ミリ秒は数値で指定してください。",
+    "pt": "Milissegundos precisa ser um número.",
+    "ru": "Миллисекунды должны быть числом.",
+    "zh": "毫秒必须是一个数字。"
   },
   "Minúsculos (até 16 KB)": {
     "de": "Winzig (bis 16 KB)",
@@ -5653,6 +6016,17 @@
     "ru": "Правила не настроены: задайте [organize] rules в config.toml.",
     "zh": "未配置规则：请在 config.toml 中设置 [organize] rules。"
   },
+  "Nenhuma tarefa ainda.": {
+    "de": "Noch keine Aufgaben.",
+    "en": "No tasks yet.",
+    "es": "Aún no hay tareas.",
+    "fr": "Aucune tâche pour le moment.",
+    "it": "Ancora nessuna attività.",
+    "ja": "タスクはまだありません。",
+    "pt": "Nenhuma tarefa ainda.",
+    "ru": "Пока нет задач.",
+    "zh": "暂时还没有任务。"
+  },
   "Nenhuma unidade fixa encontrada.": {
     "de": "Kein festes Laufwerk gefunden.",
     "en": "No fixed drive found.",
@@ -5674,6 +6048,17 @@
     "pt": "Neste programa",
     "ru": "В этой программе",
     "zh": "本程序"
+  },
+  "No formato \"seção.chave\", como ui.show_hidden.": {
+    "de": "Im Format „Abschnitt.Schlüssel“, wie ui.show_hidden.",
+    "en": "In \"section.key\" format, like ui.show_hidden.",
+    "es": "En formato \"sección.clave\", como ui.show_hidden.",
+    "fr": "Au format « section.clé », comme ui.show_hidden.",
+    "it": "Nel formato \"sezione.chiave\", come ui.show_hidden.",
+    "ja": "「セクション.キー」形式です。例: ui.show_hidden。",
+    "pt": "No formato \"seção.chave\", como ui.show_hidden.",
+    "ru": "В формате «раздел.ключ», например ui.show_hidden.",
+    "zh": "格式为“分区.键”,例如 ui.show_hidden。"
   },
   "No início da lista": {
     "de": "Am Anfang der Liste",
@@ -5795,6 +6180,17 @@
     "pt": "Nova tag…",
     "ru": "Новый тег…",
     "zh": "新标签…"
+  },
+  "Nova tarefa": {
+    "de": "Neue Aufgabe",
+    "en": "New task",
+    "es": "Nueva tarea",
+    "fr": "Nouvelle tâche",
+    "it": "Nuova attività",
+    "ja": "新しいタスク",
+    "pt": "Nova tarefa",
+    "ru": "Новая задача",
+    "zh": "新任务"
   },
   "Novo": {
     "de": "Neu",
@@ -5994,6 +6390,17 @@
     "ru": "Не удалось открыть диск {letter}:",
     "zh": "无法打开 {letter} 盘驱动器"
   },
+  "Não foi possível abrir o editor do QuickMain: {error}": {
+    "de": "Der QuickMain-Editor konnte nicht geöffnet werden: {error}",
+    "en": "Could not open the QuickMain editor: {error}",
+    "es": "No se pudo abrir el editor de QuickMain: {error}",
+    "fr": "Impossible d'ouvrir l'éditeur QuickMain : {error}",
+    "it": "Impossibile aprire l'editor di QuickMain: {error}",
+    "ja": "QuickMain エディターを開けませんでした: {error}",
+    "pt": "Não foi possível abrir o editor do QuickMain: {error}",
+    "ru": "Не удалось открыть редактор QuickMain: {error}",
+    "zh": "无法打开 QuickMain 编辑器:{error}"
+  },
   "Não foi possível abrir o modelo: {error}": {
     "de": "Modell konnte nicht geöffnet werden: {error}",
     "en": "Could not open the model: {error}",
@@ -6159,6 +6566,17 @@
     "ru": "Не удалось запустить {name}: {error}",
     "zh": "无法启动 {name}：{error}"
   },
+  "Não foi possível ler o arquivo: {error}": {
+    "de": "Die Datei konnte nicht gelesen werden: {error}",
+    "en": "Could not read the file: {error}",
+    "es": "No se pudo leer el archivo: {error}",
+    "fr": "Impossible de lire le fichier : {error}",
+    "it": "Impossibile leggere il file: {error}",
+    "ja": "ファイルを読み込めませんでした: {error}",
+    "pt": "Não foi possível ler o arquivo: {error}",
+    "ru": "Не удалось прочитать файл: {error}",
+    "zh": "无法读取该文件:{error}"
+  },
   "Não foi possível ler quicklaunch.toml: {error}": {
     "de": "quicklaunch.toml konnte nicht gelesen werden: {error}",
     "en": "Could not read quicklaunch.toml: {error}",
@@ -6225,6 +6643,17 @@
     "ru": "Не удалось запросить перестроение индекса:",
     "zh": "无法请求重建索引："
   },
+  "Não foi possível preparar autorun.toml: {error}": {
+    "de": "autorun.toml konnte nicht vorbereitet werden: {error}",
+    "en": "Could not prepare autorun.toml: {error}",
+    "es": "No se pudo preparar autorun.toml: {error}",
+    "fr": "Impossible de préparer autorun.toml : {error}",
+    "it": "Impossibile preparare autorun.toml: {error}",
+    "ja": "autorun.toml を準備できませんでした: {error}",
+    "pt": "Não foi possível preparar autorun.toml: {error}",
+    "ru": "Не удалось подготовить autorun.toml: {error}",
+    "zh": "无法准备 autorun.toml:{error}"
+  },
   "Não foi possível registrar o atalho.": {
     "de": "Der Kurzbefehl konnte nicht registriert werden.",
     "en": "Could not register the shortcut.",
@@ -6257,6 +6686,17 @@
     "pt": "Não foi possível restaurar: {error}",
     "ru": "Не удалось восстановить: {error}",
     "zh": "无法恢复：{error}"
+  },
+  "Não foi possível salvar autorun.toml: {error}": {
+    "de": "autorun.toml konnte nicht gespeichert werden: {error}",
+    "en": "Could not save autorun.toml: {error}",
+    "es": "No se pudo guardar autorun.toml: {error}",
+    "fr": "Impossible d'enregistrer autorun.toml : {error}",
+    "it": "Impossibile salvare autorun.toml: {error}",
+    "ja": "autorun.toml を保存できませんでした: {error}",
+    "pt": "Não foi possível salvar autorun.toml: {error}",
+    "ru": "Не удалось сохранить autorun.toml: {error}",
+    "zh": "无法保存 autorun.toml:{error}"
   },
   "Não foi possível salvar o comando. Confira o shell e o script.": {
     "de": "Der Befehl konnte nicht gespeichert werden. Prüfen Sie Shell und Skript.",
@@ -6500,6 +6940,50 @@
     "ru": "LumaFiles отвечает программам, которые просят показать файл, и подсвечивает файл, когда он появляется.",
     "zh": "轻寻文件 会响应请求显示文件的程序，并在文件到来时将其突出显示。"
   },
+  "O arquivo não pôde ser lido": {
+    "de": "Die Datei konnte nicht gelesen werden",
+    "en": "The file could not be read",
+    "es": "No se pudo leer el archivo",
+    "fr": "Le fichier n'a pas pu être lu",
+    "it": "Il file non ha potuto essere letto",
+    "ja": "ファイルを読み込めませんでした",
+    "pt": "O arquivo não pôde ser lido",
+    "ru": "Не удалось прочитать файл",
+    "zh": "无法读取该文件"
+  },
+  "O arquivo quickmain.toml ainda não existe; abra o menu uma vez para criá-lo.": {
+    "de": "Die Datei quickmain.toml gibt es noch nicht; öffnen Sie das Menü einmal, um sie zu erstellen.",
+    "en": "The quickmain.toml file does not exist yet; open the menu once to create it.",
+    "es": "El archivo quickmain.toml aún no existe; abre el menú una vez para crearlo.",
+    "fr": "Le fichier quickmain.toml n'existe pas encore ; ouvrez le menu une fois pour le créer.",
+    "it": "Il file quickmain.toml non esiste ancora; apri il menu una volta per crearlo.",
+    "ja": "quickmain.toml はまだありません。メニューを一度開くと作成されます。",
+    "pt": "O arquivo quickmain.toml ainda não existe; abra o menu uma vez para criá-lo.",
+    "ru": "Файла quickmain.toml ещё нет; откройте меню один раз, чтобы создать его.",
+    "zh": "quickmain.toml 还不存在;打开一次菜单即可创建。"
+  },
+  "O caminho não pode ficar vazio.": {
+    "de": "Der Pfad darf nicht leer sein.",
+    "en": "The path cannot be empty.",
+    "es": "La ruta no puede estar vacía.",
+    "fr": "Le chemin ne peut pas être vide.",
+    "it": "Il percorso non può essere vuoto.",
+    "ja": "パスを空にすることはできません。",
+    "pt": "O caminho não pode ficar vazio.",
+    "ru": "Путь не может быть пустым.",
+    "zh": "路径不能为空。"
+  },
+  "O caminho precisa ser \"seção.chave\", como ui.show_hidden.": {
+    "de": "Der Pfad muss „Abschnitt.Schlüssel“ sein, wie ui.show_hidden.",
+    "en": "The path needs to be \"section.key\", like ui.show_hidden.",
+    "es": "La ruta debe ser \"sección.clave\", como ui.show_hidden.",
+    "fr": "Le chemin doit être « section.clé », comme ui.show_hidden.",
+    "it": "Il percorso deve essere \"sezione.chiave\", come ui.show_hidden.",
+    "ja": "パスは「セクション.キー」形式にしてください。例: ui.show_hidden。",
+    "pt": "O caminho precisa ser \"seção.chave\", como ui.show_hidden.",
+    "ru": "Путь должен быть «раздел.ключ», например ui.show_hidden.",
+    "zh": "路径必须是“分区.键”格式,例如 ui.show_hidden。"
+  },
   "O config.toml tem uma cor própria; escolher uma aqui a substitui.": {
     "de": "config.toml hat eine eigene Farbe; eine Auswahl hier ersetzt sie.",
     "en": "config.toml has a colour of its own; picking one here replaces it.",
@@ -6510,6 +6994,17 @@
     "pt": "O config.toml tem uma cor própria; escolher uma aqui a substitui.",
     "ru": "В config.toml задан свой цвет; выбор здесь заменит его.",
     "zh": "config.toml 中有自定义颜色；在这里选择会替换它。"
+  },
+  "O editor do QuickMain não está disponível nesta janela": {
+    "de": "Der QuickMain-Editor ist in diesem Fenster nicht verfügbar",
+    "en": "The QuickMain editor is not available in this window",
+    "es": "El editor de QuickMain no está disponible en esta ventana",
+    "fr": "L'éditeur QuickMain n'est pas disponible dans cette fenêtre",
+    "it": "L'editor di QuickMain non è disponibile in questa finestra",
+    "ja": "このウィンドウでは QuickMain エディターを利用できません",
+    "pt": "O editor do QuickMain não está disponível nesta janela",
+    "ru": "Редактор QuickMain недоступен в этом окне",
+    "zh": "此窗口中无法使用 QuickMain 编辑器"
   },
   "O grupo deste item não existe mais.": {
     "de": "Die Gruppe dieses Eintrags existiert nicht mehr.",
@@ -6532,6 +7027,17 @@
     "pt": "O grupo e os itens dele serão excluídos.",
     "ru": "Группа и её элементы будут удалены.",
     "zh": "分组及其条目将被删除。"
+  },
+  "O id só pode ter letras, números, \"_\" ou \"-\", até 64 caracteres.": {
+    "de": "Die Id darf nur Buchstaben, Zahlen, „_“ oder „-“ enthalten, bis zu 64 Zeichen.",
+    "en": "The id can only have letters, numbers, \"_\" or \"-\", up to 64 characters.",
+    "es": "El id solo puede tener letras, números, \"_\" o \"-\", hasta 64 caracteres.",
+    "fr": "L'identifiant ne peut contenir que des lettres, des chiffres, « _ » ou « - », jusqu'à 64 caractères.",
+    "it": "L'id può contenere solo lettere, numeri, \"_\" o \"-\", fino a 64 caratteri.",
+    "ja": "id に使えるのは英数字、「_」、「-」のみで、最大 64 文字です。",
+    "pt": "O id só pode ter letras, números, \"_\" ou \"-\", até 64 caracteres.",
+    "ru": "Идентификатор может содержать только буквы, цифры, «_» или «-», до 64 символов.",
+    "zh": "id 只能包含字母、数字、“_”或“-”,最多 64 个字符。"
   },
   "O modelo não tem triângulos": {
     "de": "Das Modell hat keine Dreiecke",
@@ -6774,6 +7280,17 @@
     "pt": "Ontem",
     "ru": "Вчера",
     "zh": "昨天"
+  },
+  "Opcional": {
+    "de": "Optional",
+    "en": "Optional",
+    "es": "Opcional",
+    "fr": "Facultatif",
+    "it": "Facoltativo",
+    "ja": "任意",
+    "pt": "Opcional",
+    "ru": "Необязательно",
+    "zh": "可选"
   },
   "Operações": {
     "de": "Vorgänge",
@@ -7269,6 +7786,17 @@
     "pt": "Pausar",
     "ru": "Пауза",
     "zh": "暂停"
+  },
+  "Pede elevação (UAC) ao iniciar.": {
+    "de": "Fordert beim Start eine Rechteerweiterung (UAC) an.",
+    "en": "Asks for elevation (UAC) on launch.",
+    "es": "Pide elevación (UAC) al iniciar.",
+    "fr": "Demande une élévation (UAC) au démarrage.",
+    "it": "Richiede l'elevazione (UAC) all'avvio.",
+    "ja": "起動時に昇格(UAC)を要求します。",
+    "pt": "Pede elevação (UAC) ao iniciar.",
+    "ru": "Запрашивает повышение прав (UAC) при запуске.",
+    "zh": "启动时请求提升权限(UAC)。"
   },
   "Pedindo para reconstruir o índice…": {
     "de": "Index wird neu erstellt…",
@@ -7842,6 +8370,17 @@
     "ru": "Вырезать",
     "zh": "剪切"
   },
+  "Recursos opcionais, cada um atrás do seu próprio interruptor.": {
+    "de": "Optionale Funktionen, jede hinter ihrem eigenen Schalter.",
+    "en": "Optional features, each behind its own switch.",
+    "es": "Funciones opcionales, cada una detrás de su propio interruptor.",
+    "fr": "Fonctionnalités optionnelles, chacune derrière son propre interrupteur.",
+    "it": "Funzionalità opzionali, ciascuna dietro il proprio interruttore.",
+    "ja": "オプション機能。それぞれ専用のスイッチの先にあります。",
+    "pt": "Recursos opcionais, cada um atrás do seu próprio interruptor.",
+    "ru": "Необязательные функции, каждая со своим собственным переключателем.",
+    "zh": "可选功能,每个功能都有自己的开关。"
+  },
   "Rede": {
     "de": "Netzwerk",
     "en": "Network",
@@ -8215,6 +8754,17 @@
     "pt": "Salvar regras de cor",
     "ru": "Сохранить цветовые правила",
     "zh": "保存颜色规则"
+  },
+  "Salvar tarefa": {
+    "de": "Aufgabe speichern",
+    "en": "Save task",
+    "es": "Guardar tarea",
+    "fr": "Enregistrer la tâche",
+    "it": "Salva attività",
+    "ja": "タスクを保存",
+    "pt": "Salvar tarefa",
+    "ru": "Сохранить задачу",
+    "zh": "保存任务"
   },
   "Salvo: {name}": {
     "de": "Gespeichert: {name}",
@@ -8722,6 +9272,17 @@
     "ru": "Можно также потянуть край списка и отпустить на пузыре панели.",
     "zh": "也可以拉动列表的边缘，在面板的气泡上松开。"
   },
+  "Tarefas de inicialização": {
+    "de": "Startaufgaben",
+    "en": "Startup tasks",
+    "es": "Tareas de inicio",
+    "fr": "Tâches de démarrage",
+    "it": "Attività di avvio",
+    "ja": "起動タスク",
+    "pt": "Tarefas de inicialização",
+    "ru": "Задачи запуска",
+    "zh": "启动任务"
+  },
   "Tecla não suportada como atalho global.": {
     "de": "Diese Taste kann kein globaler Kurzbefehl sein.",
     "en": "This key cannot be a global shortcut.",
@@ -8842,6 +9403,17 @@
     "pt": "Tipo",
     "ru": "Тип",
     "zh": "类型"
+  },
+  "Tipo desconhecido": {
+    "de": "Unbekannter Typ",
+    "en": "Unknown type",
+    "es": "Tipo desconocido",
+    "fr": "Type inconnu",
+    "it": "Tipo sconosciuto",
+    "ja": "不明な種類",
+    "pt": "Tipo desconhecido",
+    "ru": "Неизвестный тип",
+    "zh": "未知类型"
   },
   "Tipo não suportado": {
     "de": "Nicht unterstützter Typ",
@@ -9019,6 +9591,17 @@
     "ru": "Быстрый проводник для Windows. Настроим его под вас меньше чем за минуту.",
     "zh": "一款适用于 Windows 的快速文件管理器。一分钟内按你的习惯设置好。"
   },
+  "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.": {
+    "de": "Ein Menü auf einer globalen Tastenkombination (standardmäßig Alt+G). Jede Kategorie kann ein eigenes Kürzel haben, etwa Alt+H; der Editor öffnet in einem eigenen Fenster.",
+    "en": "A menu summoned by a global hotkey (Alt+G by default). Each category can have its own shortcut, such as Alt+H; the editor opens in its own window.",
+    "es": "Un menú abierto con una tecla global (Alt+G por omisión). Cada categoría puede tener su propio atajo, como Alt+H; el editor se abre en su propia ventana.",
+    "fr": "Un menu ouvert par un raccourci global (Alt+G par défaut). Chaque catégorie peut avoir son propre raccourci, comme Alt+H ; l'éditeur s'ouvre dans sa propre fenêtre.",
+    "it": "Un menu aperto con una scorciatoia globale (Alt+G per impostazione predefinita). Ogni categoria può avere la propria scorciatoia, come Alt+H; l'editor si apre in una finestra separata.",
+    "ja": "グローバルホットキー (既定は Alt+G) で開くメニューです。カテゴリごとに Alt+H などの独自のショートカットを設定でき、エディターは別ウィンドウで開きます。",
+    "pt": "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
+    "ru": "Меню, открываемое глобальным сочетанием клавиш (по умолчанию Alt+G). У каждой категории может быть своё сочетание, например Alt+H; редактор открывается в отдельном окне.",
+    "zh": "由全局热键 (默认 Alt+G) 打开的菜单。每个分类都可以有自己的快捷键,例如 Alt+H;编辑器在独立窗口中打开。"
+  },
   "Um nome de arquivo ou de pasta; a pasta sai com tudo o que há dentro. Vários separados por ponto e vírgula, como .git; .svn; temp; *.tmp.": {
     "de": "Ein Datei- oder Ordnername; ein Ordner verschwindet mitsamt seinem Inhalt. Mehrere mit Semikolons trennen, etwa .git; .svn; temp; *.tmp.",
     "en": "A file or folder name; a folder leaves with everything inside it. Separate several with semicolons, like .git; .svn; temp; *.tmp.",
@@ -9172,6 +9755,39 @@
     "pt": "Vai rodar em segundo plano, sem janela visível.",
     "ru": "Он запустится в фоне, без видимого окна.",
     "zh": "将在后台运行，看不到窗口。"
+  },
+  "Valor": {
+    "de": "Wert",
+    "en": "Value",
+    "es": "Valor",
+    "fr": "Valeur",
+    "it": "Valore",
+    "ja": "値",
+    "pt": "Valor",
+    "ru": "Значение",
+    "zh": "值"
+  },
+  "Variável": {
+    "de": "Variable",
+    "en": "Variable",
+    "es": "Variable",
+    "fr": "Variable",
+    "it": "Variabile",
+    "ja": "変数",
+    "pt": "Variável",
+    "ru": "Переменная",
+    "zh": "变量"
+  },
+  "Variável de ambiente": {
+    "de": "Umgebungsvariable",
+    "en": "Environment variable",
+    "es": "Variable de entorno",
+    "fr": "Variable d'environnement",
+    "it": "Variabile d'ambiente",
+    "ja": "環境変数",
+    "pt": "Variável de ambiente",
+    "ru": "Переменная среды",
+    "zh": "环境变量"
   },
   "Vazios": {
     "de": "Leer",
@@ -9536,6 +10152,17 @@
     "ru": "только что",
     "zh": "刚刚"
   },
+  "ex: minha-tarefa": {
+    "de": "z. B. meine-aufgabe",
+    "en": "e.g. my-task",
+    "es": "ej: mi-tarea",
+    "fr": "ex. : ma-tâche",
+    "it": "es: mia-attività",
+    "ja": "例: my-task",
+    "pt": "ex: minha-tarefa",
+    "ru": "напр. моя-задача",
+    "zh": "例如:my-task"
+  },
   "há {n} dias": {
     "de": "vor {n} Tagen",
     "en": "{n} days ago",
@@ -9711,6 +10338,28 @@
     "pt": "{free} livres de {total}",
     "ru": "{free} свободно из {total}",
     "zh": "{total} 中可用 {free}"
+  },
+  "{imported} tarefas importadas do autorun.cfg do TC.": {
+    "de": "{imported} Aufgaben aus der autorun.cfg des TC importiert.",
+    "en": "{imported} tasks imported from TC's autorun.cfg.",
+    "es": "{imported} tareas importadas desde el autorun.cfg del TC.",
+    "fr": "{imported} tâches importées depuis l'autorun.cfg du TC.",
+    "it": "{imported} attività importate dall'autorun.cfg del TC.",
+    "ja": "TC の autorun.cfg から {imported} 件のタスクを読み込みました。",
+    "pt": "{imported} tarefas importadas do autorun.cfg do TC.",
+    "ru": "{imported} задач импортировано из autorun.cfg TC.",
+    "zh": "已从 TC 的 autorun.cfg 导入 {imported} 个任务。"
+  },
+  "{imported} tarefas importadas, {skipped} linhas não puderam ser convertidas (veja o log).": {
+    "de": "{imported} Aufgaben importiert, {skipped} Zeilen konnten nicht konvertiert werden (siehe Protokoll).",
+    "en": "{imported} tasks imported, {skipped} lines could not be converted (see the log).",
+    "es": "{imported} tareas importadas, {skipped} líneas no se pudieron convertir (consulta el registro).",
+    "fr": "{imported} tâches importées, {skipped} lignes n'ont pas pu être converties (voir le journal).",
+    "it": "{imported} attività importate, {skipped} righe non sono state convertite (vedi il log).",
+    "ja": "{imported} 件のタスクを読み込みましたが、{skipped} 行は変換できませんでした(ログを確認してください)。",
+    "pt": "{imported} tarefas importadas, {skipped} linhas não puderam ser convertidas (veja o log).",
+    "ru": "{imported} задач импортировано, {skipped} строк не удалось преобразовать (см. журнал).",
+    "zh": "已导入 {imported} 个任务,{skipped} 行无法转换(详见日志)。"
   },
   "{installer} não está no {sums}": {
     "de": "{installer} ist nicht in {sums}",
