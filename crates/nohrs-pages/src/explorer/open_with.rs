@@ -87,6 +87,30 @@ pub(crate) fn start_internal(rule: &AssociationRule, file: &str) -> Result<(), S
     }
 }
 
+/// The program `raw` resolves to, for the settings page's save check (§9.8).
+///
+/// `Err` carries the expanded path that does not exist, which is what the
+/// message names: a variable that stayed unexpanded is a typo the user can see.
+pub(crate) fn program_path(raw: &str) -> Result<PathBuf, PathBuf> {
+    menu::resolve_program(raw, &variable_context())
+}
+
+/// The command line `rule` would start for `file`, for the settings page's
+/// preview (§9.6). Nothing is started: the program is resolved with the same
+/// parser the runner uses, so the preview cannot disagree with the launch.
+#[must_use]
+pub(crate) fn preview(rule: &AssociationRule, file: &str) -> String {
+    let variables = variable_context();
+    let program = menu::resolve_program(&rule.program, &variables)
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|expanded| expanded.to_string_lossy().into_owned());
+    let arguments = command_line(rule, file, &variables);
+    match working_directory(rule, &variables) {
+        Some(directory) => format!("{program} {arguments}\ncwd: {}", directory.display()),
+        None => format!("{program} {arguments}"),
+    }
+}
+
 /// The VariableContext every rule resolves against: the program folder, the
 /// configuration folder and the start-up tasks' declarations, exactly as
 /// QuickMain resolves them.

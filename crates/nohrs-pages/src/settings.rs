@@ -64,6 +64,8 @@ pub enum SettingsSection {
     Shortcuts,
     /// Which rows each right-click menu shows, and in what order.
     ContextMenu,
+    /// Which program opens each file type on a double click.
+    OpenWith,
     /// Opt-in features behind their own switches.
     Advanced,
     /// Version, updates and the config file itself.
@@ -71,7 +73,7 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::General,
         Self::Tabs,
         Self::Appearance,
@@ -84,6 +86,7 @@ impl SettingsSection {
         Self::QuickLaunch,
         Self::Shortcuts,
         Self::ContextMenu,
+        Self::OpenWith,
         Self::Advanced,
         Self::About,
     ];
@@ -102,6 +105,7 @@ impl SettingsSection {
             Self::QuickLaunch => t!("Inicialização rápida"),
             Self::Shortcuts => t!("Atalhos"),
             Self::ContextMenu => t!("Menu de contexto"),
+            Self::OpenWith => t!("Abrir com"),
             Self::Advanced => t!("Avançado"),
             Self::About => t!("Sobre"),
         }
@@ -131,6 +135,9 @@ impl SettingsSection {
             Self::ContextMenu => {
                 t!("As linhas de cada menu, mostradas, escondidas e na ordem que você quiser.")
             }
+            Self::OpenWith => {
+                t!("Escolha o programa que abre cada tipo de arquivo ao dar dois cliques.")
+            }
             Self::Advanced => {
                 t!("Recursos opcionais, cada um atrás do seu próprio interruptor.")
             }
@@ -154,6 +161,7 @@ impl SettingsSection {
             Self::QuickLaunch => "icons/pin.svg",
             Self::Shortcuts => "icons/case-sensitive.svg",
             Self::ContextMenu => "icons/menu.svg",
+            Self::OpenWith => "icons/external-link.svg",
             Self::Advanced => "icons/layers.svg",
             Self::About => "icons/info.svg",
         }
@@ -215,6 +223,8 @@ enum Pick {
     ResetMenu,
     // A click inside the "Avançado" section's autorun task editor.
     Advanced(advanced::Action),
+    // A click inside the "Abrir com" section's rule editor.
+    OpenWith(open_with::Action),
 }
 
 // One setting: its name, what it does, and the control that changes it.
@@ -385,6 +395,8 @@ pub struct SettingsPage {
     index: index::Section,
     /// The "Avançado" section: the autorun task list and its editing form.
     advanced: advanced::Section,
+    /// The "Abrir com" section: the `[explorer.open_with]` rules.
+    open_with: open_with::Section,
     // The surface the right-click menu section is arranging (file, folder or
     // the empty space).
     menu_surface: MenuSurface,
@@ -460,6 +472,7 @@ impl SettingsPage {
             quick_launch: quick_launch::Section::default(),
             index: index::Section::default(),
             advanced: advanced::Section::default(),
+            open_with: open_with::Section::default(),
             menu_surface: MenuSurface::File,
         };
         page.refresh_default_explorer(cx);
@@ -687,6 +700,7 @@ impl SettingsPage {
             Pick::ApplyMenuPreset(preset) => self.apply_menu_preset(preset, cx),
             Pick::ResetMenu => self.reset_menu(cx),
             Pick::Advanced(action) => advanced::apply(self, action, cx),
+            Pick::OpenWith(action) => open_with::apply(self, action, cx),
             Pick::ResetAllShortcuts => {
                 self.recording = None;
                 let edits = shortcuts::ACTIONS
@@ -1502,6 +1516,7 @@ impl SettingsPage {
             SettingsSection::QuickLaunch => self.quick_launch(cx),
             SettingsSection::Shortcuts => self.shortcuts(cx),
             SettingsSection::ContextMenu => self.context_menu(cx),
+            SettingsSection::OpenWith => open_with::groups(self, cx),
             SettingsSection::Advanced => advanced::groups(self, cx),
             SettingsSection::About => self.about(cx),
         }
@@ -4622,6 +4637,10 @@ impl Render for SettingsPage {
         if searching || self.section == SettingsSection::Advanced {
             advanced::ensure_inputs(self, window, cx);
         }
+        // The "Abrir com" section's filter and rule form need the window too.
+        if searching || self.section == SettingsSection::OpenWith {
+            open_with::ensure_inputs(self, window, cx);
+        }
         let width = f32::from(window.viewport_size().width);
         let narrow = width < NARROW;
         let content_width = if narrow { width } else { width - NAV_WIDTH };
@@ -4791,6 +4810,7 @@ fn pointer_events(page: Entity<SettingsPage>, part: WheelPart) -> AnyElement {
 
 mod advanced;
 mod index;
+mod open_with;
 mod quick_launch;
 mod speed_test;
 

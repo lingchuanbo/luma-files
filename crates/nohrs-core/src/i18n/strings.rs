@@ -57,6 +57,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La búsqueda falló: {error}",
     ),
     (
+        "A extensão {extension} deve ser escrita sem ponto nem espaço.",
+        "The extension {extension} must be written without a dot or spaces.",
+        "La extensión {extension} debe escribirse sin punto ni espacios.",
+    ),
+    (
+        "A extensão {extension} já é usada pela regra {owner}.",
+        "The extension {extension} is already used by the rule {owner}.",
+        "La extensión {extension} ya la usa la regla {owner}.",
+    ),
+    (
         "A faixa mostra a pasta atual e as abas abertas; clicar numa delas navega o diálogo do outro programa até a pasta.",
         "The strip shows the current folder and the open tabs; clicking one moves the other program's dialog to that folder.",
         "La franja muestra la carpeta actual y las pestañas abiertas; al hacer clic, la ventana del otro programa va a esa carpeta.",
@@ -378,6 +388,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Arquivos", "Files", "Archivos"),
     (
+        "Arquivos com uma regra ativa abrem no programa dela; segure {key} enquanto dá dois cliques para usar o programa padrão do Windows.",
+        "Files with an active rule open in its program; hold {key} while double-clicking to use the Windows default instead.",
+        "Los archivos con una regla activa se abren en su programa; mantén {key} al hacer doble clic para usar el programa predeterminado de Windows.",
+    ),
+    (
         "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
         "Files inside an archive do not open yet: unpack the folder to open them.",
         "Los archivos dentro de un comprimido aún no se abren: extrae la carpeta para abrirlos.",
@@ -659,6 +674,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Começar a usar", "Start using it", "Empezar a usar"),
     (
+        "Como a janela do programa aparece.",
+        "How the program's window appears.",
+        "Cómo aparece la ventana del programa.",
+    ),
+    (
         "Como as barras aparecem",
         "How the bars appear",
         "Cómo aparecen las barras",
@@ -733,6 +753,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Conflita com o atalho do buscador.",
         "Conflicts with the launcher's shortcut.",
         "Entra en conflicto con el atajo del buscador.",
+    ),
+    (
+        "Conflitos com as regras atuais: {extensions}",
+        "Conflicts with the current rules: {extensions}",
+        "Conflictos con las reglas actuales: {extensions}",
     ),
     ("Conteúdo", "Content", "Contenido"),
     ("Continuar", "Resume", "Continuar"),
@@ -894,6 +919,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Desafixar", "Unpin", "Desfijar"),
     (
+        "Desativada fica no arquivo, mas não decide nada.",
+        "A disabled rule stays in the file but decides nothing.",
+        "Una regla desactivada se queda en el archivo pero no decide nada.",
+    ),
+    (
         "Desativada fica no arquivo, mas não executa.",
         "Disabled stays in the file, but does not run.",
         "Desactivada se queda en el archivo, pero no se ejecuta.",
@@ -1000,6 +1030,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Editing through the interface rewrites the file and removes comments.",
         "Editar desde la interfaz reescribe el archivo y elimina los comentarios.",
     ),
+    ("Editar regra", "Edit rule", "Editar regla"),
     ("Editar tarefa", "Edit task", "Editar tarea"),
     (
         "Editor do QuickMain aberto.",
@@ -1050,6 +1081,21 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Escolha como resolver o conflito de nomes.",
         "Choose how to resolve the name conflict.",
         "Elige cómo resolver el conflicto de nombres.",
+    ),
+    (
+        "Escolha o programa da regra.",
+        "Choose the rule's program.",
+        "Elige el programa de la regla.",
+    ),
+    (
+        "Escolha o programa e um arquivo de exemplo.",
+        "Choose the program and an example file.",
+        "Elige el programa y un archivo de ejemplo.",
+    ),
+    (
+        "Escolha o programa que abre cada tipo de arquivo ao dar dois cliques.",
+        "Choose which program opens each file type on a double click.",
+        "Elige qué programa abre cada tipo de archivo al hacer doble clic.",
     ),
     (
         "Escolha se as pastas do Windows abrem aqui. Dá para desfazer a qualquer momento, e nada muda para os outros usuários do computador.",
@@ -1247,6 +1293,8 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Default Windows file manager",
         "Explorador predeterminado de Windows",
     ),
+    ("Exportar", "Export", "Exportar"),
+    ("Extensões", "Extensions", "Extensiones"),
     (
         "Extrair para uma pasta",
         "Extract into a folder",
@@ -1303,6 +1351,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Waveform in icons",
         "Forma de onda en los iconos",
     ),
+    (
+        "Forçar o programa do sistema",
+        "Force the system program",
+        "Forzar el programa del sistema",
+    ),
     ("Geral", "General", "General"),
     (
         "Gigantes (mais de 4 GB)",
@@ -1337,6 +1390,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Igual ao Windows", "Same as Windows", "Igual que Windows"),
     ("Imagens", "Images", "Imágenes"),
     ("Importante", "Important", "Importante"),
+    ("Importar", "Import", "Importar"),
     (
         "Importar do autorun.cfg do TC",
         "Import from TC's autorun.cfg",
@@ -1373,6 +1427,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Indisponível no modo residente",
         "Unavailable in resident mode",
         "No disponible en modo residente",
+    ),
+    (
+        "Informe pelo menos uma extensão.",
+        "Name at least one extension.",
+        "Indica al menos una extensión.",
     ),
     ("Inicialização rápida", "Quick launch", "Inicio rápido"),
     (
@@ -1574,6 +1633,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Milliseconds needs to be a number.",
         "Los milisegundos deben ser un número.",
     ),
+    ("Minimizado", "Minimised", "Minimizado"),
     (
         "Minúsculos (até 16 KB)",
         "Tiny (up to 16 KB)",
@@ -1582,6 +1642,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Modelo", "Preset", "Modelo"),
     ("Modificado", "Modified", "Modificado"),
     ("Modo compacto", "Compact mode", "Modo compacto"),
+    ("Modo de execução", "Run mode", "Modo de ejecución"),
     ("Moldura", "Frame", "Marco"),
     (
         "Mostra as pastas fixadas e frequentes do Windows no começo da barra lateral.",
@@ -1774,9 +1835,19 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Ninguna carpeta visitada todavía",
     ),
     (
+        "Nenhuma regra ainda.",
+        "No rules yet.",
+        "Todavía no hay reglas.",
+    ),
+    (
         "Nenhuma regra configurada: defina [organize] rules no config.toml.",
         "No rules configured: set [organize] rules in config.toml.",
         "No hay reglas configuradas: define [organize] rules en config.toml.",
+    ),
+    (
+        "Nenhuma regra para importar.",
+        "No rules to import.",
+        "No hay reglas para importar.",
     ),
     (
         "Nenhuma tarefa ainda.",
@@ -1819,6 +1890,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Nova aba", "New tab", "Nueva pestaña"),
     ("Nova divisão", "New split", "Nueva división"),
     ("Nova pasta", "New folder", "Nueva carpeta"),
+    ("Nova regra", "New rule", "Nueva regla"),
     ("Nova tag", "New tag", "Nueva etiqueta"),
     ("Nova tag…", "New tag…", "Nueva etiqueta…"),
     ("Nova tarefa", "New task", "Nueva tarea"),
@@ -1972,6 +2044,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo editar el archivo: {error}",
     ),
     (
+        "Não foi possível exportar: {error}",
+        "Could not export: {error}",
+        "No se pudo exportar: {error}",
+    ),
+    (
         "Não foi possível iniciar {name}: {error}",
         "Could not start {name}: {error}",
         "No se pudo iniciar {name}: {error}",
@@ -2030,6 +2107,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível restaurar: {error}",
         "Could not restore: {error}",
         "No se pudo restaurar: {error}",
+    ),
+    (
+        "Não foi possível salvar a configuração: {error}",
+        "Could not save the configuration: {error}",
+        "No se pudo guardar la configuración: {error}",
     ),
     (
         "Não foi possível salvar autorun.toml: {error}",
@@ -2155,6 +2237,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La ruta debe ser \"sección.clave\", como ui.show_hidden.",
     ),
     (
+        "O caminho {path} não existe; verifique as variáveis e o caminho do programa.",
+        "The path {path} does not exist; check the variables and the program path.",
+        "La ruta {path} no existe; revisa las variables y la ruta del programa.",
+    ),
+    (
         "O config.toml tem uma cor própria; escolher uma aqui a substitui.",
         "config.toml has a colour of its own; picking one here replaces it.",
         "config.toml tiene un color propio; elegir uno aquí lo reemplaza.",
@@ -2261,6 +2348,12 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "The index is created on the first search.",
         "El índice se crea en la primera búsqueda.",
     ),
+    (
+        "Observação (opcional)",
+        "Note (optional)",
+        "Nota (opcional)",
+    ),
+    ("Oculto", "Hidden", "Oculto"),
     (
         "Onde as pastas abrem",
         "Where folders open",
@@ -2424,6 +2517,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Pausado", "Paused", "En pausa"),
     ("Pausar", "Pause", "Pausar"),
     (
+        "Pede elevação (UAC) ao abrir o arquivo.",
+        "Asks for elevation (UAC) when opening the file.",
+        "Pide elevación (UAC) al abrir el archivo.",
+    ),
+    (
         "Pede elevação (UAC) ao iniciar.",
         "Asks for elevation (UAC) on launch.",
         "Pide elevación (UAC) al iniciar.",
@@ -2507,6 +2605,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Buscar una versión nueva",
     ),
     ("Procurar…", "Browse…", "Examinar…"),
+    ("Programa", "Program", "Programa"),
     ("Programas", "Programs", "Programas"),
     (
         "Projeto do After Effects",
@@ -2536,6 +2635,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Preview embedded (new process)",
         "Previsualizar incrustado (proceso nuevo)",
     ),
+    ("Prévia", "Preview", "Vista previa"),
     ("Próxima aba", "Next tab", "Pestaña siguiente"),
     ("Próximo", "Next", "Siguiente"),
     ("Próximo painel", "Next pane", "Panel siguiente"),
@@ -2590,10 +2690,21 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Refazer: {action}", "Redo: {action}", "Rehacer: {action}"),
     ("Refeito: {action}", "Redone: {action}", "Rehecho: {action}"),
     ("Registrado", "Registered", "Registrado"),
+    ("Regras", "Rules", "Reglas"),
     (
         "Regras de cor por tipo de arquivo",
         "File type color rules",
         "Reglas de color por tipo de archivo",
+    ),
+    (
+        "Regras exportadas.",
+        "Rules exported.",
+        "Reglas exportadas.",
+    ),
+    (
+        "Regras importadas: {count}; ignoradas: {skipped}.",
+        "Rules imported: {count}; skipped: {skipped}.",
+        "Reglas importadas: {count}; omitidas: {skipped}.",
     ),
     ("Reindexar agora", "Reindex now", "Reindexar ahora"),
     ("Remover", "Remove", "Quitar"),
@@ -2668,6 +2779,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Seguir a regra de cor do tipo de arquivo",
         "Follow the file type color rule",
         "Seguir la regla de color del tipo de archivo",
+    ),
+    (
+        "Segure esta tecla enquanto dá dois cliques para abrir no programa padrão do Windows.",
+        "Hold this key while double-clicking to open with the Windows default program.",
+        "Mantén esta tecla al hacer doble clic para abrir con el programa predeterminado de Windows.",
     ),
     (
         "Selecionar os de mesma extensão",
@@ -2829,6 +2945,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Terminal closed — Enter opens another",
         "Terminal cerrada — Enter abre otra",
     ),
+    ("Testar abertura", "Test open", "Probar apertura"),
     ("Teste de velocidade", "Speed test", "Prueba de velocidad"),
     ("Tipo", "Type", "Tipo"),
     ("Tipo desconhecido", "Unknown type", "Tipo desconocido"),
@@ -2947,6 +3064,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Usar LumaFiles como explorador predeterminado",
     ),
     (
+        "Use um arquivo real para ver a prévia e testar a abertura.",
+        "Use a real file to see the preview and test the open.",
+        "Usa un archivo real para ver la vista previa y probar la apertura.",
+    ),
+    (
         "Vai rodar em segundo plano, sem janela visível.",
         "It will run in the background, with no visible window.",
         "Se ejecutará en segundo plano, sin ventana visible.",
@@ -3023,6 +3145,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Vá para os lados para escolher",
         "Move sideways to choose",
         "Muévete a los lados para elegir",
+    ),
+    (
+        "Vários valores separados por vírgula; use * para arquivos sem extensão.",
+        "Several values separated by commas; use * for files without an extension.",
+        "Varios valores separados por comas; usa * para archivos sin extensión.",
     ),
     (
         "Vêm das releases do LumaFiles no GitHub; cada instalador é conferido pelo SHA256SUMS.txt antes de rodar.",

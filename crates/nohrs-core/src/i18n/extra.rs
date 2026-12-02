@@ -151,6 +151,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "A extensão {extension} deve ser escrita sem ponto nem espaço.",
+        [
+            "L'extension {extension} doit être écrite sans point ni espace.",
+            "Die Endung {extension} muss ohne Punkt und Leerzeichen geschrieben werden.",
+            "L'estensione {extension} va scritta senza punto né spazi.",
+            "Расширение {extension} нужно писать без точки и пробелов.",
+            "拡張子 {extension} はドットや空白を入れずに書いてください。",
+            "扩展名 {extension} 不能包含点或空格。",
+        ],
+    ),
+    (
+        "A extensão {extension} já é usada pela regra {owner}.",
+        [
+            "L'extension {extension} est déjà utilisée par la règle {owner}.",
+            "Die Endung {extension} wird bereits von der Regel {owner} verwendet.",
+            "L'estensione {extension} è già usata dalla regola {owner}.",
+            "Расширение {extension} уже используется правилом {owner}.",
+            "拡張子 {extension} はすでにルール {owner} が使っています。",
+            "扩展名 {extension} 已被规则 {owner} 使用。",
+        ],
+    ),
+    (
         "A faixa mostra a pasta atual e as abas abertas; clicar numa delas navega o diálogo do outro programa até a pasta.",
         [
             "La bande montre le dossier actuel et les onglets ouverts ; cliquer sur l'un déplace la fenêtre de l'autre programme vers ce dossier.",
@@ -1139,6 +1161,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Fichiers", "Dateien", "File", "Файлы", "ファイル", "文件"],
     ),
     (
+        "Arquivos com uma regra ativa abrem no programa dela; segure {key} enquanto dá dois cliques para usar o programa padrão do Windows.",
+        [
+            "Les fichiers avec une règle active s'ouvrent dans son programme ; maintenez {key} en double-cliquant pour utiliser le programme par défaut de Windows.",
+            "Dateien mit einer aktiven Regel öffnen in deren Programm; halte {key} beim Doppelklick gedrückt, um das Windows-Standardprogramm zu verwenden.",
+            "I file con una regola attiva si aprono nel suo programma; tieni premuto {key} mentre fai doppio clic per usare il programma predefinito di Windows.",
+            "Файлы с активным правилом открываются в его программе; удерживайте {key} при двойном щелчке, чтобы использовать программу Windows по умолчанию.",
+            "有効なルールのあるファイルはそのプログラムで開きます。ダブルクリック時に {key} を押したままにすると、Windows の既定のプログラムで開きます。",
+            "已配置规则的文件类型双击时用规则程序打开；双击时按住 {key} 可改用 Windows 默认程序。",
+        ],
+    ),
+    (
         "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
         [
             "Les fichiers d'une archive ne s'ouvrent pas encore : décompressez le dossier pour les ouvrir.",
@@ -2059,6 +2092,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Como a janela do programa aparece.",
+        [
+            "Comment apparaît la fenêtre du programme.",
+            "Wie das Fenster des Programms erscheint.",
+            "Come appare la finestra del programma.",
+            "Как показывать окно программы.",
+            "プログラムのウィンドウの表示方法。",
+            "程序窗口的显示方式。",
+        ],
+    ),
+    (
         "Como as barras aparecem",
         [
             "Comment les barres apparaissent",
@@ -2320,6 +2364,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Конфликтует с сочетанием поисковика.",
             "検索ランチャーのショートカットと競合します。",
             "与搜索启动器的快捷键冲突。",
+        ],
+    ),
+    (
+        "Conflitos com as regras atuais: {extensions}",
+        [
+            "Conflits avec les règles actuelles : {extensions}",
+            "Konflikte mit den aktuellen Regeln: {extensions}",
+            "Conflitti con le regole attuali: {extensions}",
+            "Конфликты с текущими правилами: {extensions}",
+            "現在のルールとの競合: {extensions}",
+            "与现有规则冲突：{extensions}",
         ],
     ),
     (
@@ -2846,6 +2901,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Desativada fica no arquivo, mas não decide nada.",
+        [
+            "Une règle désactivée reste dans le fichier mais ne décide rien.",
+            "Eine deaktivierte Regel bleibt in der Datei, entscheidet aber nichts.",
+            "Una regola disattivata resta nel file ma non decide nulla.",
+            "Отключённое правило остаётся в файле, но ничего не решает.",
+            "無効なルールはファイルに残りますが、何も決めません。",
+            "停用的规则保留在文件里，但不参与判定。",
+        ],
+    ),
+    (
         "Desativada fica no arquivo, mas não executa.",
         [
             "Désactivée reste dans le fichier, mais ne s'exécute pas.",
@@ -3210,6 +3276,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Editar regra",
+        [
+            "Modifier la règle",
+            "Regel bearbeiten",
+            "Modifica regola",
+            "Изменить правило",
+            "ルールを編集",
+            "编辑规则",
+        ],
+    ),
+    (
         "Editar tarefa",
         [
             "Modifier la tâche",
@@ -3358,6 +3435,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Выберите, как решить конфликт имён.",
             "名前の競合の解決方法を選んでください。",
             "选择如何解决名称冲突。",
+        ],
+    ),
+    (
+        "Escolha o programa da regra.",
+        [
+            "Choisissez le programme de la règle.",
+            "Wähle das Programm der Regel.",
+            "Scegli il programma della regola.",
+            "Выберите программу для правила.",
+            "ルールのプログラムを選んでください。",
+            "请选择规则的程序。",
+        ],
+    ),
+    (
+        "Escolha o programa e um arquivo de exemplo.",
+        [
+            "Choisissez le programme et un fichier d'exemple.",
+            "Wähle das Programm und eine Beispieldatei.",
+            "Scegli il programma e un file di esempio.",
+            "Выберите программу и пример файла.",
+            "プログラムとサンプルファイルを選んでください。",
+            "请选择程序和示例文件。",
+        ],
+    ),
+    (
+        "Escolha o programa que abre cada tipo de arquivo ao dar dois cliques.",
+        [
+            "Choisissez le programme qui ouvre chaque type de fichier au double-clic.",
+            "Wähle, welches Programm jeden Dateityp beim Doppelklick öffnet.",
+            "Scegli quale programma apre ogni tipo di file con un doppio clic.",
+            "Выберите, какая программа открывает каждый тип файлов двойным щелчком.",
+            "ファイルの種類ごとに、ダブルクリックで開くプログラムを選びます。",
+            "为每种文件类型指定双击时打开它的程序。",
         ],
     ),
     (
@@ -3972,6 +4082,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Exportar",
+        [
+            "Exporter",
+            "Exportieren",
+            "Esporta",
+            "Экспорт",
+            "エクスポート",
+            "导出",
+        ],
+    ),
+    (
+        "Extensões",
+        [
+            "Extensions",
+            "Endungen",
+            "Estensioni",
+            "Расширения",
+            "拡張子",
+            "扩展名",
+        ],
+    ),
+    (
         "Extrair para uma pasta",
         [
             "Extraire dans un dossier",
@@ -4120,6 +4252,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Forçar o programa do sistema",
+        [
+            "Forcer le programme du système",
+            "Systemprogramm erzwingen",
+            "Forza il programma di sistema",
+            "Принудительно системная программа",
+            "システムのプログラムを強制",
+            "强制使用系统程序",
+        ],
+    ),
+    (
         "Geral",
         ["Général", "Allgemein", "Generale", "Общие", "全般", "常规"],
     ),
@@ -4256,6 +4399,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Importar",
+        [
+            "Importer",
+            "Importieren",
+            "Importa",
+            "Импорт",
+            "インポート",
+            "导入",
+        ],
+    ),
+    (
         "Importar do autorun.cfg do TC",
         [
             "Importer depuis l'autorun.cfg du TC",
@@ -4352,6 +4506,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Недоступно в фоновом режиме",
             "常駐モードでは使用できません",
             "驻留模式下不可用",
+        ],
+    ),
+    (
+        "Informe pelo menos uma extensão.",
+        [
+            "Indiquez au moins une extension.",
+            "Gib mindestens eine Endung an.",
+            "Indica almeno un'estensione.",
+            "Укажите хотя бы одно расширение.",
+            "拡張子を1つ以上入力してください。",
+            "请至少填写一个扩展名。",
         ],
     ),
     (
@@ -5098,6 +5263,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Minimizado",
+        [
+            "Réduit",
+            "Minimiert",
+            "Ridotto a icona",
+            "Свёрнуто",
+            "最小化",
+            "最小化",
+        ],
+    ),
+    (
         "Minúsculos (até 16 KB)",
         [
             "Minuscules (jusqu'à 16 Ko)",
@@ -5139,6 +5315,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Компактный режим",
             "コンパクトモード",
             "紧凑模式",
+        ],
+    ),
+    (
+        "Modo de execução",
+        [
+            "Mode d'exécution",
+            "Ausführungsmodus",
+            "Modalità di esecuzione",
+            "Режим запуска",
+            "実行モード",
+            "运行方式",
         ],
     ),
     (
@@ -5658,6 +5845,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Nenhuma regra ainda.",
+        [
+            "Aucune règle pour l'instant.",
+            "Noch keine Regeln.",
+            "Ancora nessuna regola.",
+            "Правил пока нет.",
+            "ルールはまだありません。",
+            "还没有任何规则。",
+        ],
+    ),
+    (
         "Nenhuma regra configurada: defina [organize] rules no config.toml.",
         [
             "Aucune règle configurée : définissez [organize] rules dans config.toml.",
@@ -5666,6 +5864,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Правила не настроены: задайте [organize] rules в config.toml.",
             "ルールがありません。config.toml の [organize] rules を設定してください。",
             "未配置规则：请在 config.toml 中设置 [organize] rules。",
+        ],
+    ),
+    (
+        "Nenhuma regra para importar.",
+        [
+            "Aucune règle à importer.",
+            "Keine Regeln zum Importieren.",
+            "Nessuna regola da importare.",
+            "Нет правил для импорта.",
+            "インポートするルールがありません。",
+            "没有可导入的规则。",
         ],
     ),
     (
@@ -5792,6 +6001,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Новая папка",
             "新しいフォルダー",
             "新建文件夹",
+        ],
+    ),
+    (
+        "Nova regra",
+        [
+            "Nouvelle règle",
+            "Neue Regel",
+            "Nuova regola",
+            "Новое правило",
+            "新しいルール",
+            "新增规则",
         ],
     ),
     (
@@ -6181,6 +6401,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível exportar: {error}",
+        [
+            "Impossible d'exporter : {error}",
+            "Exportieren fehlgeschlagen: {error}",
+            "Impossibile esportare: {error}",
+            "Не удалось экспортировать: {error}",
+            "エクスポートできませんでした: {error}",
+            "导出失败：{error}",
+        ],
+    ),
+    (
         "Não foi possível iniciar {name}: {error}",
         [
             "Impossible de lancer {name} : {error}",
@@ -6310,6 +6541,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось восстановить: {error}",
             "元に戻せませんでした: {error}",
             "无法恢复：{error}",
+        ],
+    ),
+    (
+        "Não foi possível salvar a configuração: {error}",
+        [
+            "Impossible d'enregistrer la configuration : {error}",
+            "Konfiguration konnte nicht gespeichert werden: {error}",
+            "Impossibile salvare la configurazione: {error}",
+            "Не удалось сохранить конфигурацию: {error}",
+            "設定を保存できませんでした: {error}",
+            "无法保存配置：{error}",
         ],
     ),
     (
@@ -6603,6 +6845,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "O caminho {path} não existe; verifique as variáveis e o caminho do programa.",
+        [
+            "Le chemin {path} n'existe pas ; vérifiez les variables et le chemin du programme.",
+            "Der Pfad {path} existiert nicht; prüfe die Variablen und den Programmpfad.",
+            "Il percorso {path} non esiste; controlla le variabili e il percorso del programma.",
+            "Путь {path} не существует; проверьте переменные и путь к программе.",
+            "パス {path} が存在しません。変数とプログラムのパスを確認してください。",
+            "路径 {path} 不存在，请检查变量和程序路径。",
+        ],
+    ),
+    (
         "O config.toml tem uma cor própria; escolher uma aqui a substitui.",
         [
             "config.toml a sa propre couleur ; en choisir une ici la remplace.",
@@ -6853,6 +7106,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Индекс создаётся при первом поиске.",
             "インデックスは最初の検索で作成されます。",
             "索引会在第一次搜索时创建。",
+        ],
+    ),
+    (
+        "Observação (opcional)",
+        [
+            "Remarque (facultatif)",
+            "Notiz (optional)",
+            "Nota (facoltativa)",
+            "Заметка (необязательно)",
+            "メモ（任意）",
+            "备注（可选）",
+        ],
+    ),
+    (
+        "Oculto",
+        [
+            "Masqué",
+            "Versteckt",
+            "Nascosto",
+            "Скрыто",
+            "非表示",
+            "隐藏",
         ],
     ),
     (
@@ -7382,6 +7657,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pede elevação (UAC) ao abrir o arquivo.",
+        [
+            "Demande une élévation (UAC) à l'ouverture du fichier.",
+            "Fordert beim Öffnen der Datei Elevation (UAC) an.",
+            "Chiede l'elevazione (UAC) all'apertura del file.",
+            "Запрашивает повышение прав (UAC) при открытии файла.",
+            "ファイルを開くときに管理者権限（UAC）を求めます。",
+            "打开文件时请求管理员权限（UAC）。",
+        ],
+    ),
+    (
         "Pede elevação (UAC) ao iniciar.",
         [
             "Demande une élévation (UAC) au démarrage.",
@@ -7669,6 +7955,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Programa",
+        [
+            "Programme",
+            "Programm",
+            "Programma",
+            "Программа",
+            "プログラム",
+            "程序",
+        ],
+    ),
+    (
         "Programas",
         [
             "Programmes",
@@ -7765,6 +8062,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Встроенный просмотр (новый процесс)",
             "埋め込みプレビュー（別プロセス）",
             "内嵌预览（独立进程）",
+        ],
+    ),
+    (
+        "Prévia",
+        [
+            "Aperçu",
+            "Vorschau",
+            "Anteprima",
+            "Предпросмотр",
+            "プレビュー",
+            "预览",
         ],
     ),
     (
@@ -7989,6 +8297,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Regras",
+        ["Règles", "Regeln", "Regole", "Правила", "ルール", "规则"],
+    ),
+    (
         "Regras de cor por tipo de arquivo",
         [
             "Règles de couleur par type de fichier",
@@ -7997,6 +8309,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Цветовые правила по типу файла",
             "ファイルの種類ごとの色ルール",
             "文件类型颜色规则",
+        ],
+    ),
+    (
+        "Regras exportadas.",
+        [
+            "Règles exportées.",
+            "Regeln exportiert.",
+            "Regole esportate.",
+            "Правила экспортированы.",
+            "ルールをエクスポートしました。",
+            "规则已导出。",
+        ],
+    ),
+    (
+        "Regras importadas: {count}; ignoradas: {skipped}.",
+        [
+            "Règles importées : {count} ; ignorées : {skipped}.",
+            "Importierte Regeln: {count}; übersprungen: {skipped}.",
+            "Regole importate: {count}; ignorate: {skipped}.",
+            "Правил импортировано: {count}; пропущено: {skipped}.",
+            "ルールを {count} 件インポートしました（スキップ: {skipped} 件）。",
+            "已导入 {count} 条规则；跳过 {skipped} 条。",
         ],
     ),
     (
@@ -8329,6 +8663,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Следовать правилу цвета типа файла",
             "ファイル種類の色ルールに従う",
             "遵循文件类型颜色规则",
+        ],
+    ),
+    (
+        "Segure esta tecla enquanto dá dois cliques para abrir no programa padrão do Windows.",
+        [
+            "Maintenez cette touche en double-cliquant pour ouvrir avec le programme par défaut de Windows.",
+            "Halte diese Taste beim Doppelklick gedrückt, um mit dem Windows-Standardprogramm zu öffnen.",
+            "Tieni premuto questo tasto mentre fai doppio clic per aprire con il programma predefinito di Windows.",
+            "Удерживайте эту клавишу при двойном щелчке, чтобы открыть программой Windows по умолчанию.",
+            "このキーを押したままダブルクリックすると、Windows の既定のプログラムで開きます。",
+            "按住此键双击时改用 Windows 默认程序打开。",
         ],
     ),
     (
@@ -8852,6 +9197,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Testar abertura",
+        [
+            "Tester l'ouverture",
+            "Öffnen testen",
+            "Prova apertura",
+            "Проверить открытие",
+            "開いてみる",
+            "测试打开",
+        ],
+    ),
+    (
         "Teste de velocidade",
         [
             "Test de vitesse",
@@ -9171,6 +9527,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Use um arquivo real para ver a prévia e testar a abertura.",
+        [
+            "Utilisez un vrai fichier pour voir l'aperçu et tester l'ouverture.",
+            "Verwende eine echte Datei, um die Vorschau zu sehen und das Öffnen zu testen.",
+            "Usa un file reale per vedere l'anteprima e provare l'apertura.",
+            "Выберите реальный файл, чтобы увидеть предпросмотр и проверить открытие.",
+            "実際のファイルを選ぶとプレビューを確認し、開く動作を試せます。",
+            "选一个真实文件可查看预览并测试打开效果。",
+        ],
+    ),
+    (
         "Vai rodar em segundo plano, sem janela visível.",
         [
             "Il s’exécutera en arrière-plan, sans fenêtre visible.",
@@ -9413,6 +9780,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Двигайте в стороны, чтобы выбрать",
             "左右に動かして選択",
             "左右移动以选择",
+        ],
+    ),
+    (
+        "Vários valores separados por vírgula; use * para arquivos sem extensão.",
+        [
+            "Plusieurs valeurs séparées par des virgules ; utilisez * pour les fichiers sans extension.",
+            "Mehrere Werte durch Kommas getrennt; * steht für Dateien ohne Endung.",
+            "Più valori separati da virgole; usa * per i file senza estensione.",
+            "Несколько значений через запятую; * — для файлов без расширения.",
+            "複数の値はカンマ区切り。拡張子のないファイルには * を使います。",
+            "多个值用逗号分隔；没有扩展名的文件用 * 表示。",
         ],
     ),
     (
