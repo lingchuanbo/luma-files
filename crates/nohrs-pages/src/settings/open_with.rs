@@ -1811,6 +1811,32 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_section_draws_with_a_rule_and_an_open_form(cx: &mut TestAppContext) {
+        // The component library's globals (theme, inputs, dialogs) are what the
+        // real window set up at start-up; the drawing test needs them too.
+        cx.update(gpui_component::init);
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let page = cx.new(SettingsPage::new);
+            page.update(cx, |page, cx| {
+                page.config.explorer.open_with.rule =
+                    vec![rule("photos", &["psd", "psb"], "C:\\tools\\photo.exe")];
+                page.show_section(SettingsSection::OpenWith, cx);
+                apply(page, Action::NewRule, cx);
+                ensure_inputs(page, window, cx);
+            });
+            Preview(page)
+        });
+        let page = view.read_with(cx, |view, _| view.0.clone());
+        // The rows, the chips and the form's text fields are all built from
+        // state the page owns; drawing them must not panic.
+        cx.draw(
+            gpui::point(px(0.0), px(0.0)),
+            gpui::size(px(1200.0), px(900.0)),
+            |_window, _cx| page.clone().into_any_element(),
+        );
+    }
+
+    #[gpui::test]
     fn saving_an_empty_form_reports_and_keeps_it_open(cx: &mut TestAppContext) {
         // The window builds the form; saving it is the click that follows.
         let (view, cx) = cx.add_window_view(|window, cx| {
