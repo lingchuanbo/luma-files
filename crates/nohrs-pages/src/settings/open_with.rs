@@ -772,9 +772,17 @@ impl RuleDialog {
 }
 
 impl Render for RuleDialog {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut column = div().flex().flex_col().gap_3().w(px(560.0));
-        column = column.child(
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Two columns: what runs on the left, how and with what to check it on
+        // the right. The fields that matter most (extensions and program) read
+        // top-down like the file they become. A window too narrow for both puts
+        // them one under the other instead of squeezing the right column away.
+        let narrow = window.viewport_size().width < px(820.0);
+        let mut left = div().flex().flex_col().gap_3();
+        if !narrow {
+            left = left.w(px(460.0)).flex_shrink_0();
+        }
+        left = left.child(
             self.row(
                 t!("Extensões"),
                 Some(
@@ -784,12 +792,12 @@ impl Render for RuleDialog {
                 text_field(&self.extensions),
             ),
         );
-        column = column.child(self.row(
+        left = left.child(self.row(
             t!("Programa"),
             None,
             path_field(&self.program, Field::Program, cx),
         ));
-        column = column.child(
+        left = left.child(
             self.row(
                 t!("Argumentos"),
                 None,
@@ -801,17 +809,20 @@ impl Render for RuleDialog {
                     .child(placeholder_chips(cx)),
             ),
         );
-        column = column.child(self.row(
+        left = left.child(self.row(
             t!("Pasta de trabalho"),
             None,
             path_field(&self.cwd, Field::Cwd, cx),
         ));
-        column = column.child(self.row(
+        left = left.child(self.row(t!("Observação (opcional)"), None, text_field(&self.note)));
+
+        let mut right = div().flex().flex_col().gap_3().flex_1().min_w(px(0.0));
+        right = right.child(self.row(
             t!("Modo de execução"),
             Some(t!("Como a janela do programa aparece.").into()),
             self.run_mode_chips(cx),
         ));
-        column = column.child(self.row(
+        right = right.child(self.row(
             t!("Ativada"),
             Some(t!("Desativada fica no arquivo, mas não decide nada.").into()),
             switch(
@@ -821,7 +832,7 @@ impl Render for RuleDialog {
                 cx,
             ),
         ));
-        column = column.child(self.row(
+        right = right.child(self.row(
             t!("Executar como administrador"),
             Some(t!("Pede elevação (UAC) ao abrir o arquivo.").into()),
             switch(
@@ -831,8 +842,7 @@ impl Render for RuleDialog {
                 cx,
             ),
         ));
-        column = column.child(self.row(t!("Observação (opcional)"), None, text_field(&self.note)));
-        column = column.child(
+        right = right.child(
             self.row(
                 t!("Arquivo"),
                 Some(t!("Use um arquivo real para ver a prévia e testar a abertura.").into()),
@@ -845,12 +855,13 @@ impl Render for RuleDialog {
             ),
         );
         let preview = self.preview(cx);
-        column = column.child(
+        right = right.child(
             self.row(
                 t!("Prévia"),
                 None,
                 match preview {
                     Some(text) => div()
+                        .w_full()
                         .text_xs()
                         .text_color(rgb(theme::fg_secondary()))
                         .child(text)
@@ -860,7 +871,7 @@ impl Render for RuleDialog {
                 },
             ),
         );
-        column = column.child(
+        right = right.child(
             div().flex().gap_2().child(
                 button(
                     ElementId::Name(SharedString::from(format!("{ID}-form-test"))),
@@ -870,10 +881,17 @@ impl Render for RuleDialog {
                 .on_click(cx.listener(|this, _event, window, cx| this.test_open(window, cx))),
             ),
         );
+
+        let columns = if narrow {
+            div().flex().flex_col().gap_4().child(left).child(right)
+        } else {
+            div().flex().items_start().gap_5().child(left).child(right)
+        };
+        let mut body = div().flex().flex_col().gap_3().w_full().child(columns);
         if let Some(error) = self.error.clone() {
-            column = column.child(status_line(error, true));
+            body = body.child(status_line(error, true));
         }
-        column
+        body
     }
 }
 
@@ -914,11 +932,15 @@ fn open_rule_dialog(
     } else {
         t!("Nova regra")
     };
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_dialog(cx, move |dialog, window, _cx| {
         let view = view.clone();
         let ok = view.clone();
+        // Two columns of fields need more room than the default 480, but the
+        // dialog must still fit a window somebody has made narrow.
+        let width = window.viewport_size().width.min(px(880.0)) - px(32.0);
         dialog
             .title(title)
+            .w(width)
             .confirm()
             .button_props(
                 DialogButtonProps::default()
@@ -1929,11 +1951,15 @@ mod tests {
         });
         let dialog = view.read_with(cx, |view, _| view.0.clone());
         // The fields, the switches, the chips and the preview are all built
-        // from state the dialog owns; drawing them must not panic.
-        cx.draw(
-            gpui::point(px(0.0), px(0.0)),
-            gpui::size(px(700.0), px(900.0)),
-            |_window, _cx| dialog.clone().into_any_element(),
-        );
+        // from state the dialog owns; drawing them must not panic. Two widths:
+        // the two columns beside each other, and the stacked form a narrow
+        // window gets.
+        for width in [940.0, 700.0] {
+            cx.draw(
+                gpui::point(px(0.0), px(0.0)),
+                gpui::size(px(width), px(950.0)),
+                |_window, _cx| dialog.clone().into_any_element(),
+            );
+        }
     }
 }
