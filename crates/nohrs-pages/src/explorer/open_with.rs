@@ -79,12 +79,29 @@ pub(crate) fn start_internal(rule: &AssociationRule, file: &str) -> Result<(), S
                 .borrow_mut()
                 .push((rule.id.clone(), file.to_owned()));
         });
+        // The one thing the tests cannot produce by themselves: a rule whose
+        // program really fails to start (§7's dialog and status report).
+        if FAIL_NEXT_START.with(|fail| fail.replace(false)) {
+            return Err("o programa da regra não abriu".to_string());
+        }
         Ok(())
     }
     #[cfg(not(test))]
     {
         start_process(rule, file)
     }
+}
+
+/// Makes the next internal start fail, for the tests of the failure path.
+#[cfg(test)]
+pub(crate) fn fail_next_start() {
+    FAIL_NEXT_START.with(|fail| fail.set(true));
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Set by [`fail_next_start`] to make the next [`start_internal`] fail.
+    static FAIL_NEXT_START: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The program `raw` resolves to, for the settings page's save check (§9.8).

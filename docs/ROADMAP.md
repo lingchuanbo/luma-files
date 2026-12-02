@@ -1,6 +1,6 @@
 # Nohrs Roadmap
 
-> Last updated: 2026-05-28
+> Last updated: 2026-12-02
 
 Nohrs は、macOS の Finder を起点に「Launcher × Explorer」を高速・拡張可能・プラグイン可能な形で再構築する OSS プロジェクトです。本書は `0.0.x` から `1.0.0` までの開発計画を示し、各フェーズの目標と参照すべき設計ドキュメントを整理します。
 
@@ -56,9 +56,11 @@ SemVer の `0.x.y` を使い、刻みは次の基準で決める。
 | **P6** | `0.5.0` | Stabilization | 多 OS 戦略決定・パフォーマンス・ドキュメント完成 |
 | Future | `1.0.0` | TBD | UI i18n・Linux/Windows 完全対応・AI agent 統合・クラウド機能 等 |
 
+> 追記: **内链/外链打开方式** (拡張子ごとに Explorer とは独立した程序をダブルクリックで使い分ける) は Explorer Essentials の後続追加として `0.3.x` で実装済み。`Ctrl` で一時的にシステム既定へ切り替え、設定ページの「Abrir com」で管理する。詳細は [`docs/内链外链程序打开方式-设计文档.md`](./内链外链程序打开方式-设计文档.md)、判断の記録は [ADR 0011](./adr/0011-open-with-rules-in-config.md)。
+
 ---
 
-## 参照ドキュメント (19)
+## 参照ドキュメント (20)
 
 ROADMAP 本体には判断の要点のみを記し、詳細は次の設計ドキュメントを参照します。各ドキュメントは骨子を P1 で作成し、対応フェーズで詳細化します。
 
@@ -83,6 +85,7 @@ ROADMAP 本体には判断の要点のみを記し、詳細は次の設計ドキ
 | [`docs/os-integration.md`](./os-integration.md) | P2 | Finder 代替の OS 統合 (`public.folder`/`NSFileViewer`/Apple Event/Quick Look/LaunchServices)・Linux 等価 |
 | [`docs/LumaFiles-自动启动任务方案.md`](./LumaFiles-自动启动任务方案.md) | P4 | 程序启动时自动执行预设任务（参考 Total Commander Autorun 插件思路的原生实现）・`autorun.toml`・与 ADR 0010 TC 插件兼容层的边界 |
 | [`docs/LumaFiles-自动启动任务-使用指南.md`](./LumaFiles-自动启动任务-使用指南.md) | P4 | 使用者向け: `autorun.toml` の書き方・6 種類のタスク・変数展開・実例・トラブルシューティング |
+| [`docs/内链外链程序打开方式-设计文档.md`](./内链外链程序打开方式-设计文档.md) | P2→(0.3.x 追加) | 拡張子ごとの内链プログラムとシステム既定 (外链) の使い分け・`[explorer.open_with]`・判定表・設定 UI・異常系 |
 
 加えて [`docs/adr/`](./adr/) に短文の Architecture Decision Records を蓄積します。
 
