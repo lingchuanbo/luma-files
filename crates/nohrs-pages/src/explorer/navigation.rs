@@ -693,7 +693,15 @@ impl ExplorerPane {
             cx.spawn(async move |this: WeakEntity<Self>, cx| {
                 let outcome = unpacked.await;
                 this.update(cx, |pane, cx| match outcome {
-                    Ok(path) => pane.open_entry(&path.to_string_lossy(), Modifiers::default()),
+                    Ok(path) => {
+                        // The extraction path has no window to put a dialog on;
+                        // a failure still lands in the status bar.
+                        if let Some(error) =
+                            pane.open_entry(&path.to_string_lossy(), Modifiers::default())
+                        {
+                            tracing::debug!("opening an extracted file: {error}");
+                        }
+                    }
                     Err(error) => {
                         pane.set_status(
                             StatusLevel::Error,
@@ -732,8 +740,11 @@ impl ExplorerPane {
             })
             .detach();
             cx.notify();
-        } else {
-            self.open_entry(&item.path, modifiers);
+        } else if let Some(error) = self.open_entry(&item.path, modifiers) {
+            // §7: the configured program did not start. It is not silently
+            // replaced by the system default; the dialog offers that as a
+            // choice, and the other button goes to the rules.
+            self.request_open_with_failure(item.path.clone(), error, window, cx);
         }
     }
 
@@ -742,7 +753,12 @@ impl ExplorerPane {
     /// otherwise — and the system default as well when the force-external
     /// modifier was held, which is why the modifiers are read here rather than
     /// from some global key state (§2.3).
-    pub(crate) fn open_entry(&mut self, path: &str, modifiers: Modifiers) {
+    ///
+    /// `Some(error)` when an internal rule could not start its program; the
+    /// status bar already says so, and the caller may offer the two ways out
+    /// (§7).
+    #[must_use]
+    pub(crate) fn open_entry(&mut self, path: &str, modifiers: Modifiers) -> Option<String> {
         match super::open_with::choose(
             path,
             modifiers.control,
@@ -750,7 +766,10 @@ impl ExplorerPane {
             modifiers.alt,
             &self.open_with,
         ) {
-            super::open_with::Launch::External => self.open_with_default_app(path),
+            super::open_with::Launch::External => {
+                self.open_with_default_app(path);
+                None
+            }
             super::open_with::Launch::Internal(rule) => {
                 // A broken rule reports and stops: falling back to the system
                 // default would hide that the configured program is gone (§7).
@@ -763,7 +782,9 @@ impl ExplorerPane {
                             error = error
                         ),
                     );
+                    return Some(error);
                 }
+                None
             }
         }
     }

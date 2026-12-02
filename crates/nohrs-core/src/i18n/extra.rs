@@ -533,6 +533,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir com o programa padrão",
+        [
+            "Ouvrir avec le programme par défaut",
+            "Mit dem Standardprogramm öffnen",
+            "Apri con il programma predefinito",
+            "Открыть программой по умолчанию",
+            "既定のプログラムで開く",
+            "用默认程序打开",
+        ],
+    ),
+    (
         "Abrir config.toml",
         [
             "Ouvrir config.toml",
@@ -838,6 +849,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Ещё не проверялось.",
             "まだ確認していません。",
             "尚未检查。",
+        ],
+    ),
+    (
+        "Ajustar a regra",
+        [
+            "Ajuster la règle",
+            "Regel anpassen",
+            "Regola la regola",
+            "Исправить правило",
+            "ルールを調整",
+            "调整规则",
         ],
     ),
     (
@@ -6214,6 +6236,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível abrir com o programa da regra",
+        [
+            "Impossible d'ouvrir avec le programme de la règle",
+            "Öffnen mit dem Programm der Regel fehlgeschlagen",
+            "Impossibile aprire con il programma della regola",
+            "Не удалось открыть программой из правила",
+            "ルールのプログラムで開けませんでした",
+            "无法用规则程序打开",
+        ],
+    ),
+    (
         "Não foi possível abrir o PDF: {error}",
         [
             "Impossible d'ouvrir le PDF : {error}",
@@ -6941,6 +6974,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Имя папки не может быть пустым.",
             "フォルダー名を空にすることはできません。",
             "文件夹名称不能为空。",
+        ],
+    ),
+    (
+        "O programa da regra não abriu o arquivo: {error}",
+        [
+            "Le programme de la règle n'a pas ouvert le fichier : {error}",
+            "Das Programm der Regel hat die Datei nicht geöffnet: {error}",
+            "Il programma della regola non ha aperto il file: {error}",
+            "Программа из правила не открыла файл: {error}",
+            "ルールのプログラムでファイルを開けませんでした: {error}",
+            "规则程序未能打开该文件：{error}",
         ],
     ),
     (

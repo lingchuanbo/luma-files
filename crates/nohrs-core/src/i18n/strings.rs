@@ -204,6 +204,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Open with Total Commander",
         "Abrir con Total Commander",
     ),
+    (
+        "Abrir com o programa padrão",
+        "Open with the default program",
+        "Abrir con el programa predeterminado",
+    ),
     ("Abrir config.toml", "Open config.toml", "Abrir config.toml"),
     ("Abrir de novo", "Open again", "Abrir de nuevo"),
     (
@@ -308,6 +313,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Not checked yet.",
         "Todavía no se buscó.",
     ),
+    ("Ajustar a regra", "Adjust the rule", "Ajustar la regla"),
     (
         "Ajustar coluna ao conteúdo",
         "Size column to fit",
@@ -1959,6 +1965,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudieron abrir las propiedades: {error}",
     ),
     (
+        "Não foi possível abrir com o programa da regra",
+        "Could not open with the rule's program",
+        "No se pudo abrir con el programa de la regla",
+    ),
+    (
         "Não foi possível abrir o PDF: {error}",
         "Could not open the PDF: {error}",
         "No se pudo abrir el PDF: {error}",
@@ -2280,6 +2291,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "O nome da pasta não pode ficar vazio.",
         "The folder name cannot be empty.",
         "El nombre de la carpeta no puede estar vacío.",
+    ),
+    (
+        "O programa da regra não abriu o arquivo: {error}",
+        "The rule's program did not open the file: {error}",
+        "El programa de la regla no abrió el archivo: {error}",
     ),
     (
         "O que a busca em todo o computador tem agora. Mudar as listas acima não refaz o índice: os resultados são filtrados na hora.",
