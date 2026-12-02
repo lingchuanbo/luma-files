@@ -209,6 +209,16 @@ impl NohrsApp {
                 },
             );
             nohrs_quickmain::start(app, config.advanced.quickmenu_enabled);
+            // Windows hands the foreground only to a process that asks at the
+            // right moment and keeps asking; the retrying helper lives in the
+            // pages layer, so QuickMain gets it through this hook. The same
+            // layer answers "is this window really in front", which is what the
+            // chord uses to decide between dismissing the menu and bringing it
+            // forward.
+            nohrs_quickmain::set_foreground_hook(nohrs_quickmain::ForegroundHooks {
+                bring_to_front: nohrs_pages::foreground::bring_to_front,
+                dress_frame: nohrs_pages::foreground::dress_window_frame,
+            });
             // The settings page reaches QuickMain through this hook, since
             // `nohrs-pages` may not depend on the crate the editor lives in.
             nohrs_pages::quick_main::set_hooks(

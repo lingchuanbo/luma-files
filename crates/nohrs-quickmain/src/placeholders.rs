@@ -14,6 +14,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::variables::{self, VariableContext};
+
 /// What the file manager had selected when the menu was summoned (§2).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SelectionContext {
@@ -72,6 +74,30 @@ impl ExpandedTemplate {
     }
 }
 
+/// Everything a command-line template produces, once both of its syntaxes have
+/// been resolved.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommandLine {
+    /// The command line, ready for the program.
+    pub text: String,
+    /// The placeholders the template used, in upper case, deduplicated.
+    pub used: Vec<char>,
+    /// Variables nobody could answer. They are left in `text` as written, and
+    /// reported so the menu can refuse the entry instead of running a command
+    /// that would only echo the typo back (§4.4).
+    pub undefined: Vec<String>,
+}
+
+impl CommandLine {
+    /// Whether the template asks for something a selection has to provide.
+    #[must_use]
+    pub fn needs_selection(&self) -> bool {
+        self.used
+            .iter()
+            .any(|placeholder| matches!(placeholder, 'P' | 'N' | 'S' | 'E'))
+    }
+}
+
 /// Expands `template` against `selection`.
 ///
 /// `joined` decides what `%S` means for a multiple selection (§4.2): with
@@ -80,9 +106,46 @@ impl ExpandedTemplate {
 /// table in §4.1 says.
 #[must_use]
 pub fn expand(template: &str, selection: &SelectionContext, joined: bool) -> ExpandedTemplate {
+    let expanded = expand_core(template, selection, joined, None);
+    ExpandedTemplate {
+        text: expanded.text,
+        used: expanded.used,
+    }
+}
+
+/// Expands everything an argument template holds — selection placeholders
+/// (§4.1), `%VAR%` variables and `{var}` braces (§4.4) — in one pass.
+///
+/// One pass, because the syntaxes overlap: `%PYTHON%` is a variable but `%P` is
+/// a placeholder, and running either grammar to completion before the other
+/// makes one of them read the other's text (`%PYTHON%` as `%P` + `YTHON%`, or
+/// `%P` needing a closing `%`). The rule is the one §4.1 and §4.4 describe
+/// together: a `%NAME%` of two letters or more is a variable, and a single `%X`
+/// of `P/N/S/E/D/T` is a placeholder.
+#[must_use]
+pub fn expand_command(
+    template: &str,
+    selection: &SelectionContext,
+    joined: bool,
+    variables: &VariableContext,
+) -> CommandLine {
+    expand_core(template, selection, joined, Some(variables))
+}
+
+/// The one scanner behind [`expand`] and [`expand_command`].
+///
+/// `variables` is `None` for the placeholder-only reading the table of §4.1
+/// alone needs; a `%NAME%` is then left as written rather than reported.
+fn expand_core(
+    template: &str,
+    selection: &SelectionContext,
+    joined: bool,
+    variables: Option<&VariableContext>,
+) -> CommandLine {
     let characters: Vec<char> = template.chars().collect();
     let mut text = String::with_capacity(template.len() + 64);
     let mut used: Vec<char> = Vec::new();
+    let mut undefined: Vec<String> = Vec::new();
     let mut quoted = false;
     let mut index = 0;
 
@@ -94,49 +157,98 @@ pub fn expand(template: &str, selection: &SelectionContext, joined: bool) -> Exp
             index += 1;
             continue;
         }
+        if character == '{' {
+            if let Some(closing) = characters[index + 1..].iter().position(|unit| *unit == '}') {
+                let name: String = characters[index + 1..index + 1 + closing].iter().collect();
+                let value = variables.and_then(|context| variables::lookup_brace(&name, context));
+                if let Some(value) = value {
+                    text.push_str(&quoted_if_needed(&value, quoted));
+                    index += 1 + closing + 1;
+                    continue;
+                }
+                // `{portable}` is the one brace this build knows and cannot
+                // answer outside a portable installation; an unknown brace is
+                // not a variable at all (§4.4).
+                if variables.is_some()
+                    && name.eq_ignore_ascii_case("portable")
+                    && !undefined.iter().any(|seen| seen == "portable")
+                {
+                    undefined.push("portable".to_string());
+                }
+            }
+            text.push('{');
+            index += 1;
+            continue;
+        }
         if character != '%' {
             text.push(character);
             index += 1;
             continue;
         }
-        // `%%` is the escape for a literal percent, handled before any
-        // placeholder so that `100%%` never looks like a placeholder (§4.3).
+        // `%%` is the escape for a literal percent, handled before anything else
+        // so that `100%%` never looks like a placeholder (§4.3).
         if characters.get(index + 1) == Some(&'%') {
             text.push('%');
             index += 2;
             continue;
         }
-        let Some(code) = characters
+        // `%NAME%`: a variable, when the name is one this build accepts.
+        let closing = characters[index + 1..].iter().position(|unit| *unit == '%');
+        if let Some(closing) = closing {
+            let name: String = characters[index + 1..index + 1 + closing].iter().collect();
+            if name.chars().count() > 1 && variables::is_variable_name(&name) {
+                match variables.and_then(|context| variables::lookup(&name, context)) {
+                    Some(value) => text.push_str(&quoted_if_needed(&value, quoted)),
+                    None => {
+                        if variables.is_some()
+                            && !undefined
+                                .iter()
+                                .any(|seen| seen.eq_ignore_ascii_case(&name))
+                        {
+                            undefined.push(name.clone());
+                        }
+                        text.push('%');
+                        text.push_str(&name);
+                        text.push('%');
+                    }
+                }
+                index += 1 + closing + 1;
+                continue;
+            }
+        }
+        // `%X`: a placeholder.
+        let code = characters
             .get(index + 1)
-            .map(|character| character.to_ascii_uppercase())
-        else {
-            text.push('%');
-            index += 1;
-            continue;
-        };
-        if !matches!(code, 'P' | 'N' | 'S' | 'E' | 'D' | 'T') {
-            text.push('%');
-            index += 1;
-            continue;
-        }
-        // Recorded even when the selection cannot answer it: the menu has to
-        // know that a disabled entry was waiting for a selection (§8).
-        if !used.contains(&code) {
-            used.push(code);
-        }
-        match value_of(code, selection, joined, quoted) {
-            Some(value) => {
-                text.push_str(&value);
-                index += 2;
+            .map(|character| character.to_ascii_uppercase());
+        if let Some(code) = code
+            && matches!(code, 'P' | 'N' | 'S' | 'E' | 'D' | 'T')
+        {
+            // Recorded even when the selection cannot answer it: the menu has to
+            // know that a disabled entry was waiting for a selection (§8).
+            if !used.contains(&code) {
+                used.push(code);
             }
-            None => {
-                text.push('%');
-                index += 1;
+            match value_of(code, selection, joined, quoted) {
+                Some(value) => {
+                    text.push_str(&value);
+                    index += 2;
+                }
+                None => {
+                    text.push('%');
+                    index += 1;
+                }
             }
+            continue;
         }
+        text.push('%');
+        index += 1;
     }
 
-    ExpandedTemplate { text, used }
+    CommandLine {
+        text,
+        used,
+        undefined,
+    }
 }
 
 /// The substitution for `code`, or `None` when `code` is not a placeholder this
@@ -156,7 +268,7 @@ fn value_of(
                 Some(path) => directory_of(path),
                 None => selection.folder.as_ref()?.to_string_lossy().into_owned(),
             };
-            Some(readable(&path, quoted))
+            Some(quoted_if_needed(&path, quoted))
         }
         'N' => Some(first?.file_stem()?.to_string_lossy().into_owned()),
         'S' => {
@@ -164,11 +276,11 @@ fn value_of(
                 let paths: Vec<String> = selection
                     .selected
                     .iter()
-                    .map(|path| readable(&path.to_string_lossy(), quoted))
+                    .map(|path| quoted_if_needed(&path.to_string_lossy(), quoted))
                     .collect();
                 Some(paths.join(" "))
             } else {
-                Some(readable(&first?.to_string_lossy(), quoted))
+                Some(quoted_if_needed(&first?.to_string_lossy(), quoted))
             }
         }
         'E' => Some(
@@ -177,11 +289,14 @@ fn value_of(
                 .map(|extension| extension.to_string_lossy().into_owned())
                 .unwrap_or_default(),
         ),
-        'D' => Some(readable(
+        'D' => Some(quoted_if_needed(
             &selection.folder.as_ref()?.to_string_lossy(),
             quoted,
         )),
-        'T' => Some(readable(&std::env::temp_dir().to_string_lossy(), quoted)),
+        'T' => Some(quoted_if_needed(
+            &std::env::temp_dir().to_string_lossy(),
+            quoted,
+        )),
         _ => None,
     }
 }
@@ -207,8 +322,10 @@ fn directory_of(path: &Path) -> String {
 ///
 /// Windows splits arguments on spaces and reads a handful of punctuation as
 /// syntax, so a path holding any of them (or a non-ASCII character, which some
-/// tools mis-handle unquoted) is wrapped in double quotes (§4.3).
-fn readable(value: &str, quoted: bool) -> String {
+/// tools mis-handle unquoted) is wrapped in double quotes (§4.3). The same rule
+/// covers a placeholder and a variable, so `%S` and `%LumaFiles%\x.py` reach the
+/// program quoted alike.
+fn quoted_if_needed(value: &str, quoted: bool) -> String {
     if quoted || !needs_quotes(value) {
         return value.to_string();
     }
@@ -254,6 +371,65 @@ mod tests {
             folder: Some(PathBuf::from("D:\\视频")),
             selected: vec![PathBuf::from("D:\\视频\\clip.mov")],
         }
+    }
+
+    /// A context whose `%PYTHON%` points at a path that needs quoting.
+    fn variables() -> VariableContext {
+        let mut environment = crate::variables::EnvironmentOverlay::default();
+        environment.insert("PYTHON", "C:\\Program Files\\Python\\python.exe");
+        VariableContext {
+            program_dir: PathBuf::from("C:\\Apps\\Luma"),
+            config_dir: PathBuf::from("C:\\cfg"),
+            portable_root: None,
+            environment,
+        }
+    }
+
+    #[test]
+    fn a_variable_whose_name_starts_with_a_placeholder_letter_stays_a_variable() {
+        // `%PYTHON%` used to be read as the `%P` placeholder followed by the
+        // letters `YTHON%` when the two syntaxes were expanded in two passes.
+        let expanded = expand_command("-i %PYTHON% %S", &context(), false, &variables());
+        assert_eq!(
+            expanded.text,
+            "-i \"C:\\Program Files\\Python\\python.exe\" \"D:\\视频\\clip.mov\""
+        );
+        assert!(expanded.undefined.is_empty());
+        assert_eq!(expanded.used, vec!['S']);
+    }
+
+    #[test]
+    fn a_variable_and_a_placeholder_share_one_template() {
+        let expanded = expand_command(
+            "%P\\%N.mp4 -o %LumaFiles%\\out",
+            &context(),
+            false,
+            &variables(),
+        );
+        assert_eq!(
+            expanded.text,
+            "\"D:\\视频\"\\clip.mp4 -o C:\\Apps\\Luma\\out"
+        );
+    }
+
+    #[test]
+    fn a_brace_variable_is_expanded_beside_the_placeholders() {
+        let expanded = expand_command("{luma}\\x %S", &context(), false, &variables());
+        assert_eq!(expanded.text, "C:\\Apps\\Luma\\x \"D:\\视频\\clip.mov\"");
+    }
+
+    #[test]
+    fn an_undefined_variable_is_left_as_written_and_reported() {
+        let expanded = expand_command("-i %NOPE%\\x", &context(), false, &variables());
+        assert_eq!(expanded.text, "-i %NOPE%\\x");
+        assert_eq!(expanded.undefined, vec!["NOPE".to_string()]);
+    }
+
+    #[test]
+    fn a_double_percent_still_escapes_what_follows_it() {
+        let expanded = expand_command("100%% and %%S", &context(), false, &variables());
+        assert_eq!(expanded.text, "100% and %S");
+        assert!(expanded.used.is_empty());
     }
 
     fn multiple() -> SelectionContext {

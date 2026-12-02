@@ -58,6 +58,19 @@ use gpui::{App, Global};
 /// a second timer (§16.2 of the quick-launch specification).
 const POLL_INTERVAL: Duration = Duration::from_millis(40);
 
+/// How long the poll loop must see no hotkey events at all before it stops
+/// believing that a chord is still held.
+///
+/// The release edge comes from a thread the hotkey crate spawns after each
+/// press, so it is not part of the same ordered stream a press is; a press whose
+/// release edge is ever missed used to leave the chord marked held, and the next
+/// press of it was swallowed as if the key were still down. A held chord
+/// auto-repeats, so a stretch of complete silence means nobody is holding one
+/// and the state can be trusted again. The threshold sits above the largest
+/// auto-repeat delay Windows offers (1s), so a genuine hold is never mistaken
+/// for a missed release.
+const HELD_FORGOTTEN_AFTER: Duration = Duration::from_millis(2_000);
+
 /// Identifies one registered chord, for [`unregister`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HotkeyId(u32);
@@ -195,14 +208,27 @@ pub fn is_registered(cx: &App, id: HotkeyId) -> bool {
 fn start_poll_loop(cx: &mut App) {
     cx.spawn(async move |cx| {
         let mut held: BTreeMap<u32, bool> = BTreeMap::new();
+        // How long the loop has seen nothing at all, for
+        // [`HELD_FORGOTTEN_AFTER`]. Repeats keep it at zero while a chord is
+        // held, which is what makes it a trustworthy "nobody is holding one".
+        let mut quiet = Duration::ZERO;
         loop {
             cx.background_executor().timer(POLL_INTERVAL).await;
 
             let drained: Vec<GlobalHotKeyEvent> =
                 std::iter::from_fn(|| GlobalHotKeyEvent::receiver().try_recv().ok()).collect();
             if drained.is_empty() {
+                quiet += POLL_INTERVAL;
+                let forgotten = forget_silent(&mut held, quiet);
+                if !forgotten.is_empty() {
+                    tracing::info!(
+                        "a hotkey release never arrived for {forgotten:?}; the next press of it \
+                         counts as a new one"
+                    );
+                }
                 continue;
             }
+            quiet = Duration::ZERO;
             let clicked = cx.update(|cx| {
                 let registered: Vec<u32> = cx
                     .try_global::<Registration>()
@@ -344,6 +370,23 @@ fn fold_presses(
         }
     }
     summoned
+}
+
+/// Forgets every chord's "held" state once the loop has been silent long
+/// enough that a missed release edge is the only explanation.
+///
+/// Returns the ids that were still marked held, so the caller can say in the log
+/// that a release went missing rather than losing the fact silently.
+fn forget_silent(held: &mut BTreeMap<u32, bool>, quiet: Duration) -> Vec<u32> {
+    if quiet < HELD_FORGOTTEN_AFTER {
+        return Vec::new();
+    }
+    let forgotten = std::mem::take(held);
+    forgotten
+        .into_iter()
+        .filter(|(_, down)| *down)
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// The chord a configuration string names, in the `global-hotkey` syntax
@@ -600,6 +643,43 @@ mod tests {
             [release(CHORD_ID), press(CHORD_ID)].into_iter()
         ));
         assert!(held);
+    }
+
+    #[test]
+    fn a_missed_release_is_forgotten_after_a_quiet_spell() {
+        // The failure this prevents: a press whose release edge never arrived
+        // left the chord marked held, and the *next* press of it did nothing —
+        // the user had to press a second time, at random, to open the menu.
+        let mut held = BTreeMap::from([(CHORD_ID, true)]);
+        assert!(
+            forget_silent(&mut held, POLL_INTERVAL * 3).is_empty(),
+            "a short pause is not enough to distrust the release edge"
+        );
+        assert!(*held.get(&CHORD_ID).expect("still held"));
+
+        assert_eq!(
+            forget_silent(&mut held, HELD_FORGOTTEN_AFTER),
+            vec![CHORD_ID],
+            "the still-held chord is the one worth reporting"
+        );
+        assert!(held.is_empty(), "the chord is trusted again");
+
+        // And the press that follows now summons instead of being swallowed.
+        let mut fresh = false;
+        assert!(fold_presses(
+            &mut fresh,
+            CHORD_ID,
+            [press(CHORD_ID)].into_iter()
+        ));
+    }
+
+    #[test]
+    fn a_quiet_spell_with_nothing_held_reports_nothing() {
+        // Auto-repeat keeps the loop busy while a chord is down, so silence
+        // almost always means every chord is up: nothing to say about it.
+        let mut held = BTreeMap::from([(CHORD_ID, false)]);
+        assert!(forget_silent(&mut held, HELD_FORGOTTEN_AFTER).is_empty());
+        assert!(held.is_empty());
     }
 
     #[test]

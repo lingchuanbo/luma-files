@@ -111,26 +111,6 @@ pub fn render(
                 cx.stop_propagation();
                 return;
             }
-            // The Recycle Bin panel owns Escape, Enter and Delete while it is
-            // open; the listing's own keys stay out of the way.
-            if this.recycle_bin_open() {
-                match key_lc.as_str() {
-                    "escape" => {
-                        this.close_recycle_bin(window, cx);
-                        cx.stop_propagation();
-                    }
-                    "enter" => {
-                        this.restore_selected_recycle_item(cx);
-                        cx.stop_propagation();
-                    }
-                    "delete" => {
-                        this.purge_selected_recycle_item(cx);
-                        cx.stop_propagation();
-                    }
-                    _ => {}
-                }
-                return;
-            }
             // The shelf panel owns the same keys while it is open.
             if this.shelf_open() {
                 match key_lc.as_str() {
@@ -259,6 +239,51 @@ pub fn render(
             }
             if key_lc == "escape" && this.renaming.is_some() {
                 this.cancel_rename(window, cx);
+                cx.stop_propagation();
+                return;
+            }
+            // At the Recycle Bin the room is not a folder's listing: its rows
+            // are trashed items, so they take the keys that address a row and
+            // the listing's own keys (open, trash, rename, filter) stay out of
+            // the way entirely.
+            if this.in_recycle_bin() {
+                match key_lc.as_str() {
+                    // Escape closes the bin's menu first, then lets go of the
+                    // picks, as it does on the listing.
+                    "escape" => {
+                        if this.recycle_bin.menu.is_some() {
+                            this.close_recycle_menu(cx);
+                        } else {
+                            this.clear_recycle_selection(cx);
+                        }
+                    }
+                    // Enter puts the picked items back where they came from.
+                    "enter" if !with_modifier => {
+                        this.restore_selected_recycle_items(cx);
+                    }
+                    // Delete throws them away for good, behind the confirm the
+                    // settings ask for.
+                    "delete" if !with_modifier => {
+                        this.purge_selected_recycle_items(window, cx);
+                    }
+                    // Backspace leaves for This PC, as it goes up anywhere else.
+                    "backspace" if !with_modifier && !modifiers.alt => {
+                        this.go_up(window, cx);
+                    }
+                    "up" => {
+                        this.move_recycle_active(-1, modifiers.shift, cx);
+                    }
+                    "down" => {
+                        this.move_recycle_active(1, modifiers.shift, cx);
+                    }
+                    "a" if with_modifier => {
+                        this.select_all_recycle_items(cx);
+                    }
+                    "f5" => {
+                        this.reload(cx);
+                    }
+                    _ => return,
+                }
                 cx.stop_propagation();
                 return;
             }
@@ -554,7 +579,6 @@ pub fn render(
         .children(preview::render_quick_look(page, window, cx))
         .children(menu::render(page, window, cx))
         .children(super::command_palette::render(page, window, cx))
-        .children(super::recycle_bin::render(page, window, cx))
         .children(super::shelf::render(page, window, cx))
         .children(super::organize::render(page, window, cx))
         .children(super::embedded_preview::render(page, window, cx))
@@ -700,6 +724,11 @@ fn render_body(
         // This pane is the other pane's preview: the panel fills it, address
         // bar and all, as Total Commander's quick view panel does.
         preview::render(page, window, cx).into_any_element()
+    } else if page.in_recycle_bin() {
+        // The Recycle Bin is a place of its own: the listing's room shows what
+        // the trash holds, and the folder-only views (space map, columns,
+        // workspace cards) have nothing to say about it.
+        super::recycle_bin::render(page, window, cx)
     } else {
         match super::tags::tag_of_location(&page.cwd) {
             Some(tag) if page.view_mode == super::types::ViewMode::Grid => {

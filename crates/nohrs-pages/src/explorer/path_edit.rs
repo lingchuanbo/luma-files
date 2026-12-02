@@ -24,7 +24,13 @@ impl ExplorerPane {
         if self.path_edit.is_some() {
             return;
         }
-        let path = self.cwd.clone();
+        // At the Recycle Bin the field shows the address the bar shows, not
+        // the Shell parsing name behind it.
+        let path = if self.in_recycle_bin() {
+            self.recycle_bin_address()
+        } else {
+            self.cwd.clone()
+        };
         let input = cx.new(|cx| InputState::new(window, cx));
         input.update(cx, |state, cx| {
             // `set_value` leaves the caret at the end with nothing selected;
@@ -78,6 +84,15 @@ impl ExplorerPane {
             return;
         };
         let path = Path::new(&typed);
+        // `\\Lixeira` is the bin's address, not a folder the disk knows:
+        // typing it — or the Shell's parsing name — goes there.
+        if self.is_recycle_bin_address(&typed) {
+            self.path_edit = None;
+            cx.focus_self(window);
+            self.change_dir(super::recycle_bin::RECYCLE_BIN.to_string(), window, cx);
+            cx.notify();
+            return;
+        }
         // A network address is gone to without asking the disk here: a
         // server that does not answer would freeze the window for as long,
         // and the listing reads it on a thread of its own (asking for a

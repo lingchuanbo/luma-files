@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, FocusHandle, Focusable, Global, Pixels, Point, Render, SharedString,
-    Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, px, size,
+    App, Bounds, Context, DisplayId, FocusHandle, Focusable, Global, Pixels, Point, Render,
+    SharedString, Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, px,
+    size,
 };
 use gpui_component::button::Button;
 use gpui_component::{ActiveTheme, Root, Sizable};
@@ -63,13 +64,30 @@ pub fn cursor_point(cx: &mut App) -> Point<Pixels> {
 
 /// The bounds of a panel with `rows` entries, placed at `anchor`.
 #[must_use]
-pub fn bounds_at(anchor: Point<Pixels>, rows: usize, cx: &App) -> Bounds<Pixels> {
+pub fn bounds_at(anchor: Point<Pixels>, rows: usize, cx: &App) -> Placement {
     clamped_bounds(anchor, MENU_WIDTH, panel_height(rows).min(MAX_HEIGHT), cx)
+}
+
+/// Where a panel goes: the bounds to open at, and the display they were
+/// measured on.
+///
+/// The display has to travel with the bounds. gpui validates a new window's
+/// rectangle against the display it was told about — the primary one when it is
+/// told nothing — and replaces a rectangle that falls outside it with that
+/// display's *default* window (1536×864, third_party/gpui `DEFAULT_WINDOW_SIZE`).
+/// A menu summoned on a second screen therefore came out as a giant window on
+/// the first one instead of a 320-pixel panel where the pointer was.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placement {
+    /// The window bounds, in the display's own scaled pixels.
+    pub bounds: Bounds<Pixels>,
+    /// The display those bounds belong to, when one could be found.
+    pub display_id: Option<DisplayId>,
 }
 
 /// A `width`×`height` panel placed near `anchor` and kept on its display.
 #[must_use]
-pub fn clamped_bounds(anchor: Point<Pixels>, width: f32, height: f32, cx: &App) -> Bounds<Pixels> {
+pub fn clamped_bounds(anchor: Point<Pixels>, width: f32, height: f32, cx: &App) -> Placement {
     let wanted = point(anchor.x + px(CURSOR_INSET), anchor.y + px(CURSOR_INSET));
     let Some(display) = cx
         .displays()
@@ -77,27 +95,33 @@ pub fn clamped_bounds(anchor: Point<Pixels>, width: f32, height: f32, cx: &App) 
         .find(|display| display.bounds().contains(&wanted))
         .or_else(|| cx.primary_display())
     else {
-        return Bounds {
-            origin: wanted,
-            size: size(px(width), px(height)),
+        return Placement {
+            bounds: Bounds {
+                origin: wanted,
+                size: size(px(width), px(height)),
+            },
+            display_id: None,
         };
     };
     let screen = display.bounds();
     let max_x = screen.origin.x + screen.size.width - px(width) - px(CURSOR_INSET);
     let max_y = screen.origin.y + screen.size.height - px(height) - px(CURSOR_INSET);
-    Bounds {
-        origin: point(
-            wanted.x.min(max_x).max(screen.origin.x + px(CURSOR_INSET)),
-            wanted.y.min(max_y).max(screen.origin.y + px(CURSOR_INSET)),
-        ),
-        size: size(px(width), px(height)),
+    Placement {
+        bounds: Bounds {
+            origin: point(
+                wanted.x.min(max_x).max(screen.origin.x + px(CURSOR_INSET)),
+                wanted.y.min(max_y).max(screen.origin.y + px(CURSOR_INSET)),
+            ),
+            size: size(px(width), px(height)),
+        },
+        display_id: Some(display.id()),
     }
 }
 
 /// The window options of an open menu: borderless, floating and fixed-size.
-fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
+fn window_options(placement: Placement) -> WindowOptions {
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_bounds: Some(WindowBounds::Windowed(placement.bounds)),
         titlebar: None,
         focus: true,
         show: true,
@@ -108,8 +132,14 @@ fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        display_id: None,
-        window_background: gpui::WindowBackgroundAppearance::Transparent,
+        display_id: placement.display_id,
+        // Opaque, not transparent: the panel's rounded corners are the only
+        // transparent pixels left, and a transparent window shows the system's
+        // backdrop through them — white, in a light Windows appearance, which is
+        // exactly the slivers at the corners. An opaque window paints those
+        // pixels from the frame's own clear colour instead, a black the menu's
+        // dark surroundings hide.
+        window_background: gpui::WindowBackgroundAppearance::Opaque,
         app_id: None,
         window_min_size: None,
         window_decorations: None,
@@ -282,9 +312,9 @@ pub fn open_message(
     title: &str,
     body: &str,
 ) -> anyhow::Result<WindowHandle<MessageView>> {
-    let bounds = clamped_bounds(cursor_point(cx), 460.0, 240.0, cx);
+    let placement = clamped_bounds(cursor_point(cx), 460.0, 240.0, cx);
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_bounds: Some(WindowBounds::Windowed(placement.bounds)),
         titlebar: None,
         focus: true,
         show: true,
@@ -293,7 +323,7 @@ pub fn open_message(
         is_movable: true,
         is_resizable: false,
         is_minimizable: false,
-        display_id: None,
+        display_id: placement.display_id,
         window_background: gpui::WindowBackgroundAppearance::Transparent,
         app_id: None,
         window_min_size: None,
@@ -320,6 +350,11 @@ pub fn toggle(
     notice: Option<Notice>,
 ) -> anyhow::Result<()> {
     if let Some(handle) = open_window(cx) {
+        // The chord is a toggle, full stop. A menu that ended up behind the
+        // window was already closed by its own deactivation observer; carrying
+        // a stale one forward here is what made the second press re-show an old
+        // panel at an old position instead of opening at the pointer.
+        tracing::debug!("quick menu dismissed by its chord");
         cx.set_global(OpenMenu(None));
         // Closing is deferred because the chord is handled while another window
         // may be mid-update, and gpui will not let a second window be updated
@@ -334,11 +369,41 @@ pub fn toggle(
 
     let anchor = position(cx, &config);
     let rows = config.level(&trail).len();
-    let options = window_options(bounds_at(anchor, rows, cx));
+    let placement = bounds_at(anchor, rows, cx);
+    let options = window_options(placement);
     let handle = cx.open_window(options, move |window, cx| {
         cx.new(|cx| QuickMainView::new(config, selection, file, trail, notice, window, cx))
     })?;
     cx.set_global(OpenMenu(Some(handle)));
+    // What the platform actually did with the window, once it has placed it:
+    // the request above is not necessarily what the user sees, and a menu that
+    // opens off-screen or without the foreground looks exactly like a chord
+    // that did nothing.
+    cx.defer(move |cx| {
+        handle
+            .update(cx, |_view, window, cx| {
+                // A fresh transparent window is not always presented first time
+                // round: it can be placed and active, and still show nothing
+                // until some frame carries the panel to the compositor. Nothing
+                // else asks for one while the pointer is still, so the menu stays
+                // invisible until the user presses the chord again (which closes
+                // it). Mark the view dirty and ask for that frame here.
+                cx.notify();
+                window.refresh();
+                // The compositor frames the window for the system's appearance;
+                // this asks for the dark frame, painted in the panel's colour.
+                crate::dress_frame(window, nohrs_ui::theme::theme::bg_secondary());
+                let bounds = window.bounds();
+                tracing::debug!(
+                    origin = ?bounds.origin,
+                    size = ?bounds.size,
+                    active = window.is_window_active(),
+                    requested = ?placement.bounds,
+                    "quick menu opened"
+                );
+            })
+            .log_err();
+    });
     Ok(())
 }
 
@@ -400,11 +465,17 @@ mod tests {
 
     #[gpui::test]
     fn the_panel_is_placed_below_and_right_of_the_pointer(cx: &mut TestAppContext) {
-        let bounds = cx.update(|cx| bounds_at(point(px(100.0), px(200.0)), 3, cx));
+        let placement = cx.update(|cx| bounds_at(point(px(100.0), px(200.0)), 3, cx));
+        let bounds = placement.bounds;
         assert!(bounds.origin.x > px(100.0));
         assert!(bounds.origin.y > px(200.0));
         assert_eq!(bounds.size.width, px(MENU_WIDTH));
         assert!(bounds.size.height <= px(MAX_HEIGHT));
+        assert_eq!(
+            placement.display_id,
+            cx.update(|cx| cx.primary_display().map(|display| display.id())),
+            "the display the bounds were measured on has to travel with them"
+        );
     }
 
     #[gpui::test]
@@ -416,7 +487,7 @@ mod tests {
             screen.origin.x + screen.size.width - px(2.0),
             screen.origin.y + screen.size.height - px(2.0),
         );
-        let bounds = cx.update(|cx| bounds_at(corner, 10, cx));
+        let bounds = cx.update(|cx| bounds_at(corner, 10, cx)).bounds;
         assert!(
             bounds.origin.x + bounds.size.width <= screen.origin.x + screen.size.width,
             "{bounds:?} leaves {screen:?}"
@@ -427,8 +498,21 @@ mod tests {
         );
     }
 
+    /// Stands in for the binary's foreground hooks: the test platform has no OS
+    /// window to ask, and every menu a test opens is "in front" by definition.
+    ///
+    /// Installed here rather than globally because the hooks are a static: the
+    /// first test to run wins, and they all want the same answer.
+    fn install_foreground_hooks() {
+        crate::set_foreground_hook(crate::ForegroundHooks {
+            bring_to_front: |_| {},
+            dress_frame: |_, _| {},
+        });
+    }
+
     #[gpui::test]
     fn summoning_twice_leaves_no_window_behind(cx: &mut TestAppContext) {
+        install_foreground_hooks();
         cx.update(gpui_component::init);
         let config = Arc::new(config(2));
         cx.update(|cx| {
@@ -457,6 +541,37 @@ mod tests {
         .expect("the menu should close");
         cx.run_until_parked();
         assert_eq!(cx.update(|cx| cx.windows().len()), 0);
+    }
+
+    #[gpui::test]
+    fn a_press_right_after_closing_opens_the_menu_again(cx: &mut TestAppContext) {
+        install_foreground_hooks();
+        cx.update(gpui_component::init);
+        let config = Arc::new(config(2));
+        let summon = |cx: &mut gpui::App| {
+            toggle(
+                cx,
+                config.clone(),
+                SelectionContext::default(),
+                menu_file(),
+                Vec::new(),
+                None,
+            )
+        };
+        cx.update(summon).expect("the menu should open");
+        cx.update(summon).expect("the menu should close");
+
+        // Closing is deferred, so the next press has to see a menu that is going
+        // away rather than one that is still there — otherwise it closes it a
+        // second time and the user has to press again to get it back.
+        let opened = cx.update(summon);
+        cx.run_until_parked();
+        assert!(opened.is_ok());
+        assert_eq!(
+            cx.update(|cx| cx.windows().len()),
+            1,
+            "the press after a close should open the menu again"
+        );
     }
 
     #[gpui::test]

@@ -292,6 +292,8 @@ cargo run -p nohrs-core --example quicklaunch_schema > docs/quicklaunch.schema.j
 | `autorun_enabled` | `false` | 起動時に `autorun.toml` のタスクを一度だけ実行する |
 | `quickmenu_enabled` | `true` | QuickMain の分類メニュー。オフにするとグローバルホットキーを解放し、メニューを開けなくする (エディターは使用できる) |
 
+`autorun.toml` の書き方・実例・トラブルシューティングは [`LumaFiles-自动启动任务-使用指南.md`](./LumaFiles-自动启动任务-使用指南.md) を参照。
+
 ---
 
 ## 3. ロード戦略 (4 層 override)

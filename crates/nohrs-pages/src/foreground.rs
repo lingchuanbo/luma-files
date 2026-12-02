@@ -13,7 +13,7 @@ use gpui::Window;
 
 /// Brings `window` to the front (and gives it focus), even when another
 /// program's window currently has the foreground.
-pub(crate) fn bring_to_front(window: &Window) {
+pub fn bring_to_front(window: &Window) {
     #[cfg(windows)]
     if let Some(hwnd) = crate::ipc::window_hwnd(window) {
         // Off this thread: a program whose dialog is still being created can
@@ -28,6 +28,41 @@ pub(crate) fn bring_to_front(window: &Window) {
     }
 }
 
+/// Whether `window` is the window the system has in the foreground.
+///
+/// Asked of the OS rather than read back from the toolkit: a pop-up that the
+/// toolkit still calls "active" can be behind, and a window that never received
+/// the activation message can be in front — the menu's "press again: close or
+/// bring forward" decision has to be right, or the chord stops dismissing it.
+#[must_use]
+pub fn is_foreground(window: &Window) -> bool {
+    #[cfg(windows)]
+    if let Some(hwnd) = crate::ipc::window_hwnd(window) {
+        return platform::is_foreground(hwnd);
+    }
+    #[cfg(not(windows))]
+    let _ = window;
+    false
+}
+
+/// Dresses a window the compositor would otherwise frame for the system theme.
+///
+/// A pop-up that paints its own panel is, to the compositor, just a rectangle:
+/// with the system in its light appearance, DWM gives that rectangle its light
+/// frame — a 1px light line along the top edge of the window, which over a dark
+/// menu reads as a white stripe. The frame is painted in `background` (the
+/// panel's own colour, `0xRRGGBB`) so it disappears into the menu, and the
+/// window is asked for the dark frame. Windows versions that do not know an
+/// attribute ignore that call.
+pub fn dress_window_frame(window: &Window, background: u32) {
+    #[cfg(windows)]
+    if let Some(hwnd) = crate::ipc::window_hwnd(window) {
+        platform::dress_frame(hwnd, background);
+    }
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod platform {
@@ -38,6 +73,57 @@ mod platform {
     use windows::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, SetForegroundWindow, SwitchToThisWindow,
     };
+
+    /// Whether `hwnd` is the foreground window right now.
+    pub fn is_foreground(hwnd: i64) -> bool {
+        let window = HWND(hwnd as *mut core::ffi::c_void);
+        unsafe { GetForegroundWindow() == window }
+    }
+
+    /// Removes the compositor's light frame from `hwnd` and asks it for the dark
+    /// one, so no light pixels are left for it to paint around the window.
+    pub fn dress_frame(hwnd: i64, background: u32) {
+        use windows::Win32::Graphics::Dwm::{
+            DWM_WINDOW_CORNER_PREFERENCE, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+        };
+
+        let window = HWND(hwnd as *mut core::ffi::c_void);
+        // The compositor's border is painted in this colour; matching the panel
+        // makes it disappear into the menu even where DWMWA_COLOR_NONE is
+        // refused. COLORREF is 0x00BBGGRR.
+        let red = background & 0xFF;
+        let green = (background >> 8) & 0xFF;
+        let blue = (background >> 16) & 0xFF;
+        let border: u32 = red | (green << 8) | (blue << 16);
+        let dark: u32 = 1;
+        let round = DWMWCP_ROUND;
+        // Each attribute is logged when it fails: whether the compositor accepts
+        // them decides what a pop-up can look like, and a silent refusal is
+        // invisible from the outside.
+        let set = |attribute, value: *const core::ffi::c_void, size: u32| unsafe {
+            if let Err(error) = DwmSetWindowAttribute(window, attribute, value, size) {
+                tracing::warn!("the compositor refused a window attribute: {error}");
+            }
+        };
+        set(
+            DWMWA_BORDER_COLOR,
+            std::ptr::from_ref(&border).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        set(
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            std::ptr::from_ref(&dark).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        // The corners are the compositor's to round when it will: the window
+        // itself is a rectangle, and a rectangle it would otherwise stay.
+        set(
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            std::ptr::from_ref(&round).cast(),
+            std::mem::size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
+        );
+    }
 
     pub fn bring_to_front(hwnd: i64) {
         let window = HWND(hwnd as *mut core::ffi::c_void);

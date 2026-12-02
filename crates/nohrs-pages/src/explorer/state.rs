@@ -157,8 +157,9 @@ pub struct ExplorerPane {
     pub(crate) new_folder_dialog: Option<NewFolderDialogState>,
     /// The command palette, while it is open over the listing.
     pub(crate) command_palette: Option<super::command_palette::State>,
-    /// The Recycle Bin panel, while it is open over the listing.
-    pub(crate) recycle_bin: Option<super::recycle_bin::State>,
+    /// What the Recycle Bin holds, kept while the pane is at its address
+    /// (`recycle_bin::is_location`); unused otherwise.
+    pub(crate) recycle_bin: super::recycle_bin::State,
     /// The shelf panel, while it is open over the listing.
     pub(crate) shelf: Option<super::shelf::State>,
     /// The organizer preview, while it is open over the listing.
@@ -727,7 +728,7 @@ impl ExplorerPane {
             search_input,
             new_folder_dialog: None,
             command_palette: None,
-            recycle_bin: None,
+            recycle_bin: Default::default(),
             shelf: None,
             organize: None,
             embedded_preview: None,

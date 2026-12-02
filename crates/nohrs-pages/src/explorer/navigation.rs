@@ -114,6 +114,10 @@ pub(crate) fn parent_location(path: &str) -> Option<String> {
     {
         return None;
     }
+    // The Recycle Bin is a place of its own, and This PC is what it hangs from.
+    if super::recycle_bin::is_location(path) {
+        return Some(super::places::THIS_PC.to_string());
+    }
     if path.eq_ignore_ascii_case(super::network::NETWORK) {
         return None;
     }
@@ -313,6 +317,12 @@ impl ExplorerPane {
         // the last session's tabs included; a refresh of the same folder is
         // not a visit, and the list says so by leaving it where it is.
         super::recent::RecentFolders::push(&self.cwd, cx);
+        // The Recycle Bin is not read as a folder: the trash store says what it
+        // holds, and the listing's room draws that instead of file rows.
+        if self.in_recycle_bin() {
+            self.show_recycle_bin(cx);
+            return;
+        }
         // A workspace lists its folders again after an add or a removal: the
         // cards are counted again on the next render.
         if super::tags::tag_of_location(&self.cwd).is_some() {

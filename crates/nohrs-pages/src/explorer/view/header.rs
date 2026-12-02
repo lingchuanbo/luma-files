@@ -54,7 +54,14 @@ pub fn render(
         );
     }
     if let Some(name) = location {
-        bc = bc.child(BreadcrumbItem::new(name));
+        // A virtual place that is not This PC reads as its own address, the way
+        // Total Commander writes them: `\\Lixeira`, clear of any drive.
+        let label = if page.in_recycle_bin() {
+            page.recycle_bin_address()
+        } else {
+            name
+        };
+        bc = bc.child(BreadcrumbItem::new(label));
     } else if under_this_pc {
         bc = bc.child(BreadcrumbItem::new(this_pc_name).on_click(cx.listener(
             |this, _, window, cx| {
@@ -116,8 +123,9 @@ pub fn render(
     let preview_visible = page.preview_visible;
 
     // The "open in another program" button and the recent-folders chevron live
-    // inside the address bar, instead of beside it.
-    let open_in = render_open_in(page, cx).into_any_element();
+    // inside the address bar, instead of beside it. There is no folder to hand
+    // to a program at the Recycle Bin, so that button steps aside there.
+    let open_in = (!page.in_recycle_bin()).then(|| render_open_in(page, cx).into_any_element());
     let recent = render_recent(page, cx).into_any_element();
 
     // A split view leaves each pane half the room: the buttons beside the
@@ -257,49 +265,62 @@ pub fn render(
                         .overflow_hidden()
                         .child(bc),
                 )
-                .child(div().flex_shrink_0().pr(px(2.0)).child(open_in))
+                .children(open_in.map(|open_in| div().flex_shrink_0().pr(px(2.0)).child(open_in)))
                 .child(div().flex_shrink_0().child(recent))
                 .into_any_element(),
         });
-    let actions = div().flex().items_center().flex_shrink_0().child(
+    // At the Recycle Bin the folder's own actions mean nothing (there is no
+    // folder to add to, filter, or lay out). What can be done with the trash
+    // sits in the bar under the listing, beside the counts it acts on, which a
+    // split pane keeps on screen as well.
+    let actions = if page.in_recycle_bin() {
+        div().into_any_element()
+    } else {
         div()
             .flex()
             .items_center()
-            .gap_2()
             .flex_shrink_0()
-            .child(filter_button(page, cx))
-            .child(new_folder_button(cx))
-            .child(render_view_mode_toggle(page, cx))
             .child(
-                // The preview switch sits up here, beside the view modes,
-                // where it is seen: the preview is one of the explorer's
-                // most used parts. Filters share the same action row.
-                ListItem::new("preview-toggle")
-                    .px(px(8.0))
-                    .py(px(6.0))
-                    .rounded(px(6.0))
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.preview_visible = !view.preview_visible;
-                        // Kept for the next start, as the key does.
-                        super::panels::save_layout(
-                            "preview_visible",
-                            view.preview_visible.to_string(),
-                            cx,
-                        );
-                        cx.notify();
-                    }))
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .flex_shrink_0()
+                    .child(filter_button(page, cx))
+                    .child(new_folder_button(cx))
+                    .child(render_view_mode_toggle(page, cx))
                     .child(
-                        Icon::new(Icon::empty())
-                            .path("icons/panel-right.svg")
-                            .size_4()
-                            .text_color(if preview_visible {
-                                rgb(theme::accent())
-                            } else {
-                                rgb(theme::gray_600())
-                            }),
+                        // The preview switch sits up here, beside the view modes,
+                        // where it is seen: the preview is one of the explorer's
+                        // most used parts. Filters share the same action row.
+                        ListItem::new("preview-toggle")
+                            .px(px(8.0))
+                            .py(px(6.0))
+                            .rounded(px(6.0))
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.preview_visible = !view.preview_visible;
+                                // Kept for the next start, as the key does.
+                                super::panels::save_layout(
+                                    "preview_visible",
+                                    view.preview_visible.to_string(),
+                                    cx,
+                                );
+                                cx.notify();
+                            }))
+                            .child(
+                                Icon::new(Icon::empty())
+                                    .path("icons/panel-right.svg")
+                                    .size_4()
+                                    .text_color(if preview_visible {
+                                        rgb(theme::accent())
+                                    } else {
+                                        rgb(theme::gray_600())
+                                    }),
+                            ),
                     ),
-            ),
-    );
+            )
+            .into_any_element()
+    };
     navigation
         .flex_shrink_0()
         .when(!framed, |style| style.border_b_1())
@@ -808,6 +829,12 @@ mod tests {
         assert_eq!(parent_location(r"C:\Users").as_deref(), Some(r"C:\"));
         assert_eq!(parent_location(r"C:\").as_deref(), Some(THIS_PC));
         assert_eq!(parent_location(r"d:").as_deref(), Some(THIS_PC));
+        // The bin is its own place; This PC is what it hangs from, so Up leaves
+        // the bin instead of walking a path it does not have.
+        assert_eq!(
+            parent_location(crate::explorer::recycle_bin::RECYCLE_BIN).as_deref(),
+            Some(THIS_PC)
+        );
         assert_eq!(parent_location(THIS_PC), None);
     }
 

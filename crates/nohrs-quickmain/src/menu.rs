@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::{MenuNode, MultiSelect, NodeKind, Scope};
-use crate::placeholders::{self, SelectionContext};
+use crate::placeholders::SelectionContext;
 use crate::variables::{self, VariableContext};
 
 /// Why a node cannot be used, in the words the menu shows under its name.
@@ -90,17 +90,13 @@ pub fn availability(node: &MenuNode, lookup: &Lookup<'_>) -> Availability {
         return Err("该命令不支持多选".to_string());
     }
 
-    let template = node.args.as_deref().unwrap_or_default();
     let joined = node.multi_select == MultiSelect::Joined;
-    let arguments = placeholders::expand(template, selection, joined);
-    if arguments.needs_selection() && selection.is_empty() {
+    let command = crate::runner::command_line(node, selection, joined, lookup.variables);
+    if command.needs_selection() && selection.is_empty() {
         return Err("该命令需要使用当前选中的文件".to_string());
     }
-    if !arguments.text.trim().is_empty() {
-        let undefined = variables::expand(&arguments.text, lookup.variables).undefined;
-        if !undefined.is_empty() {
-            return Err(format!("未定义的变量: {}", undefined.join(", ")));
-        }
+    if !command.text.trim().is_empty() && !command.undefined.is_empty() {
+        return Err(format!("未定义的变量: {}", command.undefined.join(", ")));
     }
     Ok(())
 }
@@ -302,6 +298,27 @@ mod tests {
             variables: &variables(),
         };
         assert_eq!(availability(&node, &lookup), Ok(()));
+    }
+
+    #[test]
+    fn an_undefined_variable_in_the_arguments_is_refused() {
+        // Same pass the preview and the runner use, so a typo in an argument
+        // template is reported before it reaches a process that would only
+        // echo it back.
+        let node = command(
+            Scope::Any,
+            MultiSelect::Disabled,
+            "-i %NOHRS_SURELY_UNDEFINED%\\x",
+        );
+        let empty = SelectionContext::default();
+        let lookup = Lookup {
+            selection: &empty,
+            variables: &variables(),
+        };
+        assert_eq!(
+            availability(&node, &lookup),
+            Err("未定义的变量: NOHRS_SURELY_UNDEFINED".to_string())
+        );
     }
 
     #[test]

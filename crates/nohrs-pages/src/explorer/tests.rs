@@ -4291,3 +4291,132 @@ async fn space_quick_look_stays_open_in_a_single_pane(cx: &mut TestAppContext) {
         assert!(!pane.quick_look, "Space closes the quick look again");
     });
 }
+
+/// One trashed item, as the store lists it; the tests seed these rather than
+/// reading the machine's real Recycle Bin.
+fn trashed(name: &str, folder: &str, deleted_at: i64) -> nohrs_services::fs::trash::Item {
+    nohrs_services::fs::trash::Item {
+        id: format!("{folder}\\{name}\x24R"),
+        original_path: std::path::PathBuf::from(format!("{folder}\\{name}")),
+        deleted_at_unix: deleted_at,
+        is_dir: false,
+    }
+}
+
+// The Recycle Bin is a place in the window, not a panel over it: its address is
+// the address bar's, and the listing's room shows the trashed items instead of
+// the folder they came from. Seeded rather than read, so the test never touches
+// the machine's real bin.
+#[gpui::test]
+async fn the_recycle_bin_shows_its_items_in_the_listing_room(cx: &mut TestAppContext) {
+    let (pane, cx) = new_explorer_visual(cx);
+    let report = trashed("Relatório.docx", r"C:\Users\ada\Documents", 1_700_000_000);
+    let photos = trashed("Fotos", r"C:\Users\ada", 1_700_000_100);
+    let first_id = report.id.clone();
+    pane.update(cx, |pane, cx| {
+        pane.cwd = super::recycle_bin::RECYCLE_BIN.to_string();
+        pane.loaded = true;
+        pane.listed_cwd = Some(pane.cwd.clone());
+        pane.recycle_bin.loaded = true;
+        pane.recycle_bin.items = vec![report, photos];
+        // A press on the first row, as a click makes it.
+        pane.click_recycle_row(0, false, false, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    assert!(
+        cx.debug_bounds("recycle-bin").is_some(),
+        "the bin fills the listing's room instead of a dialog over it"
+    );
+    pane.read_with(cx, |pane, cx| {
+        assert!(pane.in_recycle_bin());
+        assert_eq!(
+            pane.recycle_bin.selection.len(),
+            1,
+            "the pressed row is picked"
+        );
+        assert!(pane.recycle_bin.selection.contains(&first_id));
+        assert_eq!(
+            pane.recycle_bin_address(),
+            format!("\\\\{}", pane.recycle_bin_name()),
+            "the address bar names the place"
+        );
+        assert_eq!(
+            pane.location_name(cx).as_deref(),
+            Some(pane.recycle_bin_name().as_str())
+        );
+        // Backspace or the Up arrow leaves for This PC, the place it hangs from.
+        assert_eq!(
+            super::navigation::parent_location(&pane.cwd).as_deref(),
+            Some(super::places::THIS_PC)
+        );
+    });
+
+    // A right click on a row is that row's menu, and the row it is about is
+    // picked so the entries have something to act on.
+    let row = cx
+        .debug_bounds("recycle-bin-row-0")
+        .expect("the first row of the bin");
+    cx.simulate_event(MouseDownEvent {
+        position: row.center(),
+        modifiers: Modifiers::none(),
+        button: MouseButton::Right,
+        click_count: 1,
+        first_mouse: false,
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("recycle-bin-menu").is_some(),
+        "the row's menu is drawn over the bin"
+    );
+    pane.read_with(cx, |pane, _| {
+        assert!(pane.recycle_bin.menu.is_some());
+        assert!(pane.recycle_bin.selection.contains(&first_id));
+    });
+
+    // Escape closes the menu first and leaves the picks alone.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("recycle-bin-menu").is_none(),
+        "Escape closes the menu"
+    );
+    pane.read_with(cx, |pane, _| {
+        assert!(pane.recycle_bin.menu.is_none());
+        assert_eq!(pane.recycle_bin.selection.len(), 1, "the picks stay");
+    });
+
+    // A heading orders the rows by its own key, and orders them the other way
+    // round when it is the heading already in use.
+    pane.update(cx, |pane, cx| {
+        pane.set_recycle_sort(super::recycle_bin::Sort::Name, cx);
+    });
+    pane.read_with(cx, |pane, _| {
+        let names: Vec<String> = pane
+            .recycle_bin
+            .items
+            .iter()
+            .map(|item| item.file_name())
+            .collect();
+        assert_eq!(names, ["Fotos", "Relatório.docx"], "names read A→Z");
+        assert!(pane.recycle_bin.sort_asc);
+    });
+    pane.update(cx, |pane, cx| {
+        pane.set_recycle_sort(super::recycle_bin::Sort::Name, cx);
+    });
+    pane.read_with(cx, |pane, _| {
+        let names: Vec<String> = pane
+            .recycle_bin
+            .items
+            .iter()
+            .map(|item| item.file_name())
+            .collect();
+        assert_eq!(
+            names,
+            ["Relatório.docx", "Fotos"],
+            "another click turns it over"
+        );
+        assert!(!pane.recycle_bin.sort_asc);
+    });
+}

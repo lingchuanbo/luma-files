@@ -32,6 +32,10 @@ toml = "0.9"
 # through it, which is what makes a chord QuickLaunch already holds reported as
 # a conflict instead of silently failing at the OS.
 nohrs-launcher = { path = "../nohrs-launcher" }
+# The application's own palette (surfaces, hover, text) — the menu has to read
+# like the explorer's drawn context menu, not like gpui-component's default
+# theme, which nohrs does not recolour.
+nohrs-ui = { path = "../nohrs-ui" }
 
 [dev-dependencies]
 # `test-support` gates `TestAppContext` and the `#[gpui::test]` macro.

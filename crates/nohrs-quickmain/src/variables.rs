@@ -110,7 +110,7 @@ pub fn expand(raw: &str, context: &VariableContext) -> Expansion {
                     index += 1;
                     continue;
                 }
-                match answer(&name, context) {
+                match lookup(&name, context) {
                     Some(value) => text.push_str(&value),
                     None => {
                         if !undefined
@@ -135,15 +135,7 @@ pub fn expand(raw: &str, context: &VariableContext) -> Expansion {
                 };
                 let name: String = characters[index + 1..index + 1 + closing].iter().collect();
                 let lowered = name.to_ascii_lowercase();
-                let value = match lowered.as_str() {
-                    "luma" => Some(context.program_dir.to_string_lossy().into_owned()),
-                    "config" => Some(context.config_dir.to_string_lossy().into_owned()),
-                    "portable" => context
-                        .portable_root
-                        .as_ref()
-                        .map(|root| root.to_string_lossy().into_owned()),
-                    _ => None,
-                };
+                let value = lookup_brace(&name, context);
                 match value {
                     Some(value) => text.push_str(&value),
                     None => {
@@ -172,7 +164,12 @@ pub fn expand(raw: &str, context: &VariableContext) -> Expansion {
 }
 
 /// The value `name` resolves to, if this build has one.
-fn answer(name: &str, context: &VariableContext) -> Option<String> {
+///
+/// Shared with [`crate::placeholders::expand_command`], which resolves the
+/// variables of an argument template in the same pass that fills its
+/// placeholders: the two syntaxes overlap (`%P` is a placeholder, `%PYTHON%` a
+/// variable), so one owner for each answer is what keeps them from disagreeing.
+pub(crate) fn lookup(name: &str, context: &VariableContext) -> Option<String> {
     if name.eq_ignore_ascii_case("LumaFiles") {
         return Some(context.program_dir.to_string_lossy().into_owned());
     }
@@ -198,9 +195,23 @@ fn environment_variable(name: &str) -> Option<String> {
         .map(|(_, value)| value.to_string_lossy().into_owned())
 }
 
+/// The value a `{name}` brace resolves to: the installation folder, the
+/// configuration folder, or the portable `userdata` folder.
+pub(crate) fn lookup_brace(name: &str, context: &VariableContext) -> Option<String> {
+    match name.to_ascii_lowercase().as_str() {
+        "luma" => Some(context.program_dir.to_string_lossy().into_owned()),
+        "config" => Some(context.config_dir.to_string_lossy().into_owned()),
+        "portable" => context
+            .portable_root
+            .as_ref()
+            .map(|root| root.to_string_lossy().into_owned()),
+        _ => None,
+    }
+}
+
 /// Whether `name` may be a variable rather than one of the argument
 /// placeholders of §4.1.
-fn is_variable_name(name: &str) -> bool {
+pub(crate) fn is_variable_name(name: &str) -> bool {
     let mut characters = name.chars();
     let Some(first) = characters.next() else {
         return false;

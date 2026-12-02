@@ -24,7 +24,7 @@ use nohrs_core::telemetry::LogErr;
 
 use crate::config::{self, MenuNode, MultiSelect, NodeKind, QuickMainConfig, RunMode, Scope};
 use crate::menu::{self, Lookup};
-use crate::placeholders::{self, SelectionContext};
+use crate::placeholders::SelectionContext;
 use crate::runner;
 use crate::variables::{self, VariableContext};
 use crate::view::Notice;
@@ -938,7 +938,6 @@ impl EditorView {
             return Vec::new();
         }
         let program = node.program.as_deref().unwrap_or_default();
-        let template = node.args.as_deref().unwrap_or_default();
         let joined = node.multi_select == MultiSelect::Joined;
         [
             ("选中 1 个文件", sample_single()),
@@ -947,9 +946,8 @@ impl EditorView {
         ]
         .into_iter()
         .map(|(label, selection)| {
-            let arguments = placeholders::expand(template, &selection, joined);
+            let arguments = runner::command_line(node, &selection, joined, &self.variables);
             let program = variables::expand(program, &self.variables);
-            let arguments = variables::expand(&arguments.text, &self.variables);
             let mut undefined = program.undefined;
             for name in arguments.undefined {
                 if !undefined.contains(&name) {

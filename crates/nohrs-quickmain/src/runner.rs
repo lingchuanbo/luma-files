@@ -71,7 +71,6 @@ pub fn plan(
         .filter(|directory| !directory.is_empty())
         .map(|directory| menu::absolute(&variables::expand(directory, variables).text, variables));
 
-    let template = node.args.as_deref().unwrap_or_default();
     let mut invocations = Vec::new();
     match node.multi_select {
         MultiSelect::Foreach if selection.selected.len() > 1 => {
@@ -79,7 +78,7 @@ pub fn plan(
                 let single = selection.only(path);
                 invocations.push(Invocation {
                     program: program.clone(),
-                    arguments: placeholders::expand(template, &single, false).text,
+                    arguments: command_line(node, &single, false, variables).text,
                     working_dir: working_dir.clone(),
                     run_mode: node.run_mode,
                 });
@@ -87,18 +86,37 @@ pub fn plan(
         }
         MultiSelect::Joined => invocations.push(Invocation {
             program,
-            arguments: placeholders::expand(template, selection, true).text,
+            arguments: command_line(node, selection, true, variables).text,
             working_dir,
             run_mode: node.run_mode,
         }),
         _ => invocations.push(Invocation {
             program,
-            arguments: placeholders::expand(template, selection, false).text,
+            arguments: command_line(node, selection, false, variables).text,
             working_dir,
             run_mode: node.run_mode,
         }),
     }
     Ok(invocations)
+}
+
+/// The argument text one selection produces for `node`: the selection
+/// placeholders of §4.1 and the `%VAR%` variables of §4.4, resolved in one pass
+/// by [`placeholders::expand_command`].
+///
+/// One function for the menu's availability check, the editor's preview and the
+/// runner itself, because building this in three places is exactly how the
+/// preview came to show `%LumaFiles%` expanded while the process received the
+/// text as written.
+#[must_use]
+pub fn command_line(
+    node: &MenuNode,
+    selection: &SelectionContext,
+    joined: bool,
+    variables: &VariableContext,
+) -> placeholders::CommandLine {
+    let template = node.args.as_deref().unwrap_or_default();
+    placeholders::expand_command(template, selection, joined, variables)
 }
 
 /// The creation flags a console program is started with.
@@ -456,6 +474,36 @@ mod tests {
             Some(variables().program_dir.join("tools")),
             "{{luma}} resolves to the program folder"
         );
+    }
+
+    #[test]
+    fn a_variable_in_the_arguments_reaches_the_program_expanded() {
+        // Regression: the editor preview expanded `%NAME%` in the arguments but
+        // the process was handed the template as written, so a working preview
+        // ran a command that could not find its own script.
+        let mut variables = variables();
+        variables.program_dir = PathBuf::from("C:\\Apps\\Luma");
+        let planned = plan(
+            &node("-i %LumaFiles%\\spine_pack.py %S", MultiSelect::Disabled),
+            &selection(&["D:\\work\\a.mov"]),
+            &variables,
+        )
+        .expect("the plan should hold");
+        assert_eq!(
+            planned[0].arguments,
+            "-i C:\\Apps\\Luma\\spine_pack.py D:\\work\\a.mov"
+        );
+    }
+
+    #[test]
+    fn an_undeclared_variable_in_the_arguments_is_left_as_written() {
+        let planned = plan(
+            &node("-i %NOHRS_SURELY_UNDEFINED%\\x", MultiSelect::Disabled),
+            &selection(&["D:\\work\\a.mov"]),
+            &variables(),
+        )
+        .expect("the plan should hold");
+        assert_eq!(planned[0].arguments, "-i %NOHRS_SURELY_UNDEFINED%\\x");
     }
 
     #[test]

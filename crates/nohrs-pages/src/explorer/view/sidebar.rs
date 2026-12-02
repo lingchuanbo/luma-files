@@ -309,10 +309,10 @@ fn chip(
     _icon_px: u32,
     cx: &mut Context<ExplorerPane>,
 ) -> impl IntoElement + use<> {
-    let active = place
-        .path
-        .as_deref()
-        .is_some_and(|path| crate::explorer::same_path(path, &page.cwd));
+    // A place without a folder of its own (This PC, the Recycle Bin) is still
+    // "where the pane is" when the pane's address is its parsing name.
+    let address = place.path.as_deref().unwrap_or(place.parsing_name.as_str());
+    let active = crate::explorer::same_path(address, &page.cwd);
     let icon = navigation_icons::place(place);
     let opened = place.clone();
     let menu = place.clone();
@@ -580,10 +580,10 @@ fn row(
     _icon_px: u32,
     cx: &mut Context<ExplorerPane>,
 ) -> impl IntoElement + use<> {
-    let active = place
-        .path
-        .as_deref()
-        .is_some_and(|path| crate::explorer::same_path(path, &page.cwd));
+    // A place without a folder of its own (This PC, the Recycle Bin) is still
+    // "where the pane is" when the pane's address is its parsing name.
+    let address = place.path.as_deref().unwrap_or(place.parsing_name.as_str());
+    let active = crate::explorer::same_path(address, &page.cwd);
     let icon = navigation_icons::place(place);
     let chevron = match expandable {
         Some(open) => {

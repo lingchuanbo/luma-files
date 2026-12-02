@@ -55,6 +55,52 @@ pub fn set_context_source(cx: &mut App, source: ContextSource) {
     cx.set_global(InstalledSource(Some(source)));
 }
 
+/// How this crate asks about, and takes, the foreground, once the binary has
+/// told it.
+///
+/// The retrying helper lives in `nohrs-pages` (it Alt-taps, then tries
+/// `SetForegroundWindow`, `SwitchToThisWindow` and `BringWindowToTop` a few
+/// times), which this crate may not depend on: the binary wires the pillars
+/// together. Windows only hands the foreground to a process that asks at the
+/// right moment, and a menu that never asked comes up behind whatever was in
+/// front — invisible, while the window reports itself open.
+#[derive(Clone, Copy)]
+pub struct ForegroundHooks {
+    /// Brings one of this process's windows to the front.
+    pub bring_to_front: fn(&gpui::Window),
+    /// Dresses that window so the compositor paints no light frame around it.
+    /// The colour is the panel's own (0xRRGGBB), used for the frame it draws.
+    pub dress_frame: fn(&gpui::Window, u32),
+}
+
+/// The hooks, if they were installed. The binary installs them once, at start-up.
+static FOREGROUND_HOOKS: std::sync::OnceLock<ForegroundHooks> = std::sync::OnceLock::new();
+
+/// Installs the binary's way of asking about and taking the foreground.
+///
+/// A second call is ignored: the first installation is the one this process
+/// lives with, the same rule as [`set_context_source`].
+pub fn set_foreground_hook(hooks: ForegroundHooks) {
+    let _ = FOREGROUND_HOOKS.set(hooks);
+}
+
+/// Takes the foreground for `window`, when the binary installed a way to.
+pub(crate) fn take_foreground(window: &gpui::Window) {
+    if let Some(hooks) = FOREGROUND_HOOKS.get() {
+        (hooks.bring_to_front)(window);
+    }
+}
+
+/// Dresses `window` for the compositor, when the binary installed a way.
+///
+/// `background` is the panel's own colour (`0xRRGGBB`): the compositor's frame
+/// is painted in it, which is what makes the frame disappear into the menu.
+pub(crate) fn dress_frame(window: &gpui::Window, background: u32) {
+    if let Some(hooks) = FOREGROUND_HOOKS.get() {
+        (hooks.dress_frame)(window, background);
+    }
+}
+
 /// The selection the menu acts on.
 ///
 /// Nothing selected and no answer from the explorer are the same thing to a
@@ -314,6 +360,11 @@ pub fn toggle_at(cx: &mut App, trail: Vec<usize>) {
     {
         return;
     }
+    // The one line that says the chord reached the menu at all: without it, a
+    // "the hotkey did nothing" report cannot be told apart from a menu that
+    // opened and closed again. `info` rather than `debug` on purpose — the file
+    // sink records `info` by default, which is the only log a user has.
+    tracing::debug!(?trail, "quick menu summoned");
     let file = configuration_file(cx);
     let loaded = load_menu(cx, &file);
     report(&loaded.notices);

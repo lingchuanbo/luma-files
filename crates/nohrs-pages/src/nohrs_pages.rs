@@ -30,7 +30,7 @@ pub(crate) mod explorer_link;
 /// Picking files for a browser's "Open" dialog from Nohrs.
 pub mod file_dialog;
 /// Taking the foreground back when another program's window has it.
-pub(crate) mod foreground;
+pub mod foreground;
 /// Which language "auto" means on this machine.
 pub mod frame;
 /// The git page.

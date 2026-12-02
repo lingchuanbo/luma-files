@@ -12,10 +12,10 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    App, Context, FocusHandle, Focusable, FontWeight, KeyDownEvent, SharedString, Window, div, px,
-    size,
+    App, Context, FocusHandle, Focusable, FontWeight, KeyDownEvent, SharedString, Subscription,
+    Window, div, px, rgb, size,
 };
-use gpui_component::ActiveTheme;
+use nohrs_ui::theme::theme;
 
 use crate::config::{MenuNode, NodeKind, QuickMainConfig, RunMode};
 use crate::menu::{self, Lookup};
@@ -30,6 +30,16 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Width of the panel.
 pub const MENU_WIDTH: f32 = 320.0;
+
+/// Radius of the menu's rounded corners, in logical pixels.
+///
+/// The window is clipped to this shape: a pop-up with no caption is not one the
+/// compositor rounds on its own (it accepts the corner preference and ignores
+/// it), so the window region is what rounds it. The panel's own content stays
+/// square, because a rounded content would leave transparent pixels *inside*
+/// the clipped shape and the desktop would show through them again.
+pub const CORNER_RADIUS: f32 = 8.0;
+
 /// Height of one menu row.
 pub const ROW_HEIGHT: f32 = 30.0;
 /// Height of the title strip above the rows.
@@ -106,6 +116,14 @@ pub struct QuickMainView {
     /// Why each entry at the current level cannot be used, indexed the same way.
     availability: Vec<Option<String>>,
     notice: Option<Notice>,
+    /// Whether the menu has been active at least once since it opened.
+    ///
+    /// Windows reports a window as inactive for the moment between being created
+    /// and being activated; only a menu that was in front and then lost it —
+    /// someone clicked the list behind it — is closed by the observer below.
+    was_active: bool,
+    /// Keeps the activation observer alive for as long as the view.
+    _activation: Subscription,
 }
 
 impl QuickMainView {
@@ -128,6 +146,18 @@ impl QuickMainView {
         };
         let base_depth = trail.len();
         let variables = crate::variables(cx);
+        // A pop-up that is still open when something else takes the foreground
+        // sits behind the window the person then works in: the chord opens on
+        // top of it, the "menu" they press for is really the old one, and its
+        // position is whatever the pointer was when it was first opened. The
+        // real menus close when they lose the foreground; this one does too.
+        let activation = cx.observe_window_activation(window, |view, window, _cx| {
+            if window.is_window_active() {
+                view.was_active = true;
+            } else if view.was_active {
+                window.remove_window();
+            }
+        });
         let mut view = Self {
             config,
             selection,
@@ -139,9 +169,26 @@ impl QuickMainView {
             selected: 0,
             availability: Vec::new(),
             notice,
+            was_active: false,
+            _activation: activation,
         };
         view.refresh();
-        window.focus(&view.focus_handle);
+        // The same shape the quick-launch panel uses (docs/QuickMain-设计文档.md
+        // §3.1): a window being built is not focus-enabled yet, so a `focus()`
+        // here is silently dropped, and it is also the first moment a background
+        // process can ask for the foreground. A menu that never asked came up
+        // behind whatever was in front — invisible, though the window existed,
+        // had painted and reported itself active — and the next press of the
+        // chord only closed it again.
+        cx.on_next_frame(window, |view, window, _cx| {
+            window.focus(&view.focus_handle);
+            window.activate_window();
+            // The retrying version, when the binary installed one: Windows
+            // only lets the foreground go to a process that keeps asking, and
+            // a single `SetForegroundWindow` is refused often enough that the
+            // menu came up behind the window it was summoned over.
+            crate::take_foreground(window);
+        });
         view
     }
 
@@ -382,25 +429,36 @@ impl Render for QuickMainView {
             .track_focus(&self.focus_handle)
             .capture_key_down(cx.listener(Self::on_key_down))
             .size_full()
-            .flex()
-            .flex_col()
-            .rounded(px(8.0))
-            .border_1()
-            .border_color(cx.theme().border)
-            .bg(cx.theme().popover)
-            .text_color(cx.theme().popover_foreground)
-            .overflow_hidden()
-            .child(self.render_header(cx))
-            .when_some(self.notice.clone(), |this, notice| {
-                this.child(render_notice(&notice, cx))
-            })
-            .child(body)
-            .child(self.render_footer(cx))
+            // The four corner pixels outside the panel are painted here, in the
+            // application's own background, instead of being left transparent:
+            // a transparent corner shows whatever the system puts behind the
+            // window — in a light Windows appearance that is a white backdrop,
+            // which over a dark menu reads as white slivers. Painting them is
+            // what the context menu gets for free by being drawn over the list.
+            .bg(rgb(theme::bg()))
+            .child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .rounded(px(CORNER_RADIUS))
+                    .border_1()
+                    .border_color(rgb(theme::border()))
+                    .bg(rgb(theme::bg_secondary()))
+                    .text_color(rgb(theme::fg()))
+                    .overflow_hidden()
+                    .child(self.render_header(cx))
+                    .when_some(self.notice.clone(), |this, notice| {
+                        this.child(render_notice(&notice, cx))
+                    })
+                    .child(body)
+                    .child(self.render_footer(cx)),
+            )
     }
 }
 
 impl QuickMainView {
-    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_header(&self, _cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let breadcrumb = self.breadcrumb();
         let title = if breadcrumb.is_empty() {
             // The menu's own name, in the reading order of the document's
@@ -420,7 +478,7 @@ impl QuickMainView {
             .h(px(HEADER_HEIGHT))
             .px(px(12.0))
             .border_b_1()
-            .border_color(cx.theme().border)
+            .border_color(rgb(theme::border()))
             .child(
                 div()
                     .flex_1()
@@ -428,7 +486,7 @@ impl QuickMainView {
                     .truncate()
                     .text_size(px(12.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(cx.theme().muted_foreground)
+                    .text_color(rgb(theme::muted()))
                     .child(SharedString::from(title)),
             )
     }
@@ -436,8 +494,8 @@ impl QuickMainView {
     /// What the panel says when the menu has no entries: where the file is, and
     /// a way to open it.
     fn render_empty(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let muted = cx.theme().muted_foreground;
-        let button = cx.theme().secondary;
+        let muted = rgb(theme::muted());
+        let button = rgb(theme::bg_hover());
         div()
             .id("quickmain-empty")
             .flex_1()
@@ -538,9 +596,9 @@ impl QuickMainView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let selected = index == self.selected;
-        let foreground = cx.theme().foreground;
-        let muted = cx.theme().muted_foreground;
-        let hover = cx.theme().secondary;
+        let foreground = rgb(theme::fg());
+        let muted = rgb(theme::muted());
+        let hover = rgb(theme::bg_hover());
         let reason = self.availability.get(index).cloned().flatten();
         let disabled = reason.is_some();
         let is_category = node.kind == NodeKind::Category;
@@ -549,12 +607,12 @@ impl QuickMainView {
             .id(("quickmain-row", index))
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(10.0))
             .h(px(ROW_HEIGHT))
-            .px(px(10.0))
-            .rounded(px(6.0))
+            .px(px(8.0))
+            .rounded(px(5.0))
             .cursor_pointer()
-            .when(selected, |this| this.bg(cx.theme().selection))
+            .when(selected, |this| this.bg(rgb(theme::bg_hover())))
             .when(!selected, |this| this.hover(move |style| style.bg(hover)))
             .on_click(cx.listener(move |this, _event, window, cx| {
                 this.activate(index, window, cx);
@@ -564,22 +622,21 @@ impl QuickMainView {
                     .flex_1()
                     .min_w(px(0.0))
                     .truncate()
-                    .text_size(px(13.0))
+                    .text_sm()
                     .text_color(if disabled {
-                        muted.opacity(0.55)
+                        dimmed(muted, 0.55)
                     } else {
-                        foreground
+                        dimmed(foreground, 1.0)
                     })
                     .child(SharedString::from(node.name.clone())),
             )
             .when_some(node.local_key(), |this, key| {
+                // The local key reads as a shortcut, the way the context menu's
+                // own shortcut column does: plain muted text, no chip.
                 this.child(
                     div()
                         .flex_shrink_0()
-                        .px(px(5.0))
-                        .rounded(px(4.0))
-                        .bg(cx.theme().secondary)
-                        .text_size(px(10.5))
+                        .text_xs()
                         .text_color(muted)
                         .child(SharedString::from(key.to_ascii_uppercase().to_string())),
                 )
@@ -590,18 +647,16 @@ impl QuickMainView {
                         .flex_shrink_0()
                         .max_w(px(120.0))
                         .truncate()
-                        .text_size(px(10.5))
-                        .text_color(muted.opacity(0.55))
+                        .text_xs()
+                        .text_color(dimmed(muted, 0.55))
                         .child(SharedString::from(reason)),
                 )
             })
             .when(is_category, |this| {
                 this.child(
-                    div()
-                        .flex_shrink_0()
-                        .text_size(px(11.0))
-                        .text_color(muted)
-                        .child("›"),
+                    gpui_component::Icon::new(gpui_component::IconName::ChevronRight)
+                        .size_3()
+                        .text_color(muted),
                 )
             })
     }
@@ -620,9 +675,9 @@ impl QuickMainView {
             .h(px(FOOTER_HEIGHT))
             .px(px(12.0))
             .border_t_1()
-            .border_color(cx.theme().border)
+            .border_color(rgb(theme::border()))
             .text_size(px(10.5))
-            .text_color(cx.theme().muted_foreground)
+            .text_color(rgb(theme::muted()))
             .child(SharedString::from(hint))
             .child(
                 div()
@@ -635,7 +690,7 @@ impl QuickMainView {
                             .px(px(6.0))
                             .py(px(2.0))
                             .rounded(px(4.0))
-                            .bg(cx.theme().secondary)
+                            .bg(rgb(theme::bg_hover()))
                             .cursor_pointer()
                             .text_size(px(10.5))
                             .on_click(cx.listener(|this, _event, window, cx| {
@@ -655,6 +710,11 @@ impl QuickMainView {
     }
 }
 
+/// `color` with `amount` of its alpha, for a tint that has to read on any
+/// surface — the same idea as the context menu's faded disabled rows.
+fn dimmed(color: gpui::Rgba, amount: f32) -> gpui::Hsla {
+    gpui::Hsla::from(color).opacity(amount)
+}
 /// Waits for one command and reports a failure to the application (§7 ⑨, §8).
 ///
 /// Runs on a thread of its own: nothing about a command's lifetime belongs on
@@ -682,11 +742,11 @@ fn report_run(
     }
 }
 
-fn render_notice(notice: &Notice, cx: &mut App) -> impl IntoElement + use<> {
+fn render_notice(notice: &Notice, _cx: &mut App) -> impl IntoElement + use<> {
     let tone = if notice.error {
-        cx.theme().danger
+        rgb(theme::danger())
     } else {
-        cx.theme().muted_foreground
+        rgb(theme::muted())
     };
     div()
         .flex_shrink_0()
@@ -695,7 +755,7 @@ fn render_notice(notice: &Notice, cx: &mut App) -> impl IntoElement + use<> {
         .px(px(8.0))
         .py(px(5.0))
         .rounded(px(5.0))
-        .bg(cx.theme().danger.opacity(0.10))
+        .bg(dimmed(rgb(theme::danger()), 0.10))
         .text_size(px(11.0))
         .text_color(tone)
         .child(SharedString::from(notice.text.clone()))

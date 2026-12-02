@@ -16,8 +16,8 @@ use super::thumbnails::Thumbnails;
 pub struct Place {
     /// The name Explorer shows ("Área de Trabalho", "Disco Local (C:)").
     pub name: String,
-    /// The folder on disk, when there is one. Virtual places (Recycle Bin,
-    /// Network) have none and open in Explorer.
+    /// The folder on disk, when there is one. Virtual places (This PC, the
+    /// Recycle Bin, Network) have none and open at their own address instead.
     pub path: Option<String>,
     /// The Shell's parsing name: the path, or `::{CLSID}` for a virtual
     /// place. What the icon and the context menu are asked for.
@@ -255,12 +255,13 @@ impl ExplorerPane {
             None if super::network::is_unc(&place.parsing_name) => {
                 self.change_dir(place.parsing_name.clone(), window, cx)
             }
-            // The Recycle Bin has a window of its own here, not Explorer's.
+            // The Recycle Bin is a place in this window, with its address, its
+            // history entry and its own listing — never Explorer's.
             None if place
                 .parsing_name
                 .eq_ignore_ascii_case(super::recycle_bin::RECYCLE_BIN) =>
             {
-                self.open_recycle_bin(window, cx)
+                self.change_dir(super::recycle_bin::RECYCLE_BIN.to_string(), window, cx)
             }
             // The shelf is ours too: a panel over the listing, not a folder.
             None if place.parsing_name.eq_ignore_ascii_case(super::shelf::SHELF) => {
@@ -361,6 +362,10 @@ impl ExplorerPane {
         if let Some(name) = super::archive::display_name(&self.cwd) {
             return Some(name);
         }
+        // The Recycle Bin says the name its place in the sidebar carries.
+        if self.in_recycle_bin() {
+            return Some(self.recycle_bin_name());
+        }
         if self.cwd.eq_ignore_ascii_case(super::network::NETWORK) {
             let shell_name = self
                 .sidebar
@@ -446,8 +451,8 @@ mod platform {
         if let Some(network) = item(NETWORK).and_then(|item| place(&item)) {
             other.push(network);
         }
-        // The Recycle Bin, which opens our own panel rather than Explorer's
-        // window.
+        // The Recycle Bin, which is a place in this window with its own
+        // address and listing, not a folder handed to Explorer.
         other.push(Place {
             name: nohrs_core::i18n::tr(nohrs_core::k!("Lixeira")).to_string(),
             path: None,
