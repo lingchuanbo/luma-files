@@ -253,6 +253,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Open quickmain.toml",
         "Abrir quickmain.toml",
     ),
+    ("Abrir todos", "Open all", "Abrir todos"),
     ("Acesso rápido", "Quick access", "Acceso rápido"),
     (
         "Adicionar ao espaço de trabalho",
@@ -410,6 +411,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.",
         "Dragging with the mouse copies the files instead of moving them; Shift still moves and Ctrl still copies.",
         "Arrastrar con el ratón copia los archivos en lugar de moverlos; Shift sigue moviendo y Ctrl sigue copiando.",
+    ),
+    (
+        "Arraste arquivos ou pastas para cá, ou envie a seleção com {keys}.",
+        "Drag files or folders here, or send the selection with {keys}.",
+        "Arrastra archivos o carpetas aquí, o envía la selección con {keys}.",
     ),
     (
         "Arraste no anel e na barra.",
@@ -2607,6 +2613,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Quitar de las ubicaciones de red",
     ),
     ("Remover o atalho", "Remove the shortcut", "Quitar el atajo"),
+    ("Remover todos", "Remove all", "Quitar todos"),
     (
         "Removido da prateleira: {name}",
         "Removed from the shelf: {name}",

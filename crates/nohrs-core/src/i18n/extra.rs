@@ -676,6 +676,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir todos",
+        [
+            "Tout ouvrir",
+            "Alle öffnen",
+            "Apri tutti",
+            "Открыть все",
+            "すべて開く",
+            "全部打开",
+        ],
+    ),
+    (
         "Acesso rápido",
         [
             "Accès rapide",
@@ -1202,6 +1213,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Перетаскивание мышью копирует файлы вместо перемещения; Shift по-прежнему перемещает, Ctrl копирует.",
             "マウスでドラッグすると移動ではなくコピーします。Shift は移動、Ctrl はコピーのままです。",
             "用鼠标拖动时复制文件而不是移动；Shift 仍然是移动，Ctrl 仍然是复制。",
+        ],
+    ),
+    (
+        "Arraste arquivos ou pastas para cá, ou envie a seleção com {keys}.",
+        [
+            "Déposez des fichiers ou des dossiers ici, ou envoyez la sélection avec {keys}.",
+            "Dateien oder Ordner hierher ziehen oder die Auswahl mit {keys} senden.",
+            "Trascina qui file o cartelle, oppure invia la selezione con {keys}.",
+            "Перетащите сюда файлы или папки или отправьте выделенное с помощью {keys}.",
+            "ファイルやフォルダーをここにドラッグするか、{keys} で選択項目を送ってください。",
+            "把文件或文件夹拖到这里，或用 {keys} 发送选中项。",
         ],
     ),
     (
@@ -8034,6 +8056,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Удалить сочетание",
             "ショートカットを削除",
             "删除快捷键",
+        ],
+    ),
+    (
+        "Remover todos",
+        [
+            "Tout retirer",
+            "Alle entfernen",
+            "Rimuovi tutti",
+            "Удалить все",
+            "すべて削除",
+            "全部移除",
         ],
     ),
     (

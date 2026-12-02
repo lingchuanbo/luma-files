@@ -681,6 +681,17 @@
     "ru": "Открыть quickmain.toml",
     "zh": "打开 quickmain.toml"
   },
+  "Abrir todos": {
+    "de": "Alle öffnen",
+    "en": "Open all",
+    "es": "Abrir todos",
+    "fr": "Tout ouvrir",
+    "it": "Apri tutti",
+    "ja": "すべて開く",
+    "pt": "Abrir todos",
+    "ru": "Открыть все",
+    "zh": "全部打开"
+  },
   "Acesso rápido": {
     "de": "Schnellzugriff",
     "en": "Quick access",
@@ -1230,6 +1241,17 @@
     "pt": "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.",
     "ru": "Перетаскивание мышью копирует файлы вместо перемещения; Shift по-прежнему перемещает, Ctrl копирует.",
     "zh": "用鼠标拖动时复制文件而不是移动；Shift 仍然是移动，Ctrl 仍然是复制。"
+  },
+  "Arraste arquivos ou pastas para cá, ou envie a seleção com {keys}.": {
+    "de": "Dateien oder Ordner hierher ziehen oder die Auswahl mit {keys} senden.",
+    "en": "Drag files or folders here, or send the selection with {keys}.",
+    "es": "Arrastra archivos o carpetas aquí, o envía la selección con {keys}.",
+    "fr": "Déposez des fichiers ou des dossiers ici, ou envoyez la sélection avec {keys}.",
+    "it": "Trascina qui file o cartelle, oppure invia la selezione con {keys}.",
+    "ja": "ファイルやフォルダーをここにドラッグするか、{keys} で選択項目を送ってください。",
+    "pt": "Arraste arquivos ou pastas para cá, ou envie a seleção com {keys}.",
+    "ru": "Перетащите сюда файлы или папки или отправьте выделенное с помощью {keys}.",
+    "zh": "把文件或文件夹拖到这里，或用 {keys} 发送选中项。"
   },
   "Arraste no anel e na barra.": {
     "de": "Ziehen Sie auf dem Ring und dem Balken.",
@@ -8534,6 +8556,17 @@
     "pt": "Remover o atalho",
     "ru": "Удалить сочетание",
     "zh": "删除快捷键"
+  },
+  "Remover todos": {
+    "de": "Alle entfernen",
+    "en": "Remove all",
+    "es": "Quitar todos",
+    "fr": "Tout retirer",
+    "it": "Rimuovi tutti",
+    "ja": "すべて削除",
+    "pt": "Remover todos",
+    "ru": "Удалить все",
+    "zh": "全部移除"
   },
   "Removido da prateleira: {name}": {
     "de": "Aus der Ablage entfernt: {name}",

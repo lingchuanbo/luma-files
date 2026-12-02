@@ -38,6 +38,7 @@ mod path_edit;
 mod pdf;
 mod picture;
 mod pinyin;
+pub(crate) mod place_menu;
 mod places;
 mod preview;
 pub(crate) mod preview_listing;
@@ -128,7 +129,9 @@ fn query_terms(query: &str) -> Vec<String> {
     query.split_whitespace().map(str::to_lowercase).collect()
 }
 
-use gpui::{Context, IntoElement, Render, Window};
+use gpui::prelude::*;
+use gpui::{ClickEvent, Context, Div, IntoElement, Render, Stateful, Window, div, px, rgb};
+use nohrs_ui::theme::theme;
 
 /// Whether two paths name the same place. Windows paths are compared without
 /// case and with either separator, since a path handed over by another program
@@ -142,10 +145,71 @@ pub(crate) fn same_path(left: &str, right: &str) -> bool {
     normalize(left) == normalize(right)
 }
 
+/// What the address bar shows for a place that is not a folder of any drive:
+/// the Recycle Bin, the shelf. Two leading backslashes, as Total Commander
+/// writes its virtual folders.
+pub(crate) fn virtual_address(name: &str) -> String {
+    format!("\\\\{name}")
+}
+
+/// Whether `typed` names the virtual place `name`, as the address bar writes it
+/// (`\\Lixeira`, with either number of leading backslashes), or as one of
+/// `aliases` — the Shell's parsing name, the `shell:` form Explorer's own
+/// address bar takes.
+pub(crate) fn typed_virtual_place(typed: &str, name: &str, aliases: &[&str]) -> bool {
+    let text = typed.trim();
+    if text.is_empty() {
+        return false;
+    }
+    if aliases.iter().any(|alias| text.eq_ignore_ascii_case(alias)) {
+        return true;
+    }
+    let bare = text.trim_start_matches('\\');
+    !bare.is_empty() && bare.eq_ignore_ascii_case(name)
+}
+
 impl Render for ExplorerPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         view::render(self, window, cx)
     }
+}
+
+/// A button of a virtual place's bars — the Recycle Bin's, the shelf's; inert
+/// when `enabled` is false.
+pub(crate) fn action_button(
+    id: &'static str,
+    label: String,
+    danger: bool,
+    enabled: bool,
+    on_click: impl Fn(&mut ExplorerPane, &ClickEvent, &mut Window, &mut Context<ExplorerPane>) + 'static,
+    cx: &mut Context<ExplorerPane>,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(28.0))
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .rounded(px(6.0))
+        .border_1()
+        .text_sm()
+        .whitespace_nowrap()
+        .map(|this| {
+            if danger {
+                this.border_color(rgb(theme::danger()))
+                    .text_color(rgb(theme::danger()))
+            } else {
+                this.border_color(rgb(theme::border_hover()))
+                    .text_color(rgb(theme::fg()))
+            }
+        })
+        .when(enabled, |this| {
+            this.cursor_pointer()
+                .hover(|style| style.bg(rgb(theme::bg_hover())))
+                .on_click(cx.listener(on_click))
+        })
+        .when(!enabled, |this| this.opacity(0.45))
+        .child(label)
 }
 
 #[cfg(test)]
@@ -160,5 +224,47 @@ mod indexed_search_tests {
     #[test]
     fn whitespace_only_query_has_no_terms() {
         assert!(query_terms(" \t\n ").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod virtual_place_tests {
+    use super::{typed_virtual_place, virtual_address};
+
+    const SHELL_NAME: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+    const SHELL_ADDRESS: &str = "shell:RecycleBinFolder";
+
+    #[test]
+    fn the_bar_writes_a_place_with_two_backslashes() {
+        assert_eq!(virtual_address("Lixeira"), r"\\Lixeira");
+    }
+
+    #[test]
+    fn a_place_is_named_with_or_without_backslashes() {
+        for typed in [r"\\Lixeira", r"\Lixeira", "Lixeira", "  lixeira  "] {
+            assert!(typed_virtual_place(typed, "Lixeira", &[]), "{typed}");
+        }
+    }
+
+    #[test]
+    fn the_aliases_name_the_same_place() {
+        assert!(typed_virtual_place(
+            SHELL_NAME,
+            "Lixeira",
+            &[SHELL_NAME, SHELL_ADDRESS]
+        ));
+        assert!(typed_virtual_place(
+            SHELL_ADDRESS,
+            "Lixeira",
+            &[SHELL_NAME, SHELL_ADDRESS]
+        ));
+    }
+
+    #[test]
+    fn a_name_that_only_looks_like_it_is_not_the_place() {
+        assert!(!typed_virtual_place("Lixeira2", "Lixeira", &[]));
+        assert!(!typed_virtual_place("", "Lixeira", &[]));
+        assert!(!typed_virtual_place(r"\\", "Lixeira", &[]));
+        assert!(!typed_virtual_place(r"C:\Lixeira", "Lixeira", &[]));
     }
 }

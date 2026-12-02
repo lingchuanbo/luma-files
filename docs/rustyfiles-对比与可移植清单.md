@@ -103,8 +103,8 @@ crates 对照：
 | 内置 Speed test | `rf-app/src/bench{, _view}.rs`（618/1067 行）+ `rf-win/bench.rs`，和 Explorer/Files 对比、可分享 | 只有 `docs/PERFORMANCE.md`（57 KB）与诊断存储 | 1–3 人日 |
 | 帧耗时日志 | `RUSTYFILES_FRAME_LOG`、`RUSTYFILES_RENDERER` 等环境开关 | telemetry 有，但没有用户可见的帧统计 | 1 人日 |
 | 主题文件 | `docs/themes/*.toml`（Solarized 示例）+ 主题加载 | 只有 accent/明暗 | 1–3 人日 |
-| Shelf 暂存架 | `rf-core/src/shelf.rs`（2.3 KB）+ 侧栏面板 | 无 | 2–3 人日 |
-| 内置回收站视图 | `rf-core/recycle_bin.rs`（约 700 行）+ `rf-win/recycle.rs` | `trash` 服务已有 list/restore/empty，但位置仍交给 Explorer 打开 | 3–5 人日 |
+| Shelf 暂存架 | `rf-core/src/shelf.rs`（2.3 KB）+ 侧栏面板 | `nohrs-services/src/fs/shelf.rs` + 窗口内独立位置（`\\暂存架`）：拖拽加入、右键菜单、打开全部/全部移除 | 2–3 人日 |
+| 内置回收站视图 | `rf-core/recycle_bin.rs`（约 700 行）+ `rf-win/recycle.rs` | 窗口内独立位置（`\\回收站`）：列头排序、右键菜单、恢复/永久删除/清空 | 3–5 人日 |
 | 任务栏进度条 | `rf-win/taskbar_progress.rs` | 无 | 0.5 人日 |
 | 文件哈希（右键复制 MD5/SHA） | `rf-win/hash.rs` | 无 | 1–2 人日 |
 | 分享面板 | `rf-win/share.rs`（Windows share sheet） | 无 | 1–2 人日 |

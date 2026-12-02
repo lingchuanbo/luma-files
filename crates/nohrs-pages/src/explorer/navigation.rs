@@ -118,6 +118,10 @@ pub(crate) fn parent_location(path: &str) -> Option<String> {
     if super::recycle_bin::is_location(path) {
         return Some(super::places::THIS_PC.to_string());
     }
+    // The shelf is a working set of addresses, not a place under one.
+    if super::shelf::is_location(path) {
+        return None;
+    }
     if path.eq_ignore_ascii_case(super::network::NETWORK) {
         return None;
     }
@@ -321,6 +325,12 @@ impl ExplorerPane {
         // holds, and the listing's room draws that instead of file rows.
         if self.in_recycle_bin() {
             self.show_recycle_bin(cx);
+            return;
+        }
+        // The shelf is not read as a folder either: it is a list of addresses
+        // kept in its own file.
+        if self.in_shelf() {
+            self.show_shelf(cx);
             return;
         }
         // A workspace lists its folders again after an add or a removal: the
@@ -713,8 +723,9 @@ impl ExplorerPane {
     }
 
     /// Opens a file in the program Windows associates with it, as a double
-    /// click in Explorer does.
-    fn open_with_default_app(&mut self, path: &str) {
+    /// click in Explorer does. Shared with the shelf's "open everything", which
+    /// opens the parked files the same way.
+    pub(crate) fn open_with_default_app(&mut self, path: &str) {
         // Tests record the request instead: launching the real program would
         // open windows on the machine running them.
         #[cfg(test)]

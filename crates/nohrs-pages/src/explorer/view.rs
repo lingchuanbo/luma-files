@@ -111,25 +111,6 @@ pub fn render(
                 cx.stop_propagation();
                 return;
             }
-            // The shelf panel owns the same keys while it is open.
-            if this.shelf_open() {
-                match key_lc.as_str() {
-                    "escape" => {
-                        this.close_shelf(window, cx);
-                        cx.stop_propagation();
-                    }
-                    "enter" => {
-                        this.open_selected_shelf_item(window, cx);
-                        cx.stop_propagation();
-                    }
-                    "delete" => {
-                        this.remove_selected_shelf_item(cx);
-                        cx.stop_propagation();
-                    }
-                    _ => {}
-                }
-                return;
-            }
             // The embedded preview: Escape ends it, +/− zoom, 0 fits again,
             // Space plays a video, the arrows step the timeline.
             if this.embedded_preview_open() {
@@ -192,6 +173,13 @@ pub fn render(
             // Escape closes an open menu before anything else hears it.
             if key_lc == "escape" && this.context_menu.is_some() {
                 this.close_menu(cx);
+                cx.stop_propagation();
+                return;
+            }
+            // The sidebar's own menu on a place (the Recycle Bin's, the
+            // shelf's) is one of ours, and closes the same way.
+            if key_lc == "escape" && this.sidebar.menu.is_some() {
+                this.close_place_menu(cx);
                 cx.stop_propagation();
                 return;
             }
@@ -278,6 +266,47 @@ pub fn render(
                     }
                     "a" if with_modifier => {
                         this.select_all_recycle_items(cx);
+                    }
+                    "f5" => {
+                        this.reload(cx);
+                    }
+                    _ => return,
+                }
+                cx.stop_propagation();
+                return;
+            }
+            // The shelf's rows are addresses, not files: Enter opens them,
+            // Delete forgets them and the arrows walk the list, and the
+            // listing's own keys (open, trash, rename, filter) stay out of the
+            // way.
+            if this.in_shelf() {
+                match key_lc.as_str() {
+                    // Escape closes the shelf's menu first, then lets go of the
+                    // picks.
+                    "escape" => {
+                        if this.shelf.menu.is_some() {
+                            this.close_shelf_menu(cx);
+                        } else {
+                            this.clear_shelf_selection(cx);
+                        }
+                    }
+                    // Enter goes to what is picked — one entry, or all of them.
+                    "enter" if !with_modifier => {
+                        this.open_selected_shelf_items(window, cx);
+                    }
+                    // Delete forgets the picked addresses; nothing on disk is
+                    // touched.
+                    "delete" if !with_modifier => {
+                        this.remove_selected_shelf_items(cx);
+                    }
+                    "up" => {
+                        this.move_shelf_active(-1, modifiers.shift, cx);
+                    }
+                    "down" => {
+                        this.move_shelf_active(1, modifiers.shift, cx);
+                    }
+                    "a" if with_modifier => {
+                        this.select_all_shelf(cx);
                     }
                     "f5" => {
                         this.reload(cx);
@@ -578,8 +607,8 @@ pub fn render(
         .map(|this| render_body(this, page, window, cx))
         .children(preview::render_quick_look(page, window, cx))
         .children(menu::render(page, window, cx))
+        .children(sidebar::render_menu(page, window, cx))
         .children(super::command_palette::render(page, window, cx))
-        .children(super::shelf::render(page, window, cx))
         .children(super::organize::render(page, window, cx))
         .children(super::embedded_preview::render(page, window, cx))
         .children(self::dialogs::transfer_dialog(page, window, cx))
@@ -729,6 +758,9 @@ fn render_body(
         // the trash holds, and the folder-only views (space map, columns,
         // workspace cards) have nothing to say about it.
         super::recycle_bin::render(page, window, cx)
+    } else if page.in_shelf() {
+        // The same for the shelf: its room shows the parked addresses.
+        super::shelf::render(page, window, cx)
     } else {
         match super::tags::tag_of_location(&page.cwd) {
             Some(tag) if page.view_mode == super::types::ViewMode::Grid => {

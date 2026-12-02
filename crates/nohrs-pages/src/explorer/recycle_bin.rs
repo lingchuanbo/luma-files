@@ -37,10 +37,8 @@ use super::types::StatusLevel;
 /// place reaches it and what the pane holds as its address while it is shown.
 pub(crate) const RECYCLE_BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 
-/// The prefix the address bar puts before the place's name, as Total
-/// Commander writes its virtual folders: `\\Lixeira`, never a folder of any
-/// drive.
-const ADDRESS_PREFIX: &str = "\\\\";
+/// The other spelling of the same place, which Explorer's address bar takes.
+const SHELL_ADDRESS: &str = "shell:RecycleBinFolder";
 
 /// Whether `location` is the Recycle Bin's address.
 pub(crate) fn is_location(location: &str) -> bool {
@@ -155,6 +153,10 @@ impl State {
 enum Operation {
     Restore,
     Purge,
+    /// Everything in the bin, gone for good. The rows on screen are not needed
+    /// for it: the worker lists the trash itself, so the sidebar's menu can
+    /// empty the bin without the bin being open.
+    Empty,
 }
 
 fn open_store() -> Result<Box<dyn trash::Store>, Error> {
@@ -217,14 +219,18 @@ impl ExplorerPane {
     /// What the address bar shows while the pane is here, and what typing
     /// there takes one back to.
     pub(crate) fn recycle_bin_address(&self) -> String {
-        format!("{ADDRESS_PREFIX}{}", self.recycle_bin_name())
+        super::virtual_address(&self.recycle_bin_name())
     }
 
     /// Whether `typed` names the Recycle Bin: the address the bar shows (with
     /// either number of leading backslashes), the name on its own, the Shell
     /// parsing name, or the `shell:` form Explorer's address bar takes.
     pub(crate) fn is_recycle_bin_address(&self, typed: &str) -> bool {
-        names_location(typed, &self.recycle_bin_name())
+        super::typed_virtual_place(
+            typed,
+            &self.recycle_bin_name(),
+            &[RECYCLE_BIN, SHELL_ADDRESS],
+        )
     }
 
     /// Asks the trash what it holds. The answer replaces the rows as a whole,
@@ -463,6 +469,22 @@ impl ExplorerPane {
         self.run_recycle_operation(Operation::Restore, items, cx);
     }
 
+    /// What the bin's own bars say it holds, in the words the sidebar's row
+    /// uses: "3 items · 24.9 MB" (the bytes the trash index reports; a
+    /// directory is counted in entries there and adds none).
+    pub(crate) fn recycle_bin_summary(&self) -> String {
+        super::places::TrashSummary {
+            items: self.recycle_bin.items.len(),
+            bytes: self
+                .recycle_bin
+                .items
+                .iter()
+                .filter_map(|item| item.size)
+                .sum(),
+        }
+        .describe()
+    }
+
     /// The picked items, in the order the trash lists them.
     fn selected_recycle_items(&self) -> Vec<Item> {
         self.recycle_bin
@@ -508,20 +530,21 @@ impl ExplorerPane {
         );
     }
 
-    /// "Esvaziar a Lixeira": everything in it, gone for good.
+    /// "Esvaziar a Lixeira": everything in it, gone for good. It does not need
+    /// the bin on screen: the sidebar's menu on the Recycle Bin's row answers
+    /// with the same call.
     pub(crate) fn empty_recycle_bin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let items = self.recycle_bin.items.clone();
-        if items.is_empty() {
+        if self.recycle_bin.busy {
             return;
         }
         if !self.confirm_permanent_delete {
-            self.run_recycle_operation(Operation::Purge, items, cx);
+            self.run_recycle_operation(Operation::Empty, Vec::new(), cx);
             return;
         }
         self.confirm_emptying(
             window,
             t!("Esvaziar a Lixeira").to_string(),
-            move |pane, cx| pane.run_recycle_operation(Operation::Purge, items.clone(), cx),
+            move |pane, cx| pane.run_recycle_operation(Operation::Empty, Vec::new(), cx),
             cx,
         );
     }
@@ -559,7 +582,10 @@ impl ExplorerPane {
         items: Vec<Item>,
         cx: &mut Context<Self>,
     ) {
-        if items.is_empty() || self.recycle_bin.busy {
+        // Emptying takes its own list; the other two act on what they are
+        // handed.
+        let empties = matches!(operation, Operation::Empty);
+        if (!empties && items.is_empty()) || self.recycle_bin.busy {
             return;
         }
         self.recycle_bin.busy = true;
@@ -572,13 +598,15 @@ impl ExplorerPane {
                 let mut store = open_store()?;
                 // Restoring and purging address items by the ids a `list` handed
                 // out, so this store has to have listed them: without it every
-                // id is unknown to the store and nothing can be acted on.
-                store.list()?;
+                // id is unknown to the store and nothing can be acted on. An
+                // emptying works from that same list.
+                let listed = store.list()?;
+                let targets = if empties { listed } else { items };
                 let mut failures = Vec::new();
-                for item in &items {
+                for item in &targets {
                     let result = match operation {
                         Operation::Restore => store.restore(item),
-                        Operation::Purge => store.purge(item),
+                        Operation::Purge | Operation::Empty => store.purge(item),
                     };
                     if let Err(error) = result {
                         failures.push(format!("{}: {error}", item.original_path.display()));
@@ -605,6 +633,7 @@ impl ExplorerPane {
                             (Operation::Restore, None) => {
                                 tf!("Restaurado: {name}", name = tf!("{n} itens", n = count))
                             }
+                            (Operation::Empty, _) => t!("Lixeira esvaziada.").to_string(),
                             (Operation::Purge, None) => tf!(
                                 "Excluído definitivamente: {name}",
                                 name = tf!("{n} itens", n = count)
@@ -614,66 +643,16 @@ impl ExplorerPane {
                     }
                 }
                 // The trash is the truth: ask it again rather than splicing what
-                // was asked for out of the rows.
+                // was asked for out of the rows. Its count is what the sidebar's
+                // row shows, so the places are read again with it.
                 pane.load_recycle_bin(cx);
+                pane.refresh_places();
                 cx.notify();
             })
             .log_err();
         })
         .detach();
     }
-}
-
-/// Whether `typed` names the place `name` (the bin as the address bar writes
-/// it), so the bar takes one back to it. Free of the pane so the spellings it
-/// accepts can be tested without one.
-fn names_location(typed: &str, name: &str) -> bool {
-    let text = typed.trim();
-    if text.is_empty() {
-        return false;
-    }
-    if is_location(text) || text.eq_ignore_ascii_case("shell:RecycleBinFolder") {
-        return true;
-    }
-    let bare = text.trim_start_matches('\\');
-    !bare.is_empty() && bare.eq_ignore_ascii_case(name)
-}
-
-/// A button of the bin's own bars; inert when `enabled` is false.
-pub(crate) fn action_button(
-    id: &'static str,
-    label: String,
-    danger: bool,
-    enabled: bool,
-    on_click: impl Fn(&mut ExplorerPane, &ClickEvent, &mut Window, &mut Context<ExplorerPane>) + 'static,
-    cx: &mut Context<ExplorerPane>,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .h(px(28.0))
-        .px(px(12.0))
-        .flex()
-        .items_center()
-        .rounded(px(6.0))
-        .border_1()
-        .text_sm()
-        .whitespace_nowrap()
-        .map(|this| {
-            if danger {
-                this.border_color(rgb(theme::danger()))
-                    .text_color(rgb(theme::danger()))
-            } else {
-                this.border_color(rgb(theme::border_hover()))
-                    .text_color(rgb(theme::fg()))
-            }
-        })
-        .when(enabled, |this| {
-            this.cursor_pointer()
-                .hover(|style| style.bg(rgb(theme::bg_hover())))
-                .on_click(cx.listener(on_click))
-        })
-        .when(!enabled, |this| this.opacity(0.45))
-        .child(label)
 }
 
 /// The listing's room while the pane is at the Recycle Bin: the columns, the
@@ -956,111 +935,18 @@ fn sort_header(
         })
 }
 
-// Widths and heights of the menu's panel, in the style of the listing's own
-// context menu (`view::menu`).
-const MENU_WIDTH: f32 = 236.0;
-const MENU_ROW: f32 = 30.0;
-const MENU_SEPARATOR: f32 = 9.0;
-const MENU_PADDING: f32 = 4.0;
-const MENU_MARGIN: f32 = 8.0;
-
-/// One line of the menu: its label, the keys that do the same from the
-/// listing, and whether it is the destructive kind. A row that cannot act is
-/// drawn muted and takes no click.
-// The menu row's arguments are its whole description; the panel's own rows in
-// `view::menu` take as many.
-#[allow(clippy::too_many_arguments)]
-fn menu_row(
-    id: &'static str,
-    label: String,
-    shortcut: String,
-    danger: bool,
-    enabled: bool,
-    checked: bool,
-    on_click: impl Fn(&mut ExplorerPane, &ClickEvent, &mut Window, &mut Context<ExplorerPane>) + 'static,
-    cx: &mut Context<ExplorerPane>,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .h(px(MENU_ROW))
-        .flex_shrink_0()
-        .px(px(8.0))
-        .flex()
-        .items_center()
-        .gap(px(8.0))
-        .rounded(px(5.0))
-        .text_sm()
-        .when(!enabled, |row| row.text_color(rgb(theme::muted())))
-        .when(enabled, |row| {
-            row.text_color(rgb(if danger { theme::danger() } else { theme::fg() }))
-                .cursor_pointer()
-                .hover(|row| row.bg(rgb(theme::bg_hover())))
-                .on_click(cx.listener(on_click))
-        })
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        // The tick column: filled by the sort row that is in use, empty for
-        // the rest, so every label lines up.
-        .child(
-            div()
-                .w(px(16.0))
-                .flex_shrink_0()
-                .flex()
-                .justify_center()
-                .when(checked, |this| {
-                    this.child(
-                        Icon::new(IconName::Check)
-                            .size_4()
-                            .text_color(rgb(theme::accent())),
-                    )
-                }),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
-                .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
-                .child(label),
-        )
-        .when(!shortcut.is_empty(), |row| {
-            row.child(
-                div()
-                    .flex_shrink_0()
-                    .text_xs()
-                    .text_color(rgb(theme::muted()))
-                    .child(shortcut),
-            )
-        })
-}
-
-fn menu_separator() -> AnyElement {
-    div()
-        .h(px(MENU_SEPARATOR))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .px(px(8.0))
-        .child(div().w_full().h(px(1.0)).bg(rgb(theme::border())))
-        .into_any_element()
-}
-
-/// The open menu, if any, and the backdrop that closes it. Both live in the
-/// window's deferred layer so the menu is not clipped by the listing's room
-/// and is drawn over the pane's bars.
+/// The open menu, if any: the row's or the room's, drawn by [`super::place_menu`].
 fn menu_layer(
     page: &ExplorerPane,
     window: &mut Window,
     cx: &mut Context<ExplorerPane>,
 ) -> Option<AnyElement> {
+    use super::place_menu::{Entry, Row, separator};
     use crate::explorer::commands::keys_of;
     use nohrs_core::shortcuts::Action;
 
     let menu = page.recycle_bin.menu.as_ref()?;
-    let viewport = window.viewport_size();
-    let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
-
-    let rows: Vec<AnyElement> = match menu.target {
+    let rows: Vec<Row> = match menu.target {
         Some(index) => {
             let folder_known = page
                 .recycle_bin
@@ -1069,225 +955,124 @@ fn menu_layer(
                 .and_then(|item| item.original_path.parent())
                 .is_some_and(|folder| folder.is_dir());
             vec![
-                menu_row(
-                    "recycle-menu-restore",
-                    t!("Restaurar").to_string(),
-                    "Enter".to_string(),
-                    false,
-                    true,
-                    false,
-                    |pane, _event, _window, cx| {
+                Row::Entry(
+                    Entry::new("recycle-menu-restore", t!("Restaurar"), |pane, _, _, cx| {
                         pane.close_recycle_menu(cx);
                         pane.restore_selected_recycle_items(cx);
-                    },
-                    cx,
-                )
-                .into_any_element(),
-                menu_row(
-                    "recycle-menu-purge",
-                    t!("Excluir definitivamente").to_string(),
-                    keys_of(Action::Trash).to_string(),
-                    true,
-                    true,
-                    false,
-                    |pane, _event, window, cx| {
-                        pane.close_recycle_menu(cx);
-                        pane.purge_selected_recycle_items(window, cx);
-                    },
-                    cx,
-                )
-                .into_any_element(),
-                menu_separator(),
-                menu_row(
-                    "recycle-menu-folder",
-                    t!("Mostrar na pasta").to_string(),
-                    String::new(),
-                    false,
-                    folder_known,
-                    false,
-                    move |pane, _event, window, cx| {
-                        pane.show_recycle_item_folder(index, window, cx)
-                    },
-                    cx,
-                )
-                .into_any_element(),
-                menu_row(
-                    "recycle-menu-copy-path",
-                    t!("Copiar caminho").to_string(),
-                    keys_of(Action::CopyPath).to_string(),
-                    false,
-                    true,
-                    false,
-                    |pane, _event, _window, cx| pane.copy_recycle_paths(cx),
-                    cx,
-                )
-                .into_any_element(),
+                    })
+                    .keys("Enter"),
+                ),
+                Row::Entry(
+                    Entry::new(
+                        "recycle-menu-purge",
+                        t!("Excluir definitivamente"),
+                        |pane, _, window, cx| {
+                            pane.close_recycle_menu(cx);
+                            pane.purge_selected_recycle_items(window, cx);
+                        },
+                    )
+                    .keys(keys_of(Action::Trash))
+                    .danger(),
+                ),
+                separator(),
+                Row::Entry(
+                    Entry::new(
+                        "recycle-menu-folder",
+                        t!("Mostrar na pasta"),
+                        move |pane, _, window, cx| pane.show_recycle_item_folder(index, window, cx),
+                    )
+                    .enabled(folder_known),
+                ),
+                Row::Entry(
+                    Entry::new(
+                        "recycle-menu-copy-path",
+                        t!("Copiar caminho"),
+                        |pane, _, _, cx| pane.copy_recycle_paths(cx),
+                    )
+                    .keys(keys_of(Action::CopyPath)),
+                ),
             ]
         }
         None => {
             let anything = !page.recycle_bin.items.is_empty();
             let mut rows = vec![
-                menu_row(
-                    "recycle-menu-refresh",
-                    t!("Atualizar").to_string(),
-                    keys_of(Action::Refresh).to_string(),
-                    false,
-                    true,
-                    false,
-                    |pane, _event, _window, cx| {
+                Row::Entry(
+                    Entry::new("recycle-menu-refresh", t!("Atualizar"), |pane, _, _, cx| {
                         pane.close_recycle_menu(cx);
                         pane.reload(cx);
-                    },
-                    cx,
-                )
-                .into_any_element(),
-                menu_row(
-                    "recycle-menu-select-all",
-                    t!("Selecionar tudo").to_string(),
-                    keys_of(Action::SelectAll).to_string(),
-                    false,
-                    anything,
-                    false,
-                    |pane, _event, _window, cx| {
-                        pane.close_recycle_menu(cx);
-                        pane.select_all_recycle_items(cx);
-                    },
-                    cx,
-                )
-                .into_any_element(),
-                menu_separator(),
+                    })
+                    .keys(keys_of(Action::Refresh)),
+                ),
+                Row::Entry(
+                    Entry::new(
+                        "recycle-menu-select-all",
+                        t!("Selecionar tudo"),
+                        |pane, _, _, cx| {
+                            pane.close_recycle_menu(cx);
+                            pane.select_all_recycle_items(cx);
+                        },
+                    )
+                    .keys(keys_of(Action::SelectAll))
+                    .enabled(anything),
+                ),
+                separator(),
             ];
             // The same three orders the column headings offer, the one in use
             // ticked; choosing it again turns the order over, as the heading
             // does.
             rows.extend(Sort::ALL.into_iter().map(|key| {
-                menu_row(
-                    key.menu_id(),
-                    key.label().to_string(),
-                    String::new(),
-                    false,
-                    true,
-                    page.recycle_bin.sort == key,
-                    move |pane, _event, _window, cx| {
-                        pane.close_recycle_menu(cx);
-                        pane.set_recycle_sort(key, cx);
-                    },
-                    cx,
+                Row::Entry(
+                    Entry::new(
+                        key.menu_id(),
+                        key.label().to_string(),
+                        move |pane, _, _, cx| {
+                            pane.close_recycle_menu(cx);
+                            pane.set_recycle_sort(key, cx);
+                        },
+                    )
+                    .checked(page.recycle_bin.sort == key),
                 )
-                .into_any_element()
             }));
-            rows.push(menu_separator());
-            rows.push(
-                menu_row(
+            rows.push(separator());
+            rows.push(Row::Entry(
+                Entry::new(
                     "recycle-menu-restore-all",
-                    t!("Restaurar todos").to_string(),
-                    String::new(),
-                    false,
-                    anything,
-                    false,
-                    |pane, _event, _window, cx| {
+                    t!("Restaurar todos"),
+                    |pane, _, _, cx| {
                         pane.close_recycle_menu(cx);
                         pane.restore_all_recycle_items(cx);
                     },
-                    cx,
                 )
-                .into_any_element(),
-            );
-            rows.push(
-                menu_row(
+                .enabled(anything),
+            ));
+            rows.push(Row::Entry(
+                Entry::new(
                     "recycle-menu-empty",
-                    t!("Esvaziar a Lixeira").to_string(),
-                    String::new(),
-                    true,
-                    anything,
-                    false,
-                    |pane, _event, window, cx| {
+                    t!("Esvaziar a Lixeira"),
+                    |pane, _, window, cx| {
                         pane.close_recycle_menu(cx);
                         pane.empty_recycle_bin(window, cx);
                     },
-                    cx,
                 )
-                .into_any_element(),
-            );
+                .danger()
+                .enabled(anything),
+            ));
             rows
         }
     };
-
-    // Four entries and a separator for a row's menu; seven and two for the
-    // room's, which is what the panel comes out tall.
-    let (entries, separators) = match menu.target {
-        Some(_) => (4.0, 1.0),
-        None => (7.0, 2.0),
-    };
-    let height = MENU_PADDING * 2.0 + entries * MENU_ROW + separators * MENU_SEPARATOR;
-    // Kept on screen: the panel is put back inside the window's edges when the
-    // press was near one, as the Shell's own menus are.
-    let x = f32::from(menu.position.x)
-        .min(vw - MENU_WIDTH - MENU_MARGIN)
-        .max(MENU_MARGIN);
-    let mut y = f32::from(menu.position.y);
-    if y + height > vh - MENU_MARGIN {
-        y = (y - height).max(MENU_MARGIN);
-    }
-
-    Some(
-        deferred(
-            anchored()
-                .position_mode(AnchoredPositionMode::Window)
-                .position(point(px(0.0), px(0.0)))
-                .child(
-                    div()
-                        .w(px(vw))
-                        .h(px(vh))
-                        .child(
-                            // A press anywhere else closes the menu, as
-                            // Windows' menus do.
-                            div()
-                                .id("recycle-menu-backdrop")
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .w(px(vw))
-                                .h(px(vh))
-                                .occlude()
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|pane, _, _, cx| pane.close_recycle_menu(cx)),
-                                )
-                                .on_mouse_down(
-                                    MouseButton::Right,
-                                    cx.listener(|pane, _, _, cx| pane.close_recycle_menu(cx)),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .id("recycle-bin-menu")
-                                .debug_selector(|| "recycle-bin-menu".to_string())
-                                .absolute()
-                                .left(px(x))
-                                .top(px(y))
-                                .w(px(MENU_WIDTH))
-                                .p(px(MENU_PADDING))
-                                .flex()
-                                .flex_col()
-                                .rounded(px(8.0))
-                                .border_1()
-                                .border_color(rgb(theme::border()))
-                                .bg(rgb(theme::bg_secondary()))
-                                .shadow_xl()
-                                .occlude()
-                                .children(rows),
-                        ),
-                ),
-        )
-        .with_priority(10)
-        .into_any_element(),
-    )
+    Some(super::place_menu::render(
+        "recycle-bin-menu",
+        menu.position,
+        rows,
+        |pane, cx| pane.close_recycle_menu(cx),
+        window,
+        cx,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, RECYCLE_BIN, Sort, is_location, names_location, sort_items};
+    use super::{Item, Sort, sort_items};
 
     fn item(name: &str, folder: &str, deleted_at: i64) -> Item {
         Item {
@@ -1295,6 +1080,7 @@ mod tests {
             original_path: std::path::PathBuf::from(format!("{folder}\\{name}")),
             deleted_at_unix: deleted_at,
             is_dir: false,
+            size: Some(1_024),
         }
     }
 
@@ -1325,27 +1111,5 @@ mod tests {
         assert_eq!(names(&items), ["b.txt", "c.txt", "A.txt"]);
         sort_items(&mut items, Sort::Deleted, true);
         assert_eq!(names(&items), ["A.txt", "c.txt", "b.txt"]);
-    }
-
-    #[test]
-    fn the_address_takes_the_name_with_or_without_backslashes() {
-        for typed in [r"\\Lixeira", r"\Lixeira", "Lixeira", "  lixeira  "] {
-            assert!(names_location(typed, "Lixeira"), "{typed}");
-        }
-    }
-
-    #[test]
-    fn the_shell_spellings_name_the_same_place() {
-        assert!(names_location(RECYCLE_BIN, "Lixeira"));
-        assert!(names_location("shell:RecycleBinFolder", "Lixeira"));
-        assert!(is_location(&RECYCLE_BIN.to_uppercase()));
-    }
-
-    #[test]
-    fn a_name_that_only_looks_like_it_is_not_the_bin() {
-        assert!(!names_location("Lixeira2", "Lixeira"));
-        assert!(!names_location("", "Lixeira"));
-        assert!(!names_location(r"\\", "Lixeira"));
-        assert!(!is_location(r"C:\Lixeira"));
     }
 }

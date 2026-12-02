@@ -1,6 +1,6 @@
 use super::navigation_icons;
 use crate::explorer::ExplorerPane;
-use crate::explorer::places::{Place, SidebarInputPurpose, THIS_PC};
+use crate::explorer::places::{Place, SidebarInputPurpose, THIS_PC, TrashSummary};
 use crate::explorer::tags::Tags;
 use gpui::prelude::*;
 use gpui::*;
@@ -12,6 +12,129 @@ const ROW_HEIGHT: f32 = 32.0;
 const ICON_SIZE: f32 = 16.0;
 /// Width of the expand chevron's column; each tree level indents by it.
 const CHEVRON_WIDTH: f32 = 16.0;
+
+/// What the sidebar says beside the Recycle Bin's name — how many items are in
+/// it and, when the trash index reports them, how many bytes — as Explorer's
+/// own row does. `None` for every other place, and for the bin until the trash
+/// has been read once.
+fn place_detail(page: &ExplorerPane, place: &Place) -> Option<String> {
+    let trash = place
+        .parsing_name
+        .eq_ignore_ascii_case(crate::explorer::recycle_bin::RECYCLE_BIN);
+    if !trash {
+        return None;
+    }
+    page.sidebar
+        .places
+        .as_ref()
+        .and_then(|places| places.trash)
+        .map(TrashSummary::describe)
+}
+
+/// Whether a place's menu is one this app draws (the Recycle Bin, the shelf)
+/// rather than one the Shell brings.
+fn our_place(place: &Place) -> bool {
+    place
+        .parsing_name
+        .eq_ignore_ascii_case(crate::explorer::recycle_bin::RECYCLE_BIN)
+        || place
+            .parsing_name
+            .eq_ignore_ascii_case(crate::explorer::shelf::SHELF)
+}
+
+impl ExplorerPane {
+    /// A right click on a place this app owns: its menu, drawn here.
+    pub(crate) fn open_place_row_menu(
+        &mut self,
+        place: Place,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar.menu = Some(crate::explorer::places::PlaceMenu { place, position });
+        cx.notify();
+    }
+
+    pub(crate) fn close_place_menu(&mut self, cx: &mut Context<Self>) {
+        if self.sidebar.menu.take().is_some() {
+            cx.notify();
+        }
+    }
+}
+
+/// The menu open on a sidebar place, if any: the Recycle Bin's and the shelf's,
+/// drawn the way their own rooms draw theirs.
+pub(crate) fn render_menu(
+    page: &ExplorerPane,
+    window: &mut Window,
+    cx: &mut Context<ExplorerPane>,
+) -> Option<AnyElement> {
+    use crate::explorer::place_menu::{Entry, Row, separator};
+
+    let open = page.sidebar.menu.as_ref()?;
+    let bin = open
+        .place
+        .parsing_name
+        .eq_ignore_ascii_case(crate::explorer::recycle_bin::RECYCLE_BIN);
+    let rows: Vec<Row> = if bin {
+        vec![
+            Row::Entry(Entry::new(
+                "sidebar-place-open",
+                t!("Abrir"),
+                |pane, _, window, cx| {
+                    pane.close_place_menu(cx);
+                    pane.change_dir(
+                        crate::explorer::recycle_bin::RECYCLE_BIN.to_string(),
+                        window,
+                        cx,
+                    );
+                },
+            )),
+            separator(),
+            Row::Entry(
+                Entry::new(
+                    "sidebar-place-empty",
+                    t!("Esvaziar a Lixeira"),
+                    |pane, _, window, cx| {
+                        pane.close_place_menu(cx);
+                        pane.empty_recycle_bin(window, cx);
+                    },
+                )
+                .danger(),
+            ),
+        ]
+    } else {
+        vec![
+            Row::Entry(Entry::new(
+                "sidebar-place-open",
+                t!("Abrir"),
+                |pane, _, window, cx| {
+                    pane.close_place_menu(cx);
+                    pane.change_dir(crate::explorer::shelf::SHELF.to_string(), window, cx);
+                },
+            )),
+            separator(),
+            Row::Entry(
+                Entry::new(
+                    "sidebar-place-clear",
+                    t!("Limpar a prateleira"),
+                    |pane, _, _, cx| {
+                        pane.close_place_menu(cx);
+                        pane.remove_all_shelf_items(cx);
+                    },
+                )
+                .danger(),
+            ),
+        ]
+    };
+    Some(crate::explorer::place_menu::render(
+        "sidebar-place-menu",
+        open.position,
+        rows,
+        |pane, cx| pane.close_place_menu(cx),
+        window,
+        cx,
+    ))
+}
 
 /// The drag payload for moving a favorite entry onto another: identifies
 /// the entry by id. Matched by type at the drop site.
@@ -316,13 +439,20 @@ fn chip(
     let icon = navigation_icons::place(place);
     let opened = place.clone();
     let menu = place.clone();
+    // The shelf's chip takes what is dropped on it: the paths are parked, not
+    // copied or moved.
+    let parks = place
+        .parsing_name
+        .eq_ignore_ascii_case(crate::explorer::shelf::SHELF);
+    let detail = place_detail(page, place);
     div()
         .id(SharedString::from(format!(
             "chip-{group}-{}",
             place.parsing_name
         )))
         .h(px(ROW_HEIGHT))
-        .max_w(px(220.0))
+        // Room for the name and the count beside it, in the band.
+        .max_w(px(if detail.is_some() { 320.0 } else { 220.0 }))
         .flex()
         .items_center()
         .gap(px(6.0))
@@ -335,12 +465,29 @@ fn chip(
         .when(!active, |this| {
             this.hover(|this| this.bg(rgb(theme::bg_hover())))
         })
+        .when(parks, |this| {
+            this.drag_over::<ExternalPaths>(|style, _, _, _| {
+                style
+                    .bg(rgb(theme::accent_subtle()))
+                    .border_color(rgb(theme::accent()))
+            })
+            .on_drop(cx.listener(|pane, paths: &ExternalPaths, _window, cx| {
+                pane.add_paths_to_shelf(paths.paths().to_vec(), cx);
+            }))
+        })
         .on_click(cx.listener(move |this, _, window, cx| this.open_place(&opened, window, cx)))
         .on_mouse_down(
             MouseButton::Right,
-            cx.listener(move |this, _, window, cx| {
-                cx.stop_propagation();
-                this.open_place_menu(menu.clone(), window, cx);
+            cx.listener({
+                let menu = menu.clone();
+                move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    if our_place(&menu) {
+                        this.open_place_row_menu(menu.clone(), event.position, cx);
+                    } else {
+                        this.open_place_menu(menu.clone(), window, cx);
+                    }
+                }
             }),
         )
         .child(icon)
@@ -354,6 +501,15 @@ fn chip(
                 .text_color(rgb(theme::fg()))
                 .child(place.name.clone()),
         )
+        .when_some(detail, |this, detail| {
+            this.child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .text_color(rgb(theme::muted()))
+                    .child(detail),
+            )
+        })
 }
 
 // The places added by hand, then the row (or field) to add another.
@@ -621,6 +777,7 @@ fn row(
     };
     let opened = place.clone();
     let menu = place.clone();
+    let detail = place_detail(page, place);
     let drive_space = place
         .path
         .as_deref()
@@ -646,9 +803,16 @@ fn row(
         .on_click(cx.listener(move |this, _, window, cx| this.open_place(&opened, window, cx)))
         .on_mouse_down(
             MouseButton::Right,
-            cx.listener(move |this, _, window, cx| {
-                cx.stop_propagation();
-                this.open_place_menu(menu.clone(), window, cx);
+            cx.listener({
+                let menu = menu.clone();
+                move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    if our_place(&menu) {
+                        this.open_place_row_menu(menu.clone(), event.position, cx);
+                    } else {
+                        this.open_place_menu(menu.clone(), window, cx);
+                    }
+                }
             }),
         )
         .child(chevron)
@@ -664,6 +828,16 @@ fn row(
                 .text_color(rgb(theme::fg()))
                 .child(place.name.clone()),
         )
+        .when_some(detail, |this, detail| {
+            // How much is in the bin, beside its name, as Explorer's row does.
+            this.child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .text_color(rgb(theme::muted()))
+                    .child(detail),
+            )
+        })
         .when_some(drive_space, |this, space| {
             // How full the drive is, beside its name: a glance at C: and D:
             // without opening This PC.

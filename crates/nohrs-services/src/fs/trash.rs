@@ -42,6 +42,10 @@ pub struct Item {
     pub deleted_at_unix: i64,
     /// Whether the item is a directory.
     pub is_dir: bool,
+    /// How many bytes it takes up, where the trash index says: a directory is
+    /// counted in entries rather than bytes there, so its size stays unknown
+    /// instead of being reported as the number of files in it.
+    pub size: Option<u64>,
 }
 
 impl Item {
@@ -179,11 +183,15 @@ impl Store for LedgerStore {
                             path: entry.path.clone(),
                         },
                     );
+                    // The ledger row records what went in, not how big it was;
+                    // the item's size is not asked for here, where listing a
+                    // trash of thousands would stat every one of them.
                     items.push(Item {
                         id,
                         original_path: record.entry.original_path,
                         deleted_at_unix: record.entry.trashed_at / NANOS_PER_SECOND,
                         is_dir: record.entry.is_dir,
+                        size: None,
                     });
                 }
                 None => lost.push(record.id),
@@ -267,13 +275,19 @@ mod os_store {
         }
     }
 
-    /// Whether a trashed item is a directory. The OS index does not say
-    /// directly, so this asks for the item's size, which the crate reports as an
-    /// entry count for directories. An item whose metadata cannot be read is
-    /// reported as a file, which only affects how a listing labels it.
-    fn is_dir(entry: &trash::TrashItem) -> bool {
-        trash::os_limited::metadata(entry)
-            .is_ok_and(|metadata| matches!(metadata.size, trash::TrashItemSize::Entries(_)))
+    /// What the OS index says about an item: whether it is a directory and,
+    /// when it is a file, how many bytes it takes. The index does not say
+    /// whether an item is a directory directly, so this asks for its size,
+    /// which the crate reports as an entry count for directories. An item whose
+    /// metadata cannot be read is reported as a file of unknown size.
+    fn describe(entry: &trash::TrashItem) -> (bool, Option<u64>) {
+        match trash::os_limited::metadata(entry) {
+            Ok(metadata) => match metadata.size {
+                trash::TrashItemSize::Bytes(bytes) => (false, Some(bytes)),
+                trash::TrashItemSize::Entries(_) => (true, None),
+            },
+            Err(_) => (false, None),
+        }
     }
 
     impl Store for OsStore {
@@ -285,11 +299,15 @@ mod os_store {
             Ok(self
                 .listed
                 .iter()
-                .map(|entry| Item {
-                    id: entry.id.to_string_lossy().into_owned(),
-                    original_path: entry.original_path(),
-                    deleted_at_unix: entry.time_deleted,
-                    is_dir: is_dir(entry),
+                .map(|entry| {
+                    let (is_dir, size) = describe(entry);
+                    Item {
+                        id: entry.id.to_string_lossy().into_owned(),
+                        original_path: entry.original_path(),
+                        deleted_at_unix: entry.time_deleted,
+                        is_dir,
+                        size,
+                    }
                 })
                 .collect())
         }
@@ -474,6 +492,28 @@ where
             open_ledger()?,
             home_trash_dir()?,
         )))
+    }
+}
+
+/// How many items the trash holds and how many bytes they take, for the places
+/// that show that without opening the bin (the sidebar's Recycle Bin row).
+///
+/// `None` where the OS keeps no index of its own and the caller cannot hand over
+/// its ledger (macOS): the panes, which hold it, ask the store directly instead.
+/// Sizes are counted from the files the index reports; a directory is counted in
+/// entries there, so it adds nothing to the total.
+pub fn summary() -> Option<(usize, u64)> {
+    let listed = on_own_thread(|| {
+        let mut store =
+            default_store(|| Err(Error::Other("the trash ledger is not open".to_string())))?;
+        store.list()
+    });
+    match listed {
+        Ok(items) => Some((items.len(), items.iter().filter_map(|item| item.size).sum())),
+        Err(error) => {
+            tracing::debug!("the trash summary could not be read: {error}");
+            None
+        }
     }
 }
 
@@ -1110,6 +1150,7 @@ mod tests {
             original_path: fixture.origin("notes.txt"),
             deleted_at_unix: 0,
             is_dir: false,
+            size: None,
         };
 
         assert!(store.restore(&item).is_err());

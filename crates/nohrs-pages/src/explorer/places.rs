@@ -26,6 +26,34 @@ pub struct Place {
     pub pinned: bool,
 }
 
+/// What the Recycle Bin holds, for the sidebar's row beside its name: the
+/// trashed items' count and the bytes the OS index reports for them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrashSummary {
+    pub items: usize,
+    pub bytes: u64,
+}
+
+impl TrashSummary {
+    /// "1 item · 24.9 MB": the count, and the size when the index gives one
+    /// (a directory is counted in entries there, so it adds no bytes).
+    pub fn describe(self) -> String {
+        let count = nohrs_core::i18n::plural(
+            self.items,
+            nohrs_core::k!("{n} item"),
+            nohrs_core::k!("{n} itens"),
+        );
+        if self.bytes > 0 {
+            format!(
+                "{count} · {}",
+                nohrs_ui::components::file_list::human_bytes(self.bytes)
+            )
+        } else {
+            count
+        }
+    }
+}
+
 /// Everything the sidebar lists.
 #[derive(Clone, Debug, Default)]
 pub struct Places {
@@ -35,6 +63,9 @@ pub struct Places {
     pub drives: Vec<Place>,
     /// Network and Linux, when present.
     pub other: Vec<Place>,
+    /// What the Recycle Bin holds, read with the places: the sidebar says how
+    /// much is in it without opening it.
+    pub trash: Option<TrashSummary>,
 }
 
 /// Reads the places. Slow (the Shell may touch network drives), so it runs
@@ -135,6 +166,16 @@ pub struct SidebarState {
     /// A field open in the sidebar: a network address being added, or a
     /// tag being named.
     pub input: Option<SidebarInput>,
+    /// The menu open on one of the places here: ours for the Recycle Bin and
+    /// the shelf, the Shell's for everything else (which draws itself).
+    pub menu: Option<PlaceMenu>,
+}
+
+/// A menu open on a sidebar place: which one, and where the press was, in
+/// window coordinates.
+pub struct PlaceMenu {
+    pub place: Place,
+    pub position: gpui::Point<gpui::Pixels>,
 }
 
 /// What a field open in the sidebar is for.
@@ -166,6 +207,7 @@ impl Default for SidebarState {
             children: HashMap::new(),
             icons: Thumbnails::default(),
             input: None,
+            menu: None,
         }
     }
 }
@@ -263,7 +305,8 @@ impl ExplorerPane {
             {
                 self.change_dir(super::recycle_bin::RECYCLE_BIN.to_string(), window, cx)
             }
-            // The shelf is ours too: a panel over the listing, not a folder.
+            // The shelf is a place in this window too: its own address and its
+            // own listing.
             None if place.parsing_name.eq_ignore_ascii_case(super::shelf::SHELF) => {
                 self.open_shelf(window, cx)
             }
@@ -366,6 +409,9 @@ impl ExplorerPane {
         if self.in_recycle_bin() {
             return Some(self.recycle_bin_name());
         }
+        if self.in_shelf() {
+            return Some(self.shelf_name());
+        }
         if self.cwd.eq_ignore_ascii_case(super::network::NETWORK) {
             let shell_name = self
                 .sidebar
@@ -403,6 +449,31 @@ impl ExplorerPane {
             .and_then(|places| places.this_pc.as_ref())
             .map(|place| place.name.clone());
         Some(shell_name.unwrap_or_else(|| nohrs_core::i18n::tr(THIS_PC_NAME).to_string()))
+    }
+
+    /// The address the bar shows for a place that is not a folder of any drive
+    /// — the Recycle Bin, the shelf — and `None` for a folder, whose crumbs the
+    /// header walks.
+    pub(crate) fn location_address(&self) -> Option<String> {
+        if self.in_recycle_bin() {
+            return Some(self.recycle_bin_address());
+        }
+        if self.in_shelf() {
+            return Some(self.shelf_address());
+        }
+        None
+    }
+
+    /// Where text typed into the path field leads when it names a virtual place
+    /// rather than a folder.
+    pub(crate) fn typed_place(&self, typed: &str) -> Option<String> {
+        if self.is_recycle_bin_address(typed) {
+            return Some(super::recycle_bin::RECYCLE_BIN.to_string());
+        }
+        if self.is_shelf_address(typed) {
+            return Some(super::shelf::SHELF.to_string());
+        }
+        None
     }
 }
 
@@ -475,6 +546,10 @@ mod platform {
             this_pc: item(THIS_PC).and_then(|item| place(&item)),
             drives,
             other,
+            // Read here, on this thread: the Shell work above is already off
+            // the UI thread, and the trash index answers in one call.
+            trash: nohrs_services::fs::trash::summary()
+                .map(|(items, bytes)| super::TrashSummary { items, bytes }),
         }
     }
 

@@ -4300,6 +4300,7 @@ fn trashed(name: &str, folder: &str, deleted_at: i64) -> nohrs_services::fs::tra
         original_path: std::path::PathBuf::from(format!("{folder}\\{name}")),
         deleted_at_unix: deleted_at,
         is_dir: false,
+        size: Some(1024),
     }
 }
 
@@ -4418,5 +4419,193 @@ async fn the_recycle_bin_shows_its_items_in_the_listing_room(cx: &mut TestAppCon
             "another click turns it over"
         );
         assert!(!pane.recycle_bin.sort_asc);
+    });
+}
+
+// The shelf is a place in the window, not a panel over it: its address is the
+// address bar's, and the listing's room shows the parked paths. Seeded rather
+// than read, so the test never touches the real shelf file.
+#[gpui::test]
+async fn the_shelf_shows_its_entries_in_the_listing_room(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("Projetos");
+    std::fs::create_dir(&folder).unwrap();
+    let file = dir.path().join("nota.txt");
+    std::fs::write(&file, "A").unwrap();
+    let file_key = file.to_string_lossy().into_owned();
+    let (pane, cx) = new_explorer_visual(cx);
+    pane.update(cx, |pane, cx| {
+        pane.cwd = super::shelf::SHELF.to_string();
+        pane.loaded = true;
+        pane.listed_cwd = Some(pane.cwd.clone());
+        pane.shelf.loaded = true;
+        pane.shelf.entries = vec![file, folder];
+        // A press on the first row, as a click makes it.
+        pane.click_shelf_row(0, false, false, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    assert!(
+        cx.debug_bounds("shelf-view").is_some(),
+        "the shelf fills the listing's room instead of a dialog over it"
+    );
+    pane.read_with(cx, |pane, cx| {
+        assert!(pane.in_shelf());
+        assert!(
+            pane.shelf.selection.contains(&file_key),
+            "the pressed row is picked"
+        );
+        assert_eq!(
+            pane.shelf_address(),
+            format!("\\\\{}", pane.shelf_name()),
+            "the address bar names the place"
+        );
+        assert_eq!(
+            pane.location_name(cx).as_deref(),
+            Some(pane.shelf_name().as_str())
+        );
+        assert_eq!(
+            pane.typed_place(&pane.shelf_address()).as_deref(),
+            Some(super::shelf::SHELF),
+            "typing the address comes back here"
+        );
+        // A working set of addresses hangs from nothing: there is no Up.
+        assert_eq!(super::navigation::parent_location(&pane.cwd), None);
+    });
+
+    // A right click on a row is the shelf's menu, and Escape closes it.
+    let row = cx
+        .debug_bounds("shelf-row-0")
+        .expect("the first row of the shelf");
+    cx.simulate_event(MouseDownEvent {
+        position: row.center(),
+        modifiers: Modifiers::none(),
+        button: MouseButton::Right,
+        click_count: 1,
+        first_mouse: false,
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("shelf-menu").is_some(),
+        "the row's menu is drawn over the shelf"
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("shelf-menu").is_none(),
+        "Escape closes the menu"
+    );
+}
+
+// Opening a parked file goes to the folder it is in and selects it there, as
+// Explorer does when it opens a file's folder.
+#[gpui::test]
+async fn opening_a_shelf_file_shows_its_folder_with_the_file_selected(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    std::fs::write(&file, "A").unwrap();
+    let folder = dir.path().to_string_lossy().into_owned();
+    let address = file.to_string_lossy().into_owned();
+    let (pane, cx) = new_explorer_visual(cx);
+    pane.update(cx, |pane, _cx| {
+        pane.cwd = super::shelf::SHELF.to_string();
+        pane.loaded = true;
+        pane.listed_cwd = Some(pane.cwd.clone());
+        pane.shelf.loaded = true;
+        pane.shelf.entries = vec![file];
+    });
+    pane.update_in(cx, |pane, window, cx| {
+        pane.select_all_shelf(cx);
+        pane.open_selected_shelf_items(window, cx);
+    });
+    cx.run_until_parked();
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(pane.cwd, folder, "the file's folder is on screen");
+        assert!(
+            pane.selection.contains(&address),
+            "the file the shelf pointed at is selected: {:?}",
+            pane.selection
+        );
+    });
+}
+
+// The Recycle Bin's row in the sidebar says how much is in it, and its right
+// click is a menu of its own rather than the Shell's.
+#[gpui::test]
+async fn the_recycle_bin_row_has_its_count_and_its_own_menu(cx: &mut TestAppContext) {
+    let (pane, cx) = new_explorer_visual(cx);
+    let place = super::places::Place {
+        name: "Lixeira".to_string(),
+        path: None,
+        parsing_name: super::recycle_bin::RECYCLE_BIN.to_string(),
+        pinned: false,
+    };
+    pane.update(cx, |pane, cx| {
+        pane.sidebar.places = Some(super::places::Places {
+            trash: Some(super::places::TrashSummary {
+                items: 1,
+                bytes: 24_900_000,
+            }),
+            ..Default::default()
+        });
+        pane.open_place_row_menu(place, point(px(80.0), px(120.0)), cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("sidebar-place-menu").is_some(),
+        "right-clicking the bin's row offers its own menu"
+    );
+    pane.read_with(cx, |pane, _| {
+        let summary = super::places::TrashSummary {
+            items: 1,
+            bytes: 24_900_000,
+        };
+        assert!(
+            summary.describe().starts_with('1'),
+            "the row says how many: {}",
+            summary.describe()
+        );
+        assert!(
+            summary.describe().contains("MB"),
+            "and how much: {}",
+            summary.describe()
+        );
+        assert!(pane.sidebar.menu.is_some());
+    });
+
+    // Escape closes it, as it closes every menu.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("sidebar-place-menu").is_none(),
+        "Escape closes the place menu"
+    );
+}
+
+// The bin's own bar summarises what it holds the way the sidebar's row does.
+#[gpui::test]
+async fn the_bin_summary_counts_its_items_and_bytes(cx: &mut TestAppContext) {
+    let (pane, cx) = new_explorer_visual(cx);
+    pane.update(cx, |pane, _cx| {
+        pane.cwd = super::recycle_bin::RECYCLE_BIN.to_string();
+        pane.loaded = true;
+        pane.listed_cwd = Some(pane.cwd.clone());
+        pane.recycle_bin.loaded = true;
+        pane.recycle_bin.items = vec![
+            trashed("Relatório.docx", r"C:\Users\ada\Documents", 1_700_000_000),
+            trashed("Fotos", r"C:\Users\ada", 1_700_000_100),
+        ];
+    });
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(
+            pane.recycle_bin_summary(),
+            super::places::TrashSummary {
+                items: 2,
+                bytes: 2_048,
+            }
+            .describe(),
+            "the bar counts both items and adds their bytes"
+        );
     });
 }

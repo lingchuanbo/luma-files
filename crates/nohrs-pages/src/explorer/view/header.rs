@@ -21,6 +21,11 @@ pub fn render(
     // This PC is an address, not a path: one crumb with its name. Under a
     // drive, a crumb for it comes first, as in Explorer, leading back to it.
     let location = page.location_name(cx);
+    // The Recycle Bin and the shelf are places without a folder behind them:
+    // the bar names their address, and the folder's own buttons mean nothing
+    // there.
+    let address = page.location_address();
+    let virtual_place = address.is_some();
     let parts = if location.is_some() {
         Vec::new()
     } else {
@@ -55,12 +60,9 @@ pub fn render(
     }
     if let Some(name) = location {
         // A virtual place that is not This PC reads as its own address, the way
-        // Total Commander writes them: `\\Lixeira`, clear of any drive.
-        let label = if page.in_recycle_bin() {
-            page.recycle_bin_address()
-        } else {
-            name
-        };
+        // Total Commander writes them: `\\Lixeira`, `\\Prateleira`, clear of
+        // any drive.
+        let label = address.unwrap_or(name);
         bc = bc.child(BreadcrumbItem::new(label));
     } else if under_this_pc {
         bc = bc.child(BreadcrumbItem::new(this_pc_name).on_click(cx.listener(
@@ -124,8 +126,9 @@ pub fn render(
 
     // The "open in another program" button and the recent-folders chevron live
     // inside the address bar, instead of beside it. There is no folder to hand
-    // to a program at the Recycle Bin, so that button steps aside there.
-    let open_in = (!page.in_recycle_bin()).then(|| render_open_in(page, cx).into_any_element());
+    // to a program at the Recycle Bin or the shelf, so that button steps aside
+    // there.
+    let open_in = (!virtual_place).then(|| render_open_in(page, cx).into_any_element());
     let recent = render_recent(page, cx).into_any_element();
 
     // A split view leaves each pane half the room: the buttons beside the
@@ -269,11 +272,11 @@ pub fn render(
                 .child(div().flex_shrink_0().child(recent))
                 .into_any_element(),
         });
-    // At the Recycle Bin the folder's own actions mean nothing (there is no
-    // folder to add to, filter, or lay out). What can be done with the trash
-    // sits in the bar under the listing, beside the counts it acts on, which a
-    // split pane keeps on screen as well.
-    let actions = if page.in_recycle_bin() {
+    // At the Recycle Bin and the shelf the folder's own actions mean nothing
+    // (there is no folder to add to, filter, or lay out). What can be done
+    // with what the place holds sits in the bar under the listing, beside the
+    // counts it acts on, which a split pane keeps on screen as well.
+    let actions = if virtual_place {
         div().into_any_element()
     } else {
         div()

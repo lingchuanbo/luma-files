@@ -160,8 +160,9 @@ pub struct ExplorerPane {
     /// What the Recycle Bin holds, kept while the pane is at its address
     /// (`recycle_bin::is_location`); unused otherwise.
     pub(crate) recycle_bin: super::recycle_bin::State,
-    /// The shelf panel, while it is open over the listing.
-    pub(crate) shelf: Option<super::shelf::State>,
+    /// What the shelf holds, kept while the pane is at its address
+    /// (`shelf::is_location`); unused otherwise.
+    pub(crate) shelf: super::shelf::State,
     /// The organizer preview, while it is open over the listing.
     pub(crate) organize: Option<super::organize::State>,
     /// The embedded preview process, while its window is parked over the
@@ -729,7 +730,7 @@ impl ExplorerPane {
             new_folder_dialog: None,
             command_palette: None,
             recycle_bin: Default::default(),
-            shelf: None,
+            shelf: Default::default(),
             organize: None,
             embedded_preview: None,
             resizable,

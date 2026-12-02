@@ -17,10 +17,13 @@ pub fn render(
     window: &mut Window,
     cx: &mut Context<ExplorerPane>,
 ) -> AnyElement {
-    // At the Recycle Bin the bar counts trashed items and what is picked, in
-    // place of a folder's files, filters and zoom.
+    // At the Recycle Bin and the shelf the bar counts the place's rows and
+    // what is picked, in place of a folder's files, filters and zoom.
     if page.in_recycle_bin() {
         return recycle_bin_bar(page, cx).into_any_element();
+    }
+    if page.in_shelf() {
+        return shelf_bar(page, cx).into_any_element();
     }
     let files = page
         .entries
@@ -305,7 +308,7 @@ fn recycle_bin_bar(
         .child(bar_button(
             "recycle-bin-count",
             Icon::new(Icon::empty()).path(SharedString::from("icons/trash-2.svg")),
-            tf!("{n} itens", n = total),
+            page.recycle_bin_summary(),
             false,
         ))
         .when(selected > 0, |this| {
@@ -322,7 +325,7 @@ fn recycle_bin_bar(
         })
         .child(divider())
         // What can be done with what the bin holds, beside the counts.
-        .child(crate::explorer::recycle_bin::action_button(
+        .child(crate::explorer::action_button(
             "recycle-restore",
             t!("Restaurar").to_string(),
             false,
@@ -330,7 +333,7 @@ fn recycle_bin_bar(
             |pane, _event, _window, cx| pane.restore_selected_recycle_items(cx),
             cx,
         ))
-        .child(crate::explorer::recycle_bin::action_button(
+        .child(crate::explorer::action_button(
             "recycle-purge",
             t!("Excluir definitivamente").to_string(),
             true,
@@ -338,12 +341,109 @@ fn recycle_bin_bar(
             |pane, _event, window, cx| pane.purge_selected_recycle_items(window, cx),
             cx,
         ))
-        .child(crate::explorer::recycle_bin::action_button(
+        .child(crate::explorer::action_button(
             "recycle-empty",
             t!("Esvaziar a Lixeira").to_string(),
             true,
             total > 0 && !busy,
             |pane, _event, window, cx| pane.empty_recycle_bin(window, cx),
+            cx,
+        ))
+}
+
+/// The bar under the shelf: what is parked, what is picked, and the report of
+/// the last visit or removal — the folder's counts, kind filters, folder order
+/// and zoom all address rows the shelf does not have.
+fn shelf_bar(page: &ExplorerPane, cx: &mut Context<ExplorerPane>) -> impl IntoElement + use<> {
+    let (status, status_color) = match page.status_for_footer() {
+        Some((text, level)) => (
+            text,
+            match level {
+                StatusLevel::Info => theme::fg_secondary(),
+                StatusLevel::Warning => theme::warning(),
+                StatusLevel::Error => theme::danger(),
+            },
+        ),
+        None => (String::new(), theme::fg_secondary()),
+    };
+    let total = page.shelf.entries.len();
+    let selected = page.shelf.selection.len();
+    let busy = page.shelf.busy;
+    let framed = page.framed.bottom;
+
+    div()
+        .id("shelf-bar")
+        .flex_shrink_0()
+        .w_full()
+        .h(px(32.0
+            + if framed {
+                page.compact.frame_px as f32
+            } else {
+                0.0
+            }))
+        .pl(px(if framed { 8.0 } else { 6.0 }))
+        .pr(px(8.0))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .when(!framed, |this| {
+            this.bg(rgb(theme::footer_bg())).border_t_1()
+        })
+        .border_color(rgb(theme::border()))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .text_xs()
+                .text_color(rgb(status_color))
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .child(status),
+        )
+        .when(busy, |this| {
+            this.child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .text_color(rgb(theme::muted()))
+                    .child(t!("Carregando…")),
+            )
+        })
+        .child(bar_button(
+            "shelf-count",
+            Icon::new(Icon::empty()).path(SharedString::from("icons/archive.svg")),
+            tf!("{n} itens", n = total),
+            false,
+        ))
+        .when(selected > 0, |this| {
+            // Clicking the count lets go of the picks, as the listing's does.
+            this.child(divider()).child(
+                bar_button(
+                    "shelf-selected",
+                    Icon::new(IconName::Check),
+                    tf!("{n} selecionados", n = selected),
+                    true,
+                )
+                .on_click(cx.listener(|page, _, _, cx| page.clear_shelf_selection(cx))),
+            )
+        })
+        .child(divider())
+        // What can be done with what is parked, beside the counts.
+        .child(crate::explorer::action_button(
+            "shelf-open",
+            t!("Abrir").to_string(),
+            false,
+            selected > 0 && !busy,
+            |pane, _event, window, cx| pane.open_selected_shelf_items(window, cx),
+            cx,
+        ))
+        .child(crate::explorer::action_button(
+            "shelf-remove",
+            t!("Remover").to_string(),
+            true,
+            selected > 0 && !busy,
+            |pane, _event, _window, cx| pane.remove_selected_shelf_items(cx),
             cx,
         ))
 }

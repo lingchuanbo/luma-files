@@ -24,13 +24,9 @@ impl ExplorerPane {
         if self.path_edit.is_some() {
             return;
         }
-        // At the Recycle Bin the field shows the address the bar shows, not
-        // the Shell parsing name behind it.
-        let path = if self.in_recycle_bin() {
-            self.recycle_bin_address()
-        } else {
-            self.cwd.clone()
-        };
+        // At a place that is not a folder the field shows the address the bar
+        // shows, not the parsing name behind it.
+        let path = self.location_address().unwrap_or_else(|| self.cwd.clone());
         let input = cx.new(|cx| InputState::new(window, cx));
         input.update(cx, |state, cx| {
             // `set_value` leaves the caret at the end with nothing selected;
@@ -84,12 +80,12 @@ impl ExplorerPane {
             return;
         };
         let path = Path::new(&typed);
-        // `\\Lixeira` is the bin's address, not a folder the disk knows:
-        // typing it — or the Shell's parsing name — goes there.
-        if self.is_recycle_bin_address(&typed) {
+        // `\\Lixeira`, `\\Prateleira` and the Shell's spellings are addresses,
+        // not folders the disk knows: typing one goes there.
+        if let Some(location) = self.typed_place(&typed) {
             self.path_edit = None;
             cx.focus_self(window);
-            self.change_dir(super::recycle_bin::RECYCLE_BIN.to_string(), window, cx);
+            self.change_dir(location, window, cx);
             cx.notify();
             return;
         }
