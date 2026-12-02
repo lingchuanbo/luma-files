@@ -1,6 +1,6 @@
 //! The "Abrir com" ("打开方式") section: the `[explorer.open_with]` rules of
 //! docs/内链外链程序打开方式-设计文档.md §9, edited as a list of rules plus a
-//! form for the one being changed.
+//! modal dialog for the one being changed.
 //!
 //! The list is drawn from `page.config.explorer.open_with`, which the config
 //! watcher keeps current: every change here rewrites the section into
@@ -8,19 +8,23 @@
 //! it the same way a hand edit would, so the file stays the single source of
 //! truth (the settings page's rule, §9 of `docs/config.md`).
 //!
-//! Creating the form's text fields needs a `Window`, and a click handler has
-//! none, so a click only records *what* should happen (`pending_form`,
-//! `pending_input`); the next render's [`ensure_inputs`] — which does have the
-//! window — turns it into the actual fields. This is the same two-phase dance
-//! `advanced::ensure_inputs` and `quick_launch::ensure_inputs` follow.
+//! The form is its own view ([`RuleDialog`]) rather than rows of the settings
+//! page, because a dialog's content is built once per window frame: keeping the
+//! fields, the fixture of a failed save and the preview inside an entity lets
+//! them redraw themselves while the dialog stays open. Opening it needs a
+//! `Window`, and a click handler has none, so a click only records which rule to
+//! edit (`pending_dialog`); [`ensure_inputs`] — which has the window — builds the
+//! fields and opens the dialog on the next frame.
 
 use std::path::Path;
 
 use gpui::{
-    AnyElement, Context, Div, ElementId, Entity, PathPromptOptions, SharedString, Window, div,
-    prelude::*, px, rgb,
+    AnyElement, App, Context, Div, ElementId, Entity, PathPromptOptions, Render, SharedString,
+    Stateful, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use gpui_component::Sizable as _;
+use gpui_component::WindowExt as _;
+use gpui_component::dialog::DialogButtonProps;
 use gpui_component::input::{Input, InputEvent, InputState};
 use nohrs_core::config::{self, AssociationRule, ForceExternalModifier, OpenWith, OpenWithRunMode};
 use nohrs_core::telemetry::LogErr;
@@ -37,31 +41,17 @@ const ID: &str = "open-with";
 pub(super) enum Action {
     /// Changes the key that forces the system default.
     SetModifier(ForceExternalModifier),
-    /// Opens the form on a blank new rule.
+    /// Opens the dialog on a blank new rule.
     NewRule,
-    /// Opens the form on an existing rule, by id.
+    /// Opens the dialog on an existing rule, by id.
     EditRule(String),
     /// Adds a copy of a rule, with a fresh id.
     DuplicateRule(String),
     /// Asks to delete a rule (first click), or deletes it (second click on the
     /// same rule).
     DeleteRule(String),
-    /// Flips a rule's own `enabled` flag in the list, without the form.
+    /// Flips a rule's own `enabled` flag in the list, without the dialog.
     ToggleEnabled(String),
-    /// Writes the form into the list and the file.
-    SaveForm,
-    /// Closes the form without saving.
-    CancelForm,
-    /// Picks the form's run mode.
-    SetRunMode(OpenWithRunMode),
-    /// Flips one of the form's own switches.
-    ToggleFormFlag(FormFlag),
-    /// Opens a picker for one of the form's path fields.
-    Browse(Field),
-    /// Appends one of `%P`/`%N`/`%S`/`%E` to the arguments field.
-    InsertPlaceholder(&'static str),
-    /// Starts the form's program once, on a real file, before saving.
-    TestOpen,
     /// Opens a picker for a rules file and reads it.
     Import,
     /// Opens a picker for where to write the rules out.
@@ -73,24 +63,15 @@ pub(super) enum Action {
     CancelImport,
 }
 
-/// One of the form's path fields, for [`Action::Browse`].
+/// One of the dialog's path fields, for [`RuleDialog::browse`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Field {
+enum Field {
     /// The program path.
     Program,
     /// The working directory.
     Cwd,
     /// The example file the preview and the test run use.
     Sample,
-}
-
-/// One of the form's switches, for [`Action::ToggleFormFlag`].
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum FormFlag {
-    /// Whether the rule is enabled.
-    Enabled,
-    /// Whether the program starts elevated.
-    Elevated,
 }
 
 /// A rule being edited, before it is checked and written back.
@@ -138,7 +119,7 @@ pub(crate) enum RuleProblem {
 }
 
 impl RuleProblem {
-    /// The message the form shows under its fields.
+    /// The message the dialog shows under its fields.
     fn text(&self) -> String {
         match self {
             Self::NoExtensions => t!("Informe pelo menos uma extensão.").to_string(),
@@ -182,76 +163,29 @@ pub(crate) struct ImportSummary {
     pub(crate) conflicts: Vec<String>,
 }
 
+/// Which rule the dialog should open on, once a `Window` is available.
+#[derive(Clone)]
+enum PendingDialog {
+    /// A blank rule.
+    New,
+    /// An existing rule, by id.
+    Edit(String),
+}
+
 /// The section's own state, embedded in [`SettingsPage`].
 #[derive(Default)]
 pub(crate) struct Section {
-    /// The form, while one is open.
-    form: Option<Form>,
-    /// A form that should be built on the next render, which has a `Window`.
-    pending_form: Option<PendingForm>,
-    /// Text that should land in one of the form's fields on the next render.
-    pending_input: Option<(InputField, String)>,
+    /// A dialog that should be opened on the next frame.
+    pending_dialog: Option<PendingDialog>,
     /// The rule whose deletion waits for a second click, by id.
     confirm_delete: Option<String>,
     /// A rules file read by an import, waiting for the user to say what to do
     /// with its conflicts.
     pending_import: Option<PendingImport>,
-    /// The form's fields redraw the preview as they are typed into.
-    form_subscriptions: Vec<gpui::Subscription>,
     /// The extension/program filter above the list.
     filter: Option<Entity<InputState>>,
-    /// Keeps the filter's typing redrawing the list: the rows are built from
-    /// what the field holds, so a change has to notify the page.
+    /// Keeps the filter's typing redrawing the list.
     filter_subscription: Option<gpui::Subscription>,
-}
-
-/// A form that still needs a `Window` to be built.
-#[derive(Clone)]
-struct PendingForm {
-    /// The rule to edit; `None` starts a blank one.
-    editing: Option<String>,
-}
-
-/// One of the form's text fields, for [`Action::Browse`] and
-/// [`Action::InsertPlaceholder`].
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum InputField {
-    /// The program field.
-    Program,
-    /// The arguments field.
-    Args,
-    /// The working-directory field.
-    Cwd,
-    /// The example-file field.
-    Sample,
-}
-
-/// The form's text fields and the choices beside them.
-struct Form {
-    editing: Option<String>,
-    extensions: Entity<InputState>,
-    program: Entity<InputState>,
-    args: Entity<InputState>,
-    cwd: Entity<InputState>,
-    note: Entity<InputState>,
-    sample: Entity<InputState>,
-    enabled: bool,
-    elevated: bool,
-    run_mode: OpenWithRunMode,
-    /// Why the last save was refused.
-    error: Option<SharedString>,
-}
-
-impl Form {
-    /// One of the form's fields by name.
-    fn input(&self, field: InputField) -> &Entity<InputState> {
-        match field {
-            InputField::Program => &self.program,
-            InputField::Args => &self.args,
-            InputField::Cwd => &self.cwd,
-            InputField::Sample => &self.sample,
-        }
-    }
 }
 
 /// The rows of the "Abrir com" section.
@@ -284,15 +218,6 @@ pub(crate) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
     }
 
     groups.push(Group::titled(t!("Regras"), rule_rows(page, open_with, cx)));
-
-    if let Some(form) = &page.open_with.form {
-        let title = if form.editing.is_some() {
-            t!("Editar regra")
-        } else {
-            t!("Nova regra")
-        };
-        groups.push(Group::titled(title, form_rows(page, form, cx)));
-    }
     groups
 }
 
@@ -541,251 +466,471 @@ fn import_rows(pending: &PendingImport, cx: &mut Context<SettingsPage>) -> Vec<R
     rows
 }
 
-/// The form: the rule's fields, the preview of the command line, and the two
-/// buttons that end it.
-fn form_rows(page: &SettingsPage, form: &Form, cx: &mut Context<SettingsPage>) -> Vec<Row> {
-    let mut rows = Vec::new();
-    rows.push(
-        Row::hint(
-            t!("Extensões"),
-            t!("Vários valores separados por vírgula; use * para arquivos sem extensão."),
-            text_field(&form.extensions, true),
-        )
-        .wide(),
-    );
-    rows.push(
-        Row::new(
+// ---------------------------------------------------------------------------
+// The dialog: one rule's fields, its preview and the two ways it ends
+
+/// The form for one rule, as a view of its own so a failed save or a picked
+/// path redraws it while the dialog stays open.
+struct RuleDialog {
+    /// The settings page this rule will be written through.
+    page: WeakEntity<SettingsPage>,
+    /// The rule being edited; `None` for a new one.
+    editing: Option<String>,
+    extensions: Entity<InputState>,
+    program: Entity<InputState>,
+    args: Entity<InputState>,
+    cwd: Entity<InputState>,
+    note: Entity<InputState>,
+    sample: Entity<InputState>,
+    enabled: bool,
+    elevated: bool,
+    run_mode: OpenWithRunMode,
+    /// Why the last save or test run was refused.
+    error: Option<SharedString>,
+}
+
+impl RuleDialog {
+    /// Builds the fields (which need a window) and the view around them.
+    fn build(
+        page: WeakEntity<SettingsPage>,
+        editing: Option<String>,
+        rule: Option<&AssociationRule>,
+        window: &mut Window,
+        cx: &mut Context<SettingsPage>,
+    ) -> Entity<Self> {
+        let extensions = field(
+            window,
+            cx,
+            "psd, psb",
+            &rule
+                .map(|rule| rule.extensions.join(", "))
+                .unwrap_or_default(),
+        );
+        let program = field(
+            window,
+            cx,
+            "%LumaFiles%\\tools\\programa.exe",
+            rule.map_or("", |rule| rule.program.as_str()),
+        );
+        let args = field(
+            window,
+            cx,
+            "%S",
+            rule.and_then(|rule| rule.args.as_deref()).unwrap_or(""),
+        );
+        let cwd = field(
+            window,
+            cx,
+            t!("Opcional"),
+            rule.and_then(|rule| rule.cwd.as_deref()).unwrap_or(""),
+        );
+        let note = field(
+            window,
+            cx,
+            t!("Opcional"),
+            rule.and_then(|rule| rule.note.as_deref()).unwrap_or(""),
+        );
+        let sample = field(window, cx, "", "");
+        cx.new(|_cx| Self {
+            page,
+            editing,
+            extensions,
+            program,
+            args,
+            cwd,
+            note,
+            sample,
+            enabled: rule.is_none_or(|rule| rule.enabled),
+            elevated: rule.is_some_and(|rule| rule.elevated),
+            run_mode: rule.map_or(OpenWithRunMode::Normal, |rule| rule.run_mode),
+            error: None,
+        })
+    }
+
+    /// The form's fields as a draft, without validating anything.
+    fn draft(&self, cx: &App) -> RuleDraft {
+        RuleDraft {
+            editing: self.editing.clone(),
+            extensions: self.extensions.read(cx).value().to_string(),
+            program: self.program.read(cx).value().to_string(),
+            args: self.args.read(cx).value().to_string(),
+            cwd: self.cwd.read(cx).value().to_string(),
+            note: self.note.read(cx).value().to_string(),
+            enabled: self.enabled,
+            elevated: self.elevated,
+            run_mode: self.run_mode,
+        }
+    }
+
+    /// Checks the form and writes the rule, keeping the dialog open on failure
+    /// (`Err` is the message to show).
+    fn save(&mut self, cx: &mut Context<Self>) -> bool {
+        let draft = self.draft(cx);
+        let Some(page) = self.page.upgrade() else {
+            return true;
+        };
+        match page.update(cx, |page, cx| save_draft(page, draft, cx)) {
+            Ok(()) => true,
+            Err(message) => {
+                self.error = Some(message.into());
+                cx.notify();
+                false
+            }
+        }
+    }
+
+    /// Opens a picker for one of the dialog's paths and puts the choice in
+    /// its field.
+    fn browse(&mut self, target: Field, window: &mut Window, cx: &mut Context<Self>) {
+        let directories = target == Field::Cwd;
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: !directories,
+            directories,
+            multiple: false,
+            prompt: Some(SharedString::from(t!("Procurar…"))),
+        });
+        let input = match target {
+            Field::Program => self.program.clone(),
+            Field::Cwd => self.cwd.clone(),
+            Field::Sample => self.sample.clone(),
+        };
+        cx.spawn_in(window, async move |_this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            cx.update(|window, cx| {
+                input.update(cx, |state, cx| {
+                    state.set_value(SharedString::from(path.display().to_string()), window, cx);
+                });
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    /// Appends one of `%P`/`%N`/`%S`/`%E` to the arguments field.
+    fn insert_placeholder(
+        &mut self,
+        placeholder: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self.args.read(cx).value().to_string();
+        let separator = if current.is_empty() || current.ends_with(' ') {
+            ""
+        } else {
+            " "
+        };
+        self.args.update(cx, |state, cx| {
+            state.set_value(
+                SharedString::from(format!("{current}{separator}{placeholder}")),
+                window,
+                cx,
+            );
+        });
+    }
+
+    /// Runs the form's rule once against a real file, before it is saved (§9.6).
+    fn test_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let draft = self.draft(cx);
+        if draft.program.trim().is_empty() {
+            self.error = Some(RuleProblem::NoProgram.text().into());
+            cx.notify();
+            return;
+        }
+        let rule = loose_rule(&draft);
+        let sample = self.sample.read(cx).value().to_string();
+        let sample = sample.trim().to_string();
+        if sample.is_empty() {
+            let receiver = cx.prompt_for_paths(PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: false,
+                prompt: Some(SharedString::from(t!("Abrir"))),
+            });
+            let rule_for_run = rule.clone();
+            let sample_input = self.sample.clone();
+            let weak = cx.entity().downgrade();
+            cx.spawn_in(window, async move |_this, cx| {
+                let Ok(Ok(Some(paths))) = receiver.await else {
+                    return;
+                };
+                let Some(path) = paths.into_iter().next() else {
+                    return;
+                };
+                let sample = path.display().to_string();
+                let outcome = crate::explorer::open_with::start_internal(&rule_for_run, &sample);
+                cx.update(|window, cx| {
+                    sample_input.update(cx, |state, cx| {
+                        state.set_value(SharedString::from(sample.clone()), window, cx);
+                    });
+                    weak.update(cx, |this, cx| {
+                        this.report(outcome, &sample);
+                        cx.notify();
+                    })
+                    .log_err();
+                })
+                .log_err();
+            })
+            .detach();
+            return;
+        }
+        let outcome = crate::explorer::open_with::start_internal(&rule, &sample);
+        self.report(outcome, &sample);
+        cx.notify();
+    }
+
+    /// Shows what the "test open" did.
+    fn report(&mut self, outcome: Result<(), String>, sample: &str) {
+        self.error = outcome.err().map(|error| {
+            SharedString::from(tf!(
+                "Não foi possível abrir {path}: {error}",
+                path = sample,
+                error = error
+            ))
+        });
+    }
+
+    /// The command line the form would run, for the preview row.
+    fn preview(&self, cx: &App) -> Option<String> {
+        let draft = self.draft(cx);
+        let sample = self.sample.read(cx).value().to_string();
+        if draft.program.trim().is_empty() || sample.trim().is_empty() {
+            return None;
+        }
+        let rule = loose_rule(&draft);
+        Some(crate::explorer::open_with::preview(&rule, sample.trim()))
+    }
+
+    /// One labelled row of the dialog.
+    fn row(
+        &self,
+        label: impl Into<SharedString>,
+        hint: Option<SharedString>,
+        control: impl IntoElement,
+    ) -> Div {
+        dialog_row(label, hint, control)
+    }
+
+    /// The chips that pick the run mode.
+    fn run_mode_chips(&self, cx: &mut Context<Self>) -> Div {
+        let options: [(&'static str, OpenWithRunMode); 3] = [
+            (t!("Normal"), OpenWithRunMode::Normal),
+            (t!("Oculto"), OpenWithRunMode::Hidden),
+            (t!("Minimizado"), OpenWithRunMode::Minimized),
+        ];
+        let mut row = div()
+            .flex()
+            .p(px(2.0))
+            .gap(px(2.0))
+            .rounded(px(7.0))
+            .bg(rgb(theme::bg()))
+            .border_1()
+            .border_color(rgb(theme::border()));
+        for (index, (label, mode)) in options.into_iter().enumerate() {
+            let selected = self.run_mode == mode;
+            row = row.child(
+                div()
+                    .id(ElementId::NamedInteger(
+                        SharedString::from(format!("{ID}-run-mode")),
+                        index as u64,
+                    ))
+                    .h(px(26.0))
+                    .px(px(11.0))
+                    .flex()
+                    .items_center()
+                    .rounded(px(5.0))
+                    .cursor_pointer()
+                    .text_sm()
+                    .whitespace_nowrap()
+                    .map(|this| {
+                        if selected {
+                            this.bg(rgb(theme::accent()))
+                                .text_color(rgb(theme::accent_fg()))
+                        } else {
+                            this.text_color(rgb(theme::fg_secondary())).hover(|style| {
+                                style
+                                    .bg(rgb(theme::bg_hover()))
+                                    .text_color(rgb(theme::fg()))
+                            })
+                        }
+                    })
+                    .when(!selected, |this| {
+                        this.on_click(cx.listener(move |this, _event, _window, cx| {
+                            this.run_mode = mode;
+                            cx.notify();
+                        }))
+                    })
+                    .child(label),
+            );
+        }
+        row
+    }
+}
+
+impl Render for RuleDialog {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut column = div().flex().flex_col().gap_3().w(px(560.0));
+        column = column.child(
+            self.row(
+                t!("Extensões"),
+                Some(
+                    t!("Vários valores separados por vírgula; use * para arquivos sem extensão.")
+                        .into(),
+                ),
+                text_field(&self.extensions),
+            ),
+        );
+        column = column.child(self.row(
             t!("Programa"),
             None,
-            field_with_browse(&form.program, true, Field::Program, cx),
-        )
-        .wide(),
-    );
-    rows.push(
-        Row::new(
-            t!("Argumentos"),
-            None,
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(text_field(&form.args, true))
-                .child(placeholder_chips(cx)),
-        )
-        .wide(),
-    );
-    rows.push(
-        Row::new(
+            path_field(&self.program, Field::Program, cx),
+        ));
+        column = column.child(
+            self.row(
+                t!("Argumentos"),
+                None,
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(text_field(&self.args))
+                    .child(placeholder_chips(cx)),
+            ),
+        );
+        column = column.child(self.row(
             t!("Pasta de trabalho"),
             None,
-            field_with_browse(&form.cwd, true, Field::Cwd, cx),
-        )
-        .wide(),
-    );
-    rows.push(Row::hint(
-        t!("Modo de execução"),
-        t!("Como a janela do programa aparece."),
-        run_mode_chips(page, form.run_mode, cx),
-    ));
-    rows.push(Row::hint(
-        t!("Ativada"),
-        t!("Desativada fica no arquivo, mas não decide nada."),
-        page.switch_pick(
-            ElementId::Name(SharedString::from(format!("{ID}-form-enabled"))),
-            form.enabled,
-            Pick::OpenWith(Action::ToggleFormFlag(FormFlag::Enabled)),
-            cx,
-        ),
-    ));
-    rows.push(Row::hint(
-        t!("Executar como administrador"),
-        t!("Pede elevação (UAC) ao abrir o arquivo."),
-        page.switch_pick(
-            ElementId::Name(SharedString::from(format!("{ID}-form-admin"))),
-            form.elevated,
-            Pick::OpenWith(Action::ToggleFormFlag(FormFlag::Elevated)),
-            cx,
-        ),
-    ));
-    rows.push(
-        Row::new(
-            t!("Observação (opcional)"),
-            None,
-            text_field(&form.note, true),
-        )
-        .wide(),
-    );
-    rows.push(
-        Row::hint(
-            t!("Arquivo"),
-            t!("Use um arquivo real para ver a prévia e testar a abertura."),
-            field_with_browse(&form.sample, true, Field::Sample, cx),
-        )
-        .wide(),
-    );
-    rows.push(Row::new(t!("Prévia"), None, preview_line(form, cx)).wide());
-    if let Some(error) = form.error.clone() {
-        rows.push(Row::new("", None, status_line(error, true)).wide());
-    }
-    rows.push(
-        Row::new(
-            "",
-            None,
-            div()
-                .flex()
-                .gap_2()
-                .child(
-                    button(
-                        ElementId::Name(SharedString::from(format!("{ID}-form-save"))),
-                        t!("Salvar"),
-                        false,
-                    )
-                    .on_click(cx.listener(|page, _event, _window, cx| {
-                        page.pick(Pick::OpenWith(Action::SaveForm), cx)
-                    })),
-                )
-                .child(
-                    button(
-                        ElementId::Name(SharedString::from(format!("{ID}-form-test"))),
-                        t!("Testar abertura"),
-                        false,
-                    )
-                    .on_click(cx.listener(|page, _event, _window, cx| {
-                        page.pick(Pick::OpenWith(Action::TestOpen), cx)
-                    })),
-                )
-                .child(
-                    button(
-                        ElementId::Name(SharedString::from(format!("{ID}-form-cancel"))),
-                        t!("Cancelar"),
-                        false,
-                    )
-                    .on_click(cx.listener(|page, _event, _window, cx| {
-                        page.pick(Pick::OpenWith(Action::CancelForm), cx)
-                    })),
-                ),
-        )
-        .wide(),
-    );
-    rows
-}
-
-/// The chips that pick the form's run mode.
-fn run_mode_chips(
-    page: &SettingsPage,
-    chosen: OpenWithRunMode,
-    cx: &mut Context<SettingsPage>,
-) -> Div {
-    let options: Vec<(&'static str, bool, Pick)> = [
-        (t!("Normal"), OpenWithRunMode::Normal),
-        (t!("Oculto"), OpenWithRunMode::Hidden),
-        (t!("Minimizado"), OpenWithRunMode::Minimized),
-    ]
-    .iter()
-    .map(|(label, value)| {
-        (
-            *label,
-            chosen == *value,
-            Pick::OpenWith(Action::SetRunMode(*value)),
-        )
-    })
-    .collect();
-    page.chips("open-with-run-mode", &options, false, cx)
-}
-
-/// The `%P %N %S %E` buttons under the arguments field.
-fn placeholder_chips(cx: &mut Context<SettingsPage>) -> Div {
-    let mut chips = div().flex().items_center().gap_1();
-    for placeholder in ["%P", "%N", "%S", "%E"] {
-        chips = chips.child(
-            button(
-                ElementId::Name(SharedString::from(format!(
-                    "{ID}-placeholder-{placeholder}"
-                ))),
-                placeholder,
-                false,
-            )
-            .on_click(cx.listener(move |page, _event, _window, cx| {
-                page.pick(Pick::OpenWith(Action::InsertPlaceholder(placeholder)), cx)
-            })),
+            path_field(&self.cwd, Field::Cwd, cx),
+        ));
+        column = column.child(self.row(
+            t!("Modo de execução"),
+            Some(t!("Como a janela do programa aparece.").into()),
+            self.run_mode_chips(cx),
+        ));
+        column = column.child(self.row(
+            t!("Ativada"),
+            Some(t!("Desativada fica no arquivo, mas não decide nada.").into()),
+            switch(
+                ElementId::Name(SharedString::from(format!("{ID}-form-enabled"))),
+                self.enabled,
+                |this| this.enabled = !this.enabled,
+                cx,
+            ),
+        ));
+        column = column.child(self.row(
+            t!("Executar como administrador"),
+            Some(t!("Pede elevação (UAC) ao abrir o arquivo.").into()),
+            switch(
+                ElementId::Name(SharedString::from(format!("{ID}-form-admin"))),
+                self.elevated,
+                |this| this.elevated = !this.elevated,
+                cx,
+            ),
+        ));
+        column = column.child(self.row(t!("Observação (opcional)"), None, text_field(&self.note)));
+        column = column.child(
+            self.row(
+                t!("Arquivo"),
+                Some(t!("Use um arquivo real para ver a prévia e testar a abertura.").into()),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(text_field(&self.sample))
+                    .child(browse_button(Field::Sample, cx)),
+            ),
         );
+        let preview = self.preview(cx);
+        column = column.child(
+            self.row(
+                t!("Prévia"),
+                None,
+                match preview {
+                    Some(text) => div()
+                        .text_xs()
+                        .text_color(rgb(theme::fg_secondary()))
+                        .child(text)
+                        .into_any_element(),
+                    None => status_line(t!("Escolha o programa e um arquivo de exemplo."), false)
+                        .into_any_element(),
+                },
+            ),
+        );
+        column = column.child(
+            div().flex().gap_2().child(
+                button(
+                    ElementId::Name(SharedString::from(format!("{ID}-form-test"))),
+                    t!("Testar abertura"),
+                    false,
+                )
+                .on_click(cx.listener(|this, _event, window, cx| this.test_open(window, cx))),
+            ),
+        );
+        if let Some(error) = self.error.clone() {
+            column = column.child(status_line(error, true));
+        }
+        column
     }
-    chips
 }
 
-/// The command line the form would run, or why it cannot be shown yet.
-fn preview_line(form: &Form, cx: &mut Context<SettingsPage>) -> AnyElement {
-    let draft = draft_of(form, cx);
-    let sample = form.sample.read(cx).value().to_string();
-    if draft.program.trim().is_empty() || sample.trim().is_empty() {
-        return status_line(t!("Escolha o programa e um arquivo de exemplo."), false)
-            .into_any_element();
-    }
-    let rule = loose_rule(&draft);
-    let text = crate::explorer::open_with::preview(&rule, sample.trim());
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .text_xs()
-                .text_color(rgb(theme::fg_secondary()))
-                .child(text),
-        )
-        .into_any_element()
-}
-
-/// One text field of the form.
-fn text_field(input: &Entity<InputState>, enabled: bool) -> AnyElement {
-    div()
-        .flex_1()
-        .min_w(px(0.0))
-        .when(!enabled, |this| this.opacity(0.45))
-        .child(Input::new(input).small().w_full())
-        .into_any_element()
-}
-
-/// A text field with the "browse" button beside it.
-fn field_with_browse(
-    input: &Entity<InputState>,
-    enabled: bool,
-    field: Field,
+/// Opens the rule dialog for `pending`, once a window is available.
+fn open_rule_dialog(
+    page: &mut SettingsPage,
+    pending: PendingDialog,
+    window: &mut Window,
     cx: &mut Context<SettingsPage>,
-) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(text_field(input, enabled))
-        .child(
-            button(
-                ElementId::Name(SharedString::from(format!("{ID}-browse-{field:?}"))),
-                t!("Procurar…"),
-                false,
+) {
+    let (editing, rule) = match &pending {
+        PendingDialog::New => (None, None),
+        PendingDialog::Edit(id) => (
+            Some(id.clone()),
+            page.config
+                .explorer
+                .open_with
+                .rule
+                .iter()
+                .find(|rule| rule.id == *id)
+                .cloned(),
+        ),
+    };
+    if matches!(pending, PendingDialog::Edit(_)) && rule.is_none() {
+        // The rule went away between the click and the render (a config reload
+        // deleted it): nothing to edit.
+        return;
+    }
+    let view = RuleDialog::build(
+        cx.entity().downgrade(),
+        editing.clone(),
+        rule.as_ref(),
+        window,
+        cx,
+    );
+    let title = if editing.is_some() {
+        t!("Editar regra")
+    } else {
+        t!("Nova regra")
+    };
+    window.open_dialog(cx, move |dialog, _window, _cx| {
+        let view = view.clone();
+        let ok = view.clone();
+        dialog
+            .title(title)
+            .confirm()
+            .button_props(
+                DialogButtonProps::default()
+                    .ok_text(t!("Salvar"))
+                    .cancel_text(t!("Cancelar")),
             )
-            .on_click(cx.listener(move |page, _event, _window, cx| {
-                page.pick(Pick::OpenWith(Action::Browse(field)), cx)
-            })),
-        )
-        .into_any_element()
+            .child(view)
+            .on_ok(move |_, _window, cx| ok.update(cx, |view, cx| view.save(cx)))
+    });
 }
 
-/// A small line of text under a control, red when it is a reason something
-/// cannot be done. Mirrors `advanced`'s helper of the same shape.
-fn status_line(text: impl Into<SharedString>, error: bool) -> Div {
-    div()
-        .text_xs()
-        .text_color(rgb(if error {
-            theme::danger()
-        } else {
-            theme::fg_secondary()
-        }))
-        .child(text.into())
-}
-
-/// Makes the section's fields when a `Window` is available: the filter, the
-/// form a click asked for, and any text a picker is handing to a field.
+/// Makes the section's filter and opens a dialog a click asked for.
 pub(crate) fn ensure_inputs(
     page: &mut SettingsPage,
     window: &mut Window,
@@ -803,73 +948,48 @@ pub(crate) fn ensure_inputs(
         ));
         page.open_with.filter = Some(filter);
     }
-    if let Some(pending) = page.open_with.pending_form.take() {
-        // A new form brings new fields, so the old subscriptions go with the
-        // old ones; `subscribe_form` below makes the new set.
-        page.open_with.form_subscriptions.clear();
-        page.open_with.form = Some(match pending.editing {
-            Some(id) => {
-                let rule = page
-                    .config
-                    .explorer
-                    .open_with
-                    .rule
-                    .iter()
-                    .find(|rule| rule.id == id);
-                match rule {
-                    Some(rule) => form_of(rule, window, cx),
-                    // The rule went away between the click and the render (a
-                    // config reload deleted it): nothing to edit.
-                    None => {
-                        cx.notify();
-                        return;
-                    }
-                }
-            }
-            None => blank_form(window, cx),
-        });
-    }
-    if let Some((field, text)) = page.open_with.pending_input.take()
-        && let Some(input) = page
-            .open_with
-            .form
-            .as_ref()
-            .map(|form| form.input(field).clone())
-    {
-        input.update(cx, |state, cx| {
-            state.set_value(SharedString::from(text), window, cx);
-        });
-    }
-    subscribe_form(page, cx);
-}
-
-/// Subscribes the form's fields once, so typing in them redraws the preview.
-fn subscribe_form(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
-    if !page.open_with.form_subscriptions.is_empty() {
-        return;
-    }
-    let Some(form) = page.open_with.form.as_ref() else {
-        return;
-    };
-    let fields = [
-        form.program.clone(),
-        form.args.clone(),
-        form.cwd.clone(),
-        form.sample.clone(),
-    ];
-    page.open_with.form_subscriptions = fields
-        .into_iter()
-        .map(|input| {
-            cx.subscribe(&input, |_page, _input, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    cx.notify();
-                }
+    if let Some(pending) = page.open_with.pending_dialog.take() {
+        // Opening a dialog writes to the window's dialog layer, which must not
+        // happen while the page is being rendered: the next task does it.
+        cx.spawn_in(window, async move |this, cx| {
+            this.update_in(cx, |page, window, cx| {
+                open_rule_dialog(page, pending, window, cx)
             })
+            .log_err();
         })
-        .collect();
+        .detach();
+    }
 }
 
-/// One text field, made with its placeholder and value already in it.
+/// Validates a draft and writes it into the list and the file.
+///
+/// The dialog's save button is the only caller; `Err` is the message it shows.
+fn save_draft(
+    page: &mut SettingsPage,
+    draft: RuleDraft,
+    cx: &mut Context<SettingsPage>,
+) -> Result<(), String> {
+    let rules = page.config.explorer.open_with.rule.clone();
+    let rule = rule_from(draft, &rules).map_err(|problem| problem.text())?;
+    // §9.8: a program that does not resolve is the last thing the form checks,
+    // so a rule cannot be saved pointing nowhere.
+    if let Err(expanded) = crate::explorer::open_with::program_path(&rule.program) {
+        return Err(RuleProblem::ProgramMissing(expanded.to_string_lossy().into_owned()).text());
+    }
+    let mut open_with = page.config.explorer.open_with.clone();
+    match open_with
+        .rule
+        .iter_mut()
+        .find(|existing| existing.id == rule.id)
+    {
+        Some(existing) => *existing = rule,
+        None => open_with.rule.push(rule),
+    }
+    persist(page, open_with, cx);
+    Ok(())
+}
+
+/// One text field of the dialog, made with its placeholder and value in it.
 fn field(
     window: &mut Window,
     cx: &mut Context<SettingsPage>,
@@ -884,81 +1004,174 @@ fn field(
     input
 }
 
-/// A blank form: a new rule that covers nothing yet.
-fn blank_form(window: &mut Window, cx: &mut Context<SettingsPage>) -> Form {
-    Form {
-        editing: None,
-        extensions: field(window, cx, "psd, psb", ""),
-        program: field(window, cx, "%LumaFiles%\\tools\\programa.exe", ""),
-        args: field(window, cx, "%S", ""),
-        cwd: field(window, cx, t!("Opcional"), ""),
-        note: field(window, cx, t!("Opcional"), ""),
-        sample: field(window, cx, "", ""),
-        enabled: true,
-        elevated: false,
-        run_mode: OpenWithRunMode::Normal,
-        error: None,
-    }
+/// One text field of the dialog.
+fn text_field(input: &Entity<InputState>) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w(px(0.0))
+        .child(Input::new(input).small().w_full())
+        .into_any_element()
 }
 
-/// The form of an existing rule, its fields filled in.
-fn form_of(rule: &AssociationRule, window: &mut Window, cx: &mut Context<SettingsPage>) -> Form {
-    Form {
-        editing: Some(rule.id.clone()),
-        extensions: field(window, cx, "psd, psb", &rule.extensions.join(", ")),
-        program: field(window, cx, "", &rule.program),
-        args: field(window, cx, "%S", rule.args.as_deref().unwrap_or("")),
-        cwd: field(
-            window,
-            cx,
-            t!("Opcional"),
-            rule.cwd.as_deref().unwrap_or(""),
-        ),
-        note: field(
-            window,
-            cx,
-            t!("Opcional"),
-            rule.note.as_deref().unwrap_or(""),
-        ),
-        sample: field(window, cx, "", ""),
-        enabled: rule.enabled,
-        elevated: rule.elevated,
-        run_mode: rule.run_mode,
-        error: None,
-    }
+/// A text field with its "browse" button.
+fn path_field(
+    input: &Entity<InputState>,
+    target: Field,
+    cx: &mut Context<RuleDialog>,
+) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(text_field(input))
+        .child(browse_button(target, cx))
+        .into_any_element()
 }
 
-/// The form's fields as a draft, without validating anything.
-fn draft_of(form: &Form, cx: &Context<SettingsPage>) -> RuleDraft {
-    RuleDraft {
-        editing: form.editing.clone(),
-        extensions: form.extensions.read(cx).value().to_string(),
-        program: form.program.read(cx).value().to_string(),
-        args: form.args.read(cx).value().to_string(),
-        cwd: form.cwd.read(cx).value().to_string(),
-        note: form.note.read(cx).value().to_string(),
-        enabled: form.enabled,
-        elevated: form.elevated,
-        run_mode: form.run_mode,
-    }
+/// The "browse" button beside a path field.
+fn browse_button(target: Field, cx: &mut Context<RuleDialog>) -> Stateful<Div> {
+    button(
+        ElementId::Name(SharedString::from(format!("{ID}-browse-{target:?}"))),
+        t!("Procurar…"),
+        false,
+    )
+    .on_click(cx.listener(move |this, _event, window, cx| this.browse(target, window, cx)))
 }
 
-/// The draft as a rule, without the checks [`rule_from`] makes: what the
-/// preview and "test open" run, so a half-filled form can still show its
-/// command line.
-fn loose_rule(draft: &RuleDraft) -> AssociationRule {
-    AssociationRule {
-        id: draft.editing.clone().unwrap_or_default(),
-        extensions: parse_extensions(&draft.extensions),
-        enabled: draft.enabled,
-        program: draft.program.trim().to_string(),
-        args: non_empty(&draft.args),
-        cwd: non_empty(&draft.cwd),
-        run_mode: draft.run_mode,
-        elevated: draft.elevated,
-        note: non_empty(&draft.note),
+/// The `%P %N %S %E` buttons under the arguments field.
+fn placeholder_chips(cx: &mut Context<RuleDialog>) -> Div {
+    let mut chips = div().flex().items_center().gap_1();
+    for placeholder in ["%P", "%N", "%S", "%E"] {
+        chips = chips.child(
+            button(
+                ElementId::Name(SharedString::from(format!(
+                    "{ID}-placeholder-{placeholder}"
+                ))),
+                placeholder,
+                false,
+            )
+            .on_click(cx.listener(move |this, _event, window, cx| {
+                this.insert_placeholder(placeholder, window, cx)
+            })),
+        );
     }
+    chips
 }
+
+/// An on/off switch of the dialog. Mirrors `SettingsPage::switch_pick`'s look;
+/// it lives here because the dialog has its own context.
+fn switch(
+    id: impl Into<ElementId>,
+    on: bool,
+    flip: impl Fn(&mut RuleDialog) + 'static,
+    cx: &mut Context<RuleDialog>,
+) -> Stateful<Div> {
+    const WIDTH: f32 = 38.0;
+    const HEIGHT: f32 = 22.0;
+    const KNOB: f32 = 16.0;
+    let inset = (HEIGHT - KNOB) / 2.0;
+    div()
+        .id(id)
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .gap_2()
+        .cursor_pointer()
+        .on_click(cx.listener(move |this, _event, _window, cx| {
+            flip(this);
+            cx.notify();
+        }))
+        .child(
+            div()
+                .text_xs()
+                .text_color(rgb(if on {
+                    theme::fg()
+                } else {
+                    theme::fg_secondary()
+                }))
+                .child(if on { t!("Ligado") } else { t!("Desligado") }),
+        )
+        .child(
+            div()
+                .relative()
+                .w(px(WIDTH))
+                .h(px(HEIGHT))
+                .rounded_full()
+                .border_1()
+                .map(|track| {
+                    if on {
+                        track
+                            .bg(rgb(theme::accent()))
+                            .border_color(rgb(theme::accent()))
+                    } else {
+                        track
+                            .bg(rgb(theme::bg()))
+                            .border_color(rgb(theme::border_hover()))
+                    }
+                })
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(inset - 1.0))
+                        .left(px(if on {
+                            WIDTH - KNOB - inset - 1.0
+                        } else {
+                            inset - 1.0
+                        }))
+                        .size(px(KNOB))
+                        .rounded_full()
+                        .bg(rgb(if on {
+                            theme::accent_fg()
+                        } else {
+                            theme::fg_secondary()
+                        })),
+                ),
+        )
+}
+
+/// A labelled row of the dialog.
+fn dialog_row(
+    label: impl Into<SharedString>,
+    hint: Option<SharedString>,
+    control: impl IntoElement,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            div()
+                .text_xs()
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::fg()))
+                .child(label.into()),
+        )
+        .when_some(hint, |this, hint| {
+            this.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(theme::fg_secondary()))
+                    .child(hint),
+            )
+        })
+        .child(control)
+}
+
+/// A small line of text under a field, red when it is a reason something cannot
+/// be done.
+fn status_line(text: impl Into<SharedString>, error: bool) -> Div {
+    div()
+        .text_xs()
+        .text_color(rgb(if error {
+            theme::danger()
+        } else {
+            theme::fg_secondary()
+        }))
+        .child(text.into())
+}
+
+// ---------------------------------------------------------------------------
+// Validation and the rules text
 
 /// `text` trimmed, or `None` when it is empty (so the file keeps its defaults).
 fn non_empty(text: &str) -> Option<String> {
@@ -1037,6 +1250,23 @@ pub(crate) fn rule_from(
     Ok(rule)
 }
 
+/// The draft as a rule, without the checks [`rule_from`] makes: what the
+/// preview and "test open" run, so a half-filled form can still show its
+/// command line.
+fn loose_rule(draft: &RuleDraft) -> AssociationRule {
+    AssociationRule {
+        id: draft.editing.clone().unwrap_or_default(),
+        extensions: parse_extensions(&draft.extensions),
+        enabled: draft.enabled,
+        program: draft.program.trim().to_string(),
+        args: non_empty(&draft.args),
+        cwd: non_empty(&draft.cwd),
+        run_mode: draft.run_mode,
+        elevated: draft.elevated,
+        note: non_empty(&draft.note),
+    }
+}
+
 /// How a message names a rule: its id, else its program, else its extensions.
 fn rule_label(rule: &AssociationRule) -> String {
     if !rule.id.trim().is_empty() {
@@ -1064,8 +1294,8 @@ fn unique_id<'a>(candidate: &str, taken: impl Iterator<Item = &'a str>) -> Strin
     }
 }
 
-/// Whether a rule matches the list's filter: an extension or the program
-/// contains it, case-insensitively.
+/// Whether a rule matches the list's filter: an extension, the program or the
+/// note contains it, case-insensitively.
 #[must_use]
 pub(crate) fn matches_filter(rule: &AssociationRule, filter: &str) -> bool {
     if filter.is_empty() {
@@ -1186,6 +1416,38 @@ fn read_import(path: &Path) -> Result<(Vec<AssociationRule>, String), String> {
     Ok((rules, path.display().to_string()))
 }
 
+/// Writes `open_with` into `config.toml` (§3.1) and shows it at once.
+///
+/// The write only replaces the `[explorer.open_with]` region, so the rest of
+/// the file keeps its comments; the watcher then applies the new rules to the
+/// open windows the same way a hand edit would.
+fn persist(page: &mut SettingsPage, open_with: OpenWith, cx: &mut Context<SettingsPage>) {
+    page.config.explorer.open_with = open_with.clone();
+    page.open_with.confirm_delete = None;
+    let path = config::paths::config_file();
+    let write = cx.background_spawn(async move { config::open_with::write_to(&path, &open_with) });
+    cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+        if let Err(error) = write.await {
+            this.update(cx, |page, cx| {
+                page.status = Some((
+                    tf!(
+                        "Não foi possível salvar a configuração: {error}",
+                        error = error
+                    ),
+                    true,
+                ));
+                cx.notify();
+            })
+            .log_err();
+        }
+    })
+    .detach();
+    cx.notify();
+}
+
+// ---------------------------------------------------------------------------
+// The other actions of the section
+
 /// The dispatcher for every [`Action`] of this section.
 pub(super) fn apply(page: &mut SettingsPage, action: Action, cx: &mut Context<SettingsPage>) {
     match action {
@@ -1195,11 +1457,11 @@ pub(super) fn apply(page: &mut SettingsPage, action: Action, cx: &mut Context<Se
             persist(page, open_with, cx);
         }
         Action::NewRule => {
-            page.open_with.pending_form = Some(PendingForm { editing: None });
+            page.open_with.pending_dialog = Some(PendingDialog::New);
             cx.notify();
         }
         Action::EditRule(id) => {
-            page.open_with.pending_form = Some(PendingForm { editing: Some(id) });
+            page.open_with.pending_dialog = Some(PendingDialog::Edit(id));
             cx.notify();
         }
         Action::DuplicateRule(id) => {
@@ -1237,123 +1499,8 @@ pub(super) fn apply(page: &mut SettingsPage, action: Action, cx: &mut Context<Se
             cx.notify();
         }
         Action::ResolveImport(replace) => resolve_import(page, replace, cx),
-        Action::SaveForm => save_form(page, cx),
-        Action::CancelForm => {
-            page.open_with.form = None;
-            page.open_with.pending_form = None;
-            page.open_with.pending_input = None;
-            page.open_with.form_subscriptions.clear();
-            cx.notify();
-        }
-        Action::SetRunMode(mode) => {
-            if let Some(form) = page.open_with.form.as_mut() {
-                form.run_mode = mode;
-            }
-            cx.notify();
-        }
-        Action::ToggleFormFlag(flag) => {
-            if let Some(form) = page.open_with.form.as_mut() {
-                match flag {
-                    FormFlag::Enabled => form.enabled = !form.enabled,
-                    FormFlag::Elevated => form.elevated = !form.elevated,
-                }
-            }
-            cx.notify();
-        }
-        Action::Browse(field) => start_browse(field, cx),
-        Action::InsertPlaceholder(placeholder) => {
-            let Some(form) = page.open_with.form.as_ref() else {
-                return;
-            };
-            let current = form.args.read(cx).value().to_string();
-            let separator = if current.is_empty() || current.ends_with(' ') {
-                ""
-            } else {
-                " "
-            };
-            page.open_with.pending_input = Some((
-                InputField::Args,
-                format!("{current}{separator}{placeholder}"),
-            ));
-            cx.notify();
-        }
-        Action::TestOpen => test_open(page, cx),
         Action::Import => start_import(cx),
         Action::Export => start_export(page, cx),
-    }
-}
-
-/// Writes `open_with` into `config.toml` (§3.1) and shows it at once.
-///
-/// The write only replaces the `[explorer.open_with]` region, so the rest of
-/// the file keeps its comments; the watcher then applies the new rules to the
-/// open windows the same way a hand edit would.
-fn persist(page: &mut SettingsPage, open_with: OpenWith, cx: &mut Context<SettingsPage>) {
-    page.config.explorer.open_with = open_with.clone();
-    page.open_with.confirm_delete = None;
-    let path = config::paths::config_file();
-    let write = cx.background_spawn(async move { config::open_with::write_to(&path, &open_with) });
-    cx.spawn(async move |this: gpui::WeakEntity<SettingsPage>, cx| {
-        if let Err(error) = write.await {
-            this.update(cx, |page, cx| {
-                page.status = Some((
-                    tf!(
-                        "Não foi possível salvar a configuração: {error}",
-                        error = error
-                    ),
-                    true,
-                ));
-                cx.notify();
-            })
-            .log_err();
-        }
-    })
-    .detach();
-    cx.notify();
-}
-
-/// Validates the form and writes the rule into the list.
-fn save_form(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
-    let Some(form) = page.open_with.form.as_ref() else {
-        return;
-    };
-    let draft = draft_of(form, cx);
-    let rules = page.config.explorer.open_with.rule.clone();
-    match rule_from(draft, &rules) {
-        Ok(rule) => {
-            // §9.8: a program that does not resolve is the last thing the form
-            // checks, so a rule cannot be saved pointing nowhere.
-            if let Err(expanded) = crate::explorer::open_with::program_path(&rule.program) {
-                if let Some(form) = page.open_with.form.as_mut() {
-                    form.error = Some(
-                        RuleProblem::ProgramMissing(expanded.to_string_lossy().into_owned())
-                            .text()
-                            .into(),
-                    );
-                }
-                cx.notify();
-                return;
-            }
-            let mut open_with = page.config.explorer.open_with.clone();
-            match open_with
-                .rule
-                .iter_mut()
-                .find(|existing| existing.id == rule.id)
-            {
-                Some(existing) => *existing = rule,
-                None => open_with.rule.push(rule),
-            }
-            page.open_with.form = None;
-            page.open_with.pending_input = None;
-            page.open_with.form_subscriptions.clear();
-            persist(page, open_with, cx);
-        }
-        Err(problem) => {
-            if let Some(form) = page.open_with.form.as_mut() {
-                form.error = Some(problem.text().into());
-            }
-            cx.notify();
-        }
     }
 }
 
@@ -1365,7 +1512,7 @@ fn start_import(cx: &mut Context<SettingsPage>) {
         multiple: false,
         prompt: Some(SharedString::from(t!("Importar"))),
     });
-    cx.spawn(async move |this: gpui::WeakEntity<SettingsPage>, cx| {
+    cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
         let Ok(Ok(Some(paths))) = receiver.await else {
             return;
         };
@@ -1435,7 +1582,7 @@ fn start_export(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
         .map(Path::to_path_buf)
         .unwrap_or_default();
     let receiver = cx.prompt_for_new_path(&directory, Some("open-with.toml"));
-    cx.spawn(async move |this: gpui::WeakEntity<SettingsPage>, cx| {
+    cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
         let Ok(Ok(Some(path))) = receiver.await else {
             return;
         };
@@ -1458,104 +1605,6 @@ fn start_export(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
         .log_err();
     })
     .detach();
-}
-
-/// Opens a picker for one of the form's paths and hands the choice to the
-/// field on the next render.
-fn start_browse(target: Field, cx: &mut Context<SettingsPage>) {
-    let directories = target == Field::Cwd;
-    let receiver = cx.prompt_for_paths(PathPromptOptions {
-        files: !directories,
-        directories,
-        multiple: false,
-        prompt: Some(SharedString::from(t!("Procurar…"))),
-    });
-    cx.spawn(async move |this: gpui::WeakEntity<SettingsPage>, cx| {
-        let Ok(Ok(Some(paths))) = receiver.await else {
-            return;
-        };
-        let Some(path) = paths.into_iter().next() else {
-            return;
-        };
-        this.update(cx, |page, cx| {
-            let field = match target {
-                Field::Program => InputField::Program,
-                Field::Cwd => InputField::Cwd,
-                Field::Sample => InputField::Sample,
-            };
-            page.open_with.pending_input = Some((field, path.display().to_string()));
-            cx.notify();
-        })
-        .log_err();
-    })
-    .detach();
-}
-
-/// Runs the form's rule once against a real file, before it is saved (§9.6).
-///
-/// A mixed form still runs: this is the check that the configuration works,
-/// not a second validation pass.
-fn test_open(page: &mut SettingsPage, cx: &mut Context<SettingsPage>) {
-    let Some(form) = page.open_with.form.as_ref() else {
-        return;
-    };
-    let draft = draft_of(form, cx);
-    let rule = loose_rule(&draft);
-    let sample = form.sample.read(cx).value().to_string();
-    let sample = sample.trim().to_string();
-    if draft.program.trim().is_empty() {
-        if let Some(form) = page.open_with.form.as_mut() {
-            form.error = Some(RuleProblem::NoProgram.text().into());
-        }
-        cx.notify();
-        return;
-    }
-    if sample.is_empty() {
-        // No example file yet: ask for one, then run it against the rule as
-        // it stands at that moment.
-        let receiver = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(SharedString::from(t!("Abrir"))),
-        });
-        let rule_for_run = rule.clone();
-        cx.spawn(async move |this: gpui::WeakEntity<SettingsPage>, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
-                return;
-            };
-            let sample = path.display().to_string();
-            let outcome = crate::explorer::open_with::start_internal(&rule_for_run, &sample);
-            this.update(cx, |page, cx| {
-                page.open_with.pending_input = Some((InputField::Sample, sample.clone()));
-                report_test_open(page, outcome, &sample);
-                cx.notify();
-            })
-            .log_err();
-        })
-        .detach();
-        return;
-    }
-    let outcome = crate::explorer::open_with::start_internal(&rule, &sample);
-    report_test_open(page, outcome, &sample);
-    cx.notify();
-}
-
-/// Shows what the "test open" did.
-fn report_test_open(page: &mut SettingsPage, outcome: Result<(), String>, sample: &str) {
-    if let Err(error) = outcome {
-        page.status = Some((
-            tf!(
-                "Não foi possível abrir {path}: {error}",
-                path = sample,
-                error = error
-            ),
-            true,
-        ));
-    }
 }
 
 #[cfg(test)]
@@ -1726,7 +1775,7 @@ mod tests {
     #[test]
     fn a_rule_written_with_an_extension_that_needs_no_dot_is_read_back() {
         // The exported section is what an import reads: the round trip has to
-        // keep the rule as the form showed it.
+        // keep the rule as the dialog showed it.
         let open_with = OpenWith {
             force_external_modifier: ForceExternalModifier::Alt,
             rule: vec![AssociationRule {
@@ -1767,7 +1816,7 @@ mod tests {
                 Some("C:\\tools\\photo.exe".to_string()),
                 "the row names the program under the extensions"
             );
-            // No form until one is asked for.
+            // The form lives in a dialog now, not in the section.
             assert!(
                 !groups
                     .iter()
@@ -1776,86 +1825,115 @@ mod tests {
         });
     }
 
-    /// A bare view for the window the settings page is built in; the page
-    /// itself is not drawn, so the test does not need the component theme.
-    struct Preview(Entity<SettingsPage>);
+    /// A bare view for the window the settings page is built in; neither the
+    /// page nor the dialog is drawn, so the test does not need the component
+    /// theme.
+    struct Preview<T>(T);
 
-    impl Render for Preview {
+    impl<T: 'static> Render for Preview<T> {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
             div().size_full()
         }
     }
 
     #[gpui::test]
-    fn asking_for_a_new_rule_builds_its_form_on_the_next_render(cx: &mut TestAppContext) {
-        let (view, cx) = cx.add_window_view(|window, cx| {
+    fn the_new_rule_button_opens_the_dialog(cx: &mut TestAppContext) {
+        use gpui_component::WindowExt as _;
+
+        /// The window's root, with the dialog layer the real window mounts.
+        struct Host(Entity<SettingsPage>);
+
+        impl Render for Host {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .child(self.0.clone())
+                    .children(gpui_component::Root::render_dialog_layer(window, cx))
+            }
+        }
+
+        cx.update(gpui_component::init);
+        let window = cx.add_window(|window, cx| {
             let page = cx.new(SettingsPage::new);
             page.update(cx, |page, cx| {
                 apply(page, Action::NewRule, cx);
-                assert!(
-                    page.open_with.form.is_none(),
-                    "a click has no window to build the fields with"
-                );
-                // What `render` does on the next frame.
                 ensure_inputs(page, window, cx);
             });
-            Preview(page)
+            let host = cx.new(|_cx| Host(page));
+            gpui_component::Root::new(host, window, cx)
         });
-        let page = view.read_with(cx, |view, _| view.0.clone());
+        // The dialog is opened on the next task, so the settings page is not
+        // written to while it is being rendered.
+        cx.run_until_parked();
+        window
+            .update(cx, |_root, window, cx| {
+                // `has_active_dialog` reads Root, which is being updated right
+                // now, so the check waits for the next effect.
+                window.defer(cx, |window, cx| {
+                    assert!(
+                        window.has_active_dialog(cx),
+                        "the new rule button opens the form as a dialog"
+                    );
+                });
+            })
+            .unwrap();
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn an_empty_form_is_refused_by_the_dialog(cx: &mut TestAppContext) {
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let page = cx.new(SettingsPage::new);
+            let dialog = page.update(cx, |_page, cx| {
+                RuleDialog::build(cx.entity().downgrade(), None, None, window, cx)
+            });
+            // The page has to outlive the dialog: saving goes through it.
+            Preview((page, dialog))
+        });
+        let (page, dialog) = view.read_with(cx, |view, _| view.0.clone());
+        let saved = dialog.update(cx, |dialog, cx| dialog.save(cx));
+        assert!(!saved, "an empty form keeps the dialog open");
+        dialog.read_with(cx, |dialog, _| {
+            assert_eq!(
+                dialog.error.as_ref().map(ToString::to_string),
+                Some(t!("Informe pelo menos uma extensão.").to_string()),
+                "the dialog says what is missing"
+            );
+        });
         page.read_with(cx, |page, _| {
-            let form = page.open_with.form.as_ref().expect("the form is built");
-            assert!(form.editing.is_none(), "a new rule, not an edit");
-            assert_eq!(form.run_mode, OpenWithRunMode::Normal);
-            assert!(form.enabled);
+            assert!(
+                page.config.explorer.open_with.rule.is_empty(),
+                "nothing was written"
+            );
         });
     }
 
     #[gpui::test]
-    fn the_section_draws_with_a_rule_and_an_open_form(cx: &mut TestAppContext) {
+    fn the_dialog_draws_with_a_rule(cx: &mut TestAppContext) {
         // The component library's globals (theme, inputs, dialogs) are what the
         // real window set up at start-up; the drawing test needs them too.
         cx.update(gpui_component::init);
         let (view, cx) = cx.add_window_view(|window, cx| {
             let page = cx.new(SettingsPage::new);
-            page.update(cx, |page, cx| {
-                page.config.explorer.open_with.rule =
-                    vec![rule("photos", &["psd", "psb"], "C:\\tools\\photo.exe")];
-                page.show_section(SettingsSection::OpenWith, cx);
-                apply(page, Action::NewRule, cx);
-                ensure_inputs(page, window, cx);
+            let dialog = page.update(cx, |page, cx| {
+                let rule = rule("photos", &["psd", "psb"], "C:\\tools\\photo.exe");
+                page.config.explorer.open_with.rule = vec![rule.clone()];
+                RuleDialog::build(
+                    cx.entity().downgrade(),
+                    Some(rule.id.clone()),
+                    Some(&rule),
+                    window,
+                    cx,
+                )
             });
-            Preview(page)
+            Preview(dialog)
         });
-        let page = view.read_with(cx, |view, _| view.0.clone());
-        // The rows, the chips and the form's text fields are all built from
-        // state the page owns; drawing them must not panic.
+        let dialog = view.read_with(cx, |view, _| view.0.clone());
+        // The fields, the switches, the chips and the preview are all built
+        // from state the dialog owns; drawing them must not panic.
         cx.draw(
             gpui::point(px(0.0), px(0.0)),
-            gpui::size(px(1200.0), px(900.0)),
-            |_window, _cx| page.clone().into_any_element(),
+            gpui::size(px(700.0), px(900.0)),
+            |_window, _cx| dialog.clone().into_any_element(),
         );
-    }
-
-    #[gpui::test]
-    fn saving_an_empty_form_reports_and_keeps_it_open(cx: &mut TestAppContext) {
-        // The window builds the form; saving it is the click that follows.
-        let (view, cx) = cx.add_window_view(|window, cx| {
-            let page = cx.new(SettingsPage::new);
-            page.update(cx, |page, cx| {
-                apply(page, Action::NewRule, cx);
-                ensure_inputs(page, window, cx);
-                apply(page, Action::SaveForm, cx);
-            });
-            Preview(page)
-        });
-        let page = view.read_with(cx, |view, _| view.0.clone());
-        page.read_with(cx, |page, _| {
-            let form = page.open_with.form.as_ref().expect("the form stays open");
-            assert_eq!(
-                form.error.as_ref().map(ToString::to_string),
-                Some(t!("Informe pelo menos uma extensão.").to_string()),
-                "the form says what is missing"
-            );
-        });
     }
 }
