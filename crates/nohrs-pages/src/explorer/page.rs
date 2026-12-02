@@ -18,7 +18,7 @@ use gpui_component::resizable::ResizableState;
 use gpui_component::scroll::ScrollableElement;
 use nohrs_core::config::{
     Archive, Compact, ContextMenu as ContextMenuConfig, DockSide, Explorer as ExplorerConfig,
-    Layout, Organize, SpaceMap, SplitDirection, Ui,
+    Layout, OpenWith, Organize, SpaceMap, SplitDirection, Ui,
 };
 use nohrs_core::telemetry::LogErr;
 use nohrs_services::fs::trash::Ledger as TrashLedger;
@@ -328,6 +328,9 @@ pub struct ExplorerPage {
     context_menu: ContextMenuConfig,
     // The `[organize]` rules, replayed onto tabs like the menus.
     organize: Organize,
+    // The `[explorer.open_with]` rules, replayed onto tabs like the menus: a
+    // tab opened later must open its files the same way.
+    open_with: OpenWith,
     // Host KV store for session persistence (§4). `None` disables save/restore
     // (e.g. when the store failed to open, or in tests).
     store: Option<Arc<dyn KvStore>>,
@@ -422,6 +425,7 @@ impl ExplorerPage {
             copy_speed_limit_kib: 0,
             context_menu: ContextMenuConfig::default(),
             organize: Organize::default(),
+            open_with: OpenWith::default(),
             store,
             save_task: None,
             focus_handle: cx.focus_handle(),
@@ -567,6 +571,7 @@ impl ExplorerPage {
         let copy_speed_limit_kib = self.copy_speed_limit_kib;
         let context_menu = self.context_menu.clone();
         let organize = self.organize.clone();
+        let open_with = self.open_with.clone();
         tab.update(cx, |pane, cx| {
             pane.apply_config_ui(&ui, cx);
             pane.apply_config_space_map(&space_map, cx);
@@ -574,6 +579,7 @@ impl ExplorerPage {
             pane.copy_speed_limit_kib = copy_speed_limit_kib;
             pane.context_menu_config = context_menu;
             pane.apply_config_organize(&organize, cx);
+            pane.open_with = open_with;
             pane.sidebar_visible = sidebar_visible;
             pane.preview_visible = self.preview_visible;
             if let Some(cwd) = cwd {
@@ -1329,6 +1335,13 @@ impl ExplorerPage {
             tab.update(cx, |pane, _| {
                 pane.copy_speed_limit_kib = copy_speed_limit_kib
             });
+        }
+        // The open-with rules decide what a double click opens; every pane is
+        // told, and panes opened later get them from `configure_tab`.
+        self.open_with = explorer.open_with.clone();
+        for tab in self.group.all_tabs() {
+            let open_with = self.open_with.clone();
+            tab.update(cx, |pane, _| pane.open_with = open_with);
         }
         let enabling = explorer.synced_panes && !self.synced_panes;
         self.synced_panes = explorer.synced_panes;

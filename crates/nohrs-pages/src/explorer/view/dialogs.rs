@@ -152,6 +152,64 @@ impl ExplorerPane {
                 })
         });
     }
+
+    /// The dialog a failed internal handler shows (§7): the rule's program did
+    /// not start, and the file can still be opened with the system default — or
+    /// the user can go fix the rule. The rule itself is left alone: silently
+    /// falling back would hide that the configured program is gone.
+    pub(crate) fn request_open_with_failure(
+        &mut self,
+        path: String,
+        error: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let weak = cx.entity().downgrade();
+        let fallback = weak.clone();
+        let fix = weak.clone();
+        window.open_dialog(cx, move |dialog, _window, _cx| {
+            let fallback = fallback.clone();
+            let fix = fix.clone();
+            let path = path.clone();
+            let error = error.clone();
+            dialog
+                .confirm()
+                .title(t!("Não foi possível abrir com o programa da regra"))
+                .button_props(
+                    DialogButtonProps::default()
+                        .ok_text(t!("Abrir com o programa padrão"))
+                        .cancel_text(t!("Ajustar a regra")),
+                )
+                .child(tf!(
+                    "O programa da regra não abriu o arquivo: {error}",
+                    error = error
+                ))
+                .on_ok(move |_, _window, cx| {
+                    fallback
+                        .update(cx, |pane, _cx| pane.open_with_default_app(&path))
+                        .log_err();
+                    true
+                })
+                .on_cancel(move |_, _window, cx| {
+                    fix.update(cx, |_pane, _cx| open_config_for_editing())
+                        .log_err();
+                    true
+                })
+        });
+    }
+}
+
+/// Opens `config.toml` in whatever edits `.toml` files, for the failure
+/// dialog's "fix the rule" action: the rules live in that file, and the
+/// settings page is only one way to edit them.
+fn open_config_for_editing() {
+    let path = nohrs_core::config::paths::config_file();
+    if let Err(error) = nohrs_core::config::ensure_exists(&path) {
+        tracing::warn!("could not write the default configuration: {error}");
+    }
+    if let Err(error) = super::super::open_with::open_external(&path.to_string_lossy()) {
+        tracing::warn!("could not open {}: {error}", path.display());
+    }
 }
 
 // Builds one of the conflict dialog's resolution buttons.

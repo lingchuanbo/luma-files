@@ -142,6 +142,28 @@
     "ru": "Поиск не удался: {error}",
     "zh": "搜索失败：{error}"
   },
+  "A extensão {extension} deve ser escrita sem ponto nem espaço.": {
+    "de": "Die Endung {extension} muss ohne Punkt und Leerzeichen geschrieben werden.",
+    "en": "The extension {extension} must be written without a dot or spaces.",
+    "es": "La extensión {extension} debe escribirse sin punto ni espacios.",
+    "fr": "L'extension {extension} doit être écrite sans point ni espace.",
+    "it": "L'estensione {extension} va scritta senza punto né spazi.",
+    "ja": "拡張子 {extension} はドットや空白を入れずに書いてください。",
+    "pt": "A extensão {extension} deve ser escrita sem ponto nem espaço.",
+    "ru": "Расширение {extension} нужно писать без точки и пробелов.",
+    "zh": "扩展名 {extension} 不能包含点或空格。"
+  },
+  "A extensão {extension} já é usada pela regra {owner}.": {
+    "de": "Die Endung {extension} wird bereits von der Regel {owner} verwendet.",
+    "en": "The extension {extension} is already used by the rule {owner}.",
+    "es": "La extensión {extension} ya la usa la regla {owner}.",
+    "fr": "L'extension {extension} est déjà utilisée par la règle {owner}.",
+    "it": "L'estensione {extension} è già usata dalla regola {owner}.",
+    "ja": "拡張子 {extension} はすでにルール {owner} が使っています。",
+    "pt": "A extensão {extension} já é usada pela regra {owner}.",
+    "ru": "Расширение {extension} уже используется правилом {owner}.",
+    "zh": "扩展名 {extension} 已被规则 {owner} 使用。"
+  },
   "A faixa mostra a pasta atual e as abas abertas; clicar numa delas navega o diálogo do outro programa até a pasta.": {
     "de": "Der Streifen zeigt den aktuellen Ordner und die offenen Tabs; ein Klick bringt den Dialog des anderen Programms zu diesem Ordner.",
     "en": "The strip shows the current folder and the open tabs; clicking one moves the other program's dialog to that folder.",
@@ -516,6 +538,17 @@
     "ru": "Открыть в Total Commander",
     "zh": "用 Total Commander 打开"
   },
+  "Abrir com o programa padrão": {
+    "de": "Mit dem Standardprogramm öffnen",
+    "en": "Open with the default program",
+    "es": "Abrir con el programa predeterminado",
+    "fr": "Ouvrir avec le programme par défaut",
+    "it": "Apri con il programma predefinito",
+    "ja": "既定のプログラムで開く",
+    "pt": "Abrir com o programa padrão",
+    "ru": "Открыть программой по умолчанию",
+    "zh": "用默认程序打开"
+  },
   "Abrir config.toml": {
     "de": "config.toml öffnen",
     "en": "Open config.toml",
@@ -823,6 +856,17 @@
     "pt": "Ainda não procurou.",
     "ru": "Ещё не проверялось.",
     "zh": "尚未检查。"
+  },
+  "Ajustar a regra": {
+    "de": "Regel anpassen",
+    "en": "Adjust the rule",
+    "es": "Ajustar la regla",
+    "fr": "Ajuster la règle",
+    "it": "Regola la regola",
+    "ja": "ルールを調整",
+    "pt": "Ajustar a regra",
+    "ru": "Исправить правило",
+    "zh": "调整规则"
   },
   "Ajustar coluna ao conteúdo": {
     "de": "Spaltenbreite anpassen",
@@ -1164,6 +1208,17 @@
     "pt": "Arquivos",
     "ru": "Файлы",
     "zh": "文件"
+  },
+  "Arquivos com uma regra ativa abrem no programa dela; segure {key} enquanto dá dois cliques para usar o programa padrão do Windows.": {
+    "de": "Dateien mit einer aktiven Regel öffnen in deren Programm; halte {key} beim Doppelklick gedrückt, um das Windows-Standardprogramm zu verwenden.",
+    "en": "Files with an active rule open in its program; hold {key} while double-clicking to use the Windows default instead.",
+    "es": "Los archivos con una regla activa se abren en su programa; mantén {key} al hacer doble clic para usar el programa predeterminado de Windows.",
+    "fr": "Les fichiers avec une règle active s'ouvrent dans son programme ; maintenez {key} en double-cliquant pour utiliser le programme par défaut de Windows.",
+    "it": "I file con una regola attiva si aprono nel suo programma; tieni premuto {key} mentre fai doppio clic per usare il programma predefinito di Windows.",
+    "ja": "有効なルールのあるファイルはそのプログラムで開きます。ダブルクリック時に {key} を押したままにすると、Windows の既定のプログラムで開きます。",
+    "pt": "Arquivos com uma regra ativa abrem no programa dela; segure {key} enquanto dá dois cliques para usar o programa padrão do Windows.",
+    "ru": "Файлы с активным правилом открываются в его программе; удерживайте {key} при двойном щелчке, чтобы использовать программу Windows по умолчанию.",
+    "zh": "已配置规则的文件类型双击时用规则程序打开；双击时按住 {key} 可改用 Windows 默认程序。"
   },
   "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.": {
     "de": "Dateien in einem Archiv öffnen sich noch nicht: Entpacken Sie den Ordner, um sie zu öffnen.",
@@ -2144,6 +2199,17 @@
     "ru": "Начать работу",
     "zh": "开始使用"
   },
+  "Como a janela do programa aparece.": {
+    "de": "Wie das Fenster des Programms erscheint.",
+    "en": "How the program's window appears.",
+    "es": "Cómo aparece la ventana del programa.",
+    "fr": "Comment apparaît la fenêtre du programme.",
+    "it": "Come appare la finestra del programma.",
+    "ja": "プログラムのウィンドウの表示方法。",
+    "pt": "Como a janela do programa aparece.",
+    "ru": "Как показывать окно программы.",
+    "zh": "程序窗口的显示方式。"
+  },
   "Como as barras aparecem": {
     "de": "Wie die Leisten erscheinen",
     "en": "How the bars appear",
@@ -2407,6 +2473,17 @@
     "pt": "Conflita com o atalho do buscador.",
     "ru": "Конфликтует с сочетанием поисковика.",
     "zh": "与搜索启动器的快捷键冲突。"
+  },
+  "Conflitos com as regras atuais: {extensions}": {
+    "de": "Konflikte mit den aktuellen Regeln: {extensions}",
+    "en": "Conflicts with the current rules: {extensions}",
+    "es": "Conflictos con las reglas actuales: {extensions}",
+    "fr": "Conflits avec les règles actuelles : {extensions}",
+    "it": "Conflitti con le regole attuali: {extensions}",
+    "ja": "現在のルールとの競合: {extensions}",
+    "pt": "Conflitos com as regras atuais: {extensions}",
+    "ru": "Конфликты с текущими правилами: {extensions}",
+    "zh": "与现有规则冲突：{extensions}"
   },
   "Conteúdo": {
     "de": "Inhalt",
@@ -2969,6 +3046,17 @@
     "ru": "Открепить",
     "zh": "解除锁定"
   },
+  "Desativada fica no arquivo, mas não decide nada.": {
+    "de": "Eine deaktivierte Regel bleibt in der Datei, entscheidet aber nichts.",
+    "en": "A disabled rule stays in the file but decides nothing.",
+    "es": "Una regla desactivada se queda en el archivo pero no decide nada.",
+    "fr": "Une règle désactivée reste dans le fichier mais ne décide rien.",
+    "it": "Una regola disattivata resta nel file ma non decide nulla.",
+    "ja": "無効なルールはファイルに残りますが、何も決めません。",
+    "pt": "Desativada fica no arquivo, mas não decide nada.",
+    "ru": "Отключённое правило остаётся в файле, но ничего не решает.",
+    "zh": "停用的规则保留在文件里，但不参与判定。"
+  },
   "Desativada fica no arquivo, mas não executa.": {
     "de": "Deaktiviert bleibt in der Datei, wird aber nicht ausgeführt.",
     "en": "Disabled stays in the file, but does not run.",
@@ -3354,6 +3442,17 @@
     "ru": "Изменение через интерфейс перезаписывает файл и удаляет комментарии.",
     "zh": "通过界面编辑会重写文件并删除注释。"
   },
+  "Editar regra": {
+    "de": "Regel bearbeiten",
+    "en": "Edit rule",
+    "es": "Editar regla",
+    "fr": "Modifier la règle",
+    "it": "Modifica regola",
+    "ja": "ルールを編集",
+    "pt": "Editar regra",
+    "ru": "Изменить правило",
+    "zh": "编辑规则"
+  },
   "Editar tarefa": {
     "de": "Aufgabe bearbeiten",
     "en": "Edit task",
@@ -3518,6 +3617,39 @@
     "pt": "Escolha como resolver o conflito de nomes.",
     "ru": "Выберите, как решить конфликт имён.",
     "zh": "选择如何解决名称冲突。"
+  },
+  "Escolha o programa da regra.": {
+    "de": "Wähle das Programm der Regel.",
+    "en": "Choose the rule's program.",
+    "es": "Elige el programa de la regla.",
+    "fr": "Choisissez le programme de la règle.",
+    "it": "Scegli il programma della regola.",
+    "ja": "ルールのプログラムを選んでください。",
+    "pt": "Escolha o programa da regra.",
+    "ru": "Выберите программу для правила.",
+    "zh": "请选择规则的程序。"
+  },
+  "Escolha o programa e um arquivo de exemplo.": {
+    "de": "Wähle das Programm und eine Beispieldatei.",
+    "en": "Choose the program and an example file.",
+    "es": "Elige el programa y un archivo de ejemplo.",
+    "fr": "Choisissez le programme et un fichier d'exemple.",
+    "it": "Scegli il programma e un file di esempio.",
+    "ja": "プログラムとサンプルファイルを選んでください。",
+    "pt": "Escolha o programa e um arquivo de exemplo.",
+    "ru": "Выберите программу и пример файла.",
+    "zh": "请选择程序和示例文件。"
+  },
+  "Escolha o programa que abre cada tipo de arquivo ao dar dois cliques.": {
+    "de": "Wähle, welches Programm jeden Dateityp beim Doppelklick öffnet.",
+    "en": "Choose which program opens each file type on a double click.",
+    "es": "Elige qué programa abre cada tipo de archivo al hacer doble clic.",
+    "fr": "Choisissez le programme qui ouvre chaque type de fichier au double-clic.",
+    "it": "Scegli quale programma apre ogni tipo di file con un doppio clic.",
+    "ja": "ファイルの種類ごとに、ダブルクリックで開くプログラムを選びます。",
+    "pt": "Escolha o programa que abre cada tipo de arquivo ao dar dois cliques.",
+    "ru": "Выберите, какая программа открывает каждый тип файлов двойным щелчком.",
+    "zh": "为每种文件类型指定双击时打开它的程序。"
   },
   "Escolha se as pastas do Windows abrem aqui. Dá para desfazer a qualquer momento, e nada muda para os outros usuários do computador.": {
     "de": "Wählen Sie, ob Windows-Ordner hier geöffnet werden. Sie können es jederzeit rückgängig machen, und für andere Benutzer ändert sich nichts.",
@@ -4179,6 +4311,28 @@
     "ru": "Файловый менеджер Windows по умолчанию",
     "zh": "Windows 默认文件管理器"
   },
+  "Exportar": {
+    "de": "Exportieren",
+    "en": "Export",
+    "es": "Exportar",
+    "fr": "Exporter",
+    "it": "Esporta",
+    "ja": "エクスポート",
+    "pt": "Exportar",
+    "ru": "Экспорт",
+    "zh": "导出"
+  },
+  "Extensões": {
+    "de": "Endungen",
+    "en": "Extensions",
+    "es": "Extensiones",
+    "fr": "Extensions",
+    "it": "Estensioni",
+    "ja": "拡張子",
+    "pt": "Extensões",
+    "ru": "Расширения",
+    "zh": "扩展名"
+  },
   "Extrair para uma pasta": {
     "de": "In einen Ordner entpacken",
     "en": "Extract into a folder",
@@ -4354,6 +4508,17 @@
     "pt": "Forma de onda nos ícones",
     "ru": "Форма волны в значках",
     "zh": "图标中显示波形"
+  },
+  "Forçar o programa do sistema": {
+    "de": "Systemprogramm erzwingen",
+    "en": "Force the system program",
+    "es": "Forzar el programa del sistema",
+    "fr": "Forcer le programme du système",
+    "it": "Forza il programma di sistema",
+    "ja": "システムのプログラムを強制",
+    "pt": "Forçar o programa do sistema",
+    "ru": "Принудительно системная программа",
+    "zh": "强制使用系统程序"
   },
   "Geral": {
     "de": "Allgemein",
@@ -4553,6 +4718,17 @@
     "ru": "Важное",
     "zh": "重要"
   },
+  "Importar": {
+    "de": "Importieren",
+    "en": "Import",
+    "es": "Importar",
+    "fr": "Importer",
+    "it": "Importa",
+    "ja": "インポート",
+    "pt": "Importar",
+    "ru": "Импорт",
+    "zh": "导入"
+  },
   "Importar do autorun.cfg do TC": {
     "de": "Aus der autorun.cfg des TC importieren",
     "en": "Import from TC's autorun.cfg",
@@ -4651,6 +4827,17 @@
     "pt": "Indisponível no modo residente",
     "ru": "Недоступно в фоновом режиме",
     "zh": "驻留模式下不可用"
+  },
+  "Informe pelo menos uma extensão.": {
+    "de": "Gib mindestens eine Endung an.",
+    "en": "Name at least one extension.",
+    "es": "Indica al menos una extensión.",
+    "fr": "Indiquez au moins une extension.",
+    "it": "Indica almeno un'estensione.",
+    "ja": "拡張子を1つ以上入力してください。",
+    "pt": "Informe pelo menos uma extensão.",
+    "ru": "Укажите хотя бы одно расширение.",
+    "zh": "请至少填写一个扩展名。"
   },
   "Inicialização rápida": {
     "de": "Schnellstart",
@@ -5444,6 +5631,17 @@
     "ru": "Миллисекунды должны быть числом.",
     "zh": "毫秒必须是一个数字。"
   },
+  "Minimizado": {
+    "de": "Minimiert",
+    "en": "Minimised",
+    "es": "Minimizado",
+    "fr": "Réduit",
+    "it": "Ridotto a icona",
+    "ja": "最小化",
+    "pt": "Minimizado",
+    "ru": "Свёрнуто",
+    "zh": "最小化"
+  },
   "Minúsculos (até 16 KB)": {
     "de": "Winzig (bis 16 KB)",
     "en": "Tiny (up to 16 KB)",
@@ -5487,6 +5685,17 @@
     "pt": "Modo compacto",
     "ru": "Компактный режим",
     "zh": "紧凑模式"
+  },
+  "Modo de execução": {
+    "de": "Ausführungsmodus",
+    "en": "Run mode",
+    "es": "Modo de ejecución",
+    "fr": "Mode d'exécution",
+    "it": "Modalità di esecuzione",
+    "ja": "実行モード",
+    "pt": "Modo de execução",
+    "ru": "Режим запуска",
+    "zh": "运行方式"
   },
   "Moldura": {
     "de": "Rahmen",
@@ -6049,6 +6258,17 @@
     "ru": "Пока не было посещённых папок",
     "zh": "还没有访问过文件夹"
   },
+  "Nenhuma regra ainda.": {
+    "de": "Noch keine Regeln.",
+    "en": "No rules yet.",
+    "es": "Todavía no hay reglas.",
+    "fr": "Aucune règle pour l'instant.",
+    "it": "Ancora nessuna regola.",
+    "ja": "ルールはまだありません。",
+    "pt": "Nenhuma regra ainda.",
+    "ru": "Правил пока нет.",
+    "zh": "还没有任何规则。"
+  },
   "Nenhuma regra configurada: defina [organize] rules no config.toml.": {
     "de": "Keine Regeln eingerichtet: [organize] rules in config.toml setzen.",
     "en": "No rules configured: set [organize] rules in config.toml.",
@@ -6059,6 +6279,17 @@
     "pt": "Nenhuma regra configurada: defina [organize] rules no config.toml.",
     "ru": "Правила не настроены: задайте [organize] rules в config.toml.",
     "zh": "未配置规则：请在 config.toml 中设置 [organize] rules。"
+  },
+  "Nenhuma regra para importar.": {
+    "de": "Keine Regeln zum Importieren.",
+    "en": "No rules to import.",
+    "es": "No hay reglas para importar.",
+    "fr": "Aucune règle à importer.",
+    "it": "Nessuna regola da importare.",
+    "ja": "インポートするルールがありません。",
+    "pt": "Nenhuma regra para importar.",
+    "ru": "Нет правил для импорта.",
+    "zh": "没有可导入的规则。"
   },
   "Nenhuma tarefa ainda.": {
     "de": "Noch keine Aufgaben.",
@@ -6202,6 +6433,17 @@
     "pt": "Nova pasta",
     "ru": "Новая папка",
     "zh": "新建文件夹"
+  },
+  "Nova regra": {
+    "de": "Neue Regel",
+    "en": "New rule",
+    "es": "Nueva regla",
+    "fr": "Nouvelle règle",
+    "it": "Nuova regola",
+    "ja": "新しいルール",
+    "pt": "Nova regra",
+    "ru": "Новое правило",
+    "zh": "新增规则"
   },
   "Nova tag": {
     "de": "Neuer Tag",
@@ -6412,6 +6654,17 @@
     "ru": "Не удалось открыть свойства: {error}",
     "zh": "无法打开属性：{error}"
   },
+  "Não foi possível abrir com o programa da regra": {
+    "de": "Öffnen mit dem Programm der Regel fehlgeschlagen",
+    "en": "Could not open with the rule's program",
+    "es": "No se pudo abrir con el programa de la regla",
+    "fr": "Impossible d'ouvrir avec le programme de la règle",
+    "it": "Impossibile aprire con il programma della regola",
+    "ja": "ルールのプログラムで開けませんでした",
+    "pt": "Não foi possível abrir com o programa da regra",
+    "ru": "Не удалось открыть программой из правила",
+    "zh": "无法用规则程序打开"
+  },
   "Não foi possível abrir o PDF: {error}": {
     "de": "PDF konnte nicht geöffnet werden: {error}",
     "en": "Could not open the PDF: {error}",
@@ -6599,6 +6852,17 @@
     "ru": "Не удалось изменить архив: {error}",
     "zh": "无法编辑压缩包：{error}"
   },
+  "Não foi possível exportar: {error}": {
+    "de": "Exportieren fehlgeschlagen: {error}",
+    "en": "Could not export: {error}",
+    "es": "No se pudo exportar: {error}",
+    "fr": "Impossible d'exporter : {error}",
+    "it": "Impossibile esportare: {error}",
+    "ja": "エクスポートできませんでした: {error}",
+    "pt": "Não foi possível exportar: {error}",
+    "ru": "Не удалось экспортировать: {error}",
+    "zh": "导出失败：{error}"
+  },
   "Não foi possível iniciar {name}: {error}": {
     "de": "{name} konnte nicht gestartet werden: {error}",
     "en": "Could not start {name}: {error}",
@@ -6730,6 +6994,17 @@
     "pt": "Não foi possível restaurar: {error}",
     "ru": "Не удалось восстановить: {error}",
     "zh": "无法恢复：{error}"
+  },
+  "Não foi possível salvar a configuração: {error}": {
+    "de": "Konfiguration konnte nicht gespeichert werden: {error}",
+    "en": "Could not save the configuration: {error}",
+    "es": "No se pudo guardar la configuración: {error}",
+    "fr": "Impossible d'enregistrer la configuration : {error}",
+    "it": "Impossibile salvare la configurazione: {error}",
+    "ja": "設定を保存できませんでした: {error}",
+    "pt": "Não foi possível salvar a configuração: {error}",
+    "ru": "Не удалось сохранить конфигурацию: {error}",
+    "zh": "无法保存配置：{error}"
   },
   "Não foi possível salvar autorun.toml: {error}": {
     "de": "autorun.toml konnte nicht gespeichert werden: {error}",
@@ -7028,6 +7303,17 @@
     "ru": "Путь должен быть «раздел.ключ», например ui.show_hidden.",
     "zh": "路径必须是“分区.键”格式,例如 ui.show_hidden。"
   },
+  "O caminho {path} não existe; verifique as variáveis e o caminho do programa.": {
+    "de": "Der Pfad {path} existiert nicht; prüfe die Variablen und den Programmpfad.",
+    "en": "The path {path} does not exist; check the variables and the program path.",
+    "es": "La ruta {path} no existe; revisa las variables y la ruta del programa.",
+    "fr": "Le chemin {path} n'existe pas ; vérifiez les variables et le chemin du programme.",
+    "it": "Il percorso {path} non esiste; controlla le variabili e il percorso del programma.",
+    "ja": "パス {path} が存在しません。変数とプログラムのパスを確認してください。",
+    "pt": "O caminho {path} não existe; verifique as variáveis e o caminho do programa.",
+    "ru": "Путь {path} не существует; проверьте переменные и путь к программе.",
+    "zh": "路径 {path} 不存在，请检查变量和程序路径。"
+  },
   "O config.toml tem uma cor própria; escolher uma aqui a substitui.": {
     "de": "config.toml hat eine eigene Farbe; eine Auswahl hier ersetzt sie.",
     "en": "config.toml has a colour of its own; picking one here replaces it.",
@@ -7115,6 +7401,17 @@
     "pt": "O nome da pasta não pode ficar vazio.",
     "ru": "Имя папки не может быть пустым.",
     "zh": "文件夹名称不能为空。"
+  },
+  "O programa da regra não abriu o arquivo: {error}": {
+    "de": "Das Programm der Regel hat die Datei nicht geöffnet: {error}",
+    "en": "The rule's program did not open the file: {error}",
+    "es": "El programa de la regla no abrió el archivo: {error}",
+    "fr": "Le programme de la règle n'a pas ouvert le fichier : {error}",
+    "it": "Il programma della regola non ha aperto il file: {error}",
+    "ja": "ルールのプログラムでファイルを開けませんでした: {error}",
+    "pt": "O programa da regra não abriu o arquivo: {error}",
+    "ru": "Программа из правила не открыла файл: {error}",
+    "zh": "规则程序未能打开该文件：{error}"
   },
   "O que a busca em todo o computador tem agora. Mudar as listas acima não refaz o índice: os resultados são filtrados na hora.": {
     "de": "Was die Suche im ganzen Computer gerade enthält. Die Listen oben zu ändern baut den Index nicht neu auf: die Ergebnisse werden sofort gefiltert.",
@@ -7280,6 +7577,28 @@
     "pt": "O índice é criado na primeira busca.",
     "ru": "Индекс создаётся при первом поиске.",
     "zh": "索引会在第一次搜索时创建。"
+  },
+  "Observação (opcional)": {
+    "de": "Notiz (optional)",
+    "en": "Note (optional)",
+    "es": "Nota (opcional)",
+    "fr": "Remarque (facultatif)",
+    "it": "Nota (facoltativa)",
+    "ja": "メモ（任意）",
+    "pt": "Observação (opcional)",
+    "ru": "Заметка (необязательно)",
+    "zh": "备注（可选）"
+  },
+  "Oculto": {
+    "de": "Versteckt",
+    "en": "Hidden",
+    "es": "Oculto",
+    "fr": "Masqué",
+    "it": "Nascosto",
+    "ja": "非表示",
+    "pt": "Oculto",
+    "ru": "Скрыто",
+    "zh": "隐藏"
   },
   "Onde as pastas abrem": {
     "de": "Wo Ordner geöffnet werden",
@@ -7831,6 +8150,17 @@
     "ru": "Пауза",
     "zh": "暂停"
   },
+  "Pede elevação (UAC) ao abrir o arquivo.": {
+    "de": "Fordert beim Öffnen der Datei Elevation (UAC) an.",
+    "en": "Asks for elevation (UAC) when opening the file.",
+    "es": "Pide elevación (UAC) al abrir el archivo.",
+    "fr": "Demande une élévation (UAC) à l'ouverture du fichier.",
+    "it": "Chiede l'elevazione (UAC) all'apertura del file.",
+    "ja": "ファイルを開くときに管理者権限（UAC）を求めます。",
+    "pt": "Pede elevação (UAC) ao abrir o arquivo.",
+    "ru": "Запрашивает повышение прав (UAC) при открытии файла.",
+    "zh": "打开文件时请求管理员权限（UAC）。"
+  },
   "Pede elevação (UAC) ao iniciar.": {
     "de": "Fordert beim Start eine Rechteerweiterung (UAC) an.",
     "en": "Asks for elevation (UAC) on launch.",
@@ -8139,6 +8469,17 @@
     "ru": "Обзор…",
     "zh": "浏览…"
   },
+  "Programa": {
+    "de": "Programm",
+    "en": "Program",
+    "es": "Programa",
+    "fr": "Programme",
+    "it": "Programma",
+    "ja": "プログラム",
+    "pt": "Programa",
+    "ru": "Программа",
+    "zh": "程序"
+  },
   "Programas": {
     "de": "Programme",
     "en": "Programs",
@@ -8237,6 +8578,17 @@
     "pt": "Pré-visualizar embutido (novo processo)",
     "ru": "Встроенный просмотр (новый процесс)",
     "zh": "内嵌预览（独立进程）"
+  },
+  "Prévia": {
+    "de": "Vorschau",
+    "en": "Preview",
+    "es": "Vista previa",
+    "fr": "Aperçu",
+    "it": "Anteprima",
+    "ja": "プレビュー",
+    "pt": "Prévia",
+    "ru": "Предпросмотр",
+    "zh": "预览"
   },
   "Próxima aba": {
     "de": "Nächster Tab",
@@ -8480,6 +8832,17 @@
     "ru": "Зарегистрировано",
     "zh": "已注册"
   },
+  "Regras": {
+    "de": "Regeln",
+    "en": "Rules",
+    "es": "Reglas",
+    "fr": "Règles",
+    "it": "Regole",
+    "ja": "ルール",
+    "pt": "Regras",
+    "ru": "Правила",
+    "zh": "规则"
+  },
   "Regras de cor por tipo de arquivo": {
     "de": "Farbregeln nach Dateityp",
     "en": "File type color rules",
@@ -8490,6 +8853,28 @@
     "pt": "Regras de cor por tipo de arquivo",
     "ru": "Цветовые правила по типу файла",
     "zh": "文件类型颜色规则"
+  },
+  "Regras exportadas.": {
+    "de": "Regeln exportiert.",
+    "en": "Rules exported.",
+    "es": "Reglas exportadas.",
+    "fr": "Règles exportées.",
+    "it": "Regole esportate.",
+    "ja": "ルールをエクスポートしました。",
+    "pt": "Regras exportadas.",
+    "ru": "Правила экспортированы.",
+    "zh": "规则已导出。"
+  },
+  "Regras importadas: {count}; ignoradas: {skipped}.": {
+    "de": "Importierte Regeln: {count}; übersprungen: {skipped}.",
+    "en": "Rules imported: {count}; skipped: {skipped}.",
+    "es": "Reglas importadas: {count}; omitidas: {skipped}.",
+    "fr": "Règles importées : {count} ; ignorées : {skipped}.",
+    "it": "Regole importate: {count}; ignorate: {skipped}.",
+    "ja": "ルールを {count} 件インポートしました（スキップ: {skipped} 件）。",
+    "pt": "Regras importadas: {count}; ignoradas: {skipped}.",
+    "ru": "Правил импортировано: {count}; пропущено: {skipped}.",
+    "zh": "已导入 {count} 条规则；跳过 {skipped} 条。"
   },
   "Reindexar agora": {
     "de": "Jetzt neu indizieren",
@@ -8864,6 +9249,17 @@
     "pt": "Seguir a regra de cor do tipo de arquivo",
     "ru": "Следовать правилу цвета типа файла",
     "zh": "遵循文件类型颜色规则"
+  },
+  "Segure esta tecla enquanto dá dois cliques para abrir no programa padrão do Windows.": {
+    "de": "Halte diese Taste beim Doppelklick gedrückt, um mit dem Windows-Standardprogramm zu öffnen.",
+    "en": "Hold this key while double-clicking to open with the Windows default program.",
+    "es": "Mantén esta tecla al hacer doble clic para abrir con el programa predeterminado de Windows.",
+    "fr": "Maintenez cette touche en double-cliquant pour ouvrir avec le programme par défaut de Windows.",
+    "it": "Tieni premuto questo tasto mentre fai doppio clic per aprire con il programma predefinito di Windows.",
+    "ja": "このキーを押したままダブルクリックすると、Windows の既定のプログラムで開きます。",
+    "pt": "Segure esta tecla enquanto dá dois cliques para abrir no programa padrão do Windows.",
+    "ru": "Удерживайте эту клавишу при двойном щелчке, чтобы открыть программой Windows по умолчанию.",
+    "zh": "按住此键双击时改用 Windows 默认程序打开。"
   },
   "Selecionar os de mesma extensão": {
     "de": "Dateien mit gleicher Erweiterung auswählen",
@@ -9437,6 +9833,17 @@
     "ru": "Терминал закрыт — Enter откроет новый",
     "zh": "终端已退出 — 按 Enter 打开新的"
   },
+  "Testar abertura": {
+    "de": "Öffnen testen",
+    "en": "Test open",
+    "es": "Probar apertura",
+    "fr": "Tester l'ouverture",
+    "it": "Prova apertura",
+    "ja": "開いてみる",
+    "pt": "Testar abertura",
+    "ru": "Проверить открытие",
+    "zh": "测试打开"
+  },
   "Teste de velocidade": {
     "de": "Geschwindigkeitstest",
     "en": "Speed test",
@@ -9800,6 +10207,17 @@
     "ru": "Использовать LumaFiles как проводник по умолчанию",
     "zh": "将 轻寻文件 设为默认文件管理器"
   },
+  "Use um arquivo real para ver a prévia e testar a abertura.": {
+    "de": "Verwende eine echte Datei, um die Vorschau zu sehen und das Öffnen zu testen.",
+    "en": "Use a real file to see the preview and test the open.",
+    "es": "Usa un archivo real para ver la vista previa y probar la apertura.",
+    "fr": "Utilisez un vrai fichier pour voir l'aperçu et tester l'ouverture.",
+    "it": "Usa un file reale per vedere l'anteprima e provare l'apertura.",
+    "ja": "実際のファイルを選ぶとプレビューを確認し、開く動作を試せます。",
+    "pt": "Use um arquivo real para ver a prévia e testar a abertura.",
+    "ru": "Выберите реальный файл, чтобы увидеть предпросмотр и проверить открытие.",
+    "zh": "选一个真实文件可查看预览并测试打开效果。"
+  },
   "Vai rodar em segundo plano, sem janela visível.": {
     "de": "Er läuft im Hintergrund, ohne sichtbares Fenster.",
     "en": "It will run in the background, with no visible window.",
@@ -10085,6 +10503,17 @@
     "pt": "Vá para os lados para escolher",
     "ru": "Двигайте в стороны, чтобы выбрать",
     "zh": "左右移动以选择"
+  },
+  "Vários valores separados por vírgula; use * para arquivos sem extensão.": {
+    "de": "Mehrere Werte durch Kommas getrennt; * steht für Dateien ohne Endung.",
+    "en": "Several values separated by commas; use * for files without an extension.",
+    "es": "Varios valores separados por comas; usa * para archivos sin extensión.",
+    "fr": "Plusieurs valeurs séparées par des virgules ; utilisez * pour les fichiers sans extension.",
+    "it": "Più valori separati da virgole; usa * per i file senza estensione.",
+    "ja": "複数の値はカンマ区切り。拡張子のないファイルには * を使います。",
+    "pt": "Vários valores separados por vírgula; use * para arquivos sem extensão.",
+    "ru": "Несколько значений через запятую; * — для файлов без расширения.",
+    "zh": "多个值用逗号分隔；没有扩展名的文件用 * 表示。"
   },
   "Vêm das releases do LumaFiles no GitHub; cada instalador é conferido pelo SHA256SUMS.txt antes de rodar.": {
     "de": "Sie stammen aus den Releases von LumaFiles auf GitHub; jeder Installer wird vor dem Start mit SHA256SUMS.txt geprüft.",

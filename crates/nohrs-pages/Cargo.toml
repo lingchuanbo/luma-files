@@ -18,6 +18,10 @@ nohrs-core     = { path = "../nohrs-core" }
 nohrs-models   = { path = "../nohrs-models" }
 nohrs-services = { path = "../nohrs-services", features = ["gui"] }
 nohrs-store    = { path = "../nohrs-store" }
+# The open-with rules start their programs through QuickMain's engine, so a
+# `%LumaFiles%` path and a `%S` argument mean the same thing in a menu entry
+# and in an association rule (docs/内链外链程序打开方式-设计文档.md §6, §10).
+nohrs-quickmain = { path = "../nohrs-quickmain" }
 nohrs-ui       = { path = "../nohrs-ui" }
 gpui = "0.2"
 gpui-component = "0.5"

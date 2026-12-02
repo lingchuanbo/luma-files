@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::open_with::{AssociationRule, ForceExternalModifier, OpenWith};
+
 /// Schema version understood by this build. Bumped only when the on-disk
 /// schema changes in a way that requires migration.
 pub const CURRENT_SCHEMA_VERSION: u64 = 1;
@@ -619,6 +621,9 @@ pub struct Explorer {
     /// KiB per second a copy, move or extract may not exceed; zero is no limit.
     /// The pause button of the progress dialog works either way.
     pub copy_speed_limit_kib: u64,
+    /// Which program opens a double-clicked file, and which key forces the
+    /// system default instead.
+    pub open_with: OpenWith,
 }
 
 impl Default for Explorer {
@@ -634,6 +639,7 @@ impl Default for Explorer {
             file_dialog_bar_size: BarSize::Auto,
             total_commander: String::new(),
             copy_speed_limit_kib: 0,
+            open_with: OpenWith::default(),
         }
     }
 }
@@ -1894,6 +1900,22 @@ impl Config {
              total_commander = \"\"           # TOTALCMD64.EXE for the menu's \"open with Total Commander\"; empty = the usual places\n\
              copy_speed_limit_kib = 0        # cap copies at this many KiB/s; 0 = no cap. Pause works regardless\n\
              \n\
+             # 双击打开方式:给某个扩展名指定 LumaFiles 自己的程序(内链),不修改 Windows 文件关联。\n\
+             # 没有匹配到已启用规则的扩展名,或按住 force_external_modifier 双击,都走系统默认程序(外链)。\n\
+             [explorer.open_with]\n\
+             force_external_modifier = \"ctrl\"   # 强制外链的修饰键: \"ctrl\" | \"shift\" | \"alt\"\n\
+             # 规则可以手写在下面(扩展名不写点号);设置页也会写这里。args 留空等同 \"%S\"。\n\
+             # [[explorer.open_with.rule]]\n\
+             # id = \"rule-psd\"\n\
+             # extensions = [\"psd\", \"psb\"]\n\
+             # enabled = true\n\
+             # program = \"%LumaFiles%\\\\tools\\\\photopea.exe\"\n\
+             # args = \"%S\"                       # 占位符: %P 目录 %N 文件名 %S 完整路径 %E 扩展名\n\
+             # cwd = \"\"                          # 工作目录;留空 = 程序所在目录\n\
+             # run_mode = \"normal\"               # \"normal\" | \"hidden\" | \"minimized\"\n\
+             # elevated = false                  # 以管理员权限启动\n\
+             # note = \"\"\n\
+             \n\
              \n\
              [compact]\n\
              enabled = false        # hide the bars below until the pointer reaches their edge\n\
@@ -2701,6 +2723,14 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             ))),
         }
     }
+    if let Some(value) = table.get("open_with") {
+        match value.as_table() {
+            Some(open_with) => read_open_with(open_with, &mut explorer.open_with, diagnostics),
+            None => diagnostics.push(Diagnostic::warn(
+                "explorer.open_with is not a table; every extension opens with the system default",
+            )),
+        }
+    }
     warn_unknown_keys(
         table,
         &[
@@ -2714,8 +2744,53 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             "file_dialog_bar_size",
             "total_commander",
             "copy_speed_limit_kib",
+            "open_with",
         ],
         "explorer.",
+        diagnostics,
+    );
+}
+
+/// Reads `[explorer.open_with]`: the internal handlers, one rule per table.
+fn read_open_with(
+    table: &toml::Table,
+    open_with: &mut OpenWith,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if let Some(value) = table.get("force_external_modifier") {
+        match value.as_str().and_then(ForceExternalModifier::parse) {
+            Some(modifier) => open_with.force_external_modifier = modifier,
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid explorer.open_with.force_external_modifier {value}; using \"{}\"",
+                open_with.force_external_modifier.as_str()
+            ))),
+        }
+    }
+    if let Some(value) = table.get("rule") {
+        match value.as_array() {
+            Some(rules) => {
+                open_with.rule.clear();
+                for (index, value) in rules.iter().enumerate() {
+                    match value.clone().try_into::<AssociationRule>() {
+                        Ok(rule) => open_with.rule.push(rule),
+                        Err(error) => diagnostics.push(Diagnostic::warn(format!(
+                            "invalid explorer.open_with.rule[{index}]: {error}; the rule is ignored"
+                        ))),
+                    }
+                }
+            }
+            None => diagnostics.push(Diagnostic::warn(
+                "explorer.open_with.rule is not an array of tables; ignoring",
+            )),
+        }
+    }
+    for problem in open_with.validate() {
+        diagnostics.push(Diagnostic::warn(problem));
+    }
+    warn_unknown_keys(
+        table,
+        &["force_external_modifier", "rule"],
+        "explorer.open_with.",
         diagnostics,
     );
 }

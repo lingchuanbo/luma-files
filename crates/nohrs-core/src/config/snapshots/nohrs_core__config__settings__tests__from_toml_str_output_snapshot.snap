@@ -69,6 +69,10 @@ expression: parsed
             file_dialog_bar_size: Auto,
             total_commander: "",
             copy_speed_limit_kib: 0,
+            open_with: OpenWith {
+                force_external_modifier: Ctrl,
+                rule: [],
+            },
         },
         compact: Compact {
             enabled: false,

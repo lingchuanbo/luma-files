@@ -131,6 +131,9 @@ pub struct ExplorerPane {
     /// What a double click on the listing's empty space does;
     /// `ui.double_click_empty`.
     pub(crate) double_click_empty: config::DoubleClickEmpty,
+    /// Which program a double-clicked file opens with, and which key forces the
+    /// system default; `explorer.open_with`.
+    pub(crate) open_with: config::OpenWith,
     /// Whether cloud-sync badges are drawn; driven by `ui.show_sync_status`.
     pub(crate) show_sync_status: bool,
     /// Whether Git/SVN badges are drawn; driven by `ui.show_vcs_status`.
@@ -716,6 +719,7 @@ impl ExplorerPane {
             zebra_rows: false,
             selection_outline: false,
             double_click_empty: config::DoubleClickEmpty::None,
+            open_with: config::OpenWith::default(),
             show_sync_status: false,
             show_vcs_status: false,
             vcs_status: None,

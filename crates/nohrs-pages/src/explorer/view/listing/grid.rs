@@ -393,7 +393,7 @@ fn render_grid_item(
                     this.open_preview(preview_item.path.clone(), window, cx);
                 }
                 if event.click_count >= 2 {
-                    this.activate_entry(activation_item.clone(), window, cx);
+                    this.activate_entry_with(activation_item.clone(), event.modifiers, window, cx);
                 }
                 cx.notify();
             }),
