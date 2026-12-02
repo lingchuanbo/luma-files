@@ -151,6 +151,29 @@ colors = ["#ef4444", "#f97316", "#fb923c", "#22c55e"]
 
 设置页的「空间热力图」分组可以改颜色依据、阈值和四档颜色; 写入的就是上面三项。`color = "kind"` 时按文件夹/图片/视频/音频/文档/压缩包/程序着色, 与大小无关。阈值必须是三个递减的正整数, 颜色必须是四个 `#rrggbb`; 不合法时保留默认值并给出诊断。
 
+### 打开方式 ([explorer.open_with])
+
+双击一个文件时用哪个程序打开。详见 [`docs/内链外链程序打开方式-设计文档.md`](./内链外链程序打开方式-设计文档.md)。
+
+```toml
+[explorer.open_with]
+# 强制外链的修饰键: "ctrl" (默认) | "shift" | "alt"
+force_external_modifier = "ctrl"
+
+[[explorer.open_with.rule]]
+id = "rule-psd"                  # 唯一标识, 设置页用来区分规则
+extensions = ["psd", "psb"]      # 不含点号; "" 表示没有扩展名的文件
+enabled = true                   # 禁用后等同没有这条规则
+program = "%LumaFiles%\\tools\\photopea.exe"   # 支持 %NAME% 与 {luma}/{config}/{portable}
+args = "%S"                      # 占位符 %P %N %S %E; 留空等同 "%S"
+cwd = ""                         # 工作目录; 留空 = 程序所在目录
+run_mode = "normal"              # "normal" | "hidden" | "minimized"
+elevated = false                 # 以管理员权限启动 (Shell 的 runas)
+note = ""                        # 备注, 不参与判定
+```
+
+判定规则 (设计文档 §2.1): 该扩展名有**已启用**的规则 → 用内链程序; 没有规则 → 用系统默认关联 (外链); 有规则但双击时按住 `force_external_modifier` → 临时改用系统默认。`Ctrl` 只在存在内链规则时才有区别, 所以不会让用户困惑。同一扩展名被多条规则覆盖时取第一条已启用的, 加载时会给出警告; 系统对该扩展名没有任何关联时, 会弹出 Windows 原生的「选择打开方式」对话框, 与资源管理器一致。内链程序不存在时不静默降级为外链, 而是把原因写进状态栏。目前该节由手写 `config.toml` 维护 (设计文档的 M1/M2); 可视化的「打开方式」设置分组是 M3, 写回时会替换本节并保留文件其余部分。
+
 ### クイック起動 (`quicklaunch.toml`)
 
 クイック起動の設定は `config.toml` のセクションではなく、**独立した `quicklaunch.toml`** に置く。

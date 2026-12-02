@@ -15,6 +15,8 @@ use std::time::Duration;
 pub mod autorun;
 pub mod environment;
 pub mod loader;
+/// 内链/外链打开方式：`explorer.open_with`.
+pub mod open_with;
 pub mod paths;
 /// The `quicklaunch.toml` model.
 pub mod quick_launch;
@@ -27,6 +29,7 @@ pub use loader::{
     backup, ensure_exists, needs_migration, remove_value, reset, set_portable_mode, set_value,
     set_value_sparse, write_default,
 };
+pub use open_with::{AssociationRule, ForceExternalModifier, OpenWith, OpenWithRunMode};
 pub use settings::{
     Advanced, Archive, ArchiveTool, BarSize, CURRENT_SCHEMA_VERSION, Compact, Config,
     ConfigOverride, ContextMenu, Diagnostic, DiagnosticLevel, Diagnostics, DiagnosticsStore,

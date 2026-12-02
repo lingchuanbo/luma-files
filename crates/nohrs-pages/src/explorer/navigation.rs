@@ -4,7 +4,7 @@ use nohrs_core::telemetry::LogErr;
 use nohrs_core::tf;
 use nohrs_services::fs::listing::{FileEntryDto, ListParams, list_dir_sync};
 
-use gpui::{AppContext as _, Context, WeakEntity, Window};
+use gpui::{AppContext as _, Context, Modifiers, WeakEntity, Window};
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
@@ -662,6 +662,21 @@ impl ExplorerPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.activate_entry_with(item, Modifiers::default(), window, cx);
+    }
+
+    /// [`activate_entry`] with the modifier keys of the gesture that asked for
+    /// it, which is what decides between the internal and the external handler
+    /// (§2.1). A single click or an Enter passes the empty modifiers.
+    ///
+    /// [`activate_entry`]: Self::activate_entry
+    pub(crate) fn activate_entry_with(
+        &mut self,
+        item: FileEntryDto,
+        modifiers: Modifiers,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if item.kind == "dir" && self.open_folders_in_new_tab {
             cx.emit(PaneEvent::OpenFolderInNewTab(item.path));
         } else if item.kind == "dir" {
@@ -678,7 +693,7 @@ impl ExplorerPane {
             cx.spawn(async move |this: WeakEntity<Self>, cx| {
                 let outcome = unpacked.await;
                 this.update(cx, |pane, cx| match outcome {
-                    Ok(path) => pane.open_with_default_app(&path.to_string_lossy()),
+                    Ok(path) => pane.open_entry(&path.to_string_lossy(), Modifiers::default()),
                     Err(error) => {
                         pane.set_status(
                             StatusLevel::Error,
@@ -718,7 +733,38 @@ impl ExplorerPane {
             .detach();
             cx.notify();
         } else {
-            self.open_with_default_app(&item.path);
+            self.open_entry(&item.path, modifiers);
+        }
+    }
+
+    /// Opens `path` the way a double click asks (§2.1): the configured internal
+    /// handler when the extension has an enabled rule, the system default
+    /// otherwise — and the system default as well when the force-external
+    /// modifier was held, which is why the modifiers are read here rather than
+    /// from some global key state (§2.3).
+    pub(crate) fn open_entry(&mut self, path: &str, modifiers: Modifiers) {
+        match super::open_with::choose(
+            path,
+            modifiers.control,
+            modifiers.shift,
+            modifiers.alt,
+            &self.open_with,
+        ) {
+            super::open_with::Launch::External => self.open_with_default_app(path),
+            super::open_with::Launch::Internal(rule) => {
+                // A broken rule reports and stops: falling back to the system
+                // default would hide that the configured program is gone (§7).
+                if let Err(error) = super::open_with::start_internal(rule, path) {
+                    self.set_status(
+                        StatusLevel::Error,
+                        tf!(
+                            "Não foi possível abrir {path}: {error}",
+                            path = path,
+                            error = error
+                        ),
+                    );
+                }
+            }
         }
     }
 
@@ -730,10 +776,7 @@ impl ExplorerPane {
         // open windows on the machine running them.
         #[cfg(test)]
         OPENED_WITH_DEFAULT_APP.with(|opened| opened.borrow_mut().push(path.to_owned()));
-        // `explorer.exe <file>` hands the file to its associated program
-        // without a shell in between to misread `&` or `^` in the name.
-        #[cfg(not(test))]
-        if let Err(error) = std::process::Command::new("explorer.exe").arg(path).spawn() {
+        if let Err(error) = super::open_with::open_external(path) {
             self.set_status(
                 StatusLevel::Error,
                 tf!(

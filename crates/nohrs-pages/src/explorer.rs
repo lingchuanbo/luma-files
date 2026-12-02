@@ -31,6 +31,8 @@ mod media;
 mod model3d;
 mod navigation;
 pub(crate) mod network;
+/// 内链/外链打开方式：双击时用哪个程序 (docs/内链外链程序打开方式-设计文档.md).
+pub(crate) mod open_with;
 /// One configurable column fed by the Windows Shell property system.
 pub(crate) mod organize;
 mod page;

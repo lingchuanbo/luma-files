@@ -47,6 +47,69 @@
         }
       ]
     },
+    "AssociationRule": {
+      "description": "One association rule: these extensions open with this program.",
+      "properties": {
+        "args": {
+          "default": null,
+          "description": "The command line template with `%P`/`%N`/`%S`/`%E`; empty means `%S`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cwd": {
+          "default": null,
+          "description": "The working directory; empty means the program's own folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "elevated": {
+          "default": false,
+          "description": "Whether the program is started elevated (the Shell's `runas` verb).",
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "description": "A disabled rule is the same as no rule: its extensions go to the system\ndefault.",
+          "type": "boolean"
+        },
+        "extensions": {
+          "default": [],
+          "description": "Extensions the rule covers, without the dot (`[\"psd\", \"psb\"]`). An\nempty string is the rule for files with no extension.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "default": "",
+          "description": "Stable identity, used by the settings page and by imports.",
+          "type": "string"
+        },
+        "note": {
+          "default": null,
+          "description": "A note for whoever reads the file later; it does not change anything.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "program": {
+          "default": "",
+          "description": "The program to start, with `%NAME%` and `{luma}` variables.",
+          "type": "string"
+        },
+        "run_mode": {
+          "$ref": "#/$defs/OpenWithRunMode",
+          "default": "normal",
+          "description": "How much of a window the program gets."
+        }
+      },
+      "type": "object"
+    },
     "BarSize": {
       "description": "How big the jump bar under other programs' dialogs is drawn.",
       "oneOf": [
@@ -340,6 +403,13 @@
           "default": "auto",
           "description": "How big the jump bar under other programs' dialogs is drawn."
         },
+        "open_with": {
+          "$ref": "#/$defs/OpenWith",
+          "default": {
+            "force_external_modifier": "ctrl"
+          },
+          "description": "Which program opens a double-clicked file, and which key forces the\nsystem default instead."
+        },
         "restore_tabs": {
           "default": true,
           "description": "When enabled, the previous session's tabs are restored on restart (搂4).",
@@ -383,6 +453,26 @@
         }
       },
       "type": "object"
+    },
+    "ForceExternalModifier": {
+      "description": "The key whose press turns a double click back into the system default\n(the design document's 强制外链手势).",
+      "oneOf": [
+        {
+          "const": "ctrl",
+          "description": "Ctrl, the Windows \"open with something else\" habit the document chose.",
+          "type": "string"
+        },
+        {
+          "const": "shift",
+          "description": "Shift, for a keyboard where Ctrl+click means something else.",
+          "type": "string"
+        },
+        {
+          "const": "alt",
+          "description": "Alt.",
+          "type": "string"
+        }
+      ]
     },
     "IconMode": {
       "description": "Which icons the listing draws for its entries.",
@@ -696,6 +786,44 @@
         {
           "const": "custom",
           "description": "Rows hidden or moved by hand.",
+          "type": "string"
+        }
+      ]
+    },
+    "OpenWith": {
+      "description": "`explorer.open_with` in `config.toml`: the internal handlers.",
+      "properties": {
+        "force_external_modifier": {
+          "$ref": "#/$defs/ForceExternalModifier",
+          "default": "ctrl",
+          "description": "The key that forces the system default on a double click."
+        },
+        "rule": {
+          "description": "The rules; the first enabled one that covers an extension wins.",
+          "items": {
+            "$ref": "#/$defs/AssociationRule"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "OpenWithRunMode": {
+      "description": "How much of a window an internal program gets; the same three choices\nQuickMain's commands offer.",
+      "oneOf": [
+        {
+          "const": "normal",
+          "description": "An ordinary window.",
+          "type": "string"
+        },
+        {
+          "const": "hidden",
+          "description": "No console window at all.",
+          "type": "string"
+        },
+        {
+          "const": "minimized",
+          "description": "The platform's default window, requested minimised.",
           "type": "string"
         }
       ]
@@ -1321,6 +1449,9 @@
         "file_dialog_auto_jump": true,
         "file_dialog_bar": true,
         "file_dialog_bar_size": "auto",
+        "open_with": {
+          "force_external_modifier": "ctrl"
+        },
         "restore_tabs": true,
         "reveal_from_other_apps": true,
         "split_direction": "vertical",

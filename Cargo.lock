@@ -4593,6 +4593,7 @@ dependencies = [
  "nohrs-core",
  "nohrs-indexer",
  "nohrs-models",
+ "nohrs-quickmain",
  "nohrs-services",
  "nohrs-store",
  "nohrs-ui",

@@ -223,7 +223,12 @@ pub fn render(
                                 this.open_preview(item_for_preview.path.clone(), window, cx);
                             }
                             if mouse.up.click_count >= 2 {
-                                this.activate_entry(item_for_activate.clone(), window, cx);
+                                this.activate_entry_with(
+                                    item_for_activate.clone(),
+                                    mouse.up.modifiers,
+                                    window,
+                                    cx,
+                                );
                             }
                             cx.notify();
                         }

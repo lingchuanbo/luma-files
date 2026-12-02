@@ -1026,6 +1026,85 @@ async fn activate_entry_routes_by_kind(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn a_configured_extension_opens_with_its_rule_and_ctrl_forces_the_system(
+    cx: &mut TestAppContext,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("file.txt"), "hi").unwrap();
+    let doc = FileEntryDto {
+        name: "file.txt".into(),
+        path: root.join("file.txt").to_string_lossy().to_string(),
+        kind: "file".into(),
+        size: 2,
+        modified: 0,
+    };
+
+    let window = new_explorer(cx);
+    window
+        .update(cx, |page, window, cx| {
+            page.open_with = config::OpenWith {
+                rule: vec![config::AssociationRule {
+                    id: "rule-txt".to_string(),
+                    extensions: vec!["txt".to_string()],
+                    program: "editor.exe".to_string(),
+                    ..config::AssociationRule::default()
+                }],
+                ..config::OpenWith::default()
+            };
+            super::open_with::STARTED_INTERNAL.with(|started| started.borrow_mut().clear());
+            super::navigation::OPENED_WITH_DEFAULT_APP.with(|opened| opened.borrow_mut().clear());
+
+            page.activate_entry(doc.clone(), window, cx);
+            let started =
+                super::open_with::STARTED_INTERNAL.with(|started| started.borrow().clone());
+            assert_eq!(started, vec![("rule-txt".to_string(), doc.path.clone())]);
+            let opened =
+                super::navigation::OPENED_WITH_DEFAULT_APP.with(|opened| opened.borrow().clone());
+            assert!(
+                opened.is_empty(),
+                "the system handler is not used: {opened:?}"
+            );
+
+            // Ctrl forces the system default, and the rule is left alone (§2.1).
+            page.activate_entry_with(
+                doc.clone(),
+                Modifiers {
+                    control: true,
+                    ..Modifiers::default()
+                },
+                window,
+                cx,
+            );
+            let started =
+                super::open_with::STARTED_INTERNAL.with(|started| started.borrow().clone());
+            assert_eq!(started.len(), 1, "no second internal launch: {started:?}");
+            let opened =
+                super::navigation::OPENED_WITH_DEFAULT_APP.with(|opened| opened.borrow().clone());
+            assert_eq!(opened, vec![doc.path.clone()]);
+
+            // A rule that does not cover the extension keeps the system default,
+            // with or without the modifier.
+            page.open_with = config::OpenWith::default();
+            page.activate_entry_with(
+                doc.clone(),
+                Modifiers {
+                    control: true,
+                    ..Modifiers::default()
+                },
+                window,
+                cx,
+            );
+            let opened =
+                super::navigation::OPENED_WITH_DEFAULT_APP.with(|opened| opened.borrow().clone());
+            assert_eq!(opened.len(), 2, "{opened:?}");
+            assert_eq!(started.len(), 1, "still no internal launch");
+        })
+        .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui::test]
 async fn activating_an_archive_opens_it_as_a_folder(cx: &mut TestAppContext) {
     use std::io::Write as _;
 
