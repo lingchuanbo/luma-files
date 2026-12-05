@@ -62,6 +62,32 @@ jobs:
       - name: Build
         run: cargo build --profile dist --target ${{ matrix.target }} -p nohrs -p nohrs-indexer --locked
 
+      # The two things the installer ships but cargo does not build. Everything's
+      # SDK is what the app loads to read Everything's index (Settings › Search
+      # index › Source); its archive carries all four architectures, so one
+      # download serves both builds. HatchZip is the bundled extractor, looked up
+      # at `tools\HatchZip\hatchzip.exe` beside the program; `latest/download`
+      # keeps the URL stable across its releases. Neither is committed here.
+      - name: Fetch the bundled tools
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP "Everything-SDK"
+          curl.exe -sSL --fail -o "$env:RUNNER_TEMP\Everything-SDK.zip" `
+            "https://www.voidtools.com/Everything-SDK.zip"
+          Expand-Archive "$env:RUNNER_TEMP\Everything-SDK.zip" -DestinationPath $sdk -Force
+          New-Item -ItemType Directory -Force -Path "dist\bundled\dll" | Out-Null
+          Copy-Item "$sdk\dll\*.dll" "dist\bundled\dll"
+
+          $hatchzip = Join-Path $env:RUNNER_TEMP "hatchzip"
+          curl.exe -sSL --fail -o "$env:RUNNER_TEMP\hatchzip.zip" `
+            "https://github.com/xevrion/hatchzip/releases/latest/download/hatchzip-x86_64-windows.zip"
+          Expand-Archive "$env:RUNNER_TEMP\hatchzip.zip" -DestinationPath $hatchzip -Force
+          New-Item -ItemType Directory -Force -Path "dist\bundled\tools\HatchZip" | Out-Null
+          Copy-Item "$hatchzip\hatchzip.exe" "dist\bundled\tools\HatchZip"
+          # The licence files the extractor ships with travel beside it.
+          Copy-Item "$hatchzip\LICENSE-*.txt" "dist\bundled\tools\HatchZip"
+          Get-ChildItem -Recurse -File "dist\bundled" | Select-Object FullName
+
       - name: Package the portable archive
         shell: pwsh
         run: |
@@ -71,6 +97,10 @@ jobs:
           Copy-Item "target\${{ matrix.target }}\dist\LumaFiles.exe" $folder
           Copy-Item "target\${{ matrix.target }}\dist\luma-files-indexer.exe" $folder
           Copy-Item "target\${{ matrix.target }}\dist\LumaPreview.exe" $folder
+          # The SDK's DLLs and the bundled extractor, where the program looks for
+          # them: `dll` and `tools\HatchZip` beside the exe.
+          Copy-Item -Recurse "dist\bundled\dll" "$folder\dll"
+          Copy-Item -Recurse "dist\bundled\tools" "$folder\tools"
           # Beside the program, this is what makes the copy portable: config,
           # data and state live in `userdata` next to the exe.
           New-Item -ItemType Directory -Force -Path "$folder\userdata" | Out-Null
@@ -131,6 +161,8 @@ jobs:
             "/DExeSource=..\dist\x64\LumaFiles.exe" `
             "/DIndexerSource=..\dist\x64\luma-files-indexer.exe" `
             "/DPreviewSource=..\dist\x64\LumaPreview.exe" `
+            "/DDllSource=..\dist\x64\dll" `
+            "/DToolsSource=..\dist\x64\tools" `
             installer\prime-files.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
@@ -194,7 +226,7 @@ jobs:
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          name: Prime Files ${{ github.ref_name }}
+          name: LumaFiles ${{ github.ref_name }}
           body_path: installer/RELEASE_NOTES.md
           # v1.2.0-beta.1, v2.0.0-rc.2: semver spells a prerelease with a `-`.
           prerelease: ${{ contains(github.ref_name, '-') }}
