@@ -1,92 +1,92 @@
-## Prime Files 0.3.4
+## LumaFiles 0.3.4
 
-Explorador de arquivos para Windows, rápido, escrito em Rust.
+面向 Windows 的快速文件管理器，用 Rust 写成。
 
-### Novidades
+### 新增
 
-- **Fotos nítidas no visualizador**: a imagem agora é lida do próprio arquivo, no tamanho do painel e na orientação em que a foto foi tirada. Antes vinha da miniatura guardada pelo Windows, que deixava fotos nítidas borradas e em blocos.
-- **Painéis em qualquer lado**: a barra lateral, o visualizador e o terminal podem ficar à esquerda, à direita, em cima ou embaixo da lista (Configurações › Geral › Layout). Arraste a borda para mudar o tamanho; puxada até o fim, ela esconde o painel, e a borda de um painel escondido o traz de volta.
-- **Escolher o que abre na borda**: puxe qualquer borda livre da lista e aparece uma bolha para cada coisa que pode abrir ali (nova divisão, barra lateral, visualizador, terminal). Deslize ao longo da borda para escolher e solte; Esc cancela.
-- **Abas verticais** (opcional), numa coluna que vira só ícones quando fica estreita.
-- **Tags**: marque arquivos e pastas pelo menu do botão direito (Tags). As tags aparecem na barra lateral, e um clique lista tudo que tem aquela tag; renomear, mudar a cor e excluir pelo botão direito.
-- **Rede dentro do Prime Files**: Rede mostra os computadores, as unidades mapeadas e os locais adicionados; `\\servidor` lista os compartilhamentos, e um compartilhamento que pede login abre a janela de credenciais do Windows. "Adicionar local de rede" aceita caminhos `\\servidor\pasta`, `smb://` e WebDAV.
-- **Mais formatos no visualizador**: Word, OpenDocument e RTF formatados; .doc, .ppt e .xls pelo leitor do próprio Windows; Photoshop (PSD/PSB); Illustrator; miniatura do Affinity; resumo de projetos do Premiere e do After Effects, com a mídia que está faltando; SVG.
-- **Editar Markdown**: arquivos `.md` podem ser editados no visualizador e salvos com Ctrl+S.
+- **预览里的照片变清晰**：图片现在直接从文件本身解码，按面板尺寸显示，并按拍摄方向摆正。之前用的是 Windows 缓存的缩略图，清晰的照片会糊成一块块。
+- **面板可以放在任意一侧**：侧边栏、预览和终端都能停靠在列表的左侧、右侧、上方或下方（设置 › 常规 › 布局）。拖动边缘改变大小；一直拖到底就隐藏该面板，再拖被隐藏面板的边缘就能拉回来。
+- **选择边缘打开什么**：从列表的任意空白边缘往外拖，会为每个能在此打开的东西显示一个气泡（新的拆分、侧边栏、预览、终端）。沿边缘滑动选择后松开；Esc 取消。
+- **竖向标签页**（可选），排成一列，变窄时只显示图标。
+- **标签**：用右键菜单（标签）给文件和文件夹打标签。标签显示在侧边栏，单击即列出所有带该标签的项；右键可重命名、改颜色、删除。
+- **网络就在窗口里**：网络显示工作组中的计算机、映射的盘和已添加的位置；输入 `\\服务器` 列出共享，需要登录的共享会打开 Windows 的凭据窗口。"添加网络位置"接受 `\\服务器\文件夹`、`smb://` 和 WebDAV。
+- **预览支持更多格式**：带格式的 Word、OpenDocument 和 RTF；.doc、.ppt、.xls 用 Windows 自带的阅读器；Photoshop（PSD/PSB）；Illustrator；Affinity 缩略图；Premiere 与 After Effects 工程摘要（含缺失素材）；SVG。
+- **编辑 Markdown**：`.md` 文件可以在预览里编辑，Ctrl+S 保存。
 
-### Correções da 0.3.4
+### 0.3.4 修复
 
-- Uma aba nova podia abrir na pasta de onde o Prime Files tinha sido iniciado. Agora abre sempre na sua pasta de usuário.
+- 新标签页可能开在 LumaFiles 启动时所在的那个文件夹。现在总是开在你的用户文件夹。
 
-### Correções da 0.3.3
+### 0.3.3 修复
 
-- No visualizador de PDF, sobrava um vão enorme entre as páginas. Agora cada página ocupa só a própria altura.
+- PDF 预览里页与页之间留着一大片空白。现在每页只占自己的高度。
 
-### Novidades da 0.3.2
+### 0.3.2 新增
 
-- **Tela de boas-vindas**: no primeiro uso (e quando você quiser, em Configurações › Sobre), quatro passos para escolher idioma e tema, deixar o Prime Files como explorador padrão, iniciar com o Windows e ligar as integrações.
-- **Arquivo em destaque**: quando outro programa pede para mostrar um arquivo (Premiere em "Revelar no Explorador", o navegador em "Mostrar na pasta" depois de baixar, o menu Iniciar em "Abrir local do arquivo"), a pasta abre no Prime Files com o arquivo selecionado e piscando na cor de destaque.
-- **Iniciar com o Windows**: abre minimizado ao entrar no Windows, para que esses pedidos caiam no Prime Files mesmo antes de você abri-lo.
-- **"Mostrar na pasta" pode ser desligado** em Configurações › Integração com o Windows, se você preferir que esses programas abram o Explorador.
-- **Espaço abre a visualização rápida**: com um arquivo ou pasta selecionado, aperte Espaço para vê-lo grande por cima da janela, no modo normal e no compacto. As setas passam para o próximo, Enter abre, e Espaço, Esc ou um clique fora fecham.
-- **Botões laterais do mouse** voltam e avançam de pasta, como no Explorador e no navegador.
-- **Busca em todo o computador com filtros**: `ext:wav`, `tipo:som` (também imagem, vídeo, documento, compactado, código, programa, projeto, pasta), `tamanho:>10mb` (ou `<1gb`, `10mb..1gb`, `vazio`, `grande`), `data:hoje` (ou `ontem`, `semana`, `<7d`, `>2a`, `2026-10`, `05/11/2026`), `em:.` (a pasta aberta), `em:C:\Projetos` ou `em:sfx`, e `pasta:` / `arquivo:`. Um `-` na frente exclui (`-ext:tmp`, `-backup`) e aspas buscam a frase inteira. A barra mostra o que foi entendido, quanto a busca levou e a idade do índice.
-- **Resultados melhores**: nome igual e começo de nome primeiro, depois palavra dentro do nome; entre os iguais, os modificados há pouco sobem e as pastas do sistema (Windows, Arquivos de Programas, AppData) descem. Se quase nada bate, aparecem até 50 nomes parecidos, com as letras na ordem.
-- **Arquivos novos aparecem na busca na hora**: o Prime Files acompanha o que é criado ou renomeado nos discos enquanto está aberto, então a busca no computador acha um arquivo salvo um segundo antes. A varredura completa passou a rodar no máximo a cada 6 horas.
-- A busca ficou mais rápida (cerca de duas vezes numa tabela de 2 milhões de nomes), e a lista não pisca mais em branco enquanto você digita.
-- **Indexação instantânea (opcional)**: em Configurações › Busca › Indexação instantânea › Ativar, o Prime Files instala um pequeno serviço do Windows (pede permissão de administrador uma vez) que lê a tabela dos discos NTFS como o Everything faz. O índice do computador fica pronto em segundos em vez de minutos, também depois de reiniciar, e é relido a cada 30 minutos. O serviço só lê, só responde ao seu usuário e mostra as pastas de outros usuários do PC apenas pelo nome. Desativar remove o serviço, e desinstalar o Prime Files também.
-- **A primeira indexação não recomeça do zero**: ela é salva a cada 30 segundos e a cada disco terminado. Se o Prime Files fechar no meio (uma atualização, um reinício), na próxima abertura a busca já responde com o que foi indexado e a indexação continua por trás. A leitura das pastas também ficou mais rápida, com mais pastas lidas ao mesmo tempo.
+- **欢迎页**：首次使用时（以及随时在 设置 › 关于 里），四步选择语言和主题、把 LumaFiles 设为默认资源管理器、随 Windows 启动、打开各项集成。
+- **高亮文件**：别的程序要求显示某个文件时（Premiere 的"在资源管理器中显示"、浏览器下载后的"在文件夹中显示"、开始菜单的"打开文件位置"），文件夹在 LumaFiles 里打开，文件已选中并以强调色闪烁。
+- **随 Windows 启动**：进入 Windows 时最小化启动，这样即使你还没打开 LumaFiles，这些请求也会落到它这里。
+- **"在文件夹中显示"可以关掉**（设置 › Windows 集成），如果你更希望那些程序打开资源管理器。
+- **空格键打开快速预览**：选中文件或文件夹后按空格，在窗口上方放大显示，普通模式和紧凑模式都可以。方向键切换到下一项，Enter 打开，空格、Esc 或点击别处关闭。
+- **鼠标侧键**后退和前进，与资源管理器和浏览器一致。
+- **整机搜索支持筛选器**：`ext:wav`、`type:sound`（还有 image、video、document、archive、code、program、project、folder）、`size:>10mb`（或 `<1gb`、`10mb..1gb`、`empty`、`large`）、`date:today`（或 `yesterday`、`week`、`<7d`、`>2y`、`2026-10`、`05/11/2026`）、`in:.`（当前文件夹）、`in:C:\Projects` 或 `in:sfx`，以及 `folder:` / `file:`。前面加 `-` 表示排除（`-ext:tmp`、`-backup`），引号搜索整个短语。搜索栏会显示它理解成了什么、这次搜索用了多久、索引有多旧。
+- **结果排序更好**：名称完全相同和名称开头的优先，其次是名称里包含这个词的；同一档里，最近修改的靠前，系统文件夹（Windows、Program Files、AppData）靠后。几乎匹配不到时，会列出最多 50 个"字母顺序相同"的近似名称。
+- **新文件立刻能搜到**：LumaFiles 打开时会跟随磁盘上新建和改名的文件，所以整机搜索能搜到一秒前刚保存的文件。完整扫描改为最多每 6 小时一次。
+- 搜索变快了（在 200 万条名称的表上大约快一倍），输入时列表也不再闪白。
+- **即时索引（可选）**：设置 › 搜索 › 即时索引 › 启用 后，LumaFiles 会安装一个小型 Windows 服务（只弹一次管理员授权），像 Everything 一样直接读 NTFS 磁盘的文件表。整机索引几秒就好，而不是几分钟，重启之后同样，并且每 30 分钟重读一次。这个服务只读、只应答你自己的用户，其他用户的个人文件夹只显示名称。关闭即卸载服务，卸载 LumaFiles 时也会一并卸载。
+- **第一次索引不会从头再来**：每 30 秒、以及每读完一块盘就保存一次进度。如果 LumaFiles 中途退出（升级、重启），下次打开时搜索已经能用在已索引的部分作答，剩下的在后台继续。读目录也变快了，同时读的文件夹更多。
 
-- **Tela de boas-vindas mais completa**: agora em cinco passos, com a cor de destaque, um passo novo para como você vê os arquivos (itens ocultos, modo compacto, sons ao passar o mouse, forma de onda nos ícones), atualizações automáticas, indexação instantânea e um resumo de todas as escolhas.
+- **欢迎页更完整**：现在五步，加入强调色、一个"你希望文件怎么显示"的新步骤（隐藏项、紧凑模式、悬停试听、图标波形）、自动更新、即时索引，以及所有选择的汇总。
 
-### Correções da 0.3.2
+### 0.3.2 修复
 
-- **A pasta aberta agora acompanha o disco**: um arquivo salvo, baixado, apagado ou renomeado por outro programa aparece (ou some) na hora, sem precisar apertar F5; tamanho e data de arquivos alterados também se atualizam. Vale também para as pastas abertas na vista Árvore.
-- Arquivos de texto e Markdown (`.md`) apareciam em branco no visualizador lateral. Agora aparecem, com o Markdown formatado também quando vem de uma busca.
+- **打开的文件夹跟随磁盘**：别的程序保存、下载、删除或改名一个文件，列表里立刻出现（或消失），不必按 F5；文件的大小和修改时间变化也会更新。树视图里展开的文件夹同样如此。
+- 文本文件和 Markdown（`.md`）在侧边预览里是空白。现在能正常显示，从搜索结果打开时 Markdown 也带格式。
 
-### Novidades da 0.3.1
+### 0.3.1 新增
 
-- **Atalhos configuráveis**: em Configurações › Atalhos, clique na tecla de qualquer comando e aperte a combinação nova (Esc desiste). Dá para remover um atalho, voltar um ou todos ao padrão, e um atalho que já era de outro comando sai dele com aviso. Vale na hora, e os menus mostram as teclas novas.
-- **Abrir a pasta em outro programa**: botão na barra de cima (e no menu do botão direito) para abrir a pasta no Prompt de Comando, no PowerShell, no Windows Terminal (se instalado) ou no Explorador do Windows. Cada um pode ganhar um atalho.
-- **Menu de zoom ao usar Ctrl + roda**: o menu com o controle deslizante aparece enquanto você muda o zoom e some sozinho logo depois.
-- **Progresso do som tocado pelo mouse**: a forma de onda do arquivo vai ganhando a cor de destaque conforme o som avança, como na linha do tempo do visualizador; nas vistas sem forma de onda, uma linha embaixo do item mostra o mesmo.
+- **可自定义快捷键**：在 设置 › 快捷键 里点任意命令的按键，再按新的组合（Esc 放弃）。可以移除某个快捷键、把某一个或全部恢复默认；新键若已属于别的命令，会从那边移走并提示。立即生效，菜单里显示的也是新按键。
+- **在别的程序里打开当前文件夹**：顶栏按钮（以及右键菜单）可以在命令提示符、PowerShell、Windows Terminal（若已安装）或 Windows 资源管理器中打开当前文件夹。每一个都能绑快捷键。
+- **Ctrl+滚轮时显示缩放菜单**：调整缩放时出现带滑块的菜单，停手后自行消失。
+- **悬停试听的进度**：音频的波形会随播放进度染上强调色，与预览里的时间轴一致；不显示波形的视图则在项目下方画一条进度线。
 
-### Novidades da 0.3.0
+### 0.3.0 新增
 
-- **Busca em todo o computador**, no estilo do Everything: clique na lupa da barra de baixo (ou Ctrl+E) e digite qualquer parte do nome. Os nomes de todas as unidades fixas ficam num índice guardado no próprio computador, então a resposta vem enquanto você digita. Vários termos filtram juntos, `*` e `?` funcionam, e um termo com `\` procura no caminho. A primeira indexação de um disco grande leva alguns minutos (dá para buscar enquanto ela anda); depois o índice abre na hora e se atualiza sozinho em segundo plano, no máximo uma vez por hora, ou em Configurações › Busca › Reindexar agora.
-- **Ouvir sons passando o mouse**: deixe o mouse parado sobre um arquivo de áudio na lista e ele toca; tirar o mouse para. Liga/desliga e o tempo de espera ficam em Configurações › Mídia.
-- **Armazenamento das unidades**: Este Computador mostra cada unidade com uma barra do espaço usado e "livres de total" (vermelha acima de 90%), e a barra lateral mostra uma barrinha ao lado de C:, D: e das outras unidades.
-- **Configurações redesenhadas**: seções com ícone e descrição, campo para buscar qualquer configuração, interruptores no lugar de "Sim/Não", botão para voltar cada opção ao padrão, e uma tela que se reorganiza quando a janela é estreita.
-- **Mais idiomas**: além de português, inglês e espanhol, agora francês, alemão, italiano, russo, japonês e chinês simplificado. "Automático" segue o formato regional do Windows.
-- **Terminal embutido** (Ctrl+' ou o ícone na barra de baixo), com várias abas; enquanto você não digita nada, ele acompanha a pasta aberta.
-- **Forma de onda nos ícones** de arquivos de áudio (opcional), também na grade do visualizador.
-- **Este Computador abre dentro do Prime Files**, e a barra de cima ganhou o botão de subir (↑, ou Alt+↑) ao lado de voltar, avançar e atualizar.
-- **Tocar ao abrir no visualizador** (opcional) e integração opcional com o **Listary**.
+- **整机搜索**，Everything 风格：点底栏的放大镜（或 Ctrl+E）输入名称的任意一段。所有固定磁盘上的名字都存在本机的索引里，所以边打字边出结果。多个词是同时匹配，`*` 和 `?` 可用，带 `\` 的词按路径搜索。第一次索引一块大盘需要几分钟（索引期间也能搜）；之后索引随开随用，并在后台自动更新，最多每小时一次，也可以在 设置 › 搜索 › 立即重建索引 里手动触发。
+- **悬停试听**：鼠标停在列表里的音频文件上就播放，移开即停。开关与等待时间在 设置 › 媒体 里。
+- **磁盘容量**：此电脑里每个盘显示已用空间条和"可用/总量"（超过 90% 变红），侧边栏在 C:、D: 等盘旁边显示小进度条。
+- **设置页重做**：每个分组带图标和说明，可以搜索任意设置项，用开关代替"是/否"，每项都能一键恢复默认，窗口变窄时自动重排。
+- **更多语言**：除葡萄牙语、英语、西班牙语外，新增法语、德语、意大利语、俄语、日语和简体中文。"自动"跟随 Windows 的区域格式。
+- **内嵌终端**（Ctrl+' 或底栏图标），支持多个标签页；你没有输入时，它跟随当前打开的文件夹。
+- **音频文件的图标显示波形**（可选），预览的网格里也一样。
+- **此电脑在窗口内打开**，顶栏在后退、前进、刷新旁边新增了"上一级"按钮（↑ 或 Alt+↑）。
+- **预览打开即播放**（可选），以及与 **Listary** 的可选集成。
 
-### Correções da 0.3.0
+### 0.3.0 修复
 
-- A roda do mouse rolava a lista por baixo das barras do modo compacto (barra lateral, visualizador) em vez da própria barra, também com a tela dividida.
+- 在紧凑模式下（侧边栏、预览）以及分屏时，滚轮滚的是面板后面的列表，而不是面板本身。
 
-### Correções da 0.2.1
+### 0.2.1 修复
 
-- O Prime Files não abre mais uma janela de console (com o log) ao lado da janela do programa.
-- No visualizador, o resumo das pastas e as mensagens não saem mais uma letra por linha; imagens e vídeos cabem no painel a 100%, e arrastar com o botão da roda move o que está ampliado.
+- LumaFiles 不再在程序窗口旁边多开一个控制台窗口（显示日志）。
+- 预览里文件夹摘要和提示信息不再一行一个字母；图片和视频按 100% 适配面板，按住滚轮拖动可以移动放大后的内容。
 
-### Novidades da 0.2.0
+### 0.2.0 新增
 
-- **Atualização automática**: o Prime Files procura uma versão nova ao abrir, baixa em segundo plano, confere o instalador pelo `SHA256SUMS.txt` e instala quando você fecha o programa. Em Configurações › Sobre dá para procurar na hora, instalar na hora (o programa reabre sozinho) ou desligar.
-- **Ícone próprio** no programa, na barra de tarefas, nos atalhos, no instalador e na lista de aplicativos instalados.
-- O Windows mostra "Prime Files" como nome e versão do programa (Gerenciador de Tarefas, Propriedades).
+- **自动更新**：LumaFiles 启动时检查新版本，在后台下载，用 `SHA256SUMS.txt` 校验安装包，并在你关闭程序时安装。在 设置 › 关于 里可以立即检查、立即安装（程序会自动重开），或者关掉。
+- **自己的图标**：程序、任务栏、快捷方式、安装程序和"已安装的应用"列表里都是它。
+- Windows 在任务管理器、属性里显示的程序名和版本是 "LumaFiles"。
 
-Quem tem a 0.2.0 ou mais nova recebe esta sozinho. Quem tem a 0.1.0 precisa instalar esta à mão uma vez (a 0.1.0 ainda não se atualizava); daqui para frente as versões chegam sozinhas.
+已有 0.2.0 或更新版本的用户会自动收到这一版。0.1.0 的用户需要手动安装一次（0.1.0 还不能自我更新），之后的新版本都会自动到达。
 
-### Instalar
+### 安装
 
-Baixe **PrimeFiles-Setup-0.3.3.exe** abaixo e execute. A instalação é só para o seu usuário e não pede administrador. O instalador baixa o que faltar:
+下载下方的 **PrimeFiles-Setup-0.3.4.exe** 并运行。安装只针对当前用户，不需要管理员权限。安装程序会按需下载缺少的东西：
 
-- o **Visual C++ Runtime** da Microsoft, se o computador não tiver;
-- o **7-Zip**, se você marcar a opção (para ver .rar, .7z e .iso no visualizador);
-- no Windows edição "N", ativa o **Media Feature Pack**, sem o qual o programa não abre.
+- 微软的 **Visual C++ 运行时**，如果机器上没有；
+- **7-Zip**，如果你勾选该选项（用于在预览里查看 .rar、.7z 和 .iso）；
+- Windows "N" 版上的 **Media Feature Pack**，没有它程序打不开。
 
-O instalador não é assinado digitalmente, então o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações → Executar assim mesmo**. O `SHA256SUMS.txt` traz o hash para conferir o arquivo.
+安装程序没有代码签名，Windows 可能提示"Windows 已保护你的电脑"。点 **更多信息 → 仍要运行**。`SHA256SUMS.txt` 里有用于核对文件的哈希。
 
-Requer Windows 10 (versão 1903) ou mais novo, 64 bits.
+需要 Windows 10（1903 版）或更高版本，64 位。
