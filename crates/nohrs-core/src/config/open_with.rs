@@ -268,8 +268,9 @@ impl OpenWith {
     }
 }
 
-/// The `[explorer.open_with]` header in `config.toml`.
-const SECTION_HEADER: &str = "[explorer.open_with]";
+/// The section's dotted path in `config.toml`: the table `[explorer.open_with]`
+/// and everything under it.
+const SECTION_PATH: &str = "explorer.open_with";
 
 /// The section `open_with` needs, as `config.toml` text.
 ///
@@ -314,40 +315,80 @@ pub fn write_to(path: &Path, open_with: &OpenWith) -> std::io::Result<()> {
     std::fs::write(path, with_section(&text, &fragment))
 }
 
-/// `text` with its `[explorer.open_with]` region replaced by `fragment`.
+/// The dotted key a table header names: `[a.b]` and `[[a.b.c]]` both give
+/// `a.b`, without the spaces or the trailing comment. `None` for a line that
+/// opens no table.
+fn table_name(line: &str) -> Option<&str> {
+    let rest = line.trim_start().strip_prefix('[')?;
+    let rest = rest.strip_prefix('[').unwrap_or(rest);
+    let end = rest.find(']')?;
+    Some(rest[..end].trim())
+}
+
+/// `text` with every table of the `[explorer.open_with]` section replaced by
+/// `fragment`, in place of the first of them, or appended when there is none.
+///
+/// The section is more than the lines under its own header: its rules are
+/// `[[explorer.open_with.rule]]` tables, and one left in the file is read back
+/// by the watcher and saved again after the new ones, so the list grew with
+/// every save. A rule table typed outside the section is replaced where it
+/// stands, for the same reason.
 fn with_section(text: &str, fragment: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let fragment_lines: Vec<&str> = fragment.lines().collect();
-    let start = lines.iter().position(|line| line.trim() == SECTION_HEADER);
-    let Some(start) = start else {
+    let is_section = |name: &str| {
+        name == SECTION_PATH
+            || name
+                .strip_prefix(SECTION_PATH)
+                .is_some_and(|rest| rest.starts_with('.'))
+    };
+    let mut in_section = false;
+    let mut owned: Vec<bool> = Vec::with_capacity(lines.len());
+    for line in &lines {
+        if let Some(name) = table_name(line) {
+            in_section = is_section(name);
+        }
+        owned.push(in_section);
+    }
+
+    let mut out: Vec<&str> = Vec::with_capacity(lines.len() + fragment_lines.len());
+    let mut placed = false;
+    // The blank that ended the old region went with it, so the next line
+    // needs one: exactly one, so saving twice does not grow the gap.
+    let mut after_fragment = false;
+    let mut index = 0;
+    while index < lines.len() {
+        if !owned[index] {
+            if after_fragment && !lines[index].trim().is_empty() {
+                out.push("");
+            }
+            after_fragment = false;
+            out.push(lines[index]);
+            index += 1;
+            continue;
+        }
+        while index < lines.len() && owned[index] {
+            index += 1;
+        }
+        if !placed {
+            placed = true;
+            out.extend(&fragment_lines);
+            after_fragment = true;
+        }
+    }
+    if !placed {
         // No such region yet: put it after the last line, where the parser
         // accepts it either way.
-        let mut out: Vec<&str> = lines.clone();
         if out.last().is_some_and(|line| !line.trim().is_empty()) {
             out.push("");
         }
-        out.extend(fragment_lines);
-        return out.join("\n") + "\n";
-    };
-
-    // The region runs to the next header that is not part of it: its own rules
-    // are `[[explorer.open_with.rule]]`, which belong to the region.
-    let mut end = start + 1;
-    while end < lines.len() {
-        let trimmed = lines[end].trim_start();
-        if trimmed.starts_with('[') && !trimmed.starts_with("[explorer.open_with") {
-            break;
+        out.extend(&fragment_lines);
+    } else if !after_fragment && owned.last() == Some(&true) {
+        // A later table of the section ran to the end of the file: the blanks
+        // that separated it from what comes before are the end of the file now.
+        while out.last().is_some_and(|line| line.trim().is_empty()) {
+            out.pop();
         }
-        end += 1;
-    }
-
-    let mut out: Vec<&str> = lines[..start].to_vec();
-    out.extend(fragment_lines);
-    if end < lines.len() {
-        // Exactly one blank line between the region and what follows it, so
-        // saving twice does not grow the gap.
-        out.push("");
-        out.extend(&lines[end..]);
     }
     out.join("\n") + "\n"
 }
@@ -598,6 +639,164 @@ mod tests {
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert!(config.explorer.synced_panes);
         assert_eq!(config.explorer.open_with, open_with);
+    }
+
+    /// A rule with an id, as the settings page saves one.
+    fn named(id: &str, extensions: &[&str], program: &str) -> AssociationRule {
+        AssociationRule {
+            id: id.to_string(),
+            ..rule(extensions, program)
+        }
+    }
+
+    fn ids(open_with: &OpenWith) -> Vec<&str> {
+        open_with
+            .rule
+            .iter()
+            .map(|rule| rule.id.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn saving_over_a_region_with_rules_replaces_them() {
+        // The section as an earlier save left it at the end of the file, rules
+        // and all. The region runs through the `[[...rule]]` headers: stopping
+        // at the first one leaves the old rules in the file, and the watcher
+        // reads them back after the new ones.
+        let text = "[explorer]\nsynced_panes = true\n\n[explorer.open_with]\n\
+                    force_external_modifier = \"ctrl\"\n\n[[explorer.open_with.rule]]\n\
+                    id = \"photos\"\nextensions = [\"psd\"]\nprogram = \"photo.exe\"\n";
+        let (config, diagnostics) = Config::from_toml_str(text);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let mut open_with = config.explorer.open_with;
+        open_with
+            .rule
+            .push(named("photos-copy", &["psb"], "photo.exe"));
+        let saved = with_section(text, &to_section_toml(&open_with).expect("it serializes"));
+        let (reloaded, diagnostics) = Config::from_toml_str(&saved);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(reloaded.explorer.open_with, open_with, "{saved}");
+    }
+
+    #[test]
+    fn new_copy_then_remove_leave_exactly_the_rules_saved() {
+        // What the settings page does to a file without the section, each step
+        // working from what the watcher reloaded.
+        let mut text = String::from("[explorer]\nsynced_panes = true\n");
+        let new = OpenWith {
+            rule: vec![named("photos", &["psd"], "photo.exe")],
+            ..OpenWith::default()
+        };
+        text = with_section(&text, &to_section_toml(&new).expect("it serializes"));
+        let (config, diagnostics) = Config::from_toml_str(&text);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.explorer.open_with, new, "{text}");
+
+        let mut copied = config.explorer.open_with;
+        copied
+            .rule
+            .push(named("photos-copy", &["psb"], "photo.exe"));
+        text = with_section(&text, &to_section_toml(&copied).expect("it serializes"));
+        let (config, diagnostics) = Config::from_toml_str(&text);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.explorer.open_with, copied, "{text}");
+
+        let mut removed = config.explorer.open_with;
+        removed.rule.retain(|rule| rule.id != "photos");
+        text = with_section(&text, &to_section_toml(&removed).expect("it serializes"));
+        let (config, diagnostics) = Config::from_toml_str(&text);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(ids(&config.explorer.open_with), vec!["photos-copy"], "{text}");
+    }
+
+    #[test]
+    fn a_rule_saved_into_the_template_is_replaced_by_the_next_save() {
+        let text = Config::default_toml_template();
+        let once_saved = OpenWith {
+            rule: vec![named("photos", &["psd"], "photo.exe")],
+            ..OpenWith::default()
+        };
+        let once = with_section(&text, &to_section_toml(&once_saved).expect("it serializes"));
+        let (config, diagnostics) = Config::from_toml_str(&once);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.explorer.open_with, once_saved, "{once}");
+
+        let twice_saved = OpenWith {
+            rule: vec![named("photos", &["psd", "psb"], "other.exe")],
+            ..OpenWith::default()
+        };
+        let twice = with_section(&once, &to_section_toml(&twice_saved).expect("it serializes"));
+        let (config, diagnostics) = Config::from_toml_str(&twice);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(config.explorer.open_with, twice_saved, "{twice}");
+        assert_eq!(
+            config.compact,
+            Config::default().compact,
+            "the sections after it stay"
+        );
+        assert!(
+            twice.contains("elevated = false\n\n[compact]"),
+            "one blank line between the rules and the next section: {twice}"
+        );
+    }
+
+    #[test]
+    fn a_rule_table_outside_the_section_is_not_saved_again() {
+        // A rule typed without its `[explorer.open_with]` header is still read,
+        // so it belongs to the section wherever it sits in the file.
+        let text = "[explorer]\nsynced_panes = true\n\n[[explorer.open_with.rule]]\n\
+                    id = \"photos\"\nextensions = [\"psd\"]\nprogram = \"photo.exe\"\n";
+        let (config, diagnostics) = Config::from_toml_str(text);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let mut open_with = config.explorer.open_with;
+        open_with
+            .rule
+            .push(named("photos-copy", &["psb"], "photo.exe"));
+        let saved = with_section(text, &to_section_toml(&open_with).expect("it serializes"));
+        let (reloaded, diagnostics) = Config::from_toml_str(&saved);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(reloaded.explorer.open_with, open_with, "{saved}");
+        assert!(
+            reloaded.explorer.synced_panes,
+            "the rest of the file stays"
+        );
+    }
+
+    #[test]
+    fn a_header_with_a_trailing_comment_is_still_the_section() {
+        let text = "[explorer.open_with] # 双击打开方式\nforce_external_modifier = \"shift\"\n\n\
+                    [[explorer.open_with.rule]]\nid = \"photos\"\nextensions = [\"psd\"]\n\
+                    program = \"photo.exe\"\n";
+        let (config, diagnostics) = Config::from_toml_str(text);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let mut open_with = config.explorer.open_with;
+        open_with.force_external_modifier = ForceExternalModifier::Alt;
+        let saved = with_section(text, &to_section_toml(&open_with).expect("it serializes"));
+        let (reloaded, diagnostics) = Config::from_toml_str(&saved);
+        assert!(
+            diagnostics.is_empty(),
+            "{diagnostics:?}\n{saved}"
+        );
+        assert_eq!(reloaded.explorer.open_with, open_with, "{saved}");
+    }
+
+    #[test]
+    fn rule_tables_after_another_section_are_replaced_with_the_rest() {
+        let text = "[explorer.open_with]\nforce_external_modifier = \"ctrl\"\n\n\
+                    [[explorer.open_with.rule]]\nid = \"photos\"\nextensions = [\"psd\"]\n\
+                    program = \"photo.exe\"\n\n[archive]\ntool = \"builtin\"\n\n\
+                    [[explorer.open_with.rule]]\nid = \"texts\"\nextensions = [\"txt\"]\n\
+                    program = \"editor.exe\"\n";
+        let (config, diagnostics) = Config::from_toml_str(text);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(ids(&config.explorer.open_with), vec!["photos", "texts"]);
+        let mut open_with = config.explorer.open_with;
+        open_with.rule.remove(1);
+        let saved = with_section(text, &to_section_toml(&open_with).expect("it serializes"));
+        let (reloaded, diagnostics) = Config::from_toml_str(&saved);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(reloaded.explorer.open_with, open_with, "{saved}");
+        assert_eq!(reloaded.archive.tool, config.archive.tool);
     }
 
     #[test]
