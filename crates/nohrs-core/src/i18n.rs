@@ -474,6 +474,23 @@ mod tests {
         }
     }
 
+    /// `docs/i18n.md` is generated from the same JSON by
+    /// `scripts/i18n_index.py`; a forgotten regeneration would leave a page
+    /// pointing at keys the code no longer has, which is worse than no page.
+    #[test]
+    fn the_translation_index_lists_every_key() {
+        let page = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/i18n.md"));
+        // The script's `cell()`: a pipe cannot end a column early, a newline
+        // cannot end a row.
+        let cell = |text: &str| text.replace('|', "\\|").replace('\n', " ");
+        for &(pt, _, _) in strings::STRINGS {
+            assert!(
+                page.contains(&format!("| `{}` |", cell(pt))),
+                "{pt:?} is missing from docs/i18n.md; run python scripts/i18n_index.py"
+            );
+        }
+    }
+
     #[test]
     fn every_row_has_every_extra_language_with_its_placeholders() {
         let extra: std::collections::HashMap<&str, &[&str; 6]> =

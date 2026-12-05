@@ -692,7 +692,7 @@ typos                           # typos.toml
 
 - **Benchmarks**: `crates/nohrs-services/benches/listing.rs` and `crates/nohrs-store/benches/store.rs` (criterion); `crates/nohrs-services/examples/` holds A/B timing programs used to compare before and after an optimisation.
 - **Schema consistency**: `cargo test` compares the committed JSON Schemas with freshly generated output, byte for byte.
-- **i18n consistency**: `python scripts/i18n_generate.py --check` catches stale generated tables and `python scripts/i18n_check.py --list` validates the source; a Rust test additionally checks that the JSON and the compiled tables agree.
+- **i18n consistency**: `python scripts/i18n_generate.py --check` catches stale generated tables, `python scripts/i18n_check.py --list` validates the source, and `python scripts/i18n_index.py --check` catches a stale [`docs/i18n.md`](docs/i18n.md) index; a Rust test additionally checks that the JSON and the compiled tables agree.
 - **UI tests**: `nohrs-pages` uses GPUI's `TestAppContext` to cover navigation and history, the search lifecycle, preview loading, sorting and filtering, column resizing and status reporting. `docs/testing.md` holds the conventions; `docs/PERFORMANCE.md` holds the budgets and how they are measured.
 
 Style constraints (`Cargo.toml` lints plus `clippy.toml`): `unsafe` is denied outside the platform-binding layer, `unwrap`/`expect` warn in application code and are allowed in tests, public items need doc comments, and synchronous file reads/writes are lint-banned in app code (they must go through `services::fs` or a background task so the render thread never blocks).
@@ -703,9 +703,13 @@ Style constraints (`Cargo.toml` lints plus `clippy.toml`): `unsafe` is denied ou
 
 The single source of every interface string is [`locales/translations.json`](locales/translations.json): one entry per key, nine languages. The Portuguese text **is** the key (the code writes `t!("Copiar")`), so a key and its use cannot drift apart; placeholders (`{name}`, `{n}`) must be spelled identically in every language.
 
+You do not need Portuguese to find a key: **[`docs/i18n.md`](docs/i18n.md)** is a generated index of every key with its English and Chinese text, sorted by English — find the sentence, and the first column is the literal to write in the code. It also lists the 17 groups whose English text is shared (`Nenhum`/`Nenhuma`/`Sem` are all `None`); those keys must stay separate or the gender and verb/noun agreement of the other languages is lost.
+
 ```powershell
-python scripts/i18n_generate.py   # regenerate crates/nohrs-core/src/i18n/{strings.rs,extra.rs}
-python scripts/i18n_check.py --list
+python scripts/i18n_generate.py       # regenerate crates/nohrs-core/src/i18n/{strings.rs,extra.rs}
+python scripts/i18n_check.py --list   # validate the JSON itself (missing languages, empty texts, placeholders)
+python scripts/i18n_index.py          # regenerate docs/i18n.md
+python scripts/i18n_index.py --check  # fail when the index is stale
 ```
 
 Do not edit the generated files by hand; forgetting to regenerate is caught by `cargo test`.
@@ -754,6 +758,7 @@ Not shipped in the installer; build it with `cargo build --release -p nohrs-cli`
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) / [`docs/size.md`](docs/size.md) | Performance budgets and binary size notes |
 | [`docs/persistence.md`](docs/persistence.md) / [`docs/logging.md`](docs/logging.md) | The store and the logs |
 | [`docs/testing.md`](docs/testing.md) | Testing conventions |
+| [`docs/i18n.md`](docs/i18n.md) | Translation index: every key with its English and Chinese text (generated) |
 | [`docs/adr/`](docs/adr) | Architecture decision records (search strategy, workspace split, dropping tokio, …) |
 
 > Note: some documents under `docs/` were written during the macOS phase or at design time (`launcher.md`, `plugin-*.md`, `ROADMAP.md`). Their conclusions are still useful, but where platform details disagree with the current code, the code and this README win.

@@ -23,6 +23,24 @@ The Portuguese text **is** the key: it is what the code passes to `t!`, so a row
 and its use cannot drift apart. Placeholders (`{name}`, `{n}`) must be spelled
 the same in every language.
 
+## Looking up a key
+
+The keys are Portuguese, but the code does not have to be read in Portuguese:
+[`docs/i18n.md`](../docs/i18n.md) lists every key with its English and Chinese
+text, sorted by English. Search it for the sentence you want and the first
+column is the literal to use. It is generated from this JSON, so it cannot go
+stale unnoticed:
+
+```powershell
+python scripts/i18n_index.py          # rewrite docs/i18n.md
+python scripts/i18n_index.py --check  # fail when it is stale
+```
+
+That page also lists the keys whose English text is the same (`None` for
+`Nenhum`/`Nenhuma`/`Sem`, `Copy` for `Copiar`/`Cópia`): English does not carry
+the gender and verb/noun distinctions the other languages need, so those rows
+must stay separate keys.
+
 ## Editing
 
 1. Change or add rows in `translations.json`.

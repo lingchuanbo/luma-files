@@ -692,7 +692,7 @@ typos                           # typos.toml
 
 - **基准**：`crates/nohrs-services/benches/listing.rs`、`crates/nohrs-store/benches/store.rs`（criterion）；`crates/nohrs-services/examples/` 下还有几组 A/B 计时程序，用来对比优化前后。
 - **Schema 一致性**：`cargo test` 里会校验提交的 JSON Schema 与生成结果逐字节一致。
-- **i18n 一致性**：`python scripts/i18n_generate.py --check` 检查生成的表是否过期，`python scripts/i18n_check.py --list` 校验源文件；Rust 侧另有测试确认 JSON 与编译进程序的表一致。
+- **i18n 一致性**：`python scripts/i18n_generate.py --check` 检查生成的表是否过期，`python scripts/i18n_check.py --list` 校验源文件，`python scripts/i18n_index.py --check` 检查 [`docs/i18n.md`](docs/i18n.md) 索引是否过期；Rust 侧另有测试确认 JSON 与编译进程序的表一致。
 - **界面测试**：`nohrs-pages` 里用 GPUI 的 `TestAppContext` 覆盖导航、历史、搜索生命周期、预览加载、排序筛选、列宽调整等；`docs/testing.md` 是测试约定，`docs/PERFORMANCE.md` 记性能预算与测量方法。
 
 代码风格约束（`Cargo.toml` 的 lints + `clippy.toml`）：禁止 `unsafe`（第三方绑定层除外），`unwrap`/`expect` 在应用代码里只警告、测试里允许，公开项必须有文档注释，同步文件读写被 lint 禁止（必须走 `services::fs` 或后台任务，避免卡住渲染线程）。
@@ -703,9 +703,13 @@ typos                           # typos.toml
 
 界面文字的**唯一来源**是 [`locales/translations.json`](locales/translations.json)：一条一个键，九种语言。葡萄牙语文本本身就是键（代码里写 `t!("Copiar")`），所以键和用法不会漂移；占位符（`{name}`、`{n}`）在各语言里必须写法一致。
 
+不想读葡语也能找键：**[`docs/i18n.md`](docs/i18n.md)** 是自动生成的索引，列出每个键的 English 与简体中文，按英文排序——搜到那句话，第一列就是要在代码里写的字面量。它也列出了 17 组"英文译文相同"的键（如 `Nenhum`/`Nenhuma`/`Sem` 都是 `None`），这些键不能合并，否则其他语言的性数配合会丢。
+
 ```powershell
-python scripts/i18n_generate.py   # 重新生成 crates/nohrs-core/src/i18n/{strings.rs,extra.rs}
-python scripts/i18n_check.py --list
+python scripts/i18n_generate.py       # 重新生成 crates/nohrs-core/src/i18n/{strings.rs,extra.rs}
+python scripts/i18n_check.py --list   # 校验 JSON 本身（缺语言、空文本、占位符不一致）
+python scripts/i18n_index.py          # 重新生成 docs/i18n.md
+python scripts/i18n_index.py --check  # 索引过期则失败
 ```
 
 生成的文件不要手改。漏跑生成步骤会被 `cargo test` 抓到。
@@ -754,6 +758,7 @@ python scripts/i18n_check.py --list
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) / [`docs/size.md`](docs/size.md) | 性能预算与二进制体积记录 |
 | [`docs/persistence.md`](docs/persistence.md) / [`docs/logging.md`](docs/logging.md) | 存储层与日志 |
 | [`docs/testing.md`](docs/testing.md) | 测试约定 |
+| [`docs/i18n.md`](docs/i18n.md) | 界面文字索引：每个键的 English 与简体中文（自动生成） |
 | [`docs/adr/`](docs/adr) | 架构决策记录（搜索方案、workspace 拆分、去 tokio 等） |
 
 > 说明：`docs/` 里有一部分文档写于 macOS 阶段或设计阶段（`launcher.md`、`plugin-*.md`、`ROADMAP.md` 等），设计结论仍有参考价值，但平台相关的细节以当前代码与本文为准。
