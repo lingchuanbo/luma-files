@@ -957,6 +957,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Desmarcar tudo", "Deselect all", "Deseleccionar todo"),
     ("Detalhes", "Details", "Detalles"),
     (
+        "Dica com o nome ao passar o mouse",
+        "Name tip on hover",
+        "Consejo con el nombre al pasar el ratón",
+    ),
+    (
         "Dicas: Ctrl+Shift+F busca no computador inteiro em qualquer programa, parar o mouse sobre um som toca ele, e Configurações › Atalhos muda qualquer tecla.",
         "Tips: Ctrl+Shift+F searches the whole computer from any program, resting the mouse on a sound plays it, and Settings › Shortcuts changes any key.",
         "Consejos: Ctrl+Shift+F busca en todo el equipo desde cualquier programa, dejar el ratón sobre un sonido lo reproduce, y Configuración › Atajos cambia cualquier tecla.",
@@ -1659,6 +1664,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Mostra números nas dez primeiras abas; use Alt+número para alternar.",
         "Show numbers on the first ten tabs; use Alt+number to switch.",
         "Muestra números en las diez primeras pestañas; usa Alt+número para cambiar.",
+    ),
+    (
+        "Mostra o nome inteiro do item; a linha do ícone corta os nomes longos.",
+        "Shows the item's full name; the icon's line cuts long names.",
+        "Muestra el nombre completo del elemento; la línea del icono corta los nombres largos.",
     ),
     (
         "Mostrado na barra de título. Deixe vazio para usar o nome padrão; pressione Enter ou saia do campo para salvar.",

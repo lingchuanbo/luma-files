@@ -1292,6 +1292,18 @@ impl ExplorerPane {
         }
     }
 
+    /// Selects the first row when none is, as the standalone search window
+    /// does with its results: a filter or a search narrows the list to what
+    /// was asked for, and Enter and the other keys need something to act on.
+    /// A selection already on screen is left alone.
+    pub(crate) fn select_first_result(&mut self) {
+        if self.active_path.is_some() || !self.selection.is_empty() {
+            return;
+        }
+        self.select_single(0);
+        self.scroll_entry_into_view(0);
+    }
+
     /// Moves the active row by `delta` rows, clamped to the visible range. With
     /// `extend` (Shift held) the selection grows from the anchor; otherwise the
     /// moved-to row becomes the sole selection. Selecting from an empty state
@@ -1662,9 +1674,7 @@ impl ExplorerPane {
         if kind != "file" {
             return None;
         }
-        let color =
-            super::type_style::TypeStyle::of(name, kind, self.file_type_color(name)).color?;
-        Some(nohrs_ui::theme::theme::type_color(color))
+        super::type_style::TypeStyle::name_color(name, kind, self.file_type_color(name))
     }
 
     /// Reads the version-control and cloud state of what is on screen and

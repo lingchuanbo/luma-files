@@ -11,6 +11,7 @@
 //! and each Han character should cost the comparison once.
 
 use pinyin::ToPinyin;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// First and last Han character the table covers: the CJK Unified Ideographs
@@ -82,6 +83,69 @@ pub(crate) fn full(text: &str) -> Option<String> {
         }
     }
     Some(out)
+}
+
+/// Where `pattern` falls in `text` when the text is read in pinyin: the Han
+/// characters whose initials spell it out (`wjj` -> 文件夹), and those whose
+/// whole syllables do (`wenjianjia` -> 文件夹). Byte ranges into `text`, for
+/// marking what a filter matched. Empty for a pattern that is not letters and
+/// digits, which the filter only ever matches against the name itself.
+pub(crate) fn matched_ranges(text: &str, pattern: &str) -> Vec<Range<usize>> {
+    if pattern.is_empty()
+        || !pattern.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        || !text
+            .chars()
+            .any(|ch| is_han(ch) || ch.to_pinyin().is_some())
+    {
+        return Vec::new();
+    }
+    // Each character of `text`: where it starts and how many bytes it takes.
+    let chars: Vec<(usize, usize)> = text
+        .char_indices()
+        .map(|(start, ch)| (start, ch.len_utf8()))
+        .collect();
+    let needle: Vec<char> = pattern.chars().collect();
+    let mut ranges = Vec::new();
+    for whole in [false, true] {
+        let (read, origin) = reading(text, whole);
+        for (at, window) in read.windows(needle.len()).enumerate() {
+            if window != needle {
+                continue;
+            }
+            // The characters of the reading that took part, each once: a
+            // syllable is several of them, all from the same character.
+            let covered = &origin[at..at + needle.len()];
+            for same in covered.chunk_by(|&first, &second| first == second) {
+                let (start, len) = chars[same[0]];
+                ranges.push(start..start + len);
+            }
+        }
+    }
+    ranges
+}
+
+/// `text` as [`initials`] or [`full`] reads it: the reading's characters, and
+/// for each the index of the character of `text` it came from. A character
+/// with nothing to read as (a space, in initials) contributes none.
+fn reading(text: &str, whole: bool) -> (Vec<char>, Vec<usize>) {
+    let mut read = Vec::new();
+    let mut origin = Vec::new();
+    for (index, ch) in text.chars().enumerate() {
+        let syllable = whole.then(|| ch.to_pinyin()).flatten();
+        if let Some(syllable) = syllable {
+            read.extend(syllable.plain().chars());
+        } else if whole {
+            read.extend(ch.to_lowercase());
+        } else if ch.is_ascii() {
+            read.push(ch.to_ascii_lowercase());
+        } else if let Some(letter) = initial(ch) {
+            read.push(letter);
+        } else {
+            continue;
+        }
+        origin.extend(std::iter::repeat_n(index, read.len() - origin.len()));
+    }
+    (read, origin)
 }
 
 #[cfg(windows)]
@@ -209,5 +273,47 @@ mod tests {
         assert_eq!(initial('a'), None);
         assert_eq!(initial('。'), None);
         assert_eq!(initial('ア'), None);
+    }
+
+    /// What `matched_ranges` marks, as the characters it picks.
+    fn marked(text: &str, pattern: &str) -> Vec<String> {
+        // Each reading answers on its own, so a character both spell out comes
+        // twice; the list that marks it joins them.
+        let mut marked = Vec::new();
+        for range in matched_ranges(text, pattern) {
+            let part = text[range].to_string();
+            if !marked.contains(&part) {
+                marked.push(part);
+            }
+        }
+        marked
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_characters_whose_initials_spell_the_pattern_are_marked() {
+        assert_eq!(marked("文件夹", "wjj"), ["文", "件", "夹"]);
+        assert_eq!(marked("工作报告.docx", "bg"), ["报", "告"]);
+        // Letters and digits in the name are read as themselves.
+        assert_eq!(marked("项目A报告", "ab"), ["A", "报"]);
+    }
+
+    #[test]
+    fn the_characters_whose_whole_syllables_spell_the_pattern_are_marked() {
+        assert_eq!(marked("文件夹", "wenjianjia"), ["文", "件", "夹"]);
+        // One syllable of it: only the character it belongs to.
+        assert_eq!(marked("文件夹", "jian"), ["件"]);
+        // A pattern that ends inside a syllable still marks that character.
+        assert_eq!(marked("文件夹", "wenj"), ["文", "件"]);
+    }
+
+    #[test]
+    fn nothing_is_marked_for_a_pattern_the_name_is_matched_by_itself() {
+        // Not letters and digits: the filter reads it against the name.
+        assert!(marked("工作报告.docx", "bg.").is_empty());
+        assert!(marked("工作报告.docx", "*.docx").is_empty());
+        // A name with nothing to read in pinyin: the name itself is the match.
+        assert!(marked("readme.txt", "read").is_empty());
+        assert!(marked("工作报告.docx", "zzz").is_empty());
     }
 }

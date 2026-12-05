@@ -486,6 +486,11 @@ impl RootView {
         // search that made it: prepare it again with the new ones.
         self.dialog_search = None;
         let ui = config.ui.clone();
+        // The standalone search window has no pane to ask for the file type
+        // colour rules, and only needs drawing again when they are new.
+        if crate::explorer::type_style::TypeColorRules::set(ui.file_type_colors.clone(), cx) {
+            cx.refresh_windows();
+        }
         let explorer_cfg = config.explorer.clone();
         let compact = config.compact.clone();
         let layout = config.layout.clone();

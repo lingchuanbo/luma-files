@@ -172,6 +172,9 @@ impl ExplorerPane {
         }
         self.filtered_entries.extend(batch);
         self.update_item_sizes();
+        // The first hits are on screen before the search is done: the list is
+        // ready to act on from the first batch.
+        self.select_first_result();
     }
 
     /// Stops the subfolder search, if any, and shows the folder again.

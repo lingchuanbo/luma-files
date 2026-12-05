@@ -4998,7 +4998,13 @@ impl WholeComputerSearch {
     /// Whether there is anything to search yet. The window retries while this
     /// is `false`: a cold start reads the saved index before the first answer.
     pub(crate) fn ready(&self) -> bool {
-        self.service || self.index.is_some() || self.walking.is_some()
+        // Everything answers from the index it keeps: nothing of it is read
+        // into this process, so there is no table to wait for. Saying otherwise
+        // held the standalone window back until it gave up on every search.
+        self.source == Source::Everything
+            || self.service
+            || self.index.is_some()
+            || self.walking.is_some()
     }
 
     /// Runs `text` against the index the Explorer would search. Blocking:
@@ -6024,6 +6030,49 @@ mod tests {
         assert!(matches!(source_of(&state), Source::Own));
         state.engine = IndexSource::Everything;
         assert!(matches!(source_of(&state), Source::Everything));
+    }
+
+    fn prepared(source: Source) -> WholeComputerSearch {
+        WholeComputerSearch {
+            source,
+            service: false,
+            index: None,
+            walking: None,
+            fresh: Arc::new(Mutex::new(Fresh::default())),
+            filters: IndexFilters::default(),
+        }
+    }
+
+    #[test]
+    fn everything_answers_at_once_though_nothing_is_loaded_here() {
+        // `ensure` loads nothing while Everything is the source: the window
+        // must not be kept waiting for a table that is never going to come.
+        assert!(prepared(Source::Everything).ready());
+    }
+
+    #[gpui::test]
+    fn what_the_standalone_window_prepares_is_ready_under_everything(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        // The engine is set directly: `auto` would ask the Everything of this
+        // machine, which a test must not depend on.
+        cx.update(|cx| {
+            cx.default_global::<Everything>().engine = IndexSource::Everything;
+            let search = prepare(cx);
+            assert!(search.ready(), "the window would give up on the search");
+            assert!(search.source == Source::Everything);
+        });
+    }
+
+    #[test]
+    fn the_own_table_is_waited_for() {
+        let mut search = prepared(Source::Own);
+        assert!(!search.ready(), "nothing is read yet");
+        search.walking = Some(Arc::new(Mutex::new(Segment::empty())));
+        assert!(search.ready(), "a walk in progress can be searched");
+        search.walking = None;
+        search.service = true;
+        assert!(search.ready(), "the indexer service keeps the names itself");
     }
 
     fn sample() -> Index {

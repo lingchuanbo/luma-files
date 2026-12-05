@@ -19,6 +19,11 @@ pub fn render(page: &mut ExplorerPane, cx: &mut Context<ExplorerPane>) -> impl I
         // So default to file filter.
         page.search_results = None;
         page.apply_filter();
+        // While the query narrows the listing, its first row is the one to
+        // act on; cleared, nothing is picked in the folder that comes back.
+        if !page.search_query.is_empty() {
+            page.select_first_result();
+        }
     }
 
     let is_empty = page.search_query.is_empty();

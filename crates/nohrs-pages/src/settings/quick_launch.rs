@@ -81,6 +81,8 @@ pub(super) enum Action {
     KeepRunning(bool),
     /// Draw the cells' blocks, the empty ones included.
     ShowCells(bool),
+    /// Show a tip with an item's whole name under the pointer, or leave it off.
+    ShowTooltips(bool),
     /// Wait for the next key press to become the summon chord.
     RecordHotkey,
     /// Add a group at the end and start its rename.
@@ -281,6 +283,17 @@ impl Section {
                     "quick-launch-show-cells",
                     window.show_cells,
                     Pick::QuickLaunch(Action::ShowCells(!window.show_cells)),
+                    enabled,
+                    cx,
+                ),
+            ),
+            Row::hint(
+                t!("Dica com o nome ao passar o mouse"),
+                t!("Mostra o nome inteiro do item; a linha do ícone corta os nomes longos."),
+                page.switch_pick_when(
+                    "quick-launch-show-tooltips",
+                    window.show_tooltips,
+                    Pick::QuickLaunch(Action::ShowTooltips(!window.show_tooltips)),
                     enabled,
                     cx,
                 ),
@@ -1292,6 +1305,7 @@ pub(super) fn apply(page: &mut SettingsPage, action: Action, cx: &mut Context<Se
         }
         Action::Topmost(on) => set_window(cx, move |window| window.topmost = on),
         Action::ShowCells(on) => set_window(cx, move |window| window.show_cells = on),
+        Action::ShowTooltips(on) => set_window(cx, move |window| window.show_tooltips = on),
         Action::OnRunning(on_running) => {
             set_window(cx, move |window| window.on_running = on_running)
         }
@@ -2156,6 +2170,28 @@ mod tests {
                 .collect();
             assert!(labels.iter().any(|label| label == t!("Grupos")));
             assert!(labels.iter().any(|label| label == t!("Itens")));
+        });
+    }
+
+    /// The window card has the switch of the name tip, right after the cells'
+    /// switch, so the two things drawn on a tile are set side by side.
+    #[gpui::test]
+    fn the_name_tip_has_its_switch_beside_the_cells(cx: &mut gpui::TestAppContext) {
+        let page = cx.new(crate::settings::SettingsPage::new);
+        page.update(cx, |page, cx| {
+            page.show_section(crate::settings::SettingsSection::QuickLaunch, cx);
+            let groups = page.groups(crate::settings::SettingsSection::QuickLaunch, cx);
+            let labels: Vec<SharedString> =
+                groups[0].rows.iter().map(|row| row.label.clone()).collect();
+            let cells = labels
+                .iter()
+                .position(|label| label == t!("Mostrar células"))
+                .expect("the cells have their row");
+            assert_eq!(
+                labels[cells + 1],
+                t!("Dica com o nome ao passar o mouse"),
+                "the tip follows the cells"
+            );
         });
     }
 

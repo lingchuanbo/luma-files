@@ -52,6 +52,11 @@ pub(super) fn render(
             page.apply_filter();
             input.update(cx, |state, cx| state.set_value(previous, window, cx));
         }
+        // While the listing is narrowed, its first row is the one to act on.
+        // Cleared, the folder comes back as it was and nothing is picked in it.
+        if !page.name_filter.is_empty() {
+            page.select_first_result();
+        }
     }
     div()
         .id("directory-search")

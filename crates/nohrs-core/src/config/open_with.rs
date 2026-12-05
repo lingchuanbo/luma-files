@@ -650,11 +650,7 @@ mod tests {
     }
 
     fn ids(open_with: &OpenWith) -> Vec<&str> {
-        open_with
-            .rule
-            .iter()
-            .map(|rule| rule.id.as_str())
-            .collect()
+        open_with.rule.iter().map(|rule| rule.id.as_str()).collect()
     }
 
     #[test]
@@ -706,7 +702,11 @@ mod tests {
         text = with_section(&text, &to_section_toml(&removed).expect("it serializes"));
         let (config, diagnostics) = Config::from_toml_str(&text);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        assert_eq!(ids(&config.explorer.open_with), vec!["photos-copy"], "{text}");
+        assert_eq!(
+            ids(&config.explorer.open_with),
+            vec!["photos-copy"],
+            "{text}"
+        );
     }
 
     #[test]
@@ -725,7 +725,10 @@ mod tests {
             rule: vec![named("photos", &["psd", "psb"], "other.exe")],
             ..OpenWith::default()
         };
-        let twice = with_section(&once, &to_section_toml(&twice_saved).expect("it serializes"));
+        let twice = with_section(
+            &once,
+            &to_section_toml(&twice_saved).expect("it serializes"),
+        );
         let (config, diagnostics) = Config::from_toml_str(&twice);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(config.explorer.open_with, twice_saved, "{twice}");
@@ -756,10 +759,7 @@ mod tests {
         let (reloaded, diagnostics) = Config::from_toml_str(&saved);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(reloaded.explorer.open_with, open_with, "{saved}");
-        assert!(
-            reloaded.explorer.synced_panes,
-            "the rest of the file stays"
-        );
+        assert!(reloaded.explorer.synced_panes, "the rest of the file stays");
     }
 
     #[test]
@@ -773,10 +773,7 @@ mod tests {
         open_with.force_external_modifier = ForceExternalModifier::Alt;
         let saved = with_section(text, &to_section_toml(&open_with).expect("it serializes"));
         let (reloaded, diagnostics) = Config::from_toml_str(&saved);
-        assert!(
-            diagnostics.is_empty(),
-            "{diagnostics:?}\n{saved}"
-        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}\n{saved}");
         assert_eq!(reloaded.explorer.open_with, open_with, "{saved}");
     }
 
