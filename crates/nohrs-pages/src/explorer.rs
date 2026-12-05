@@ -62,7 +62,7 @@ pub(crate) mod tags;
 pub(crate) mod taskbar;
 pub(crate) mod thumbnails;
 mod tree;
-mod type_style;
+pub(crate) mod type_style;
 mod types;
 pub(crate) mod undo;
 /// Rendering of a single explorer pane: header, sidebar, listing, and preview.

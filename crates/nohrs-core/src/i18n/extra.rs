@@ -3048,6 +3048,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Dica com o nome ao passar o mouse",
+        [
+            "Info-bulle avec le nom au survol",
+            "Namenshinweis beim Überfahren mit der Maus",
+            "Suggerimento con il nome al passaggio del mouse",
+            "Подсказка с именем при наведении мыши",
+            "マウスを乗せたときに名前のヒントを表示",
+            "鼠标悬停时显示名称提示",
+        ],
+    ),
+    (
         "Dicas: Ctrl+Shift+F busca no computador inteiro em qualquer programa, parar o mouse sobre um som toca ele, e Configurações › Atalhos muda qualquer tecla.",
         [
             "Astuces : Ctrl+Shift+F cherche dans tout l'ordinateur depuis n'importe quel programme, laisser la souris sur un son le joue, et Paramètres › Raccourcis change n'importe quelle touche.",
@@ -5374,6 +5385,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Показывает номера первых десяти вкладок; переключайтесь сочетанием Alt+цифра.",
             "最初の10個のタブに番号を表示し、Alt+数字で切り替えます。",
             "在前十个标签页前显示数字，可用 Alt+数字快速切换。",
+        ],
+    ),
+    (
+        "Mostra o nome inteiro do item; a linha do ícone corta os nomes longos.",
+        [
+            "Affiche le nom complet de l'élément ; la ligne de l'icône coupe les noms longs.",
+            "Zeigt den vollständigen Namen des Eintrags; die Zeile unter dem Symbol schneidet lange Namen ab.",
+            "Mostra il nome completo dell'elemento; la riga dell'icona taglia i nomi lunghi.",
+            "Показывает полное имя элемента; строка под значком обрезает длинные имена.",
+            "アイテムの完全な名前を表示します。アイコンの行では長い名前が切れます。",
+            "显示项目的完整名称；图标下方的一行会截断过长的名称。",
         ],
     ),
     (

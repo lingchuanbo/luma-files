@@ -26,10 +26,12 @@ use gpui_component::{Icon, IconName, Root};
 use nohrs_services::fs::ops;
 use nohrs_services::fs::trash::Ledger;
 use nohrs_ui::theme::theme;
+use serde::{Deserialize, Serialize};
 
 use crate::explorer::IndexedSearchHit;
 use crate::explorer::everything::{self, WholeComputerError, WholeComputerHit};
 use crate::explorer::file_ops::{self, ClipMode};
+use crate::explorer::type_style::{TypeColorRules, TypeStyle};
 
 const WIDTH: f32 = 1180.0;
 const HEIGHT: f32 = 650.0;
@@ -97,8 +99,10 @@ struct ColumnResize {
     start_width: f32,
 }
 
-/// What the result list is ordered by, once a heading has been clicked.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// What the result list is ordered by, once a heading has been clicked. The
+/// names are how the choice is kept between openings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 enum SortKey {
     Name,
     Path,
@@ -152,6 +156,9 @@ struct SearchResult {
     hit: IndexedSearchHit,
     name: String,
     directory: String,
+    /// Where the index put this hit. Once a heading has reordered the list,
+    /// this is the only way back to the order the index answers in.
+    arrived: usize,
 }
 
 /// What the preview pane is showing.
@@ -301,7 +308,11 @@ impl SearchWindow {
             preview_generation: 0,
             renaming: None,
             trash_ledger,
-            sort: None,
+            // The order the list was left in last time, when a heading had
+            // been picked.
+            sort: remembered(cx)
+                .sort
+                .map(|saved| (saved.key, saved.ascending)),
             widths: ColumnWidths {
                 name: DEFAULT_NAME_WIDTH,
                 size: DEFAULT_SIZE_WIDTH,
@@ -406,13 +417,17 @@ impl SearchWindow {
         let truncated = hits.len() >= LIMIT;
         self.results = hits
             .into_iter()
-            .map(|hit| {
-                SearchResult::from(IndexedSearchHit {
-                    path: hit.path,
-                    is_dir: hit.is_dir,
-                    size: hit.size,
-                    modified: hit.modified,
-                })
+            .enumerate()
+            .map(|(arrived, hit)| {
+                SearchResult::at(
+                    arrived,
+                    IndexedSearchHit {
+                        path: hit.path,
+                        is_dir: hit.is_dir,
+                        size: hit.size,
+                        modified: hit.modified,
+                    },
+                )
             })
             .collect();
         self.sort_results();
@@ -435,33 +450,35 @@ impl SearchWindow {
         cx.notify();
     }
 
-    /// Orders the list by the heading the user picked, keeping the selection
-    /// on the same path.
+    /// Orders the list by the heading the user picked, or back into the order
+    /// the index answered in once none is, keeping the selection on the same
+    /// path.
     fn sort_results(&mut self) {
-        let Some((key, ascending)) = self.sort else {
-            return;
-        };
         let selected_path = self
             .selected
             .and_then(|index| self.results.get(index))
             .map(|result| result.hit.path.clone());
-        self.results.sort_by(|left, right| {
-            let ordering = match key {
-                SortKey::Name => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
-                SortKey::Path => left
-                    .hit
-                    .path
-                    .to_lowercase()
-                    .cmp(&right.hit.path.to_lowercase()),
-                SortKey::Size => left.hit.size.cmp(&right.hit.size),
-                SortKey::Modified => left.hit.modified.cmp(&right.hit.modified),
-            };
-            if ascending {
-                ordering
-            } else {
-                ordering.reverse()
-            }
-        });
+        if let Some((key, ascending)) = self.sort {
+            self.results.sort_by(|left, right| {
+                let ordering = match key {
+                    SortKey::Name => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
+                    SortKey::Path => left
+                        .hit
+                        .path
+                        .to_lowercase()
+                        .cmp(&right.hit.path.to_lowercase()),
+                    SortKey::Size => left.hit.size.cmp(&right.hit.size),
+                    SortKey::Modified => left.hit.modified.cmp(&right.hit.modified),
+                };
+                if ascending {
+                    ordering
+                } else {
+                    ordering.reverse()
+                }
+            });
+        } else {
+            self.results.sort_by_key(|result| result.arrived);
+        }
         if let Some(path) = selected_path {
             self.selected = self
                 .results
@@ -470,16 +487,35 @@ impl SearchWindow {
         }
     }
 
-    /// Sorts by `key`, flipping the direction when it is already the one in use.
+    /// Sorts by `key`: up first, down on the next click, and a third one back
+    /// to the order the index answers in. The choice is kept for the next
+    /// opening, so a heading that only flipped would leave no way back.
     fn toggle_sort(&mut self, key: SortKey, cx: &mut Context<Self>) {
         self.sort = match self.sort {
-            Some((current, ascending)) if current == key => Some((key, !ascending)),
+            Some((current, ascending)) if current == key => ascending.then_some((key, false)),
             _ => Some((key, true)),
         };
         self.sort_results();
         self.scroll_handle.scroll_to_item(0, ScrollStrategy::Top);
         self.refresh_preview(cx);
+        self.keep_sort(cx);
         cx.notify();
+    }
+
+    /// Keeps the sort as it stands now, for the next opening of the window.
+    fn keep_sort(&self, cx: &mut App) {
+        let mut data = remembered(cx);
+        data.sort = self
+            .sort
+            .map(|(key, ascending)| SavedSort { key, ascending });
+        let store = cx.global_mut::<RememberedStore>();
+        store.data = data;
+        let Some(path) = store.path.clone() else {
+            return;
+        };
+        if let Err(error) = write_remembered(&path, &store.data) {
+            tracing::warn!(%error, "the search window's sort was not kept");
+        }
     }
 
     fn begin_column_resize(&mut self, column: ResizeColumn, position: Pixels) {
@@ -1014,8 +1050,9 @@ impl SearchWindow {
     }
 }
 
-impl From<IndexedSearchHit> for SearchResult {
-    fn from(hit: IndexedSearchHit) -> Self {
+impl SearchResult {
+    /// The hit the index answered at `arrived`.
+    fn at(arrived: usize, hit: IndexedSearchHit) -> Self {
         let path = Path::new(&hit.path);
         let name = path.file_name().map_or_else(
             || hit.path.clone(),
@@ -1029,6 +1066,7 @@ impl From<IndexedSearchHit> for SearchResult {
             hit,
             name,
             directory,
+            arrived,
         }
     }
 }
@@ -1106,11 +1144,19 @@ impl Render for SearchWindow {
                     uniform_list(
                         "indexed-search-results",
                         results.len(),
-                        move |range: Range<usize>, _window, _cx: &mut App| {
+                        move |range: Range<usize>, _window, cx: &mut App| {
                             range
                                 .filter_map(|index| {
                                     results.get(index).map(|result| {
                                         let accelerator = accelerator(index).map(accelerator_label);
+                                        // Painted as the explorer's listing paints an entry: the
+                                        // user's rules first, the program's palette after them.
+                                        let kind = if result.hit.is_dir { "dir" } else { "file" };
+                                        let color = TypeStyle::name_color(
+                                            &result.name,
+                                            kind,
+                                            TypeColorRules::color_for(&result.name, cx),
+                                        );
                                         render_row(
                                             result,
                                             index,
@@ -1118,6 +1164,7 @@ impl Render for SearchWindow {
                                             accelerator,
                                             widths,
                                             &view,
+                                            color,
                                         )
                                     })
                                 })
@@ -1271,8 +1318,8 @@ fn active_sort(sort: Option<(SortKey, bool)>, key: SortKey) -> Option<bool> {
     }
 }
 
-/// A heading: clicking it sorts the list by its column, and clicking it again
-/// flips the direction.
+/// A heading: clicking it sorts the list by its column, clicking it again
+/// flips the direction, and a third click goes back to the index's own order.
 fn column_header(
     label: &'static str,
     key: SortKey,
@@ -1346,6 +1393,8 @@ fn column_divider(column: ResizeColumn, cx: &mut Context<SearchWindow>) -> Div {
         .child(div().w(px(1.0)).h(px(14.0)).bg(rgb(theme::border())))
 }
 
+/// One result, as the explorer's listing paints an entry: `type_color` is the
+/// colour its type gives the row, `None` for a folder.
 fn render_row(
     result: &SearchResult,
     index: usize,
@@ -1353,6 +1402,7 @@ fn render_row(
     accelerator: Option<String>,
     widths: ColumnWidths,
     view: &WeakEntity<SearchWindow>,
+    type_color: Option<u32>,
 ) -> impl IntoElement + use<> {
     let path = result.directory.clone();
     let name = result.name.clone();
@@ -1362,6 +1412,14 @@ fn render_row(
         format_bytes(result.hit.size)
     };
     let modified = format_modified(result.hit.modified);
+    // A selected row's name is the plain text colour there, so that the
+    // selection shows over the type's colour.
+    let name_color = if selected {
+        theme::fg()
+    } else {
+        type_color.unwrap_or_else(theme::fg)
+    };
+    let rest_color = type_color.unwrap_or_else(theme::fg_secondary);
     div()
         .id(("indexed-search-row", index))
         .h(px(42.0))
@@ -1415,6 +1473,7 @@ fn render_row(
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
+                .text_color(rgb(name_color))
                 .child(name),
         )
         .child(div().w(px(DIVIDER_WIDTH)).flex_shrink_0())
@@ -1425,7 +1484,7 @@ fn render_row(
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
-                .text_color(rgb(theme::fg_secondary()))
+                .text_color(rgb(rest_color))
                 .child(path),
         )
         .child(div().w(px(DIVIDER_WIDTH)).flex_shrink_0())
@@ -1434,7 +1493,7 @@ fn render_row(
                 .w(px(widths.size))
                 .flex_shrink_0()
                 .text_xs()
-                .text_color(rgb(theme::fg_secondary()))
+                .text_color(rgb(rest_color))
                 .child(size),
         )
         .child(div().w(px(DIVIDER_WIDTH)).flex_shrink_0())
@@ -1443,7 +1502,7 @@ fn render_row(
                 .w(px(widths.modified))
                 .flex_shrink_0()
                 .text_xs()
-                .text_color(rgb(theme::fg_secondary()))
+                .text_color(rgb(rest_color))
                 .child(modified),
         )
         .on_mouse_down(MouseButton::Right, {
@@ -1597,6 +1656,83 @@ fn format_modified(seconds: u32) -> String {
     nohrs_ui::components::file_list::format_date(&u64::from(seconds))
 }
 
+/// What the search window keeps from one opening to the next: the state
+/// directory's `search-window.json`, beside the batch rename's.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct Remembered {
+    /// The heading the list was ordered by, and whether it was ascending;
+    /// `None` is the order the index answers in.
+    sort: Option<SavedSort>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct SavedSort {
+    key: SortKey,
+    ascending: bool,
+}
+
+/// The kept state, read once a run and written whenever the sort changes.
+struct RememberedStore {
+    data: Remembered,
+    /// `None` keeps nothing: the tests neither read nor write the file.
+    path: Option<PathBuf>,
+}
+
+impl gpui::Global for RememberedStore {}
+
+/// The kept state of the search window, reading the file the first time.
+fn remembered(cx: &mut App) -> Remembered {
+    if !cx.has_global::<RememberedStore>() {
+        let path = nohrs_core::config::paths::state_dir().join("search-window.json");
+        cx.set_global(store_at(&path));
+    }
+    cx.global::<RememberedStore>().data.clone()
+}
+
+/// The store over the file at `path`, holding what it says now.
+fn store_at(path: &Path) -> RememberedStore {
+    RememberedStore {
+        data: read_remembered(path),
+        path: Some(path.to_path_buf()),
+    }
+}
+
+// Read when the window opens and written when a heading is clicked: a small
+// file, too rare a change to hand to a task.
+#[allow(clippy::disallowed_methods)]
+fn read_remembered(path: &Path) -> Remembered {
+    let result = std::fs::read(path)
+        .map_err(anyhow::Error::from)
+        .and_then(|bytes| Ok(serde_json::from_slice::<Remembered>(&bytes)?));
+    match result {
+        Ok(data) => data,
+        Err(error) => {
+            // No file yet is the first opening, not a problem.
+            if !error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+            {
+                tracing::warn!(%error, "the search window's kept state could not be read");
+            }
+            Remembered::default()
+        }
+    }
+}
+
+#[allow(clippy::disallowed_methods)]
+fn write_remembered(path: &Path, data: &Remembered) -> anyhow::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    // Written beside the file and renamed over it, so a file cut short by a
+    // crash is never read.
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    std::fs::write(&temporary, serde_json::to_vec(data)?)?;
+    std::fs::rename(temporary, path)?;
+    Ok(())
+}
+
 /// The search window while it is open: the handle to close or bring forward,
 /// and the view to put a folder in when the shortcut names one.
 #[derive(Clone)]
@@ -1714,8 +1850,9 @@ mod tests {
 
     use super::{
         ACCELERATOR_DIGITS, ACCELERATOR_LETTERS, DEFAULT_NAME_WIDTH, DEFAULT_SIZE_WIDTH,
-        MIN_NAME_WIDTH, ResizeColumn, SearchResult, SortKey, accelerator, accelerator_index,
-        accelerator_label, format_bytes, is_image,
+        MIN_NAME_WIDTH, Remembered, RememberedStore, ResizeColumn, SavedSort, SearchResult,
+        SortKey, accelerator, accelerator_index, accelerator_label, format_bytes, is_image,
+        read_remembered, store_at, write_remembered,
     };
     use crate::explorer::IndexedSearchHit;
 
@@ -1729,7 +1866,26 @@ mod tests {
     }
 
     fn harness(cx: &mut TestAppContext, paths: &[(&str, bool)]) -> Harness {
+        // A heading that is clicked keeps its sort for the next opening: these
+        // tests must neither read that file nor write it.
+        harness_over(
+            cx,
+            paths,
+            RememberedStore {
+                data: Remembered::default(),
+                path: None,
+            },
+        )
+    }
+
+    /// The same window, opened over the kept state in `store`.
+    fn harness_over(
+        cx: &mut TestAppContext,
+        paths: &[(&str, bool)],
+        store: RememberedStore,
+    ) -> Harness {
         cx.update(gpui_component::init);
+        cx.update(|cx| cx.set_global(store));
         let mut built = None;
         let window = cx.add_window(|window, cx| {
             let search = cx.new(|cx| super::SearchWindow::new(window, cx, super::Ledger::open()));
@@ -1740,13 +1896,17 @@ mod tests {
         search.update(cx, |view, cx| {
             view.results = paths
                 .iter()
-                .map(|(path, is_dir)| {
-                    SearchResult::from(IndexedSearchHit {
-                        path: (*path).to_string(),
-                        is_dir: *is_dir,
-                        size: 0,
-                        modified: 0,
-                    })
+                .enumerate()
+                .map(|(arrived, (path, is_dir))| {
+                    SearchResult::at(
+                        arrived,
+                        IndexedSearchHit {
+                            path: (*path).to_string(),
+                            is_dir: *is_dir,
+                            size: 0,
+                            modified: 0,
+                        },
+                    )
                 })
                 .collect();
             view.selected = view.results.first().map(|_| 0);
@@ -1852,12 +2012,15 @@ mod tests {
     #[test]
     fn result_rows_separate_the_name_from_its_parent_path() {
         let path = std::path::Path::new("parent").join("report.txt");
-        let result = super::SearchResult::from(IndexedSearchHit {
-            path: path.to_string_lossy().into_owned(),
-            is_dir: false,
-            size: 12,
-            modified: 0,
-        });
+        let result = super::SearchResult::at(
+            0,
+            IndexedSearchHit {
+                path: path.to_string_lossy().into_owned(),
+                is_dir: false,
+                size: 12,
+                modified: 0,
+            },
+        );
 
         assert_eq!(result.name, "report.txt");
         assert_eq!(result.directory, "parent");
@@ -1943,6 +2106,115 @@ mod tests {
             .search
             .update(cx, |view, cx| view.toggle_sort(SortKey::Name, cx));
         assert_eq!(result_names(&harness, cx), ["c.txt", "b.txt", "a.txt"]);
+        // A third click goes back to the order the results came in.
+        harness
+            .search
+            .update(cx, |view, cx| view.toggle_sort(SortKey::Name, cx));
+        assert_eq!(result_names(&harness, cx), ["b.txt", "a.txt", "c.txt"]);
+    }
+
+    #[gpui::test]
+    fn the_sort_a_heading_picks_is_kept_for_the_next_opening(cx: &mut TestAppContext) {
+        let directory = tempfile::tempdir().expect("a scratch state directory");
+        let path = directory.path().join("search-window.json");
+        let first = harness_over(cx, &[], store_at(&path));
+        first.search.update(cx, |view, cx| {
+            assert_eq!(view.sort, None, "nothing was kept yet");
+            view.toggle_sort(SortKey::Size, cx);
+            view.toggle_sort(SortKey::Size, cx);
+        });
+        // The next opening starts where the last one was left.
+        let second = harness_over(cx, &[], store_at(&path));
+        second.search.read_with(cx, |view, _| {
+            assert_eq!(view.sort, Some((SortKey::Size, false)));
+        });
+        // Back on the index's own order, that is what it keeps.
+        second
+            .search
+            .update(cx, |view, cx| view.toggle_sort(SortKey::Size, cx));
+        assert_eq!(read_remembered(&path), Remembered::default());
+    }
+
+    #[gpui::test]
+    fn results_arriving_on_a_kept_sort_come_out_in_it(cx: &mut TestAppContext) {
+        use crate::explorer::everything::WholeComputerHit;
+
+        let newest_first = Remembered {
+            sort: Some(SavedSort {
+                key: SortKey::Modified,
+                ascending: false,
+            }),
+        };
+        let harness = harness_over(
+            cx,
+            &[],
+            RememberedStore {
+                data: newest_first,
+                path: None,
+            },
+        );
+        let hits: Vec<WholeComputerHit> = ["C:/old.txt", "C:/new.txt"]
+            .into_iter()
+            .map(|path| WholeComputerHit {
+                path: path.to_string(),
+                is_dir: false,
+                size: 0,
+                modified: u32::from(path.ends_with("new.txt")),
+            })
+            .collect();
+        harness
+            .search
+            .update(cx, |view, cx| view.apply_hits(hits, cx));
+        assert_eq!(result_names(&harness, cx), ["new.txt", "old.txt"]);
+        // One click on that heading lets go of it: back to the order they came.
+        harness
+            .search
+            .update(cx, |view, cx| view.toggle_sort(SortKey::Modified, cx));
+        assert_eq!(result_names(&harness, cx), ["old.txt", "new.txt"]);
+    }
+
+    #[gpui::test]
+    fn the_results_are_drawn_in_their_type_colours(cx: &mut TestAppContext) {
+        use crate::explorer::type_style::TypeColorRules;
+        use nohrs_core::config::FileTypeColorRule;
+
+        // A rule the main program paints by, as `apply_config` installs it.
+        cx.update(|cx| {
+            TypeColorRules::set(
+                vec![FileTypeColorRule {
+                    pattern: "*.webp".into(),
+                    color: "#eab308".into(),
+                }],
+                cx,
+            );
+        });
+        let harness = harness(cx, &[("C:/photos/shot.webp", false), ("C:/photos", true)]);
+        cx.update_window(harness.window.into(), |_, window, cx| {
+            window.draw(cx).clear()
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn the_kept_state_round_trips_and_a_file_that_cannot_be_read_is_ignored() {
+        let directory = tempfile::tempdir().expect("a scratch state directory");
+        let path = directory.path().join("search-window.json");
+        // No file yet is the first opening.
+        assert_eq!(read_remembered(&path), Remembered::default());
+        let kept = Remembered {
+            sort: Some(SavedSort {
+                key: SortKey::Modified,
+                ascending: false,
+            }),
+        };
+        write_remembered(&path, &kept).expect("the state is written");
+        assert_eq!(read_remembered(&path), kept);
+        std::fs::write(&path, b"{\"sort\": \"up\"}").expect("a damaged file");
+        assert_eq!(
+            read_remembered(&path),
+            Remembered::default(),
+            "a search still opens when the file says nothing usable"
+        );
     }
 
     #[gpui::test]

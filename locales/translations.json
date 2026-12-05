@@ -3178,6 +3178,17 @@
     "ru": "Таблица",
     "zh": "详细信息"
   },
+  "Dica com o nome ao passar o mouse": {
+    "de": "Namenshinweis beim Überfahren mit der Maus",
+    "en": "Name tip on hover",
+    "es": "Consejo con el nombre al pasar el ratón",
+    "fr": "Info-bulle avec le nom au survol",
+    "it": "Suggerimento con il nome al passaggio del mouse",
+    "ja": "マウスを乗せたときに名前のヒントを表示",
+    "pt": "Dica com o nome ao passar o mouse",
+    "ru": "Подсказка с именем при наведении мыши",
+    "zh": "鼠标悬停时显示名称提示"
+  },
   "Dicas: Ctrl+Shift+F busca no computador inteiro em qualquer programa, parar o mouse sobre um som toca ele, e Configurações › Atalhos muda qualquer tecla.": {
     "de": "Tipps: Strg+Umschalt+F durchsucht den ganzen Computer aus jedem Programm, die Maus auf einem Ton ruhen lassen spielt ihn ab, und Einstellungen › Tastenkürzel ändert jede Taste.",
     "en": "Tips: Ctrl+Shift+F searches the whole computer from any program, resting the mouse on a sound plays it, and Settings › Shortcuts changes any key.",
@@ -5729,6 +5740,17 @@
     "pt": "Mostra números nas dez primeiras abas; use Alt+número para alternar.",
     "ru": "Показывает номера первых десяти вкладок; переключайтесь сочетанием Alt+цифра.",
     "zh": "在前十个标签页前显示数字，可用 Alt+数字快速切换。"
+  },
+  "Mostra o nome inteiro do item; a linha do ícone corta os nomes longos.": {
+    "de": "Zeigt den vollständigen Namen des Eintrags; die Zeile unter dem Symbol schneidet lange Namen ab.",
+    "en": "Shows the item's full name; the icon's line cuts long names.",
+    "es": "Muestra el nombre completo del elemento; la línea del icono corta los nombres largos.",
+    "fr": "Affiche le nom complet de l'élément ; la ligne de l'icône coupe les noms longs.",
+    "it": "Mostra il nome completo dell'elemento; la riga dell'icona taglia i nomi lunghi.",
+    "ja": "アイテムの完全な名前を表示します。アイコンの行では長い名前が切れます。",
+    "pt": "Mostra o nome inteiro do item; a linha do ícone corta os nomes longos.",
+    "ru": "Показывает полное имя элемента; строка под значком обрезает длинные имена.",
+    "zh": "显示项目的完整名称；图标下方的一行会截断过长的名称。"
   },
   "Mostrado na barra de título. Deixe vazio para usar o nome padrão; pressione Enter ou saia do campo para salvar.": {
     "de": "Wird in der Titelleiste angezeigt. Leer lassen, um den Standardnamen zu verwenden; mit Eingabe bestätigen oder das Feld verlassen, um zu speichern.",

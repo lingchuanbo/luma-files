@@ -692,7 +692,7 @@ impl ExplorerPane {
 }
 
 /// What a copy-name shortcut puts on the clipboard.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum CopyText {
     NameAndPath,
     Name,
@@ -769,6 +769,11 @@ impl ExplorerPane {
             && let Some(active) = self.active_path.clone()
         {
             paths.push(active);
+        }
+        // Nothing picked, as after a click on empty space: the path copied is
+        // the folder on screen, so the shortcut always has something to give.
+        if paths.is_empty() && kind == CopyText::Path {
+            paths.push(self.cwd.clone());
         }
         if paths.is_empty() {
             return;

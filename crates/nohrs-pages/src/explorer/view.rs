@@ -1170,11 +1170,37 @@ pub fn highlighted_name(text: &str, query: &str) -> gpui::StyledText {
         color: Some(rgb(theme::accent()).into()),
         ..Default::default()
     };
-    let ranges = find_query_highlights(text, query)
+    let highlights = name_highlight_ranges(text, query)
         .into_iter()
-        .map(|(range, _)| (range, accent))
+        .map(|range| (range, accent))
         .collect::<Vec<_>>();
-    gpui::StyledText::new(text.to_string()).with_highlights(ranges)
+    gpui::StyledText::new(text.to_string()).with_highlights(highlights)
+}
+
+/// What a name shows in colour for `query`: every occurrence of it, and the
+/// Han characters it reads as in pinyin (`wjj` marks 文件夹), as one run
+/// where they overlap or touch.
+pub fn name_highlight_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize>> {
+    let mut ranges: Vec<std::ops::Range<usize>> = find_query_highlights(text, query)
+        .into_iter()
+        .map(|(range, _)| range)
+        .collect();
+    ranges.extend(super::pinyin::matched_ranges(text, query));
+    merged(ranges)
+}
+
+/// `ranges` in order, with the ones that overlap or touch joined into one, so
+/// a name matched both ways keeps a single run of colour.
+fn merged(mut ranges: Vec<std::ops::Range<usize>>) -> Vec<std::ops::Range<usize>> {
+    ranges.sort_by_key(|range| range.start);
+    let mut joined: Vec<std::ops::Range<usize>> = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        match joined.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => joined.push(range),
+        }
+    }
+    joined
 }
 
 /// The "› folder" after a search hit's name, muted, as File Pilot shows it.
@@ -1338,5 +1364,42 @@ impl ExplorerPane {
     pub(crate) fn refresh_workspace(&mut self, cx: &mut Context<Self>) {
         self.workspace = None;
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod highlight_tests {
+    // Named, not `super::*`: that would bring in `gpui::test`, and every
+    // `#[test]` below would expand into it.
+    use super::name_highlight_ranges;
+
+    /// What `name_highlight_ranges` marks, as the characters it picks.
+    fn marked(text: &str, query: &str) -> Vec<String> {
+        name_highlight_ranges(text, query)
+            .into_iter()
+            .map(|range| text[range].to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_name_is_marked_where_the_query_is_and_where_it_reads_in_syllables() {
+        assert_eq!(marked("readme.txt", "read"), ["read"]);
+        // The whole name, and the one character a syllable of it belongs to.
+        assert_eq!(marked("文件夹", "wenjianjia"), ["文件夹"]);
+        assert_eq!(marked("文件夹", "jian"), ["件"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn initials_mark_their_characters_and_touching_matches_are_one_run() {
+        assert_eq!(marked("文件夹", "wjj"), ["文件夹"]);
+        // The letter in the name matches as itself and as the reading of what
+        // follows: one run, not two.
+        assert_eq!(marked("项目A报告", "ab"), ["A报"]);
+    }
+
+    #[test]
+    fn touching_matches_are_one_run() {
+        assert_eq!(marked("abab", "ab"), ["abab"]);
     }
 }

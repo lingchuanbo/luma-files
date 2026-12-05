@@ -29,6 +29,7 @@ use gpui_component::{
     button::{Button, ButtonRounded, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
     input::{Input, InputEvent, InputState},
+    tooltip::Tooltip,
 };
 use nohrs_core::config::quick_launch::{ActionKind, Item, MAX_SLOT, View};
 use nohrs_core::telemetry::LogErr;
@@ -225,9 +226,10 @@ struct Frame {
     groups: Rc<Vec<(String, bool)>>,
     drawn: Rc<Vec<Drawn>>,
     view: View,
-    cell_size: f32,
     /// Draw the cells' blocks, empty ones included.
     show_cells: bool,
+    /// Show a tip with an item's whole name while the pointer rests on it.
+    show_tooltips: bool,
     /// True while a filter is typed: the grid packs the matches instead of
     /// leaving the holes their slots would leave (§12.2).
     packed: bool,
@@ -341,17 +343,13 @@ impl QuickLaunchView {
             }
             return;
         }
-        let (view, cell_size) = super::state(cx)
-            .map(|quick_launch| {
-                let window = &quick_launch.config().window;
-                (window.view, f32::from(window.cell_size))
-            })
-            .unwrap_or((View::Grid, 100.0));
+        let view =
+            super::state(cx).map_or(View::Grid, |quick_launch| quick_launch.config().window.view);
         let columns = if view == View::List {
             fitted_list_columns(window)
         } else {
-            let width = f32::from(window.viewport_size().width) - GROUP_BAR_WIDTH;
-            fit_count(width, cell_size)
+            // The grid as it is drawn: a row of it is what "down" moves by.
+            grid_of(window, cx).columns
         };
         let columns = i64::try_from(columns).unwrap_or(8);
         if modifiers.alt
@@ -909,12 +907,12 @@ impl Render for QuickLaunchView {
                     groups,
                     items,
                     config.window.view,
-                    f32::from(config.window.cell_size),
                     config.window.show_cells,
+                    config.window.show_tooltips,
                     !state.filter.trim().is_empty(),
                 )
             };
-            let (groups, items, view, cell_size, show_cells, packed) = planned;
+            let (groups, items, view, show_cells, show_tooltips, packed) = planned;
             // The icons are asked for here, once per rebuild, because
             // `super::icon` needs the mutable state.
             let drawn: Rc<Vec<Drawn>> = Rc::new(
@@ -941,8 +939,8 @@ impl Render for QuickLaunchView {
                 groups,
                 drawn,
                 view,
-                cell_size,
                 show_cells,
+                show_tooltips,
                 packed,
             });
         }
@@ -952,8 +950,8 @@ impl Render for QuickLaunchView {
         let groups = frame.groups.clone();
         let drawn = frame.drawn.clone();
         let view = frame.view;
-        let cell_size = frame.cell_size;
         let show_cells = frame.show_cells;
+        let show_tooltips = frame.show_tooltips;
         let list_columns = fitted_list_columns(window);
         let packed = frame.packed;
         let list_icon = list_icon_size(configured_icon_size);
@@ -962,23 +960,8 @@ impl Render for QuickLaunchView {
 
         let filter_text = super::filter(cx).to_string();
         let filtered_count = drawn.len();
-        // The window's height less what the rows above and below the grid take;
-        // the grid is laid out over the rest.
-        let chrome = TITLE_BAR_HEIGHT
-            + if filter_text.is_empty() { 0.0 } else { 24.0 }
-            + if read_only.is_some() { 30.0 } else { 0.0 }
-            + if message.is_some() {
-                FOOTER_HEIGHT
-            } else {
-                0.0
-            };
-        let viewport = window.viewport_size();
-        let grid = grid_metrics(
-            f32::from(viewport.width) - GROUP_BAR_WIDTH,
-            f32::from(viewport.height) - chrome,
-            cell_size,
-        );
-        let grid_icon = grid_icon_size(configured_icon_size, grid.cell_height);
+        let grid = grid_of(window, cx);
+        let grid_icon = grid_icon_size(configured_icon_size, grid.cell);
         let title_bar = self.render_title_bar(editable, cx);
         let group_bar = render_group_bar(&groups, self.renaming.as_ref(), editable, cx);
         let entity = cx.entity().downgrade();
@@ -1014,6 +997,7 @@ impl Render for QuickLaunchView {
                 &missing,
                 list_columns,
                 list_icon,
+                show_tooltips,
                 &entity,
                 &self.scroll_handle,
             )
@@ -1030,6 +1014,7 @@ impl Render for QuickLaunchView {
                 grid,
                 grid_icon,
                 show_cells,
+                show_tooltips,
                 packed,
                 &entity,
                 &self.scroll_handle,
@@ -1316,34 +1301,107 @@ fn fit_count(available: f32, cell_size: f32) -> usize {
     }
 }
 
-/// A grid that covers the window.
+/// Where the tiles of a group go in the window (§12.1).
 ///
-/// The cell size setting says how big a cell should be; the window's size says how
-/// many fit; the cells then stretch so the window is filled exactly. An item that
-/// does not fit adds rows below, which scroll.
+/// A tile is square and exactly the size the setting asks for: it is never
+/// stretched to reach an edge, nor grown to fill room. What gives is the space
+/// between the tiles.
 #[derive(Clone, Copy)]
 struct Grid {
     columns: usize,
-    /// How many rows the window's height shows at once.
+    /// How many rows the window's height shows at once, at the smallest gap.
     fill_rows: usize,
-    cell_width: f32,
-    cell_height: f32,
+    /// The tile's edge: the cell size setting.
+    cell: f32,
+    /// What one column gets of the window's width, and what one row gets of
+    /// its height. A tile is centered in what it gets.
+    column_width: f32,
+    row_height: f32,
 }
 
-/// [`Grid`] for `width` by `height` of usable content area.
-fn grid_metrics(width: f32, height: f32, cell_size: f32) -> Grid {
-    let columns = fit_count(width, cell_size);
-    let fill_rows = fit_count(height, cell_size);
-    let cell_width = ((width - CELL_GAP * (columns - 1) as f32) / columns as f32).max(1.0);
-    // Every row carries the gap above it, the first one included, so the rows are
-    // as far apart as the columns and the grid still ends at the window's edge.
-    let cell_height = ((height - CELL_GAP * fill_rows as f32) / fill_rows as f32).max(1.0);
+/// [`Grid`] for a group whose items take `used` cells of `width` by `height`.
+///
+/// The items are one row that shares the whole width for as long as they fit
+/// in it at the cell size setting: a window pulled wider spreads them out and
+/// leaves no blank side. Past that the lattice has as many columns as fit, and
+/// they share the width the same way. The rows share the height for as many as
+/// fit; rows past those take the smallest gap there is and scroll.
+///
+/// While a filter is typed the lattice keeps as many columns as fit, so the
+/// tiles do not move at every keystroke.
+fn fitted_grid(width: f32, height: f32, cell: f32, used: usize, packed: bool) -> Grid {
+    let fitting = fit_count(width, cell);
+    let columns = if packed {
+        fitting
+    } else {
+        fitting.min(used.max(1))
+    };
+    let fill_rows = fit_count(height, cell);
+    // The rows the items take, with the empty one §12.1 always adds.
+    let rows = if packed {
+        0
+    } else {
+        used.div_ceil(columns).saturating_add(1)
+    };
+    let row_height = if rows > fill_rows {
+        cell + CELL_GAP
+    } else {
+        height / fill_rows.max(1) as f32
+    };
     Grid {
         columns,
         fill_rows,
-        cell_width,
-        cell_height,
+        cell,
+        column_width: (width / columns as f32).max(1.0),
+        row_height: row_height.max(1.0),
     }
+}
+
+/// A cell's square, centered in the share of a column and a row it is given.
+fn centered_in_share(grid: Grid, cell: AnyElement) -> Div {
+    div()
+        .w(px(grid.column_width))
+        .h(px(grid.row_height))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(cell)
+}
+
+/// The height the rows around the grid take: the title bar, the line of a typed
+/// filter, the read-only note and the footer of a failure.
+fn chrome(filter: &str, read_only: bool, message: bool) -> f32 {
+    TITLE_BAR_HEIGHT
+        + if filter.is_empty() { 0.0 } else { 24.0 }
+        + if read_only { 30.0 } else { 0.0 }
+        + if message { FOOTER_HEIGHT } else { 0.0 }
+}
+
+/// The area the grid is laid out over: the window less the group bar and the
+/// rows around the grid.
+fn content_area(window: &Window, cx: &App) -> (f32, f32) {
+    let viewport = window.viewport_size();
+    let height = f32::from(viewport.height)
+        - chrome(
+            super::filter(cx),
+            super::read_only_reason(cx).is_some(),
+            super::message(cx).is_some(),
+        );
+    (f32::from(viewport.width) - GROUP_BAR_WIDTH, height)
+}
+
+/// The grid the group on screen is laid out by in this window.
+///
+/// The tiles and the keys that move by rows both ask here, so "down" always
+/// moves by as many slots as a row of the drawn grid holds.
+fn grid_of(window: &Window, cx: &App) -> Grid {
+    let (used, packed) = super::grid_extent(cx);
+    let cell_size = super::state(cx).map_or(100.0, |quick_launch| {
+        f32::from(quick_launch.config().window.cell_size)
+    });
+    let (width, height) = content_area(window, cx);
+    fitted_grid(width, height, cell_size, used, packed)
 }
 
 /// How many list columns `width` has room for: one more whenever another
@@ -1599,6 +1657,7 @@ fn grid_view(
     grid: Grid,
     icon_size: f32,
     show_cells: bool,
+    show_tooltips: bool,
     packed: bool,
     entity: &WeakEntity<QuickLaunchView>,
     scroll_handle: &UniformListScrollHandle,
@@ -1628,13 +1687,10 @@ fn grid_view(
         move |range: Range<usize>, _window, _cx| {
             let mut lines = Vec::with_capacity(range.len());
             for row in range {
-                let mut line = div()
-                    .h(px(grid.cell_height + CELL_GAP))
-                    .pt(px(CELL_GAP))
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(CELL_GAP));
+                // Each row is the share its rows get of the height, and each
+                // cell in it the share of the width: the squares are centered
+                // in those, which is where the space between them comes from.
+                let mut line = div().h(px(grid.row_height)).w_full().flex().items_center();
                 for column in 0..columns.max(1) {
                     let index = row.saturating_mul(columns.max(1)).saturating_add(column);
                     match cells.get(index).and_then(Option::as_ref) {
@@ -1654,23 +1710,17 @@ fn grid_view(
                                 group,
                                 editable,
                                 group_editable,
-                                grid.cell_width,
-                                grid.cell_height,
+                                grid,
                                 icon_size,
                                 show_cells,
+                                show_tooltips,
                                 &entity,
                             ));
                         }
                         None if packed => {
                             // While filtering the empty cells are only the
                             // padding of the last row: there is no slot to add to.
-                            line = line.child(
-                                div()
-                                    .w(px(grid.cell_width))
-                                    .h(px(grid.cell_height))
-                                    .flex_shrink_0()
-                                    .rounded(px(8.0)),
-                            );
+                            line = line.child(div().w(px(grid.column_width)).flex_shrink_0());
                         }
                         None => {
                             let slot = u32::try_from(index).unwrap_or(MAX_SLOT);
@@ -1678,8 +1728,7 @@ fn grid_view(
                                 slot,
                                 group,
                                 group_editable,
-                                grid.cell_width,
-                                grid.cell_height,
+                                grid,
                                 show_cells,
                                 &entity,
                             ));
@@ -1709,6 +1758,7 @@ fn list_view(
     missing: &HashMap<u32, bool>,
     list_columns: usize,
     icon_size: f32,
+    show_tooltips: bool,
     entity: &WeakEntity<QuickLaunchView>,
     scroll_handle: &UniformListScrollHandle,
 ) -> AnyElement {
@@ -1741,6 +1791,7 @@ fn list_view(
                                 editable,
                                 group_editable,
                                 icon_size,
+                                show_tooltips,
                                 &entity,
                             )));
                         }
@@ -1758,22 +1809,21 @@ fn list_view(
 }
 
 /// An empty cell: the drop target of the next milestone's drags, and the place
-/// the "new item" menu hangs from (§12.2, §12.3).
+/// the "new item" menu hangs from (§12.2, §12.3). A square the size of a tile,
+/// in the share of its column and row like every tile.
 fn empty_cell(
     slot: u32,
     group: usize,
     group_editable: bool,
-    cell_width: f32,
-    cell_height: f32,
+    grid: Grid,
     show_cells: bool,
     entity: &WeakEntity<QuickLaunchView>,
 ) -> AnyElement {
     let drop_handle = entity.clone();
     let item_handle = entity.clone();
-    div()
+    let cell = div()
         .id(("quick-launch-empty", slot))
-        .w(px(cell_width))
-        .h(px(cell_height))
+        .size(px(grid.cell))
         .flex_shrink_0()
         .rounded(px(8.0))
         .when(show_cells, |this| this.bg(rgb(theme::bg_secondary())))
@@ -1825,8 +1875,8 @@ fn empty_cell(
                     })
                     .log_err();
             }
-        })
-        .into_any_element()
+        });
+    centered_in_share(grid, cell.into_any_element()).into_any_element()
 }
 
 /// The rows of the menu a group's right click opens (§12.3).
@@ -1920,7 +1970,9 @@ fn item_menu_rows(
     rows
 }
 
-/// One grid tile.
+/// One grid tile: a square the size the setting asks for, centered in the share
+/// of its column and row. The share is not part of the tile — a click or a
+/// drop in the space between two tiles goes to neither.
 #[allow(clippy::too_many_arguments)]
 fn tile(
     item: &Item,
@@ -1932,10 +1984,10 @@ fn tile(
     group: usize,
     editable: bool,
     group_editable: bool,
-    cell_width: f32,
-    cell_height: f32,
+    grid: Grid,
     icon_size: f32,
     show_cells: bool,
+    show_tooltip: bool,
     entity: &WeakEntity<QuickLaunchView>,
 ) -> AnyElement {
     let handle = entity.clone();
@@ -1945,7 +1997,7 @@ fn tile(
     let drag_name = SharedString::from(item.name.clone());
     let drop_handle = entity.clone();
     let hover_handle = entity.clone();
-    let (icon_rest, icon_grown) = hover_icon_edges(icon_size, cell_height);
+    let (icon_rest, icon_grown) = hover_icon_edges(icon_size, grid.cell);
     let icon = div()
         .flex_none()
         .size(px(icon_rest))
@@ -1962,10 +2014,9 @@ fn tile(
         },
         |icon, edge| icon.size(px(edge)),
     );
-    div()
+    let cell = div()
         .id(("quick-launch-tile", slot))
-        .w(px(cell_width))
-        .h(px(cell_height))
+        .size(px(grid.cell))
         .flex_shrink_0()
         .flex()
         .flex_col()
@@ -1986,6 +2037,12 @@ fn tile(
             hover_handle
                 .update(cx, |view, cx| view.set_hovered(slot, *over, cx))
                 .log_err();
+        })
+        // The name line is one line wide: the tip is where a long name can be
+        // read whole.
+        .when(show_tooltip, |this| {
+            let name = SharedString::from(item.name.clone());
+            this.tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
         })
         .when(group_editable, |this| {
             this.on_drag(ItemDrag { group, slot }, move |_, _, _, cx| {
@@ -2028,7 +2085,7 @@ fn tile(
         .child(icon)
         .child(
             div()
-                .max_w(px(cell_width - 6.0))
+                .max_w(px(grid.cell - 6.0))
                 .h(px(NAME_LINE_HEIGHT))
                 .overflow_hidden()
                 .text_ellipsis()
@@ -2045,8 +2102,8 @@ fn tile(
                     .text_color(rgb(theme::danger()))
                     .child(nohrs_core::t!("Indisponível")),
             )
-        })
-        .into_any_element()
+        });
+    centered_in_share(grid, cell.into_any_element()).into_any_element()
 }
 
 /// One list row.
@@ -2061,6 +2118,7 @@ fn row_of(
     editable: bool,
     group_editable: bool,
     icon_size: f32,
+    show_tooltip: bool,
     entity: &WeakEntity<QuickLaunchView>,
 ) -> AnyElement {
     let handle = entity.clone();
@@ -2113,6 +2171,10 @@ fn row_of(
             hover_handle
                 .update(cx, |view, cx| view.set_hovered(slot, *over, cx))
                 .log_err();
+        })
+        .when(show_tooltip, |this| {
+            let name = SharedString::from(item.name.clone());
+            this.tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
         })
         .when(group_editable, |this| {
             this.on_drag(ItemDrag { group, slot }, move |_, _, _, cx| {
@@ -2776,22 +2838,214 @@ mod tests {
         assert!(row_grown <= LIST_ROW_HEIGHT && row_grown > row_rest);
     }
 
-    /// The grid covers the window: as many cells of the configured size as fit,
-    /// stretched so their rows and columns reach the edges, and no fewer than one.
+    /// §12.1: a tile is square and exactly the size the setting asks for,
+    /// whatever the window is like. The window's size says how many fit and how
+    /// far apart they are: the columns share the width and the rows the height,
+    /// so the lattice still reaches every edge and the remainder goes into the
+    /// space between the tiles.
     #[test]
-    fn the_grid_fills_the_window() {
-        let grid = grid_metrics(860.0, 800.0, 100.0);
-        assert_eq!(grid.columns, 8);
-        assert_eq!(grid.fill_rows, 7);
-        let covered = grid.cell_width * 8.0 + CELL_GAP * 7.0;
-        assert!((covered - 860.0).abs() < 0.001, "the cells fill the width");
-        let covered = (grid.cell_height + CELL_GAP) * 7.0;
-        assert!((covered - 800.0).abs() < 0.001, "the rows fill the height");
-        assert!(grid.cell_width >= 100.0, "the cells stretch, not shrink");
-        let narrow = grid_metrics(240.0, 100.0, 100.0);
-        assert_eq!(narrow.columns, 2);
-        assert_eq!(narrow.fill_rows, 1);
-        assert_eq!(grid_metrics(10.0, 10.0, 100.0).columns, 1);
+    fn a_tile_is_square_and_the_size_the_setting_asks_for() {
+        let grid = fitted_grid(860.0, 800.0, 100.0, 40, false);
+        assert_eq!(grid.cell, 100.0);
+        assert_eq!(grid.columns, 8, "as many columns as fit at that size");
+        assert_eq!(grid.fill_rows, 7, "and as many rows");
+        assert!(
+            (grid.column_width * 8.0 - 860.0).abs() < 0.001,
+            "they share the width"
+        );
+        assert!(
+            (grid.row_height * 7.0 - 800.0).abs() < 0.001,
+            "and the height"
+        );
+        assert!(
+            grid.column_width > 100.0,
+            "a column has more room than its tile"
+        );
+        assert!(grid.row_height > 100.0);
+        // A window too small for even one tile still gets a lattice.
+        let tiny = fitted_grid(10.0, 10.0, 100.0, 3, false);
+        assert_eq!((tiny.columns, tiny.fill_rows), (1, 1));
+        assert_eq!(tiny.cell, 100.0);
+    }
+
+    /// The default window's content area: 860 by 845 px.
+    const CONTENT_AREA: (f32, f32) = (860.0, 845.0);
+
+    /// The items are one row that shares the whole width for as long as they
+    /// fit in it: a window pulled wider spreads them out and leaves no blank
+    /// side. Past that the lattice has as many columns as fit, sharing the width
+    /// the same way.
+    #[test]
+    fn few_items_are_one_row_that_shares_the_whole_width() {
+        let three = fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 3, false);
+        assert_eq!(three.columns, 3, "one row of three");
+        assert_eq!(three.cell, 64.0, "the setting, whatever the room");
+        assert!((three.column_width * 3.0 - CONTENT_AREA.0).abs() < 0.001);
+        assert!(
+            three.column_width - 64.0 > 64.0,
+            "the gaps are wider than the tiles"
+        );
+
+        // Pulled wider: the same tiles, farther apart.
+        let wider = fitted_grid(CONTENT_AREA.0 * 2.0, CONTENT_AREA.1, 64.0, 3, false);
+        assert_eq!((wider.columns, wider.cell), (3, 64.0));
+        assert!(wider.column_width > three.column_width * 1.9);
+
+        // More items than fit in a row: as many columns as fit, sharing the
+        // width, with only the remainder going into the gaps.
+        let thirty = fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 30, false);
+        assert_eq!(thirty.columns, 12);
+        assert_eq!(thirty.cell, 64.0);
+        assert!((thirty.column_width * 12.0 - CONTENT_AREA.0).abs() < 0.001);
+        assert!(thirty.column_width < 64.0 + CELL_GAP * 2.0);
+
+        // An empty group has nothing to spread: one column. (Its window shows a
+        // note in place of the grid.)
+        assert_eq!(
+            fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 0, false).columns,
+            1
+        );
+    }
+
+    /// The rows share the height for as many as fit; when the items need more
+    /// rows than that, the rows take the smallest gap there is and the rest
+    /// scrolls. While a filter is typed the lattice keeps as many columns as
+    /// fit, so the tiles do not move at every keystroke.
+    #[test]
+    fn rows_share_the_height_until_the_items_overflow_them() {
+        // Thirty items are three rows and the empty one: four of the twelve the
+        // height shows, which share it.
+        let fits = fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 30, false);
+        assert_eq!(fits.fill_rows, 12);
+        assert!((fits.row_height * 12.0 - CONTENT_AREA.1).abs() < 0.001);
+
+        // Thirteen rows and the empty one are one more than the height shows.
+        let scrolls = fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 156, false);
+        assert_eq!(scrolls.row_height, 64.0 + CELL_GAP);
+
+        // A window two rows high overflows far sooner.
+        let low = fitted_grid(CONTENT_AREA.0, 200.0, 64.0, 30, false);
+        assert_eq!(low.fill_rows, 2);
+        assert_eq!(low.row_height, 64.0 + CELL_GAP);
+
+        let filtered = fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 3, true);
+        assert_eq!(
+            filtered.columns, 12,
+            "the lattice stays as wide as the window"
+        );
+        assert!((filtered.row_height * 12.0 - CONTENT_AREA.1).abs() < 0.001);
+    }
+
+    /// What the window draws and what the keys do come from one grid: "down"
+    /// moves by the columns of the grid as it is drawn, so the keyboard lands
+    /// under the tile it was on, and a tile is the setting's size in any window.
+    #[gpui::test]
+    fn the_keys_move_by_the_columns_of_the_grid_that_is_drawn(cx: &mut gpui::TestAppContext) {
+        use super::super::tests::{group_of, install};
+        use gpui::{KeyDownEvent, Keystroke, Modifiers};
+
+        // More items than any row of the test window holds.
+        cx.update(|cx| install(cx, vec![group_of(200)]));
+        cx.update(gpui_component::init);
+        let mut built = None;
+        let window = cx.add_window(|window, cx| {
+            let view = cx.new(|cx| QuickLaunchView::new(window, cx));
+            built = Some(view.clone());
+            gpui_component::Root::new(view, window, cx)
+        });
+        let view = built.expect("the view is built with its window");
+
+        /// Presses `key` in the window, and says which grid it was pressed in.
+        fn press(
+            window: &gpui::WindowHandle<gpui_component::Root>,
+            view: &Entity<QuickLaunchView>,
+            cx: &mut gpui::TestAppContext,
+            key: &str,
+        ) -> Grid {
+            let event = KeyDownEvent {
+                keystroke: Keystroke {
+                    key: key.to_string(),
+                    modifiers: Modifiers::default(),
+                    key_char: None,
+                },
+                is_held: false,
+            };
+            window
+                .update(cx, |_root, window, cx| {
+                    let grid = grid_of(window, cx);
+                    view.update(cx, |view, cx| view.on_key_down(&event, window, cx));
+                    grid
+                })
+                .expect("the window is open")
+        }
+
+        fn selected(cx: &gpui::TestAppContext) -> Option<u32> {
+            cx.read(|cx| super::super::state(cx).and_then(|state| state.slot))
+        }
+
+        let grid = press(&window, &view, cx, "down");
+        assert_eq!(grid.cell, 100.0, "the setting's size in this window too");
+        assert_eq!(
+            selected(cx),
+            Some(0),
+            "the first press lands on the first item"
+        );
+
+        let grid = press(&window, &view, cx, "down");
+        assert_eq!(
+            selected(cx),
+            Some(u32::try_from(grid.columns).unwrap_or(u32::MAX)),
+            "down moves by a row of the grid"
+        );
+        press(&window, &view, cx, "up");
+        assert_eq!(selected(cx), Some(0), "and up comes back");
+    }
+
+    /// The tip setting reaches what is drawn: the frame carries it, in the grid
+    /// and in the list, and turning it off has the frame built again.
+    #[gpui::test]
+    fn the_tip_setting_reaches_the_frame(cx: &mut gpui::TestAppContext) {
+        use super::super::set_window;
+        use super::super::tests::{group_of, install};
+
+        cx.update(|cx| install(cx, vec![group_of(3)]));
+        cx.update(gpui_component::init);
+        let mut built = None;
+        let window = cx.add_window(|window, cx| {
+            let view = cx.new(|cx| QuickLaunchView::new(window, cx));
+            built = Some(view.clone());
+            gpui_component::Root::new(view, window, cx)
+        });
+        let view = built.expect("the view is built with its window");
+
+        /// Draws the window and says what the frame it drew carries for the tip.
+        fn tip_drawn_with(
+            window: &gpui::WindowHandle<gpui_component::Root>,
+            view: &Entity<QuickLaunchView>,
+            cx: &mut gpui::TestAppContext,
+        ) -> Option<bool> {
+            cx.update_window((*window).into(), |_, window, cx| window.draw(cx).clear())
+                .expect("the window is open");
+            cx.read(|cx| {
+                view.read(cx)
+                    .frame
+                    .as_ref()
+                    .map(|frame| frame.show_tooltips)
+            })
+        }
+
+        assert_eq!(
+            tip_drawn_with(&window, &view, cx),
+            Some(true),
+            "the tip is on until it is turned off"
+        );
+        cx.update(|cx| set_window(cx, |window| window.show_tooltips = false));
+        assert_eq!(tip_drawn_with(&window, &view, cx), Some(false));
+        // The list's rows take the setting from the same frame.
+        cx.update(|cx| set_window(cx, |window| window.view = View::List));
+        assert_eq!(tip_drawn_with(&window, &view, cx), Some(false));
+        cx.update(|cx| set_window(cx, |window| window.show_tooltips = true));
+        assert_eq!(tip_drawn_with(&window, &view, cx), Some(true));
     }
 
     /// The icon is the configured size unless the cell is too small for it.

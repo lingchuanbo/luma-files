@@ -11,8 +11,8 @@
 //!   [`ConfigWatcher`] with a content hash so our own writes are ignored (§5.3);
 //! * positions, the last group and usage counts go to `state.redb` through
 //!   [`KvStore`], read once at startup and written from background tasks (§6);
-//! * icons and launches go to one dedicated thread (§8.4, §9), which is the only
-//!   place in this crate that owns COM for them.
+//! * icons go to a few dedicated threads, a launch and a health check to one
+//!   each (§8.4, §9); they are the only place in this crate that owns COM.
 //!
 //! The window is created on the first summon and then only shown or hidden
 //! (§11). Hiding it needs Win32: GPUI has no window-level `hide` on Windows.
@@ -27,6 +27,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::mpsc as std_mpsc;
 use std::time::{Duration, Instant};
 
@@ -65,9 +66,14 @@ const ICON_MEMORY_LIMIT: usize = 512;
 /// Most bytes the icon cache on disk may hold before the oldest are deleted.
 const ICON_DISK_LIMIT: u64 = 64 * 1024 * 1024;
 
-/// How long an extraction may take before its path is given up on for the rest
-/// of the session (§9).
-const ICON_TIMEOUT: Duration = Duration::from_secs(2);
+/// How many threads extract icons at once (§8.4, §9).
+///
+/// A panel queues all of its icons together, and the Shell takes from a few
+/// milliseconds to seconds for one of them: a program an on-access scanner is
+/// reading, a folder on a drive that has to wake first. Extracting them one
+/// after another was what left the ones at the back without a picture, and one
+/// stuck extraction must not hold up the rest either.
+const ICON_THREADS: usize = 4;
 
 /// How long the window waits after losing focus before hiding itself (§11).
 const AUTO_HIDE_DELAY: Duration = Duration::from_millis(150);
@@ -163,9 +169,11 @@ struct IconCache {
     images: HashMap<IconKey, Option<Arc<RenderImage>>>,
     /// Least recently used first.
     order: VecDeque<IconKey>,
-    /// Asked for, not answered yet.
-    pending: HashMap<IconKey, Instant>,
-    /// Given up on, or known to have no icon. Asked once per session only (§9).
+    /// Asked for, not answered yet. Waited for however long the Shell takes:
+    /// the worker answers every request, and asking again while one runs would
+    /// only queue a second extraction of the same picture behind it.
+    pending: HashSet<IconKey>,
+    /// Answered with no icon. Asked once per summon, not on every frame (§9).
     settled: HashSet<IconKey>,
 }
 
@@ -196,32 +204,21 @@ impl IconCache {
     }
 
     /// Whether an extraction should be started for `key` now: unknown, not in
-    /// flight, not given up on, and its in-flight request has not timed out.
-    fn wants_request(&mut self, key: &IconKey) -> bool {
-        if self.settled.contains(key) || self.images.contains_key(key) {
-            return false;
-        }
-        match self.pending.get(key) {
-            Some(started) => {
-                if started.elapsed() < ICON_TIMEOUT {
-                    return false;
-                }
-                // The worker is still busy with it after the timeout: no more
-                // tries this session, and a reply that does arrive is dropped.
-                self.pending.remove(key);
-                self.settled.insert(key.clone());
-                false
-            }
-            None => true,
-        }
+    /// flight, and not known to have no icon.
+    fn wants_request(&self, key: &IconKey) -> bool {
+        !self.settled.contains(key) && !self.images.contains_key(key) && !self.pending.contains(key)
+    }
+
+    /// Forgets every path that was answered with no icon, and says whether
+    /// there were any: the next frame asks for them again. A drive that was
+    /// asleep and a program that was being replaced both have an icon the next
+    /// time (§9).
+    fn forget_failures(&mut self) -> bool {
+        let forgotten = !self.settled.is_empty();
+        self.settled.clear();
+        forgotten
     }
 }
-
-/// How long an icon request may wait in its queue before it is dropped (§8.4).
-///
-/// The window stops waiting for an icon after [`ICON_TIMEOUT`]; extracting one
-/// older than that would only delay the requests behind it.
-const ICON_QUEUE_LIMIT: Duration = Duration::from_secs(2);
 
 /// How long the exit path waits for the dedicated threads (§15.x).
 const WORKER_STOP_LIMIT: Duration = Duration::from_millis(500);
@@ -249,7 +246,7 @@ struct StartRequest {
     batch: Option<u64>,
 }
 
-/// One health request for the `quick-launch-icons` thread.
+/// One health request for the `quick-launch-health` thread.
 struct HealthRequest {
     /// The group id the item belongs to: a renamed group keeps its answers.
     group: String,
@@ -257,13 +254,11 @@ struct HealthRequest {
     item: Box<Item>,
 }
 
-/// One icon request for the `quick-launch-icons` thread.
+/// One icon request for the `quick-launch-icons` threads.
 struct IconRequest {
     key: IconKey,
     /// The custom icon's path, or the item's; expanded by the worker.
     path: String,
-    /// When the window queued it: one that waited too long is dropped (§8.4).
-    queued: Instant,
 }
 
 /// What the worker threads answer with.
@@ -286,129 +281,206 @@ enum WorkerReply {
     },
 }
 
-/// One dedicated thread: its request channel, the notice that it has stopped, and
-/// the handle needed to join it (§8.4).
+/// The request queue of a worker's threads (§8.4).
+///
+/// A thread holds the queue only while it waits for the next request, never
+/// while it runs one: a request that never comes back leaves the other threads
+/// free to take what was queued after it.
+struct SharedQueue<Request>(Arc<Mutex<std_mpsc::Receiver<Request>>>);
+
+// Written out rather than derived: the derive would ask `Request` to be
+// `Clone`, which a request carrying a boxed item has no reason to be.
+impl<Request> Clone for SharedQueue<Request> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<Request> SharedQueue<Request> {
+    /// The next request, or `None` once the channel is closed.
+    fn next(&self) -> Option<Request> {
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .recv()
+            .ok()
+    }
+}
+
+/// The dedicated threads of one kind: the channel they share, the notice each
+/// one sends when it has stopped, and the handles needed to join them (§8.4).
 struct Worker<Request> {
+    name: &'static str,
     requests: Option<std_mpsc::Sender<Request>>,
-    stopped: std_mpsc::Receiver<()>,
-    join: Option<std::thread::JoinHandle<()>>,
+    /// The index of each thread that ended, in the order they ended.
+    stopped: std_mpsc::Receiver<usize>,
+    /// One per thread the system started, `None` for one it refused.
+    joins: Vec<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl<Request: Send + 'static> Worker<Request> {
-    /// Starts `name` running `body` until its channel closes.
-    fn start(name: &str, body: impl FnOnce(std_mpsc::Receiver<Request>) + Send + 'static) -> Self {
+    /// Starts `threads` threads named `name`, each running `body` with the
+    /// queue they share until the channel closes.
+    fn start(
+        name: &'static str,
+        threads: usize,
+        body: impl Fn(SharedQueue<Request>) + Send + Sync + 'static,
+    ) -> Self {
         let (requests, receiver) = std_mpsc::channel::<Request>();
-        let (stopped_sender, stopped) = std_mpsc::channel::<()>();
-        let join = match std::thread::Builder::new()
-            .name(name.to_string())
-            .spawn(move || {
-                body(receiver);
-                // Sent after the body returned, so the COM apartment it owned is
-                // already released when the wait below ends.
-                stopped_sender.send(()).log_err();
-            }) {
-            Ok(join) => Some(join),
-            Err(error) => {
-                tracing::error!(target: "quick_launch", "the {name} thread did not start: {error}");
-                None
-            }
-        };
+        let queue = SharedQueue(Arc::new(Mutex::new(receiver)));
+        let (stopped_sender, stopped) = std_mpsc::channel::<usize>();
+        let body: Arc<dyn Fn(SharedQueue<Request>) + Send + Sync> = Arc::new(body);
+        let mut joins = Vec::with_capacity(threads);
+        for index in 0..threads {
+            // A kind with one thread keeps the plain name its log lines carry.
+            let thread_name = if threads == 1 {
+                name.to_string()
+            } else {
+                format!("{name}-{index}")
+            };
+            let queue = queue.clone();
+            let body = body.clone();
+            let stopped_sender = stopped_sender.clone();
+            let join = match std::thread::Builder::new()
+                .name(thread_name)
+                .spawn(move || {
+                    body(queue);
+                    // Sent after the body returned, so the COM apartment it
+                    // owned is already released when the wait below ends.
+                    stopped_sender.send(index).log_err();
+                }) {
+                Ok(join) => Some(join),
+                Err(error) => {
+                    tracing::error!(target: "quick_launch", "a {name} thread did not start: {error}");
+                    None
+                }
+            };
+            joins.push(join);
+        }
         Self {
+            name,
             requests: Some(requests),
             stopped,
-            join,
+            joins,
         }
     }
 
-    fn send(&self, request: Request) {
+    /// Queues `request`, and says whether it went in: it cannot once the
+    /// threads are gone.
+    fn send(&self, request: Request) -> bool {
         let Some(requests) = self.requests.as_ref() else {
-            return;
+            return false;
         };
-        if let Err(error) = requests.send(request) {
-            tracing::warn!(target: "quick_launch", "a worker is gone: {error}");
-        }
-    }
-
-    /// Ends the thread and waits at most `limit` for it (§15.x).
-    fn stop(&mut self, limit: Duration) {
-        let Some(join) = self.join.take() else {
-            return;
-        };
-        // Closing the channel is the stop signal: the loop ends as soon as it is
-        // done with the request it holds. The bound is for a Shell call stuck on
-        // a dead network path.
-        self.requests.take();
-        match self.stopped.recv_timeout(limit) {
-            Ok(()) => {
-                if join.join().is_err() {
-                    tracing::warn!(target: "quick_launch", "a worker panicked on the way out");
-                }
+        match requests.send(request) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(target: "quick_launch", "a {} thread is gone: {error}", self.name);
+                false
             }
-            Err(_) => tracing::warn!(
+        }
+    }
+
+    /// Ends the threads and waits at most `limit` for all of them (§15.x).
+    fn stop(&mut self, limit: Duration) {
+        if self.requests.take().is_none() {
+            return;
+        }
+        // Closing the channel is the stop signal: each loop ends as soon as it
+        // is done with the request it holds. The bound is for a Shell call stuck
+        // on a dead network path; a thread past it is left to the system.
+        let deadline = Instant::now() + limit;
+        let mut waiting = self.joins.iter().filter(|join| join.is_some()).count();
+        while waiting > 0 {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let Ok(index) = self.stopped.recv_timeout(left) else {
+                break;
+            };
+            if let Some(join) = self.joins.get_mut(index).and_then(Option::take)
+                && join.join().is_err()
+            {
+                tracing::warn!(
+                    target: "quick_launch",
+                    "a {} thread panicked on the way out",
+                    self.name
+                );
+            }
+            waiting -= 1;
+        }
+        if waiting > 0 {
+            tracing::warn!(
                 target: "quick_launch",
-                "a worker did not stop within {} ms",
+                "{waiting} {} thread(s) did not stop within {} ms",
+                self.name,
                 limit.as_millis()
-            ),
+            );
         }
     }
 }
 
-/// What the `quick-launch-icons` thread does: extract one icon, or check the
-/// health of one item (§12.1).
-enum IconWorkerRequest {
-    Icon(IconRequest),
-    Health(HealthRequest),
-}
-
-/// The two dedicated threads (§8.4). Starting and extracting never share one, so
-/// a Shell call stuck on a dead network path cannot hold up a launch.
+/// The dedicated threads (§8.4). Icons, launches and health checks never share
+/// one, so a Shell call stuck on a dead network path — for an icon, for a
+/// launch, for a check — cannot hold up either of the others.
 struct Workers {
     launch: Worker<StartRequest>,
-    icons: Worker<IconWorkerRequest>,
+    icons: Worker<IconRequest>,
+    health: Worker<HealthRequest>,
 }
 
 impl Workers {
     fn start(replies: async_channel::Sender<WorkerReply>) -> Self {
-        let launch = Worker::start("quick-launch", {
+        let launch = Worker::start("quick-launch", 1, {
             let replies = replies.clone();
-            move |receiver| {
+            move |queue: SharedQueue<StartRequest>| {
                 let registry = LaunchRegistry::with_builtins();
-                run_launch_worker(receiver, replies, move |item, request| {
+                run_launch_worker(queue, replies.clone(), move |item, request| {
                     registry.launch(item, request)
-                });
+                })
             }
         });
-        let icons = Worker::start("quick-launch-icons", move |receiver| {
-            run_icon_worker(receiver, replies, icon_image);
+        let icons = Worker::start("quick-launch-icons", ICON_THREADS, {
+            let replies = replies.clone();
+            move |queue| run_icon_worker(queue, replies.clone(), icon_image)
         });
-        Self { launch, icons }
+        let health = Worker::start("quick-launch-health", 1, {
+            let replies = replies.clone();
+            move |queue| run_health_worker(queue, replies.clone())
+        });
+        Self {
+            launch,
+            icons,
+            health,
+        }
     }
 
     fn send_launch(&self, request: StartRequest) {
         self.launch.send(request);
     }
 
-    fn send_icon(&self, request: IconRequest) {
-        self.icons.send(IconWorkerRequest::Icon(request));
+    /// Queues an extraction, and says whether it went in.
+    fn send_icon(&self, request: IconRequest) -> bool {
+        self.icons.send(request)
     }
 
     fn send_health(&self, request: HealthRequest) {
-        self.icons.send(IconWorkerRequest::Health(request));
+        self.health.send(request);
     }
 
-    /// Stops both threads within one `limit` (§15.x).
+    /// Stops every thread within one `limit` (§15.x).
     fn stop(&mut self, limit: Duration) {
-        // Half each: one budget for two threads, so a stuck icon extraction
-        // cannot eat the whole wait.
-        let each = limit / 2;
+        // A third each: one budget for three kinds of thread, so a stuck icon
+        // extraction cannot eat the whole wait. The icon threads end together.
+        let each = limit / 3;
         self.launch.stop(each);
         self.icons.stop(each);
+        self.health.stop(each);
     }
 }
 
 /// The `quick-launch` thread: starts items, one at a time (§8.4).
 fn run_launch_worker(
-    receiver: std_mpsc::Receiver<StartRequest>,
+    queue: SharedQueue<StartRequest>,
     replies: async_channel::Sender<WorkerReply>,
     start_item: impl Fn(&Item, &LaunchRequest) -> std::result::Result<LaunchOutcome, LaunchError>,
 ) {
@@ -416,7 +488,7 @@ fn run_launch_worker(
     // apartment-threaded and the context reads the configuration directory.
     let _com = ComApartment::enter();
     let context = ExpandContext::current();
-    while let Ok(request) = receiver.recv() {
+    while let Some(request) = queue.next() {
         let generation = request.generation;
         let batch = request.batch;
         let name = request.item.name.clone();
@@ -446,60 +518,58 @@ fn run_launch_worker(
     }
 }
 
-/// The `quick-launch-icons` thread: extracts icons, dropping the ones that waited
-/// too long in the queue (§8.4).
+/// The `quick-launch-icons` threads: each takes the next request and answers it
+/// with the picture, or with nothing (§8.4, §9).
+///
+/// Nothing is dropped for being slow. A request that waited behind others is
+/// still the picture of a tile on screen, and the one ask for it: dropping it
+/// was what left tiles blank for the rest of the process.
 fn run_icon_worker(
-    receiver: std_mpsc::Receiver<IconWorkerRequest>,
+    queue: SharedQueue<IconRequest>,
     replies: async_channel::Sender<WorkerReply>,
     extract: impl Fn(&ExpandContext, &str, u32) -> Option<Arc<RenderImage>>,
+) {
+    let _com = ComApartment::enter();
+    let context = ExpandContext::current();
+    while let Some(IconRequest { key, path }) = queue.next() {
+        // A panic is an answer, not the end of the thread (§8.4).
+        let image = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            extract(&context, &path, key.edge)
+        }))
+        .unwrap_or_else(|panic| {
+            tracing::error!(target: "quick_launch", "icon: {}", panic_message(panic));
+            None
+        });
+        replies.try_send(WorkerReply::Icon { key, image }).log_err();
+    }
+}
+
+/// The `quick-launch-health` thread: checks one item at a time (§12.1), on a
+/// thread of its own so that a check on a slow path delays no icon.
+fn run_health_worker(
+    queue: SharedQueue<HealthRequest>,
+    replies: async_channel::Sender<WorkerReply>,
 ) {
     let _com = ComApartment::enter();
     let context = ExpandContext::current();
     // The same registry the launch thread uses, so an item is judged by the
     // action that would start it (§12.1).
     let registry = LaunchRegistry::with_builtins();
-    while let Ok(request) = receiver.recv() {
-        match request {
-            IconWorkerRequest::Health(request) => {
-                let health = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    registry.health(&request.item, &context)
-                }))
-                .unwrap_or_else(|panic| {
-                    tracing::error!(target: "quick_launch", "health: {}", panic_message(panic));
-                    Health::Unknown
-                });
-                replies
-                    .try_send(WorkerReply::Health {
-                        group: request.group,
-                        slot: request.slot,
-                        health,
-                    })
-                    .log_err();
-            }
-            IconWorkerRequest::Icon(request) => {
-                let waited = request.queued.elapsed();
-                if waited >= ICON_QUEUE_LIMIT {
-                    // The window gave up on this one two seconds ago; running it
-                    // now would only delay the requests behind it.
-                    tracing::debug!(
-                        target: "quick_launch",
-                        path = %request.path,
-                        waited_ms = waited.as_millis(),
-                        "dropping an icon request that waited too long"
-                    );
-                    continue;
-                }
-                let key = request.key;
-                let image = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    extract(&context, &request.path, key.edge)
-                }))
-                .unwrap_or_else(|panic| {
-                    tracing::error!(target: "quick_launch", "icon: {}", panic_message(panic));
-                    None
-                });
-                replies.try_send(WorkerReply::Icon { key, image }).log_err();
-            }
-        }
+    while let Some(request) = queue.next() {
+        let health = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            registry.health(&request.item, &context)
+        }))
+        .unwrap_or_else(|panic| {
+            tracing::error!(target: "quick_launch", "health: {}", panic_message(panic));
+            Health::Unknown
+        });
+        replies
+            .try_send(WorkerReply::Health {
+                group: request.group,
+                slot: request.slot,
+                health,
+            })
+            .log_err();
     }
 }
 
@@ -2095,6 +2165,29 @@ pub(crate) fn filtered_slots(cx: &App) -> Vec<u32> {
         .collect()
 }
 
+/// How many cells the items of the group on screen take, and whether a filter
+/// has them packed: what the view sizes its grid by.
+///
+/// The highest slot plus one rather than the count: a slot left empty stays a
+/// gap in the grid, and the tiles after it keep their places. While a filter is
+/// typed the tiles keep their size, so nothing is counted.
+pub(crate) fn grid_extent(cx: &App) -> (usize, bool) {
+    let Some(quick_launch) = state(cx) else {
+        return (0, false);
+    };
+    if !quick_launch.filter.trim().is_empty() {
+        return (0, true);
+    }
+    let highest = quick_launch.group().and_then(|group| {
+        group
+            .items
+            .iter()
+            .map(|item| usize::try_from(item.slot).unwrap_or(0))
+            .max()
+    });
+    (highest.map_or(0, |slot| slot.saturating_add(1)), false)
+}
+
 /// Whether one item matches the typed filter: by name or by any of its tags.
 fn matches(pattern: &Pattern, item: &Item, matcher: &mut Matcher, buffer: &mut Vec<char>) -> bool {
     let mut haystack = item.name.clone();
@@ -2967,7 +3060,7 @@ fn delete_usage(cx: &mut App, entries: Vec<(String, u32)>) {
     .detach();
 }
 
-/// Installs the state, starts watching the file and starts the worker thread.
+/// Installs the state, starts watching the file and starts the worker threads.
 ///
 /// Called once from the binary, before the first window is drawn. The file is
 /// read on a background task, so nothing here waits on the disk (§5.1).
@@ -3670,6 +3763,16 @@ fn record_usage(cx: &mut App, group: &str, slot: u32) {
     .detach();
 }
 
+/// What a summon of the window already on screen does to the state: the panel
+/// counts as shown, and an item the Shell had no icon for is asked for again,
+/// by the frame this summon builds (§9).
+fn summoned(quick_launch: &mut QuickLaunch) {
+    quick_launch.visible = true;
+    if quick_launch.icons.forget_failures() {
+        quick_launch.touch();
+    }
+}
+
 /// Shows the window, creating it the first time (§11).
 pub(crate) fn show(cx: &mut App) -> Result<()> {
     // The §16.2 budget is measured from here: the first summon also creates the
@@ -3683,7 +3786,7 @@ pub(crate) fn show(cx: &mut App) -> Result<()> {
         });
         if shown.is_ok() {
             if let Some(quick_launch) = state_mut(cx) {
-                quick_launch.visible = true;
+                summoned(quick_launch);
             }
             // G.2, G.3: a folder group is read again at most every 30 s, and
             // the `recent`/`most_used` groups follow the use records.
@@ -3730,7 +3833,7 @@ pub(crate) fn show(cx: &mut App) -> Result<()> {
     refresh_dynamic_groups_for(cx, RefreshReason::Shown);
     drop_stale_selection(cx);
     // §12.1: the items are checked once the window has been shown, a batch at a
-    // time, on the icon thread.
+    // time, on the health thread.
     start_health_check(cx);
     handle
         .update(cx, |_root, window, _cx| {
@@ -3915,14 +4018,16 @@ fn icon(cx: &mut App, path: &str, edge: u32) -> Option<Arc<RenderImage>> {
     if !quick_launch.icons.wants_request(&key) {
         return None;
     }
-    let queued = Instant::now();
-    quick_launch.icons.pending.insert(key.clone(), queued);
-    if let Some(workers) = quick_launch.workers.as_ref() {
+    let queued = quick_launch.workers.as_ref().is_some_and(|workers| {
         workers.send_icon(IconRequest {
-            key,
+            key: key.clone(),
             path: path.to_string(),
-            queued,
-        });
+        })
+    });
+    // A request that did not go in is not waited for, since nothing would
+    // answer it: the next frame that is built asks again.
+    if queued {
+        quick_launch.icons.pending.insert(key);
     }
     None
 }
@@ -3937,18 +4042,18 @@ fn apply_reply(cx: &mut App, reply: WorkerReply) {
         } => apply_health(cx, group, slot, health),
         WorkerReply::Icon { key, image } => {
             if let Some(quick_launch) = state_mut(cx) {
-                let timed_out = quick_launch
-                    .icons
-                    .pending
-                    .get(&key)
-                    .is_some_and(|started| started.elapsed() >= ICON_TIMEOUT);
-                if timed_out || image.is_none() {
-                    quick_launch.icons.pending.remove(&key);
-                    quick_launch.icons.settled.insert(key);
-                } else {
-                    quick_launch.icons.insert(key, image);
-                    // The tiles draw the picture that just arrived.
-                    quick_launch.touch();
+                quick_launch.icons.pending.remove(&key);
+                match image {
+                    // Kept whenever it arrives: a slow extraction is the Shell's
+                    // doing, and the picture is the same however late it is.
+                    Some(image) => {
+                        quick_launch.icons.insert(key, Some(image));
+                        // The tiles draw the picture that just arrived.
+                        quick_launch.touch();
+                    }
+                    None => {
+                        quick_launch.icons.settled.insert(key);
+                    }
                 }
             }
             cx.refresh_windows();
@@ -5200,6 +5305,7 @@ mod platform {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::disallowed_methods)]
 mod tests {
     use super::*;
+    use std::sync::Condvar;
 
     /// §17.2 R2: the prompt asks for what the platform can actually pick.
     #[test]
@@ -5232,7 +5338,7 @@ mod tests {
     }
 
     /// A group of `count` items, the size §16.2 measures a switch with.
-    fn group_of(count: u32) -> Group {
+    pub(super) fn group_of(count: u32) -> Group {
         Group {
             id: "general".to_string(),
             name: "Geral".to_string(),
@@ -5317,7 +5423,7 @@ mod tests {
     }
 
     /// Puts `groups` into the global, ready to be navigated.
-    fn install(cx: &mut gpui::App, groups: Vec<Group>) -> Vec<u32> {
+    pub(super) fn install(cx: &mut gpui::App, groups: Vec<Group>) -> Vec<u32> {
         let mut state = sample_state();
         state.config.groups = groups;
         // A freshly summoned window has nothing selected until the first key.
@@ -6512,51 +6618,137 @@ mod tests {
         });
     }
 
+    /// The switch a hung extraction waits on: set to let every waiter go.
+    type HungSwitch = Arc<(Mutex<bool>, Condvar)>;
+
+    /// Stands in for a Shell call that does not come back until [`release`] is
+    /// called on it.
+    fn hung_extraction(release: &HungSwitch) {
+        let (lock, condvar) = &**release;
+        let mut released = lock.lock().unwrap_or_else(|error| error.into_inner());
+        while !*released {
+            released = condvar
+                .wait(released)
+                .unwrap_or_else(|error| error.into_inner());
+        }
+    }
+
+    /// Lets every thread waiting in [`hung_extraction`] go.
+    fn release(release: &HungSwitch) {
+        let (lock, condvar) = &**release;
+        *lock.lock().unwrap_or_else(|error| error.into_inner()) = true;
+        condvar.notify_all();
+    }
+
+    /// A picture to answer an icon request with.
+    fn a_picture() -> Arc<gpui::RenderImage> {
+        Arc::new(thumbnails::render_image(1, 1, vec![0, 0, 0, 255]).expect("a 1x1 image"))
+    }
+
+    /// The first reply `wanted` within `limit`, skipping the others.
+    fn next_reply(
+        receiver: &async_channel::Receiver<WorkerReply>,
+        limit: Duration,
+        wanted: impl Fn(&WorkerReply) -> bool,
+    ) -> Option<WorkerReply> {
+        let deadline = Instant::now() + limit;
+        while Instant::now() < deadline {
+            if let Ok(reply) = receiver.try_recv() {
+                if wanted(&reply) {
+                    return Some(reply);
+                }
+            } else {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        None
+    }
+
+    /// The icon threads with an extractor that hangs on `bloqueado` and answers
+    /// a picture for anything else; the reply channel they answer on, for the
+    /// other workers of a test; and the way to let the hung one go.
+    fn hung_icon_workers() -> (
+        Worker<IconRequest>,
+        async_channel::Sender<WorkerReply>,
+        async_channel::Receiver<WorkerReply>,
+        HungSwitch,
+    ) {
+        let (replies, receiver) = async_channel::unbounded::<WorkerReply>();
+        let blocked = Arc::new((Mutex::new(false), Condvar::new()));
+        let icons = Worker::start("test-icons", ICON_THREADS, {
+            let replies = replies.clone();
+            let blocked = blocked.clone();
+            move |queue: SharedQueue<IconRequest>| {
+                let replies = replies.clone();
+                let blocked = blocked.clone();
+                run_icon_worker(queue, replies, move |_context, path, _edge| {
+                    if path == "bloqueado" {
+                        hung_extraction(&blocked);
+                        return None;
+                    }
+                    Some(a_picture())
+                });
+            }
+        });
+        (icons, replies, receiver, blocked)
+    }
+
+    /// What the view sizes its grid by: the highest slot shown plus one, so a
+    /// gap keeps its place in the grid, and nothing at all while a filter is
+    /// typed, since the tiles then keep their size.
+    #[gpui::test]
+    fn the_grid_is_sized_by_the_highest_slot_shown(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            assert_eq!(grid_extent(cx), (0, false), "no state is nothing to size");
+            let mut group = group_of(0);
+            group.items = vec![
+                Item::new(0, "app", "Alpha"),
+                Item::new(1, "app", "Beta"),
+                Item::new(5, "app", "Gamma"),
+            ];
+            install(cx, vec![group]);
+            assert_eq!(grid_extent(cx), (6, false), "the empty slots count");
+            if let Some(state) = state_mut(cx) {
+                state.filter = "ga".to_string();
+            }
+            assert_eq!(
+                grid_extent(cx),
+                (0, true),
+                "a typed filter keeps the tiles' size"
+            );
+            if let Some(state) = state_mut(cx) {
+                state.filter = String::new();
+            }
+            assert_eq!(grid_extent(cx), (6, false));
+            let empty = group_of(0);
+            install(cx, vec![empty]);
+            assert_eq!(grid_extent(cx), (0, false), "an empty group");
+        });
+    }
+
     /// §8.4 (v2.2) B3: an icon extraction that never returns must not delay a
     /// launch, because the two requests run on different threads.
     #[test]
     fn a_blocked_icon_thread_does_not_delay_a_launch() {
-        use std::sync::{Condvar, Mutex};
-
-        let (replies, reply_receiver) = async_channel::unbounded::<WorkerReply>();
-        // The stand-in for the Shell call that never comes back.
-        let blocked = std::sync::Arc::new((Mutex::new(false), Condvar::new()));
-
-        let icons = Worker::start("test-icons", {
+        let (mut icons, replies, reply_receiver, blocked) = hung_icon_workers();
+        let mut launch = Worker::start("test-launch", 1, {
             let replies = replies.clone();
-            let blocked = blocked.clone();
-            move |receiver: std_mpsc::Receiver<IconWorkerRequest>| {
-                run_icon_worker(receiver, replies, move |_context, _path, _edge| {
-                    let (lock, condvar) = &*blocked;
-                    let mut released = lock.lock().unwrap_or_else(|error| error.into_inner());
-                    while !*released {
-                        released = condvar
-                            .wait(released)
-                            .unwrap_or_else(|error| error.into_inner());
-                    }
-                    None
-                });
-            }
-        });
-        let launch = Worker::start("test-launch", {
-            let replies = replies.clone();
-            move |receiver: std_mpsc::Receiver<StartRequest>| {
-                run_launch_worker(receiver, replies, |_item, _request| {
+            move |queue: SharedQueue<StartRequest>| {
+                run_launch_worker(queue, replies.clone(), |_item, _request| {
                     Ok(LaunchOutcome::Started)
                 });
             }
         });
 
-        // One icon request, which the icon thread takes and then hangs on.
-        icons.send(IconWorkerRequest::Icon(IconRequest {
+        // One icon request, which an icon thread takes and then hangs on.
+        icons.send(IconRequest {
             key: IconKey::new("bloqueado", 32),
-            path: "C:\\nao\\existe".to_string(),
-            queued: Instant::now(),
-        }));
+            path: "bloqueado".to_string(),
+        });
         std::thread::sleep(Duration::from_millis(50));
 
-        // The launch must be answered within 100 ms even though the icon thread
-        // is stuck, which is the whole point of having two of them.
+        // The launch must be answered within 100 ms even though an icon thread
+        // is stuck, which is the whole point of having separate ones.
         launch.send(StartRequest {
             item: Box::new(Item::new(0, "app", "Teste")),
             mode: LaunchMode::Normal,
@@ -6564,34 +6756,124 @@ mod tests {
             generation: 7,
             batch: None,
         });
-        let deadline = Instant::now() + Duration::from_millis(100);
-        let mut answer = None;
-        while Instant::now() < deadline && answer.is_none() {
-            answer = reply_receiver.try_recv().ok();
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let answer = answer.expect("the launch must be answered within 100 ms");
-        match answer {
-            WorkerReply::Launched {
-                generation,
-                outcome,
-                ..
-            } => {
-                assert_eq!(generation, 7);
-                assert_eq!(outcome, Ok(LaunchOutcome::Started));
-            }
-            _ => panic!("the icon thread answered first"),
-        }
+        let answer = next_reply(&reply_receiver, Duration::from_millis(100), |reply| {
+            matches!(reply, WorkerReply::Launched { .. })
+        })
+        .expect("the launch must be answered within 100 ms");
+        let WorkerReply::Launched {
+            generation,
+            outcome,
+            ..
+        } = answer
+        else {
+            panic!("the launch is what was asked for");
+        };
+        assert_eq!(generation, 7);
+        assert_eq!(outcome, Ok(LaunchOutcome::Started));
 
-        // Let the icon thread go, then stop both as the exit path does.
-        {
-            let (lock, condvar) = &*blocked;
-            *lock.lock().unwrap_or_else(|error| error.into_inner()) = true;
-            condvar.notify_all();
-        }
-        let mut launch = launch;
-        let mut icons = icons;
+        // Let the icon threads go, then stop both as the exit path does.
+        release(&blocked);
         launch.stop(Duration::from_millis(500));
+        icons.stop(Duration::from_millis(500));
+    }
+
+    /// An extraction that never comes back holds its thread and nothing else:
+    /// the other threads of the pool keep taking requests, so a dead path leaves
+    /// its own tile blank instead of every tile queued after it. And a request
+    /// is never dropped for having waited: the answer comes, however late.
+    #[test]
+    fn a_hung_extraction_leaves_the_rest_of_the_icons_to_the_other_threads() {
+        let (mut icons, _replies, reply_receiver, blocked) = hung_icon_workers();
+
+        icons.send(IconRequest {
+            key: IconKey::new("bloqueado", 32),
+            path: "bloqueado".to_string(),
+        });
+        std::thread::sleep(Duration::from_millis(50));
+
+        icons.send(IconRequest {
+            key: IconKey::new("vivo", 32),
+            path: "C:\\vivo.exe".to_string(),
+        });
+        let answer = next_reply(&reply_receiver, Duration::from_millis(100), |reply| {
+            matches!(reply, WorkerReply::Icon { .. })
+        })
+        .expect("a free thread answers while another one hangs");
+        let WorkerReply::Icon { key, image } = answer else {
+            panic!("an icon is what was asked for");
+        };
+        assert_eq!(key, IconKey::new("vivo", 32));
+        assert!(image.is_some(), "the picture is the answer");
+
+        // Once let go, the hung one is answered too: nothing is given up on.
+        release(&blocked);
+        let answer = next_reply(&reply_receiver, Duration::from_millis(500), |reply| {
+            matches!(reply, WorkerReply::Icon { .. })
+        })
+        .expect("the hung request is answered once it returns");
+        let WorkerReply::Icon { key, image } = answer else {
+            panic!("an icon is what was asked for");
+        };
+        assert_eq!(key, IconKey::new("bloqueado", 32));
+        assert!(image.is_none());
+        icons.stop(Duration::from_millis(500));
+    }
+
+    /// A health check on a slow path waits behind no icon, and holds no icon
+    /// up: it has a thread of its own.
+    #[test]
+    fn a_health_check_neither_waits_behind_nor_holds_up_an_icon() {
+        let (mut icons, replies, reply_receiver, blocked) = hung_icon_workers();
+        let mut health = Worker::start("test-health", 1, {
+            let replies = replies.clone();
+            move |queue: SharedQueue<HealthRequest>| run_health_worker(queue, replies.clone())
+        });
+
+        icons.send(IconRequest {
+            key: IconKey::new("bloqueado", 32),
+            path: "bloqueado".to_string(),
+        });
+        health.send(HealthRequest {
+            group: "general".to_string(),
+            slot: 0,
+            item: Box::new(Item::new(0, "folder", "Nao esta la")),
+        });
+        std::thread::sleep(Duration::from_millis(50));
+
+        // The health thread is busy with its own request by now, and the icon
+        // threads with theirs: another icon still gets its answer, and the
+        // check ends without waiting for the hung extraction. Everything the
+        // workers say within the delay is kept, in the order it arrived.
+        icons.send(IconRequest {
+            key: IconKey::new("vivo", 32),
+            path: "C:\\vivo.exe".to_string(),
+        });
+        let deadline = Instant::now() + Duration::from_millis(300);
+        let mut answered = Vec::new();
+        while Instant::now() < deadline {
+            if let Ok(reply) = reply_receiver.try_recv() {
+                answered.push(reply);
+            } else {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        release(&blocked);
+        assert!(
+            answered.iter().any(|reply| matches!(
+                reply,
+                WorkerReply::Icon { key, image: Some(_) } if key.source == "vivo"
+            )),
+            "an icon is answered while a check and an extraction run: {} replies",
+            answered.len()
+        );
+        assert!(
+            answered
+                .iter()
+                .any(|reply| matches!(reply, WorkerReply::Health { slot: 0, .. })),
+            "the check does not wait for the icon: {} replies",
+            answered.len()
+        );
+        health.stop(Duration::from_millis(500));
         icons.stop(Duration::from_millis(500));
     }
 
@@ -6600,12 +6882,12 @@ mod tests {
     #[test]
     fn a_panicking_launcher_answers_with_the_requests_generation() {
         let (replies, reply_receiver) = async_channel::unbounded::<WorkerReply>();
-        let mut launch = Worker::start("test-launch-panic", {
+        let mut launch = Worker::start("test-launch-panic", 1, {
             let replies = replies.clone();
-            move |receiver: std_mpsc::Receiver<StartRequest>| {
+            move |queue: SharedQueue<StartRequest>| {
                 run_launch_worker(
-                    receiver,
-                    replies,
+                    queue,
+                    replies.clone(),
                     |_item: &Item, _request: &LaunchRequest| {
                         panic!("the launcher exploded");
                     },
@@ -6832,31 +7114,88 @@ mod tests {
     }
 
     #[test]
-    fn a_settled_icon_is_not_asked_for_again() {
+    fn an_icon_is_asked_for_once_until_it_is_answered() {
         let mut cache = IconCache::default();
         let key = IconKey::new("a", 32);
         assert!(cache.wants_request(&key));
-        cache.pending.insert(key.clone(), Instant::now());
+        cache.pending.insert(key.clone());
+        // However long the Shell takes: a second ask would only queue a second
+        // extraction of the same picture behind the first.
         assert!(!cache.wants_request(&key), "an extraction is running");
+        assert!(
+            !cache.forget_failures(),
+            "a request in flight is no failure"
+        );
+        assert!(!cache.wants_request(&key));
         cache.pending.remove(&key);
+        assert!(
+            cache.wants_request(&key),
+            "free to be asked for once its answer came"
+        );
+        // Answered with no icon: left alone while the panel stays up…
         cache.settled.insert(key.clone());
-        assert!(!cache.wants_request(&key), "a settled icon stays settled");
+        assert!(!cache.wants_request(&key));
+        // …and asked for by the next summon, which forgets every failure.
+        assert!(cache.forget_failures());
+        assert!(cache.wants_request(&key));
+        assert!(!cache.forget_failures(), "nothing left to forget");
     }
 
-    #[test]
-    fn a_request_that_timed_out_is_given_up_on() {
-        let mut cache = IconCache::default();
-        let key = IconKey::new("a", 32);
-        cache.pending.insert(
-            key.clone(),
-            Instant::now() - ICON_TIMEOUT - Duration::from_millis(1),
-        );
-        assert!(!cache.wants_request(&key), "the timeout passed");
-        assert!(cache.settled.contains(&key));
-        assert!(
-            !cache.pending.contains_key(&key),
-            "the request is forgotten"
-        );
+    /// §9: an answer is kept however late it is; an item with no icon is left
+    /// alone until the panel is summoned again, and that summon asks for it.
+    #[gpui::test]
+    fn a_late_picture_is_kept_and_a_missing_one_is_asked_for_again_by_the_next_summon(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(|cx| {
+            install(cx, vec![group_of(0)]);
+            let before = state(cx).map(|state| state.revision).unwrap_or(0);
+
+            let key = IconKey::new("C:\\programa.exe", 48);
+            apply_reply(
+                cx,
+                WorkerReply::Icon {
+                    key: key.clone(),
+                    image: Some(a_picture()),
+                },
+            );
+            let shown = state_mut(cx).expect("the state is installed");
+            assert!(
+                shown.icons.get(&key).is_some_and(|image| image.is_some()),
+                "the late picture is kept"
+            );
+            assert_ne!(shown.revision, before, "the tiles are drawn again for it");
+            assert!(
+                !shown.icons.wants_request(&key),
+                "a picture in hand is not asked for"
+            );
+
+            let blank = IconKey::new("C:\\sumido.exe", 48);
+            apply_reply(
+                cx,
+                WorkerReply::Icon {
+                    key: blank.clone(),
+                    image: None,
+                },
+            );
+            let state = state_mut(cx).expect("the state is installed");
+            assert!(
+                !state.icons.wants_request(&blank),
+                "not asked for again now"
+            );
+            let drawn = state.revision;
+
+            // The next summon forgets it and has the frame built again.
+            summoned(state);
+            assert!(state.visible);
+            assert_ne!(state.revision, drawn, "the frame is built again");
+            assert!(
+                state.icons.wants_request(&blank),
+                "asked for by this summon"
+            );
+            // What has a picture is not asked for again.
+            assert!(!state.icons.wants_request(&key));
+        });
     }
 
     /// A `command` item with a valid spec, for the confirmation tests (§17.2 D).

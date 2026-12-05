@@ -213,6 +213,11 @@
           "description": "Draw the cells' blocks, the empty ones included. Off leaves the icons and\nnames on the window's own background (§12.1).",
           "type": "boolean"
         },
+        "show_tooltips": {
+          "default": true,
+          "description": "Show a tip with an item's whole name while the pointer rests on its tile\nor row: the name line is one line wide, and a long name is cut there.",
+          "type": "boolean"
+        },
         "topmost": {
           "default": false,
           "description": "Keep the window above ordinary windows.",
@@ -257,6 +262,7 @@
         "list_columns": 2,
         "on_running": "activate",
         "show_cells": true,
+        "show_tooltips": true,
         "topmost": false,
         "view": "grid"
       },

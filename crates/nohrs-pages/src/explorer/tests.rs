@@ -2278,6 +2278,59 @@ async fn filtering_drops_entries_that_are_no_longer_visible(cx: &mut TestAppCont
         .unwrap();
 }
 
+#[gpui::test]
+async fn a_narrowed_listing_selects_its_first_row_when_nothing_is(cx: &mut TestAppContext) {
+    let window = new_explorer(cx);
+    window
+        .update(cx, |page, _window, _cx| {
+            page.entries = vec![
+                file("a.txt", "file", 1),
+                file("b.txt", "file", 2),
+                file("c.md", "file", 3),
+            ];
+            // Nothing was picked: the first of what was asked for is, so Enter
+            // has something to open.
+            page.search_query = "txt".to_string();
+            page.apply_filter();
+            let first = page.filtered_entries[0].path.clone();
+            page.select_first_result();
+            assert_eq!(page.active_row(), Some(0));
+            assert_eq!(page.selected_paths(), vec![first]);
+
+            // A selection already on screen is left alone.
+            page.select_single(1);
+            let kept = page.filtered_entries[1].path.clone();
+            page.search_query = "tx".to_string();
+            page.apply_filter();
+            page.select_first_result();
+            assert_eq!(page.selected_paths(), vec![kept]);
+
+            // A query nothing answers has no first row to select.
+            page.clear_selection();
+            page.search_query = "zzz".to_string();
+            page.apply_filter();
+            page.select_first_result();
+            assert!(page.selection.is_empty());
+            assert_eq!(page.active_row(), None);
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+async fn the_first_hits_of_a_search_are_selected_as_they_arrive(cx: &mut TestAppContext) {
+    let window = new_explorer(cx);
+    window
+        .update(cx, |page, _window, _cx| {
+            page.begin_search_hits();
+            page.add_search_hits(vec![file("first", "file", 1)]);
+            assert_eq!(page.active_path.as_deref(), Some("/tmp/first"));
+            // The batches that follow do not move it.
+            page.add_search_hits(vec![file("second", "file", 2)]);
+            assert_eq!(page.selected_paths(), vec!["/tmp/first"]);
+        })
+        .unwrap();
+}
+
 // The quick search is typed in pinyin initials on Windows, where the system
 // collation knows each character's reading: `wjj` finds 文件夹.
 #[cfg(windows)]

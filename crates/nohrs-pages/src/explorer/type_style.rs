@@ -9,6 +9,8 @@
 //! glance without anyone configuring anything.
 
 use super::filter::KindFilter;
+use gpui::App;
+use nohrs_core::config::FileTypeColorRule;
 use nohrs_core::t;
 
 /// The type of one listing entry, ready to be drawn.
@@ -57,6 +59,41 @@ impl TypeStyle {
             label: type_name(kind),
             color: Some(rule_color.unwrap_or_else(|| default_color(kind))),
         }
+    }
+
+    /// The colour the listing paints a file's name with: the type's colour,
+    /// shaded the way text is. `None` for folders and links, whose names stay
+    /// in the plain text colour.
+    pub(crate) fn name_color(name: &str, kind: &str, rule_color: Option<u32>) -> Option<u32> {
+        Self::of(name, kind, rule_color)
+            .color
+            .map(nohrs_ui::theme::theme::type_color)
+    }
+}
+
+/// The `[ui] file_type_colors` rules as last applied, for the views that have
+/// no pane to ask: the standalone search window.
+#[derive(Default)]
+pub(crate) struct TypeColorRules(Vec<FileTypeColorRule>);
+
+impl gpui::Global for TypeColorRules {}
+
+impl TypeColorRules {
+    /// Takes the rules the config now asks for, and says whether they are new,
+    /// so the caller can have the windows that read them drawn again.
+    pub(crate) fn set(rules: Vec<FileTypeColorRule>, cx: &mut App) -> bool {
+        let changed = cx
+            .try_global::<Self>()
+            .is_none_or(|current| current.0 != rules);
+        *cx.default_global::<Self>() = Self(rules);
+        changed
+    }
+
+    /// The colour the first matching rule gives `name`: `None` when no rule
+    /// does, or none was applied.
+    pub(crate) fn color_for(name: &str, cx: &App) -> Option<u32> {
+        let rules = cx.try_global::<Self>()?;
+        rules.0.iter().find_map(|rule| rule.color_for(name))
     }
 }
 
@@ -160,5 +197,46 @@ mod tests {
     fn a_dotfile_is_not_an_extension_badge() {
         assert_eq!(extension_of(".gitignore"), None);
         assert_eq!(extension_of("archive.tar.gz").as_deref(), Some("GZ"));
+    }
+
+    #[test]
+    fn a_name_takes_its_type_colour_and_a_folder_keeps_the_plain_one() {
+        // The rule wins, shaded the way text is.
+        assert_eq!(
+            TypeStyle::name_color("photo.WEBP", "file", Some(0xff8800)),
+            Some(nohrs_ui::theme::theme::type_color(0xff8800))
+        );
+        // A file no rule covers takes the palette's colour for its kind.
+        assert_eq!(
+            TypeStyle::name_color("setup.exe", "file", None),
+            Some(nohrs_ui::theme::theme::type_color(default_color(
+                KindFilter::Programs
+            )))
+        );
+        // A folder's or a link's name stays plain, whatever a rule says.
+        assert_eq!(TypeStyle::name_color("照片", "dir", Some(0xff8800)), None);
+        assert_eq!(TypeStyle::name_color("shortcut", "symlink", None), None);
+    }
+
+    #[gpui::test]
+    fn the_applied_rules_answer_for_a_name_and_say_when_they_are_new(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        // Nothing applied: no rule colours anything.
+        cx.update(|cx| assert_eq!(TypeColorRules::color_for("photo.webp", cx), None));
+        let rules = vec![FileTypeColorRule {
+            pattern: "*.webp;*.svg".into(),
+            color: "#ff8800".into(),
+        }];
+        let first = cx.update(|cx| TypeColorRules::set(rules.clone(), cx));
+        assert!(first, "rules that were not there before are new");
+        cx.update(|cx| {
+            assert_eq!(TypeColorRules::color_for("photo.WEBP", cx), Some(0xff8800));
+            assert_eq!(TypeColorRules::color_for("icon.svg", cx), Some(0xff8800));
+            assert_eq!(TypeColorRules::color_for("photo.png", cx), None);
+        });
+        // The same rules once more are not new: nothing has to be drawn for them.
+        let again = cx.update(|cx| TypeColorRules::set(rules, cx));
+        assert!(!again);
     }
 }

@@ -94,6 +94,9 @@ pub struct WindowSettings {
     /// Draw the cells' blocks, the empty ones included. Off leaves the icons and
     /// names on the window's own background (§12.1).
     pub show_cells: bool,
+    /// Show a tip with an item's whole name while the pointer rests on its tile
+    /// or row: the name line is one line wide, and a long name is cut there.
+    pub show_tooltips: bool,
     /// Hide the window when it loses focus.
     pub auto_hide: bool,
     /// Keep the window above ordinary windows.
@@ -117,6 +120,7 @@ impl Default for WindowSettings {
             icon_size: 64,
             list_columns: 2,
             show_cells: true,
+            show_tooltips: true,
             auto_hide: true,
             topmost: false,
             close_after_launch: true,
@@ -1438,6 +1442,7 @@ colors = true
         assert_eq!(window.cell_size, 100);
         assert_eq!(window.icon_size, 64);
         assert!(window.show_cells);
+        assert!(window.show_tooltips);
         assert_eq!(window.list_columns, 2);
         assert!(window.auto_hide);
         assert!(!window.topmost);
@@ -1458,6 +1463,7 @@ columns = 4
 cell_size = 80
 icon_size = 32
 list_columns = 3
+show_tooltips = false
 auto_hide = false
 topmost = true
 close_after_launch = false
@@ -1540,6 +1546,17 @@ extra = { key = "value" }
             }
             other => panic!("expected a parse error, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_file_written_before_the_tips_were_a_setting_still_parses() {
+        let parsed = parse_ok("[window]\nshow_cells = false\n");
+        assert!(!parsed.config.window.show_cells);
+        assert!(
+            parsed.config.window.show_tooltips,
+            "the tip is on until it is turned off"
+        );
+        assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
     }
 
     #[test]

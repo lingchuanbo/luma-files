@@ -89,6 +89,9 @@ impl ExplorerPane {
                         }
                         this.is_performing_search = false;
                         this.update_item_sizes();
+                        // The results are what was asked for: the first is the
+                        // one Enter acts on.
+                        this.select_first_result();
                         cx.notify();
                     })
                 }

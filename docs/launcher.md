@@ -347,9 +347,10 @@ schema_version = 1
 hotkey = "ctrl+alt+Space"   # global-hotkey の形式。空文字なら登録しない
 view = "grid"               # "grid" | "list"
 columns = 8                 # 2..=16 (旧バージョンとの互換。今は cell_size と窓の幅で決まる)
-cell_size = 100             # 64..=160。格子はこの大きさを目安に窓を埋める
+cell_size = 100             # 64..=160。格子はこの大きさの正方形。窓に余裕があると間隔が広がる
 icon_size = 64              # 16/24/32/48/64 のどれか (他は最も近い値)
 show_cells = true           # 格子の枠を描く (空きマスも)
+show_tooltips = true        # 格子や行にポインタを乗せたとき、名前全体をヒントで見せる
 list_columns = 2            # 1..=3 (旧バージョンとの互換。今は窓の幅で決まる)
 auto_hide = true
 topmost = false

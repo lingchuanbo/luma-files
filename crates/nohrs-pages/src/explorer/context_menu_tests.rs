@@ -369,6 +369,37 @@ fn the_menu_copies_the_selected_paths(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn copy_path_gives_the_folder_on_screen_when_nothing_is_selected(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, _window, cx| {
+            pane.cwd = "C:/menu-test".to_string();
+            pane.filtered_entries = vec![entry("file.txt", "file")];
+            // As after a click on empty space: no selection and no active row.
+            pane.clear_selection();
+            pane.copy_path(cx);
+            let text = cx
+                .read_from_clipboard()
+                .and_then(|item| item.text())
+                .unwrap_or_default();
+            assert_eq!(
+                "C:/menu-test", text,
+                "the shortcut always has a path to give"
+            );
+
+            // An entry picked still comes first.
+            pane.select_single(0);
+            pane.copy_path(cx);
+            let text = cx
+                .read_from_clipboard()
+                .and_then(|item| item.text())
+                .unwrap_or_default();
+            assert_eq!("C:/menu-test/file.txt", text);
+        })
+        .unwrap();
+}
+
+#[gpui::test]
 fn the_background_menu_offers_search_and_the_folder_properties(cx: &mut TestAppContext) {
     let window = explorer(cx);
     window
