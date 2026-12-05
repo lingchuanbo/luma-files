@@ -41,8 +41,8 @@ edition      = "2024"
 # at most 1.89 (redb).
 rust-version = "1.95"
 license      = "MIT"
-repository   = "https://github.com/CakeDev4k/prime-files"
-homepage     = "https://github.com/CakeDev4k/prime-files"
+repository   = "https://github.com/lingchuanbo/luma-files"
+homepage     = "https://github.com/lingchuanbo/luma-files"
 authors      = ["nohrs contributors"]
 
 [workspace.dependencies]
