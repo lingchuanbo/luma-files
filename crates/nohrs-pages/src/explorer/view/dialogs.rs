@@ -186,30 +186,32 @@ impl ExplorerPane {
                 ))
                 .on_ok(move |_, _window, cx| {
                     fallback
-                        .update(cx, |pane, _cx| pane.open_with_default_app(&path))
+                        .update(cx, |pane, cx| pane.open_with_default_app(&path, cx))
                         .log_err();
                     true
                 })
                 .on_cancel(move |_, _window, cx| {
-                    fix.update(cx, |_pane, _cx| open_config_for_editing())
-                        .log_err();
+                    fix.update(cx, |pane, cx| {
+                        let path = config_file_for_editing();
+                        pane.open_with_default_app(&path, cx);
+                    })
+                    .log_err();
                     true
                 })
         });
     }
 }
 
-/// Opens `config.toml` in whatever edits `.toml` files, for the failure
-/// dialog's "fix the rule" action: the rules live in that file, and the
-/// settings page is only one way to edit them.
-fn open_config_for_editing() {
+/// The path of `config.toml`, created with defaults when it is missing, for the
+/// failure dialog's "fix the rule" action: the rules live in that file, and the
+/// settings page is only one way to edit them. Opening it is the pane's job (it
+/// reports a failure and keeps the Shell off the foreground thread).
+fn config_file_for_editing() -> String {
     let path = nohrs_core::config::paths::config_file();
     if let Err(error) = nohrs_core::config::ensure_exists(&path) {
         tracing::warn!("could not write the default configuration: {error}");
     }
-    if let Err(error) = super::super::open_with::open_external(&path.to_string_lossy()) {
-        tracing::warn!("could not open {}: {error}", path.display());
-    }
+    path.to_string_lossy().into_owned()
 }
 
 // Builds one of the conflict dialog's resolution buttons.

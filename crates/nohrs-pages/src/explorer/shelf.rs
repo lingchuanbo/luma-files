@@ -378,7 +378,7 @@ impl ExplorerPane {
                     if path.is_dir() {
                         cx.emit(PaneEvent::OpenFolderInNewTab(key(path)));
                     } else if path.is_file() {
-                        self.open_with_default_app(&key(path));
+                        self.open_with_default_app(&key(path), cx);
                     } else {
                         self.set_status(
                             StatusLevel::Error,

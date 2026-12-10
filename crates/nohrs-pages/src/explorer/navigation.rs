@@ -697,7 +697,7 @@ impl ExplorerPane {
                         // The extraction path has no window to put a dialog on;
                         // a failure still lands in the status bar.
                         if let Some(error) =
-                            pane.open_entry(&path.to_string_lossy(), Modifiers::default())
+                            pane.open_entry(&path.to_string_lossy(), Modifiers::default(), cx)
                         {
                             tracing::debug!("opening an extracted file: {error}");
                         }
@@ -740,7 +740,7 @@ impl ExplorerPane {
             })
             .detach();
             cx.notify();
-        } else if let Some(error) = self.open_entry(&item.path, modifiers) {
+        } else if let Some(error) = self.open_entry(&item.path, modifiers, cx) {
             // §7: the configured program did not start. It is not silently
             // replaced by the system default; the dialog offers that as a
             // choice, and the other button goes to the rules.
@@ -754,11 +754,18 @@ impl ExplorerPane {
     /// modifier was held, which is why the modifiers are read here rather than
     /// from some global key state (§2.3).
     ///
-    /// `Some(error)` when an internal rule could not start its program; the
-    /// status bar already says so, and the caller may offer the two ways out
-    /// (§7).
+    /// `Some(error)` when an internal rule could not start its program on the
+    /// foreground thread; the status bar already says so, and the caller may
+    /// offer the two ways out (§7). The external handler, and an elevated rule's
+    /// start, run off the foreground thread and report their own failures, so
+    /// they answer `None`.
     #[must_use]
-    pub(crate) fn open_entry(&mut self, path: &str, modifiers: Modifiers) -> Option<String> {
+    pub(crate) fn open_entry(
+        &mut self,
+        path: &str,
+        modifiers: Modifiers,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
         match super::open_with::choose(
             path,
             modifiers.control,
@@ -767,10 +774,24 @@ impl ExplorerPane {
             &self.open_with,
         ) {
             super::open_with::Launch::External => {
-                self.open_with_default_app(path);
+                self.open_with_default_app(path, cx);
                 None
             }
             super::open_with::Launch::Internal(rule) => {
+                if rule.elevated {
+                    // `runas` is a `ShellExecuteExW` call like the external
+                    // handler's, and the Shell pumps the caller's message queue
+                    // while the elevation settles, so it gets the same own
+                    // thread. §7's dialog is for the foreground starts; a
+                    // failure here lands in the status bar.
+                    let rule = rule.clone();
+                    let file = path.to_owned();
+                    let started = cx.background_spawn(async move {
+                        super::open_with::start_internal(&rule, &file)
+                    });
+                    self.report_open_failure(path.to_owned(), started, cx);
+                    return None;
+                }
                 // A broken rule reports and stops: falling back to the system
                 // default would hide that the configured program is gone (§7).
                 if let Err(error) = super::open_with::start_internal(rule, path) {
@@ -792,21 +813,54 @@ impl ExplorerPane {
     /// Opens a file in the program Windows associates with it, as a double
     /// click in Explorer does. Shared with the shelf's "open everything", which
     /// opens the parked files the same way.
-    pub(crate) fn open_with_default_app(&mut self, path: &str) {
+    ///
+    /// The Shell call runs on a thread of its own, never on the foreground one:
+    /// `ShellExecuteExW` pumps the calling thread's message queue while it waits
+    /// for the handler (a DDE-based association waits inside it, `runas` waits
+    /// for the elevation), and that nested dispatch re-enters GPUI's window
+    /// procedure while the window update holds the app borrow. The second borrow
+    /// panics, and the panic unwinds through the window procedure, which aborts
+    /// the process — a crash on every double click that reached the system
+    /// default (`third_party/gpui/src/app/async_context.rs:57`, 12-03 to 12-09).
+    pub(crate) fn open_with_default_app(&mut self, path: &str, cx: &mut Context<Self>) {
         // Tests record the request instead: launching the real program would
         // open windows on the machine running them.
         #[cfg(test)]
         OPENED_WITH_DEFAULT_APP.with(|opened| opened.borrow_mut().push(path.to_owned()));
-        if let Err(error) = super::open_with::open_external(path) {
-            self.set_status(
-                StatusLevel::Error,
-                tf!(
-                    "Não foi possível abrir {path}: {error}",
-                    path = path,
-                    error = error
-                ),
-            );
-        }
+        let started = cx.background_spawn({
+            let file = path.to_owned();
+            async move { super::open_with::open_external(&file) }
+        });
+        self.report_open_failure(path.to_owned(), started, cx);
+    }
+
+    /// Reports a launch's failure in the status bar when it comes back. Only the
+    /// answer is awaited here; the launch itself runs off the foreground thread
+    /// (see [`Self::open_with_default_app`]), so this holds no Shell call.
+    fn report_open_failure(
+        &mut self,
+        path: String,
+        started: gpui::Task<Result<(), String>>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            let Err(error) = started.await else {
+                return;
+            };
+            this.update(cx, |pane, cx| {
+                pane.set_status(
+                    StatusLevel::Error,
+                    tf!(
+                        "Não foi possível abrir {path}: {error}",
+                        path = path,
+                        error = error
+                    ),
+                );
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
     }
 }
 

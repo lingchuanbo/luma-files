@@ -662,25 +662,50 @@ impl RuleDialog {
                     return;
                 };
                 let sample = path.display().to_string();
-                let outcome = crate::explorer::open_with::start_internal(&rule_for_run, &sample);
                 cx.update(|window, cx| {
                     sample_input.update(cx, |state, cx| {
                         state.set_value(SharedString::from(sample.clone()), window, cx);
                     });
-                    weak.update(cx, |this, cx| {
-                        this.report(outcome, &sample);
-                        cx.notify();
-                    })
-                    .log_err();
+                    weak.update(cx, |this, cx| this.run_test_open(rule_for_run, sample, cx))
+                        .log_err();
                 })
                 .log_err();
             })
             .detach();
             return;
         }
-        let outcome = crate::explorer::open_with::start_internal(&rule, &sample);
-        self.report(outcome, &sample);
-        cx.notify();
+        self.run_test_open(rule, sample, cx);
+    }
+
+    /// Runs `rule` against `sample` and reports what it did (§9.6).
+    ///
+    /// A rule with `elevated` starts through `ShellExecuteExW`'s "runas" verb,
+    /// which pumps the caller's message queue while the elevation prompt
+    /// settles; on the foreground thread that re-enters GPUI's window procedure
+    /// while the window update holds the app borrow, and the second borrow
+    /// aborts the process — the crash `explorer::navigation` keeps off the
+    /// double click. The elevated test run gets its own thread for the same
+    /// reason; a plain one is a `Command::spawn` and stays synchronous.
+    fn run_test_open(&mut self, rule: AssociationRule, sample: String, cx: &mut Context<Self>) {
+        if !rule.elevated {
+            let outcome = crate::explorer::open_with::start_internal(&rule, &sample);
+            self.report(outcome, &sample);
+            cx.notify();
+            return;
+        }
+        let started = cx.background_spawn({
+            let sample = sample.clone();
+            async move { crate::explorer::open_with::start_internal(&rule, &sample) }
+        });
+        cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            let outcome = started.await;
+            this.update(cx, |this, cx| {
+                this.report(outcome, &sample);
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
     }
 
     /// Shows what the "test open" did.

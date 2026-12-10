@@ -1119,7 +1119,7 @@ async fn a_broken_rule_reports_and_does_not_open_the_system_default(cx: &mut Tes
 
     let window = new_explorer(cx);
     window
-        .update(cx, |page, _window, _cx| {
+        .update(cx, |page, _window, cx| {
             page.open_with = config::OpenWith {
                 rule: vec![config::AssociationRule {
                     id: "rule-txt".to_string(),
@@ -1136,7 +1136,7 @@ async fn a_broken_rule_reports_and_does_not_open_the_system_default(cx: &mut Tes
             // activation path owns, so this checks the report the dialog is
             // built from, and that no silent fallback happened (§7).
             let error = page
-                .open_entry(&doc.path, Modifiers::default())
+                .open_entry(&doc.path, Modifiers::default(), cx)
                 .expect("a broken rule reports its failure");
             assert!(!error.is_empty());
             let opened =
