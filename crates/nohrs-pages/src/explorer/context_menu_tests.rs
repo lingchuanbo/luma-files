@@ -207,6 +207,9 @@ fn a_file_menu_offers_choose_how_to_open_and_no_new_tab(cx: &mut TestAppContext)
     let window = explorer(cx);
     window
         .update(cx, |pane, window, cx| {
+            // Even in a split the tab rows are folders-only: a file has no
+            // folder of its own to show in the other pane either.
+            pane.multi_pane = true;
             pane.filtered_entries = vec![entry("file.txt", "file")];
             pane.open_context_menu(Some(0), false, window, cx);
             let menu = pane.context_menu.as_ref().expect("menu ready");
@@ -214,6 +217,10 @@ fn a_file_menu_offers_choose_how_to_open_and_no_new_tab(cx: &mut TestAppContext)
             assert!(
                 item(menu, Command::OpenInNewTab).is_none(),
                 "a file has no folder to open in a tab"
+            );
+            assert!(
+                item(menu, Command::OpenInOtherPaneTab).is_none(),
+                "a file has no folder to open in the other pane"
             );
             assert!(item(menu, Command::Properties).is_some_and(|row| row.enabled));
 
@@ -228,6 +235,44 @@ fn a_file_menu_offers_choose_how_to_open_and_no_new_tab(cx: &mut TestAppContext)
             let compress = submenu(menu, t!("Comprimir")).expect("compress flyout");
             let ids: Vec<u32> = children(compress).iter().map(|item| item.id).collect();
             assert_eq!(vec![Command::CompressSelection7z as u32], ids);
+        })
+        .unwrap();
+}
+
+// A split is what gives the row something to do, so a single pane leaves it
+// out and the split's folder menu offers it, right after "open in new tab"
+// and disabled for a selection that is not all folders.
+#[gpui::test]
+fn the_folder_menu_offers_the_other_pane_tab_only_in_a_split(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.filtered_entries = vec![entry("folder", "dir")];
+            pane.open_context_menu(Some(0), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("menu ready");
+            assert!(
+                item(menu, Command::OpenInOtherPaneTab).is_none(),
+                "without a split there is no other pane"
+            );
+
+            pane.multi_pane = true;
+            pane.open_context_menu(Some(0), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("menu ready");
+            let row =
+                item(menu, Command::OpenInOtherPaneTab).expect("the split offers the other pane");
+            assert!(row.enabled, "a folder can be opened in the other pane");
+
+            // The row sits with its sibling: the two are the first way to open.
+            let labels: Vec<&str> = menu.items.iter().map(|item| item.label.as_str()).collect();
+            let new_tab = labels
+                .iter()
+                .position(|label| *label == t!("Abrir em nova aba"))
+                .expect("the new-tab row");
+            let other_pane = labels
+                .iter()
+                .position(|label| *label == t!("Abrir em nova aba no outro painel"))
+                .expect("the other-pane row");
+            assert_eq!(other_pane, new_tab + 1, "right after it: {labels:?}");
         })
         .unwrap();
 }

@@ -217,6 +217,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Abrir en una pestaña nueva",
     ),
     (
+        "Abrir em nova aba no outro painel",
+        "Open in a new tab in the other pane",
+        "Abrir en una pestaña nueva en el otro panel",
+    ),
+    (
         "Abrir em outro programa",
         "Open in another program",
         "Abrir en otro programa",

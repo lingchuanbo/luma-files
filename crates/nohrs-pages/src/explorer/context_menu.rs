@@ -74,6 +74,8 @@ enum Command {
     OpenSelection,
     /// Open the selected folder(s) in new tabs, as the middle click does.
     OpenInNewTab,
+    /// Open the selected folder(s) in new tabs of the other pane (a split only).
+    OpenInOtherPaneTab,
     /// Put the selected entries' full paths on the clipboard.
     CopyPath,
     /// The context menu's open-from-here rows.
@@ -110,7 +112,7 @@ enum Command {
 }
 
 impl Command {
-    const ALL: [Command; 75] = [
+    const ALL: [Command; 76] = [
         Command::ViewList,
         Command::ViewGrid,
         Command::ViewTree,
@@ -166,6 +168,7 @@ impl Command {
         Command::SpaceDelete,
         Command::OpenSelection,
         Command::OpenInNewTab,
+        Command::OpenInOtherPaneTab,
         Command::CopyPath,
         Command::OpenTerminalHere,
         Command::OpenExplorerHere,
@@ -457,6 +460,7 @@ impl MenuSurface {
             Self::Folder => &[
                 MenuRow::Open,
                 MenuRow::NewTab,
+                MenuRow::NewTabOtherPane,
                 MenuRow::CopyPath,
                 MenuRow::OpenWith,
                 MenuRow::Search,
@@ -489,6 +493,8 @@ impl MenuSurface {
 pub(crate) enum MenuRow {
     Open,
     NewTab,
+    /// The same, in the other pane's tab: a split only.
+    NewTabOtherPane,
     CopyPath,
     OpenWith,
     Search,
@@ -508,9 +514,10 @@ pub(crate) enum MenuRow {
 }
 
 impl MenuRow {
-    pub(crate) const ALL: [Self; 18] = [
+    pub(crate) const ALL: [Self; 19] = [
         Self::Open,
         Self::NewTab,
+        Self::NewTabOtherPane,
         Self::CopyPath,
         Self::OpenWith,
         Self::Search,
@@ -533,6 +540,7 @@ impl MenuRow {
         match self {
             Self::Open => "open",
             Self::NewTab => "new_tab",
+            Self::NewTabOtherPane => "new_tab_other_pane",
             Self::CopyPath => "copy_path",
             Self::OpenWith => "open_with",
             Self::Search => "search",
@@ -556,6 +564,7 @@ impl MenuRow {
         match self {
             Self::Open => t!("Abrir"),
             Self::NewTab => t!("Abrir em nova aba"),
+            Self::NewTabOtherPane => t!("Abrir em nova aba no outro painel"),
             Self::CopyPath => t!("Copiar caminho"),
             Self::OpenWith => t!("Abrir com"),
             Self::Search => t!("Buscar na pasta atual"),
@@ -584,7 +593,7 @@ impl MenuRow {
     pub(crate) fn icon(self) -> &'static str {
         match self {
             Self::Open => "icons/folder-open.svg",
-            Self::NewTab | Self::NewFolder => "icons/folder-plus.svg",
+            Self::NewTab | Self::NewTabOtherPane | Self::NewFolder => "icons/folder-plus.svg",
             Self::CopyPath => "icons/copy.svg",
             Self::OpenWith => "icons/external-link.svg",
             Self::Search => "icons/search.svg",
@@ -618,7 +627,9 @@ impl MenuRow {
             Self::Paste => Some(keys_of(Action::Paste)),
             Self::NewFolder => Some(keys_of(Action::NewFolder)),
             Self::MoreOptions => Some("Shift+F10"),
-            Self::Properties | Self::FolderProperties | Self::SpaceMap => None,
+            Self::Properties | Self::FolderProperties | Self::SpaceMap | Self::NewTabOtherPane => {
+                None
+            }
         }
     }
 
@@ -639,6 +650,7 @@ impl MenuRow {
                 MenuSurface::File | MenuSurface::Folder,
                 Self::Open
                 | Self::NewTab
+                | Self::NewTabOtherPane
                 | Self::CopyPath
                 | Self::OpenWith
                 | Self::Search
@@ -668,6 +680,7 @@ pub(crate) fn preset_hidden(preset: config::MenuPreset) -> Option<[Vec<&'static 
         config::MenuPreset::Slim => (
             vec![
                 "new_tab",
+                "new_tab_other_pane",
                 "batch_rename",
                 "space_map",
                 "workspaces",
@@ -676,6 +689,7 @@ pub(crate) fn preset_hidden(preset: config::MenuPreset) -> Option<[Vec<&'static 
             ],
             vec![
                 "new_tab",
+                "new_tab_other_pane",
                 "batch_rename",
                 "space_map",
                 "workspaces",
@@ -1009,6 +1023,14 @@ impl ExplorerPane {
                     .with_shortcut(t!("Botão do meio"))
                     .enabled(data.all_folders)
             }
+            // Only a split has another pane a tab could be opened in; without
+            // one the row has nothing it could do, so it is left out entirely.
+            MenuRow::NewTabOtherPane if self.multi_pane => Entry::command(
+                Command::OpenInOtherPaneTab as u32,
+                t!("Abrir em nova aba no outro painel"),
+            )
+            .with_icon("icons/folder-plus.svg")
+            .enabled(data.all_folders),
             MenuRow::CopyPath => Entry::command(Command::CopyPath as u32, t!("Copiar caminho"))
                 .with_icon("icons/copy.svg")
                 .with_shortcut(keys_of(Action::CopyPath)),
@@ -2179,6 +2201,7 @@ impl ExplorerPane {
             | Command::SpaceDelete
             | Command::MoreOptions => {}
             Command::OpenInNewTab => self.open_selection_in_new_tabs(window, cx),
+            Command::OpenInOtherPaneTab => self.open_selection_in_other_pane_tabs(cx),
             Command::CopyPath => self.copy_path(cx),
             Command::OpenTerminalHere => {
                 let folder = self.menu_open_folder();

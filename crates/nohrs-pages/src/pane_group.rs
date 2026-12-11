@@ -19,6 +19,7 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -212,6 +213,13 @@ type TabHook<V> = Rc<dyn Fn(&mut V, usize, usize, &mut Window, &mut Context<V>)>
 type ReorderHook<V> = Rc<dyn Fn(&mut V, usize, usize, usize, &mut Window, &mut Context<V>)>;
 /// A tab moved onto another pane: `(view, from pane, from tab, to pane, to tab, window, cx)`.
 type MoveTabHook<V> = Rc<dyn Fn(&mut V, usize, usize, usize, usize, &mut Window, &mut Context<V>)>;
+/// A folder dragged out of a listing and dropped on a tab: `(view, pane, tab,
+/// folder, window, cx)`. The embedder opens that directory in the tab.
+type TabFolderHook<V> = Rc<dyn Fn(&mut V, usize, usize, PathBuf, &mut Window, &mut Context<V>)>;
+/// The same folder dropped on a pane's tab row instead of a particular tab:
+/// `(view, pane, folder, window, cx)`. The embedder opens it in the pane's
+/// active tab.
+type PaneFolderHook<V> = Rc<dyn Fn(&mut V, usize, PathBuf, &mut Window, &mut Context<V>)>;
 /// A tab dropped on its own pane's listing: `(view, pane, tab, window, cx)`.
 /// The embedder opens it in a window of its own and closes the tab here.
 type TearOutHook<V> = Rc<dyn Fn(&mut V, usize, usize, &mut Window, &mut Context<V>)>;
@@ -267,8 +275,15 @@ pub struct PaneGroupCallbacks<V: 'static> {
     /// `(from pane, from tab, to pane, to tab)`.
     pub on_move_tab: MoveTabHook<V>,
     /// A tab was dropped on its own pane's listing instead of on another tab:
-    /// `(pane, tab)`. Tearing the tab out into a window.
+    /// `(pane, tab)`. Tearing the tab out into a window. A split never tears
+    /// out: there a tab dropped on the other pane moves there instead.
     pub on_tear_out_tab: TearOutHook<V>,
+    /// A folder was dragged out of a listing and dropped on a tab:
+    /// `(pane, tab, folder)`. The embedder opens that directory in the tab.
+    pub on_drop_folder_on_tab: TabFolderHook<V>,
+    /// The same folder dropped on a pane's tab row instead of a particular tab:
+    /// `(pane, folder)`. The embedder opens it in the pane's active tab.
+    pub on_drop_folder_on_pane: PaneFolderHook<V>,
     /// A tab was right-clicked at a window position.
     pub on_tab_context: ContextHook<V>,
     /// The divider or the tab column's edge was pressed: the embedder hands
@@ -289,6 +304,8 @@ impl<V: 'static> Clone for PaneGroupCallbacks<V> {
             on_reorder_tab: self.on_reorder_tab.clone(),
             on_move_tab: self.on_move_tab.clone(),
             on_tear_out_tab: self.on_tear_out_tab.clone(),
+            on_drop_folder_on_tab: self.on_drop_folder_on_tab.clone(),
+            on_drop_folder_on_pane: self.on_drop_folder_on_pane.clone(),
             on_tab_context: self.on_tab_context.clone(),
             on_group_drag: self.on_group_drag.clone(),
         }
@@ -315,6 +332,38 @@ fn tab_tear_off_active() -> bool {
 
 fn set_tab_tear_off(active: bool) {
     TAB_TEAR_OFF.with(|flag| flag.set(active));
+}
+
+/// The folder a file drag carries, when it carries exactly one thing and that
+/// thing is a directory: dropping it on a tab opens that directory there.
+fn single_folder(paths: &[PathBuf]) -> Option<PathBuf> {
+    let [path] = paths else {
+        return None;
+    };
+    path.is_dir().then(|| path.clone())
+}
+
+/// What dropping a dragged tab on a pane's body or tab row means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TabDrop {
+    /// The tab joins the pane it was dropped on.
+    MoveToEnd,
+    /// A single pane's own body: the tab leaves for a window of its own.
+    TearOut,
+    /// Nothing: a split only moves tabs, and this one is already home.
+    Nothing,
+}
+
+/// In a split a tab drop is a move between the panes and nothing is torn out;
+/// with a single pane, dropping the tab back on its own pane tears it out.
+fn tab_drop(split: bool, from_pane: usize, to_pane: usize) -> TabDrop {
+    if from_pane != to_pane {
+        TabDrop::MoveToEnd
+    } else if split {
+        TabDrop::Nothing
+    } else {
+        TabDrop::TearOut
+    }
 }
 
 /// The view rendered under the cursor while a tab is dragged.
@@ -1155,7 +1204,6 @@ impl<T: PaneItem> PaneGroup<T> {
                 // tab dropped on it.
                 let tabs = self.panes[pane_index].tabs.len();
                 let on_move_tab = callbacks.on_move_tab.clone();
-                let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
                 return div()
                     .flex()
                     .flex_col()
@@ -1169,10 +1217,10 @@ impl<T: PaneItem> PaneGroup<T> {
                         }),
                     )
                     .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                        // A split never tears a tab out: a tab dropped here
+                        // joins this pane instead.
                         if drag.pane != pane_index {
                             on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
-                        } else {
-                            on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
                         }
                     }))
                     .child(body)
@@ -1199,6 +1247,16 @@ impl<T: PaneItem> PaneGroup<T> {
                         on_activate_pane(this, pane_index, window, cx)
                     }),
                 )
+                // A folder dragged from a listing onto the column's blank rows
+                // opens that directory in this pane's tab.
+                .on_drop({
+                    let on_drop_folder = callbacks.on_drop_folder_on_pane.clone();
+                    cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                        if let Some(folder) = single_folder(paths.paths()) {
+                            on_drop_folder(this, pane_index, folder, window, cx);
+                        }
+                    })
+                })
                 .into_any_element();
         }
         let tab_bar = self
@@ -1236,22 +1294,40 @@ impl<T: PaneItem> PaneGroup<T> {
                 let tabs = self.panes[pane_index].tabs.len();
                 move |this, drag: &TabDrag, window, cx| {
                     set_tab_tear_off(false);
-                    if drag.pane != pane_index {
-                        on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
-                    } else {
-                        // Dropped back on its own listing: out into a window.
-                        on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
+                    match tab_drop(split, drag.pane, pane_index) {
+                        TabDrop::MoveToEnd => {
+                            on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
+                        }
+                        // Only a single pane tears out; a split moves tabs and
+                        // a tab dropped back on its own side stays put.
+                        TabDrop::TearOut => {
+                            on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
+                        }
+                        TabDrop::Nothing => {}
                     }
                 }
             }))
-            // While a tab is being dragged, the pane offers itself as the
-            // "open this tab in a window" target (see the overlay below).
-            .on_drag_move::<TabDrag>(cx.listener(|_this, _event, _window, cx| {
-                if !tab_tear_off_active() {
-                    set_tab_tear_off(true);
-                    cx.notify();
-                }
-            }))
+            // A folder dragged from a listing onto this pane's tab row opens
+            // that directory here (dropped right on a tab, the tab takes it).
+            .on_drop({
+                let on_drop_folder = callbacks.on_drop_folder_on_pane.clone();
+                cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                    if let Some(folder) = single_folder(paths.paths()) {
+                        on_drop_folder(this, pane_index, folder, window, cx);
+                    }
+                })
+            })
+            // While a tab is being dragged, a single pane offers itself as the
+            // "open this tab in a window" target (see the overlay below). A
+            // split has no tear-out: there the drag is an ordinary move.
+            .when(!split, |this| {
+                this.on_drag_move::<TabDrag>(cx.listener(|_this, _event, _window, cx| {
+                    if !tab_tear_off_active() {
+                        set_tab_tear_off(true);
+                        cx.notify();
+                    }
+                }))
+            })
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|_this, _event, _window, cx| {
@@ -1272,7 +1348,9 @@ impl<T: PaneItem> PaneGroup<T> {
             )
             // After the content, so what floats is painted over it.
             .children(layered)
-            .when(tab_tear_off_active(), |this| {
+            // The tear-out target belongs to a single pane; a split only moves
+            // tabs, so its panes never show it.
+            .when(tab_tear_off_active() && !split, |this| {
                 let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
                 this.child(
                     div()
@@ -1439,6 +1517,7 @@ impl<T: PaneItem> PaneGroup<T> {
         let on_new_tab = callbacks.on_new_tab.clone();
         let on_close_pane = callbacks.on_close_pane.clone();
         let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
+        let on_move_tab = callbacks.on_move_tab.clone();
 
         // Tabs sit on the bar's bottom edge and the active one takes the
         // content's colour, so it reads as the front of the folder below, as in
@@ -1535,10 +1614,26 @@ impl<T: PaneItem> PaneGroup<T> {
                             .h(px(32.0))
                             // Dropped here, a tab leaves this window for one of
                             // its own: the empty stretch is the "outside the tab
-                            // strip" a drag can reach.
+                            // strip" a drag can reach. A split has no windows to
+                            // tear out to, so the tab just joins the pane whose
+                            // row it was dropped on.
                             .on_drop(cx.listener(
                                 move |this, drag: &TabDrag, window, cx| {
-                                    on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
+                                    if split {
+                                        if drag.pane != pane_index {
+                                            on_move_tab(
+                                                this,
+                                                drag.pane,
+                                                drag.tab,
+                                                pane_index,
+                                                tab_count,
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                    } else {
+                                        on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
+                                    }
                                 },
                             ))
                             .window_control_area(WindowControlArea::Drag),
@@ -1856,6 +1951,7 @@ impl<T: PaneItem> PaneGroup<T> {
         let on_middle_close = callbacks.on_close_tab.clone();
         let on_reorder_tab = callbacks.on_reorder_tab.clone();
         let on_move_tab = callbacks.on_move_tab.clone();
+        let on_drop_folder = callbacks.on_drop_folder_on_tab.clone();
         let drag_title = SharedString::from(title.clone());
         let tooltip_title = title.clone();
         let group = SharedString::from(format!("vtab-group-{pane_index}-{tab_index}"));
@@ -1971,6 +2067,14 @@ impl<T: PaneItem> PaneGroup<T> {
                     on_reorder_tab(this, pane_index, drag.tab, tab_index, window, cx);
                 } else {
                     on_move_tab(this, drag.pane, drag.tab, pane_index, tab_index, window, cx);
+                }
+            }))
+            // A folder dragged out of a listing opens right here when it is
+            // dropped on this tab, which is the other pane's way in too.
+            .drag_over::<ExternalPaths>(|style, _, _, _| style.bg(rgb(theme::accent_subtle())))
+            .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                if let Some(folder) = single_folder(paths.paths()) {
+                    on_drop_folder(this, pane_index, tab_index, folder, window, cx);
                 }
             }))
             .when(self.tab_display.show_icons, |this| {
@@ -2263,7 +2367,7 @@ impl<T: PaneItem> PaneGroup<T> {
             // dropped from the other pane at the end of its list.
             None => {
                 let on_move_tab = callbacks.on_move_tab.clone();
-                let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
+                let on_drop_folder = callbacks.on_drop_folder_on_pane.clone();
                 let tabs = self.tab_count(pane_index);
                 div()
                     .id(SharedString::from(format!(
@@ -2273,10 +2377,15 @@ impl<T: PaneItem> PaneGroup<T> {
                     .min_w(px(0.0))
                     .h_full()
                     .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                        // A split only moves tabs: a tab from the other pane
+                        // joins this one, its own stays where it is.
                         if drag.pane != pane_index {
                             on_move_tab(this, drag.pane, drag.tab, pane_index, tabs, window, cx);
-                        } else {
-                            on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
+                        }
+                    }))
+                    .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                        if let Some(folder) = single_folder(paths.paths()) {
+                            on_drop_folder(this, pane_index, folder, window, cx);
                         }
                     }))
                     .into_any_element()
@@ -2364,6 +2473,7 @@ impl<T: PaneItem> PaneGroup<T> {
         let on_close_click = callbacks.on_close_tab.clone();
         let on_reorder_tab = callbacks.on_reorder_tab.clone();
         let on_move_tab = callbacks.on_move_tab.clone();
+        let on_drop_folder = callbacks.on_drop_folder_on_tab.clone();
         let drag_title = SharedString::from(title.clone());
         let on_middle_close = callbacks.on_close_tab.clone();
         let group = SharedString::from(format!("tab-group-{pane_index}-{tab_index}"));
@@ -2464,6 +2574,14 @@ impl<T: PaneItem> PaneGroup<T> {
                     on_move_tab(this, drag.pane, drag.tab, pane_index, tab_index, window, cx);
                 }
             }))
+            // A folder dragged out of a listing opens right here when it is
+            // dropped on this tab, which is the other pane's way in too.
+            .drag_over::<ExternalPaths>(|style, _, _, _| style.bg(rgb(theme::accent_subtle())))
+            .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                if let Some(folder) = single_folder(paths.paths()) {
+                    on_drop_folder(this, pane_index, tab_index, folder, window, cx);
+                }
+            }))
             .when(self.show_tab_numbers && tab_index < 10, |this| {
                 this.child(
                     div()
@@ -2541,7 +2659,7 @@ impl<T: PaneItem> PaneGroup<T> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{set_tab_tear_off, tab_tear_off_active};
+    use super::{TabDrop, set_tab_tear_off, single_folder, tab_drop, tab_tear_off_active};
 
     #[test]
     fn the_tear_off_target_is_only_active_while_a_drag_says_so() {
@@ -2551,5 +2669,42 @@ mod tests {
         assert!(tab_tear_off_active());
         set_tab_tear_off(false);
         assert!(!tab_tear_off_active());
+    }
+
+    #[test]
+    fn a_split_moves_tabs_between_panes_instead_of_tearing_them_out() {
+        // Dropped back on its own side, a tab stays where it is: a split has
+        // no window to tear out to.
+        assert_eq!(tab_drop(true, 0, 0), TabDrop::Nothing);
+        assert_eq!(tab_drop(true, 1, 1), TabDrop::Nothing);
+        // The other pane is an ordinary move, in both directions.
+        assert_eq!(tab_drop(true, 0, 1), TabDrop::MoveToEnd);
+        assert_eq!(tab_drop(true, 1, 0), TabDrop::MoveToEnd);
+        // A single pane keeps the tear-out its overlay announces.
+        assert_eq!(tab_drop(false, 0, 0), TabDrop::TearOut);
+    }
+
+    #[test]
+    fn a_folder_drag_is_one_directory_and_nothing_else() {
+        let root = tempfile::tempdir().expect("temp root");
+        let folder = root.path().join("folder");
+        std::fs::create_dir(&folder).expect("folder");
+        let file = root.path().join("file.txt");
+        std::fs::write(&file, "x").expect("file");
+
+        assert_eq!(single_folder(&[folder.clone()]), Some(folder.clone()));
+        assert_eq!(
+            single_folder(&[file.clone()]),
+            None,
+            "a file is not a folder to open"
+        );
+        let other = root.path().join("other");
+        std::fs::create_dir(&other).expect("other");
+        assert_eq!(
+            single_folder(&[folder, other]),
+            None,
+            "several paths are a file drop, not a place to open"
+        );
+        assert_eq!(single_folder(&[]), None);
     }
 }

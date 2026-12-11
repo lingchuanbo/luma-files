@@ -320,6 +320,15 @@ impl ExplorerPane {
         }
     }
 
+    /// Opens each selected folder in a new tab of the other pane, as "open in
+    /// the other pane's tab" asks. A split is what makes the row appear; the
+    /// page is the one that knows which pane is the other one.
+    pub(crate) fn open_selection_in_other_pane_tabs(&mut self, cx: &mut Context<Self>) {
+        for folder in self.menu_selected_folders() {
+            self.open_entry_in_other_pane_tab(&folder, cx);
+        }
+    }
+
     /// "Open terminal here": Windows Terminal when installed, PowerShell
     /// otherwise, started in `folder`.
     pub(crate) fn open_terminal_here(&mut self, folder: &std::path::Path, cx: &mut Context<Self>) {

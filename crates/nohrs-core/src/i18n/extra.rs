@@ -577,6 +577,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir em nova aba no outro painel",
+        [
+            "Ouvrir dans un nouvel onglet dans l'autre volet",
+            "In neuem Tab im anderen Bereich öffnen",
+            "Apri in una nuova scheda nell'altro pannello",
+            "Открыть в новой вкладке на другой панели",
+            "反対側のペインの新しいタブで開く",
+            "在另一栏标签打开",
+        ],
+    ),
+    (
         "Abrir em outro programa",
         [
             "Ouvrir dans un autre programme",

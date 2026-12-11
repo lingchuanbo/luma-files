@@ -8,6 +8,7 @@
 //! when `synced_panes` is enabled.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Once};
 use std::time::Duration;
@@ -943,9 +944,20 @@ impl ExplorerPage {
                 self.open_terminal_at(*side, *size, cx);
                 return;
             }
-            PaneEvent::OpenFolderInNewTab(path) => {
+            PaneEvent::OpenFolderInNewTab(path) | PaneEvent::OpenFolderInOtherPaneTab(path) => {
                 let Some((pane, _)) = self.group.locate_tab(source.entity_id()) else {
                     return;
+                };
+                // The other pane's tab is what the split's other side shows;
+                // without a split there is no other pane to put it in (§3.1's
+                // 2-way cap is what makes `pane + 1` the one).
+                let target = if matches!(event, PaneEvent::OpenFolderInOtherPaneTab(_)) {
+                    if self.group.pane_count() < 2 {
+                        return;
+                    }
+                    (pane + 1) % self.group.pane_count()
+                } else {
+                    pane
                 };
                 let Some(window) = cx.windows().into_iter().next() else {
                     return;
@@ -956,7 +968,7 @@ impl ExplorerPage {
                     window
                         .update(cx, |_, window, cx| {
                             this.update(cx, |page, cx| {
-                                page.open_folder_in_new_tab(pane, path, window, cx)
+                                page.open_folder_in_new_tab(target, path, window, cx)
                             })
                             .log_err();
                         })
@@ -1007,6 +1019,49 @@ impl ExplorerPage {
         self.group.focus_active(window, cx);
         self.schedule_save(cx);
         cx.notify();
+    }
+
+    /// A folder dragged out of a listing and dropped on a tab opens right
+    /// there: that tab shows it, and its pane comes to the front.
+    pub(crate) fn open_dropped_folder_in_tab(
+        &mut self,
+        pane: usize,
+        tab: usize,
+        folder: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(entity) = self.group.tab(pane, tab) else {
+            return;
+        };
+        self.navigate_dropped_folder(entity.entity_id().as_u64(), folder, window, cx);
+    }
+
+    /// The same folder dropped on a pane's tab row instead of on one of its
+    /// tabs: the pane's active tab shows it.
+    pub(crate) fn open_dropped_folder_in_pane(
+        &mut self,
+        pane: usize,
+        folder: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = self.group.active_tab(pane);
+        let Some(entity) = self.group.tab(pane, tab) else {
+            return;
+        };
+        self.navigate_dropped_folder(entity.entity_id().as_u64(), folder, window, cx);
+    }
+
+    fn navigate_dropped_folder(
+        &mut self,
+        tab_id: u64,
+        folder: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let folder = nohrs_services::launch::expand_user_path(&folder.to_string_lossy());
+        self.navigate_tab(tab_id, folder, None, window, cx);
     }
 
     /// Ensures a split exists and uses `direction`. With one pane it opens a
@@ -2299,6 +2354,18 @@ impl ExplorerPage {
                     this.close_tab_in_pane(pane, tab, window, cx);
                 }
             }),
+            // A folder dragged from a listing onto a tab opens in that tab;
+            // dropped on a pane's tab row, the pane's active tab takes it.
+            on_drop_folder_on_tab: Rc::new(
+                |this: &mut Self, pane, tab, folder: std::path::PathBuf, window, cx| {
+                    this.open_dropped_folder_in_tab(pane, tab, &folder, window, cx);
+                },
+            ),
+            on_drop_folder_on_pane: Rc::new(
+                |this: &mut Self, pane, folder: std::path::PathBuf, window, cx| {
+                    this.open_dropped_folder_in_pane(pane, &folder, window, cx);
+                },
+            ),
             on_tab_context: Rc::new(|this: &mut Self, pane, tab, position, _window, cx| {
                 if let Some(tab) = this.group.tab(pane, tab) {
                     this.tab_menu = Some((tab.entity_id(), position));

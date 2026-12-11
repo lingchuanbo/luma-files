@@ -656,6 +656,19 @@ impl ExplorerPane {
         }
     }
 
+    /// Right click "open in the other pane's tab": the page puts the folder in
+    /// a new tab there, which the split is what makes possible. Folders only,
+    /// like [`Self::open_entry_in_new_tab`].
+    pub(crate) fn open_entry_in_other_pane_tab(
+        &mut self,
+        item: &FileEntryDto,
+        cx: &mut Context<Self>,
+    ) {
+        if item.kind == "dir" && self.multi_pane {
+            cx.emit(PaneEvent::OpenFolderInOtherPaneTab(item.path.clone()));
+        }
+    }
+
     pub(crate) fn activate_entry(
         &mut self,
         item: FileEntryDto,

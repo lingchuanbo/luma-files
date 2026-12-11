@@ -1634,6 +1634,130 @@ async fn panes_navigate_independently_by_default(cx: &mut TestAppContext) {
         .unwrap();
 }
 
+// A folder dragged out of a listing opens where it is dropped: on a tab it is
+// that tab (the other pane's included), on a pane's tab row it is the pane's
+// active tab. No extra tab is made; the folder replaces what the tab showed.
+#[gpui::test]
+async fn a_folder_dropped_on_a_tab_opens_it_there(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("alpha")).unwrap();
+    std::fs::create_dir(root.join("beta")).unwrap();
+    let alpha = root.join("alpha").to_string_lossy().to_string();
+    let beta = root.join("beta").to_string_lossy().to_string();
+
+    let window = new_explorer_page(cx);
+    // One pane: its only tab is where the dropped folder opens.
+    window
+        .update(cx, |page, window, cx| {
+            page.open_dropped_folder_in_tab(0, 0, std::path::Path::new(&alpha), window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .read_with(cx, |page, cx| {
+            assert_eq!(page.tab_count(0), 1, "no extra tab is made");
+            assert_eq!(page.pane_cwd(0, cx).as_deref(), Some(alpha.as_str()));
+        })
+        .unwrap();
+
+    // A split: dropped on the other pane's tab row, the other pane opens it.
+    window
+        .update(cx, |page, window, cx| {
+            page.split(SplitDirection::Vertical, window, cx);
+            page.open_dropped_folder_in_pane(0, std::path::Path::new(&beta), window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .read_with(cx, |page, cx| {
+            assert_eq!(page.pane_cwd(0, cx).as_deref(), Some(beta.as_str()));
+            assert_eq!(page.active_index(), 0, "the drop's pane comes forward");
+        })
+        .unwrap();
+
+    // And dropped right on a tab of the other pane, that tab takes it.
+    window
+        .update(cx, |page, window, cx| {
+            page.open_dropped_folder_in_tab(1, 0, std::path::Path::new(&alpha), window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .read_with(cx, |page, cx| {
+            assert_eq!(page.tab_count(1), 1, "no extra tab is made");
+            assert_eq!(page.pane_cwd(1, cx).as_deref(), Some(alpha.as_str()));
+            assert_eq!(page.active_index(), 1, "the tab's pane comes forward");
+        })
+        .unwrap();
+}
+
+// "Open in the other pane's tab" from the right-click menu: the folder lands in
+// a new tab of the split's other side, which becomes the pane in use. Without a
+// split the page has no other pane, so the gesture leaves the tabs alone.
+#[gpui::test]
+async fn a_folder_opens_in_a_new_tab_of_the_other_pane(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("target")).unwrap();
+    let target = root.join("target").to_string_lossy().to_string();
+    let entry = FileEntryDto {
+        name: "target".into(),
+        path: target.clone(),
+        kind: "dir".into(),
+        size: 0,
+        modified: 0,
+    };
+
+    let window = new_explorer_page(cx);
+    // One pane: the page has no other side to put the tab in.
+    window
+        .update(cx, |page, _window, cx| {
+            let pane = page.pane(0);
+            let entry = entry.clone();
+            pane.update(cx, |pane, cx| {
+                pane.multi_pane = true;
+                pane.filtered_entries = vec![entry];
+                pane.select_all();
+                pane.open_selection_in_other_pane_tabs(cx);
+            });
+            assert_eq!(page.tab_count(0), 1, "no other pane to open in");
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    // With the split open, the same gesture puts the folder in a tab there.
+    window
+        .update(cx, |page, window, cx| {
+            page.split(SplitDirection::Vertical, window, cx);
+            let pane = page.pane(1);
+            let entry = entry.clone();
+            pane.update(cx, |pane, cx| {
+                pane.multi_pane = true;
+                pane.filtered_entries = vec![entry];
+                pane.select_all();
+                pane.open_selection_in_other_pane_tabs(cx);
+            });
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .read_with(cx, |page, cx| {
+            assert_eq!(
+                page.tab_count(0),
+                2,
+                "the folder got a tab in the other pane"
+            );
+            assert_eq!(page.tab_cwd(0, 1, cx).as_deref(), Some(target.as_str()));
+            assert_eq!(
+                page.active_index(),
+                0,
+                "the pane holding the new tab is the one in use"
+            );
+        })
+        .unwrap();
+}
+
 #[gpui::test]
 async fn synced_panes_mirror_navigation(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
