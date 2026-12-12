@@ -77,6 +77,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La fuente de todo el programa. El valor predeterminado es la del sistema.",
     ),
     (
+        "A largura de cada aba horizontal, em pixels. Vale com a largura fixa.",
+        "The width of each horizontal tab, in pixels. Applies with fixed width.",
+        "El ancho de cada pestaña horizontal, en píxeles. Se aplica con ancho fijo.",
+    ),
+    (
         "A linha com Nome, Tipo, Tamanho e Modificado fica no topo enquanto a lista rola.",
         "The row with Name, Type, Size and Modified stays at the top while the list scrolls.",
         "La fila con Nombre, Tipo, Tamaño y Modificado permanece arriba mientras la lista se desplaza.",
@@ -331,9 +336,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Ajuste automático", "Automatic", "Ajuste automático"),
     (
-        "Ajuste automático distribui o espaço; largura fixa mantém todas previsíveis.",
-        "Automatic sizing distributes the space; fixed width keeps tabs predictable.",
-        "El ajuste automático distribuye el espacio; el ancho fijo mantiene todas predecibles.",
+        "Ajuste automático segue o título de cada aba; largura fixa mantém todas previsíveis.",
+        "Automatic sizing follows each tab's title; fixed width keeps them all predictable.",
+        "El ajuste automático sigue el título de cada pestaña; el ancho fijo las mantiene predecibles.",
     ),
     (
         "Ajustes do dia a dia. Tudo fica em Configurações para mudar depois.",
@@ -351,7 +356,17 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Amarelo", "Yellow", "Amarillo"),
     ("Ampla", "Roomy", "Amplia"),
     ("Analisando…", "Scanning…", "Analizando…"),
+    (
+        "Animar a interface",
+        "Animate the interface",
+        "Animar la interfaz",
+    ),
     ("Animação", "Animation", "Animación"),
+    (
+        "Animação nas abas",
+        "Tab animation",
+        "Animación en las pestañas",
+    ),
     ("Ano passado", "Last year", "El año pasado"),
     (
         "Ao abrir, executa em segundo plano a lista de tarefas de autorun.toml (atraso, variável de ambiente, abrir um programa...). Desligado não lê o arquivo.",
@@ -363,6 +378,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Closing the window keeps LumaFiles in the tray and copies and other tasks continue; opening LumaFiles again brings the window back.",
         "Al cerrar la ventana, LumaFiles queda en la bandeja y las copias y otras tareas continúan; abrir LumaFiles de nuevo restaura la ventana.",
     ),
+    ("Ao passar o mouse", "On hover", "Al pasar el cursor"),
     ("Apagado", "Deleted", "Eliminado"),
     ("Aparência", "Appearance", "Apariencia"),
     ("Aperte as teclas…", "Press the keys…", "Pulsa las teclas…"),
@@ -582,6 +598,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Bem-vindo ao LumaFiles",
         "Welcome to LumaFiles",
         "Bienvenido a LumaFiles",
+    ),
+    (
+        "Botão de fechar nas abas",
+        "Tab close button",
+        "Botón de cerrar pestañas",
     ),
     ("Botão do meio", "Middle click", "Clic central"),
     (
@@ -959,6 +980,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Desligada", "Off", "Desactivada"),
     ("Desligado", "Off", "Desactivado"),
+    (
+        "Desligado, tudo aparece de uma vez: as barras do modo compacto e as abas deixam de animar.",
+        "Off, everything appears at once: the compact bars and the tabs stop animating.",
+        "Desactivado, todo aparece de una vez: las barras del modo compacto y las pestañas dejan de animarse.",
+    ),
     ("Desmarcar tudo", "Deselect all", "Deseleccionar todo"),
     ("Detalhes", "Details", "Detalles"),
     (
@@ -1087,11 +1113,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Enviar para a prateleira",
         "Send to the shelf",
         "Enviar a la estante",
-    ),
-    (
-        "Escolha a largura em pixels de cada aba horizontal.",
-        "Choose the width in pixels for each horizontal tab.",
-        "Elige el ancho en píxeles de cada pestaña horizontal.",
     ),
     (
         "Escolha como resolver o conflito de nomes.",
@@ -2329,6 +2350,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Qué hacer al hacer doble clic en un espacio vacío de la lista.",
     ),
     (
+        "O que se move ao clicar e ao trocar de aba, e o interruptor que para tudo.",
+        "What moves when clicking and switching tabs, and the switch that stops it all.",
+        "Lo que se mueve al hacer clic y al cambiar de pestaña, y el interruptor que lo detiene todo.",
+    ),
+    (
         "O serviço de indexação aceitou o pedido.",
         "The index service accepted the request.",
         "El servicio de indexación aceptó la solicitud.",
@@ -2787,6 +2813,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Rosa", "Pink", "Rosa"),
     ("Roxo", "Purple", "Morado"),
     ("Rápida", "Fast", "Rápida"),
+    (
+        "Rápida (0,1 s), média (0,3 s) ou lenta (0,5 s) para cruzar uma aba; saltos maiores ganham um pouco mais.",
+        "Quick (0.1 s), medium (0.3 s) or slow (0.5 s) to cross one tab; longer jumps get a little more.",
+        "Rápida (0,1 s), media (0,3 s) o lenta (0,5 s) para cruzar una pestaña; los saltos largos tardan un poco más.",
+    ),
     ("Sair", "Quit", "Salir"),
     ("Sair do LumaFiles", "Quit LumaFiles", "Salir de LumaFiles"),
     ("Salvar", "Save", "Guardar"),
@@ -3053,6 +3084,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Uno por línea. Estos nombres nunca aparecen en la lista, ni con los archivos ocultos a la vista; * y ? valen como comodines.",
     ),
     (
+        "Um realce ao clicar e um facho que corre até a aba ativa, deixando um rastro para trás.",
+        "A highlight on click and a beam running to the active tab, leaving a trail behind it.",
+        "Un resalte al hacer clic y un haz que corre hasta la pestaña activa, dejando un rastro detrás.",
+    ),
+    (
         "Uma alça no meio da borda de cada painel, para arrastá-lo até outro lado.",
         "A grip in the middle of each panel's edge, to drag it to another side.",
         "Un asa en el centro del borde de cada panel, para arrastrarlo a otro lado.",
@@ -3112,6 +3148,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Variable de entorno",
     ),
     ("Vazios", "Empty", "Vacíos"),
+    (
+        "Velocidade da animação",
+        "Animation speed",
+        "Velocidad de la animación",
+    ),
     ("Ver formatado", "Show formatted", "Ver con formato"),
     ("Verde", "Green", "Verde"),
     ("Verde-água", "Teal", "Verde azulado"),

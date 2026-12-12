@@ -186,6 +186,17 @@
     "ru": "Шрифт всей программы. По умолчанию — системный.",
     "zh": "整个程序的字体。默认使用系统字体。"
   },
+  "A largura de cada aba horizontal, em pixels. Vale com a largura fixa.": {
+    "de": "Die Breite jeder horizontalen Registerkarte in Pixeln. Gilt bei fester Breite.",
+    "en": "The width of each horizontal tab, in pixels. Applies with fixed width.",
+    "es": "El ancho de cada pestaña horizontal, en píxeles. Se aplica con ancho fijo.",
+    "fr": "La largeur de chaque onglet horizontal, en pixels. S'applique avec la largeur fixe.",
+    "it": "La larghezza di ogni scheda orizzontale, in pixel. Vale con la larghezza fissa.",
+    "ja": "各横タブの幅（ピクセル）。固定幅のときに適用されます。",
+    "pt": "A largura de cada aba horizontal, em pixels. Vale com a largura fixa.",
+    "ru": "Ширина каждой горизонтальной вкладки в пикселях. Действует при фиксированной ширине.",
+    "zh": "每个水平标签的宽度（像素），仅在固定宽度时生效。"
+  },
   "A linha com Nome, Tipo, Tamanho e Modificado fica no topo enquanto a lista rola.": {
     "de": "Die Zeile mit Name, Typ, Größe und Geändert bleibt beim Scrollen der Liste oben.",
     "en": "The row with Name, Type, Size and Modified stays at the top while the list scrolls.",
@@ -912,16 +923,16 @@
     "ru": "Автоподбор",
     "zh": "自动调整"
   },
-  "Ajuste automático distribui o espaço; largura fixa mantém todas previsíveis.": {
-    "de": "Die automatische Anpassung verteilt den Platz; eine feste Breite hält Tabs berechenbar.",
-    "en": "Automatic sizing distributes the space; fixed width keeps tabs predictable.",
-    "es": "El ajuste automático distribuye el espacio; el ancho fijo mantiene todas predecibles.",
-    "fr": "Le réglage automatique répartit l’espace ; la largeur fixe garde des onglets prévisibles.",
-    "it": "La regolazione automatica distribuisce lo spazio; la larghezza fissa mantiene le schede prevedibili.",
-    "ja": "自動調整は幅を均等に配分し、固定幅では各タブの幅を一定に保ちます。",
-    "pt": "Ajuste automático distribui o espaço; largura fixa mantém todas previsíveis.",
-    "ru": "Автоподбор распределяет пространство; фиксированная ширина делает вкладки предсказуемыми.",
-    "zh": "自动分配空间；固定宽度让每个标签页宽度一致。"
+  "Ajuste automático segue o título de cada aba; largura fixa mantém todas previsíveis.": {
+    "de": "Automatische Anpassung folgt dem Titel jeder Registerkarte; feste Breite hält alle berechenbar.",
+    "en": "Automatic sizing follows each tab's title; fixed width keeps them all predictable.",
+    "es": "El ajuste automático sigue el título de cada pestaña; el ancho fijo las mantiene predecibles.",
+    "fr": "L'ajustement automatique suit le titre de chaque onglet ; la largeur fixe les garde prévisibles.",
+    "it": "La regolazione automatica segue il titolo di ogni scheda; la larghezza fissa le rende prevedibili.",
+    "ja": "自動調整は各タブのタイトルに合わせ、固定幅はすべて同じ幅にします。",
+    "pt": "Ajuste automático segue o título de cada aba; largura fixa mantém todas previsíveis.",
+    "ru": "Автоподбор следует заголовку каждой вкладки; фиксированная ширина делает их предсказуемыми.",
+    "zh": "自动调整跟随每个标签的标题；固定宽度让所有标签一致。"
   },
   "Ajustes do dia a dia. Tudo fica em Configurações para mudar depois.": {
     "de": "Einstellungen für jeden Tag. Alles bleibt in den Einstellungen, um es später zu ändern.",
@@ -1011,6 +1022,17 @@
     "ru": "Сканирование…",
     "zh": "正在分析…"
   },
+  "Animar a interface": {
+    "de": "Oberfläche animieren",
+    "en": "Animate the interface",
+    "es": "Animar la interfaz",
+    "fr": "Animer l'interface",
+    "it": "Anima l'interfaccia",
+    "ja": "インターフェースをアニメーション",
+    "pt": "Animar a interface",
+    "ru": "Анимировать интерфейс",
+    "zh": "启用界面动画"
+  },
   "Animação": {
     "de": "Animation",
     "en": "Animation",
@@ -1021,6 +1043,17 @@
     "pt": "Animação",
     "ru": "Анимация",
     "zh": "动画"
+  },
+  "Animação nas abas": {
+    "de": "Animation der Registerkarten",
+    "en": "Tab animation",
+    "es": "Animación en las pestañas",
+    "fr": "Animation des onglets",
+    "it": "Animazione delle schede",
+    "ja": "タブのアニメーション",
+    "pt": "Animação nas abas",
+    "ru": "Анимация вкладок",
+    "zh": "标签动画"
   },
   "Ano passado": {
     "de": "Letztes Jahr",
@@ -1054,6 +1087,17 @@
     "pt": "Ao fechar a janela, o LumaFiles fica na bandeja e as cópias e outras tarefas continuam; abrir o LumaFiles de novo traz a janela de volta.",
     "ru": "При закрытии окна LumaFiles остаётся в трее, копирование и другие задачи продолжаются; повторный запуск возвращает окно.",
     "zh": "关闭窗口后 LumaFiles 留在托盘，复制等任务继续；再次打开 LumaFiles 会恢复窗口。"
+  },
+  "Ao passar o mouse": {
+    "de": "Beim Darüberfahren",
+    "en": "On hover",
+    "es": "Al pasar el cursor",
+    "fr": "Au survol",
+    "it": "Al passaggio del mouse",
+    "ja": "マウスオーバー時",
+    "pt": "Ao passar o mouse",
+    "ru": "При наведении",
+    "zh": "悬停时展开显示"
   },
   "Apagado": {
     "de": "Gelöscht",
@@ -1802,6 +1846,17 @@
     "pt": "Bem-vindo ao LumaFiles",
     "ru": "Добро пожаловать в LumaFiles",
     "zh": "欢迎使用 轻寻文件"
+  },
+  "Botão de fechar nas abas": {
+    "de": "Schließen-Schaltfläche auf Tabs",
+    "en": "Tab close button",
+    "es": "Botón de cerrar pestañas",
+    "fr": "Bouton de fermeture des onglets",
+    "it": "Pulsante di chiusura delle schede",
+    "ja": "タブの閉じるボタン",
+    "pt": "Botão de fechar nas abas",
+    "ru": "Кнопка закрытия вкладки",
+    "zh": "标签页关闭按钮"
   },
   "Botão do meio": {
     "de": "Mittlere Maustaste",
@@ -3167,6 +3222,17 @@
     "ru": "Выключено",
     "zh": "关"
   },
+  "Desligado, tudo aparece de uma vez: as barras do modo compacto e as abas deixam de animar.": {
+    "de": "Ausgeschaltet erscheint alles sofort: die Leisten des Kompaktmodus und die Registerkarten animieren nicht mehr.",
+    "en": "Off, everything appears at once: the compact bars and the tabs stop animating.",
+    "es": "Desactivado, todo aparece de una vez: las barras del modo compacto y las pestañas dejan de animarse.",
+    "fr": "Désactivé, tout apparaît d'un coup : les barres du mode compact et les onglets cessent de s'animer.",
+    "it": "Disattivato, tutto compare subito: le barre della modalità compatta e le schede smettono di animarsi.",
+    "ja": "オフにするとすべて即座に表示され、コンパクトモードのバーとタブはアニメーションしません。",
+    "pt": "Desligado, tudo aparece de uma vez: as barras do modo compacto e as abas deixam de animar.",
+    "ru": "Выключено — всё появляется сразу: панели компактного режима и вкладки больше не анимируются.",
+    "zh": "关闭后所有内容立即出现：紧凑模式的栏和标签都不再播放动画。"
+  },
   "Desmarcar tudo": {
     "de": "Alles abwählen",
     "en": "Deselect all",
@@ -3617,17 +3683,6 @@
     "pt": "Enviar para a prateleira",
     "ru": "Отправить на полку",
     "zh": "发送到暂存架"
-  },
-  "Escolha a largura em pixels de cada aba horizontal.": {
-    "de": "Wählen Sie die Breite jedes horizontalen Tabs in Pixeln.",
-    "en": "Choose the width in pixels for each horizontal tab.",
-    "es": "Elige el ancho en píxeles de cada pestaña horizontal.",
-    "fr": "Choisissez la largeur en pixels de chaque onglet horizontal.",
-    "it": "Scegli la larghezza in pixel di ogni scheda orizzontale.",
-    "ja": "各横タブの幅をピクセル単位で選択します。",
-    "pt": "Escolha a largura em pixels de cada aba horizontal.",
-    "ru": "Выберите ширину каждой горизонтальной вкладки в пикселях.",
-    "zh": "设置每个水平标签页的像素宽度。"
   },
   "Escolha como resolver o conflito de nomes.": {
     "de": "Wählen Sie, wie der Namenskonflikt gelöst wird.",
@@ -7490,6 +7545,17 @@
     "ru": "Что делать при двойном щелчке по пустому месту списка.",
     "zh": "双击列表空白处时执行的操作。"
   },
+  "O que se move ao clicar e ao trocar de aba, e o interruptor que para tudo.": {
+    "de": "Was sich beim Klicken und beim Tab-Wechsel bewegt, und der Schalter, der alles anhält.",
+    "en": "What moves when clicking and switching tabs, and the switch that stops it all.",
+    "es": "Lo que se mueve al hacer clic y al cambiar de pestaña, y el interruptor que lo detiene todo.",
+    "fr": "Ce qui bouge au clic et au changement d'onglet, et l'interrupteur qui arrête tout.",
+    "it": "Ciò che si muove al clic e al cambio di scheda, e l'interruttore che ferma tutto.",
+    "ja": "クリックやタブ切り替えで動くものと、すべてを止めるスイッチ。",
+    "pt": "O que se move ao clicar e ao trocar de aba, e o interruptor que para tudo.",
+    "ru": "Что движется при щелчке и смене вкладки, и выключатель, который останавливает всё.",
+    "zh": "点击和切换标签时会动的部分，以及一键停止全部动画的开关。"
+  },
   "O serviço de indexação aceitou o pedido.": {
     "de": "Der Indizierungsdienst hat die Anfrage angenommen.",
     "en": "The index service accepted the request.",
@@ -9151,6 +9217,17 @@
     "ru": "Быстрая",
     "zh": "快"
   },
+  "Rápida (0,1 s), média (0,3 s) ou lenta (0,5 s) para cruzar uma aba; saltos maiores ganham um pouco mais.": {
+    "de": "Schnell (0,1 s), mittel (0,3 s) oder langsam (0,5 s) pro Registerkarte; weitere Sprünge dauern etwas länger.",
+    "en": "Quick (0.1 s), medium (0.3 s) or slow (0.5 s) to cross one tab; longer jumps get a little more.",
+    "es": "Rápida (0,1 s), media (0,3 s) o lenta (0,5 s) para cruzar una pestaña; los saltos largos tardan un poco más.",
+    "fr": "Rapide (0,1 s), moyenne (0,3 s) ou lente (0,5 s) pour traverser un onglet ; les sauts plus longs prennent un peu plus.",
+    "it": "Rapida (0,1 s), media (0,3 s) o lenta (0,5 s) per attraversare una scheda; i salti più lunghi durano un po' di più.",
+    "ja": "1タブを渡るのに速い（0.1秒）、中（0.3秒）、遅い（0.5秒）。大きく飛ぶと少し長くなります。",
+    "pt": "Rápida (0,1 s), média (0,3 s) ou lenta (0,5 s) para cruzar uma aba; saltos maiores ganham um pouco mais.",
+    "ru": "Быстро (0,1 с), средне (0,3 с) или медленно (0,5 с) на одну вкладку; длинные прыжки чуть дольше.",
+    "zh": "跨过一个标签用时：快（0.1 秒）、中（0.3 秒）、慢（0.5 秒）；跳得越远会稍长一点。"
+  },
   "Sair": {
     "de": "Beenden",
     "en": "Quit",
@@ -10130,6 +10207,17 @@
     "ru": "По одному в строке. Эти имена никогда не показываются в списке, даже при показе скрытых файлов; * и ? — подстановочные знаки.",
     "zh": "每行一个。这些名称即使在显示隐藏文件时也不会出现在列表中；* 和 ? 作为通配符。"
   },
+  "Um realce ao clicar e um facho que corre até a aba ativa, deixando um rastro para trás.": {
+    "de": "Ein Aufleuchten beim Klick und ein Strahl, der zur aktiven Registerkarte läuft und eine Spur hinter sich lässt.",
+    "en": "A highlight on click and a beam running to the active tab, leaving a trail behind it.",
+    "es": "Un resalte al hacer clic y un haz que corre hasta la pestaña activa, dejando un rastro detrás.",
+    "fr": "Un halo au clic et un faisceau qui file vers l'onglet actif en laissant une traînée derrière lui.",
+    "it": "Un bagliore al clic e un fascio che corre verso la scheda attiva, lasciando una scia dietro di sé.",
+    "ja": "クリック時のハイライトと、アクティブなタブへ走る光の筋。背後に残光が残ります。",
+    "pt": "Um realce ao clicar e um facho que corre até a aba ativa, deixando um rastro para trás.",
+    "ru": "Подсветка при щелчке и луч, бегущий к активной вкладке и оставляющий за собой след.",
+    "zh": "点击时的高亮，以及一束光跑向活动标签、身后拖着余辉。"
+  },
   "Uma alça no meio da borda de cada painel, para arrastá-lo até outro lado.": {
     "de": "Ein Griff in der Mitte des Rands jedes Panels, um es auf eine andere Seite zu ziehen.",
     "en": "A grip in the middle of each panel's edge, to drag it to another side.",
@@ -10305,6 +10393,17 @@
     "pt": "Vazios",
     "ru": "Пустые",
     "zh": "空"
+  },
+  "Velocidade da animação": {
+    "de": "Geschwindigkeit der Animation",
+    "en": "Animation speed",
+    "es": "Velocidad de la animación",
+    "fr": "Vitesse de l'animation",
+    "it": "Velocità dell'animazione",
+    "ja": "アニメーションの速さ",
+    "pt": "Velocidade da animação",
+    "ru": "Скорость анимации",
+    "zh": "动画速度"
   },
   "Ver formatado": {
     "de": "Formatiert anzeigen",

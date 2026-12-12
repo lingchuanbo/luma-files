@@ -348,20 +348,20 @@ mod platform {
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
-        CMF_CANRENAME, CMF_EXPLORE, CMF_EXTENDEDVERBS, CMF_NORMAL, CMIC_MASK_PTINVOKE,
-        CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, DefSubclassProc, GCS_VERBW, IContextMenu,
-        IContextMenu3, ILFindLastID, IShellFolder, RemoveWindowSubclass, SHBindToParent,
-        SHGetDesktopFolder, SHParseDisplayName, SetWindowSubclass,
+        CMF_ASYNCVERBSTATE, CMF_CANRENAME, CMF_EXPLORE, CMF_EXTENDEDVERBS, CMF_NORMAL,
+        CMIC_MASK_PTINVOKE, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, DefSubclassProc, GCS_VERBW,
+        IContextMenu, IContextMenu3, ILFindLastID, IShellFolder, RemoveWindowSubclass,
+        SHBindToParent, SHGetDesktopFolder, SHParseDisplayName, SetWindowSubclass,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreatePopupMenu, DeleteMenu, DestroyMenu, GetCursorPos, GetMenuItemCount, GetMenuItemID,
-        GetMenuItemInfoW, HMENU, InsertMenuItemW, MENUITEMINFOW, MF_BYPOSITION, MFS_CHECKED,
-        MFS_DEFAULT, MFS_DISABLED, MFT_RADIOCHECK, MFT_SEPARATOR, MFT_STRING, MIIM_BITMAP,
-        MIIM_FTYPE, MIIM_ID, MIIM_STATE, MIIM_STRING, MIIM_SUBMENU, SW_SHOWNORMAL, TPM_RETURNCMD,
-        TPM_RIGHTBUTTON, TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM,
-        WM_MENUCHAR,
+        CreatePopupMenu, CreateWindowExW, DeleteMenu, DestroyMenu, DestroyWindow, GetCursorPos,
+        GetMenuItemCount, GetMenuItemID, GetMenuItemInfoW, HMENU, InsertMenuItemW, MENUITEMINFOW,
+        MF_BYPOSITION, MFS_CHECKED, MFS_DEFAULT, MFS_DISABLED, MFT_RADIOCHECK, MFT_SEPARATOR,
+        MFT_STRING, MIIM_BITMAP, MIIM_FTYPE, MIIM_ID, MIIM_STATE, MIIM_STRING, MIIM_SUBMENU,
+        SW_SHOWNORMAL, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx,
+        WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM, WM_MENUCHAR, WS_EX_TOOLWINDOW, WS_POPUP,
     };
-    use windows::core::{Interface, PCSTR, PCWSTR, PSTR};
+    use windows::core::{Interface, PCSTR, PCWSTR, PSTR, w};
 
     use super::{Choice, Entry, ItemKind, MenuIcon, MenuItem, Request, Target};
 
@@ -382,20 +382,29 @@ mod platform {
     }
 
     pub fn show(request: &Request) -> Choice {
+        if let Err(error) = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok() {
+            tracing::warn!("could not initialize the classic menu STA: {error}");
+            return Choice::Dismissed;
+        }
+        let _apartment = ComApartment;
         unsafe { show_menu(request) }.unwrap_or_else(|error| {
             tracing::warn!("context menu failed: {error}");
             Choice::Dismissed
         })
     }
 
-    unsafe fn show_menu(request: &Request) -> windows::core::Result<Choice> {
-        // Apartment-threaded COM is what Shell extensions expect. Already
-        // initialized is the ordinary case; any other failure would surface
-        // below, at the first Shell call.
-        if let Err(error) = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok() {
-            tracing::debug!("CoInitializeEx: {error}");
+    struct ComApartment;
+
+    impl Drop for ComApartment {
+        fn drop(&mut self) {
+            unsafe { windows::Win32::System::Com::CoUninitialize() };
         }
-        let hwnd = HWND(request.hwnd as *mut _);
+    }
+
+    unsafe fn show_menu(request: &Request) -> windows::core::Result<Choice> {
+        let parent = HWND(request.hwnd as *mut _);
+        let owner = MenuOwner::new(parent)?;
+        let hwnd = owner.0;
         set_menu_theme(request.dark);
 
         let shell = match shell_menu(hwnd, request.target) {
@@ -417,14 +426,14 @@ mod platform {
             if request.own_first && !request.own.is_empty() {
                 append_separator(popup)?;
             }
-            let mut flags = CMF_NORMAL | CMF_EXPLORE | CMF_CANRENAME;
+            let mut flags = CMF_NORMAL | CMF_EXPLORE | CMF_CANRENAME | CMF_ASYNCVERBSTATE;
             if request.extended {
                 flags |= CMF_EXTENDEDVERBS;
             }
             let position = unsafe { GetMenuItemCount(Some(popup)) }.max(0) as u32;
-            unsafe {
+            timed_menu_stage("classic_query_context_menu", || unsafe {
                 shell.QueryContextMenu(popup, position, FIRST_SHELL_ID, LAST_SHELL_ID, flags)
-            }
+            })
             .ok()?;
             remove_verbs(popup, shell, request.hide);
         }
@@ -444,6 +453,7 @@ mod platform {
             && unsafe { SetWindowSubclass(hwnd, Some(forward_menu_messages), SUBCLASS_ID, 0) }
                 .as_bool();
         OPEN_MENU.with(|open| *open.borrow_mut() = forwarding);
+        let _ = unsafe { SetForegroundWindow(hwnd) };
         let id = unsafe {
             TrackPopupMenuEx(
                 popup,
@@ -482,6 +492,36 @@ mod platform {
         Ok(choice)
     }
 
+    struct MenuOwner(HWND);
+
+    impl MenuOwner {
+        fn new(parent: HWND) -> windows::core::Result<Self> {
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    WS_EX_TOOLWINDOW,
+                    w!("STATIC"),
+                    w!(""),
+                    WS_POPUP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    Some(parent),
+                    None,
+                    None,
+                    None,
+                )?
+            };
+            Ok(Self(hwnd))
+        }
+    }
+
+    impl Drop for MenuOwner {
+        fn drop(&mut self) {
+            let _ = unsafe { DestroyWindow(self.0) };
+        }
+    }
+
     /// The Shell's menu object and the menu it filled, kept until an entry
     /// runs.
     pub struct ShellSession {
@@ -513,9 +553,15 @@ mod platform {
             Target::Background(_) => ("background", 0),
             Target::None => ("none", 0),
         };
+        let target_path = match request.target {
+            Target::Items(paths) => paths.first().map(String::as_str).unwrap_or_default(),
+            Target::Background(path) => path,
+            Target::None => "",
+        };
         tracing::info!(
             target_kind,
             item_count,
+            target_path,
             extended = request.extended,
             "context_menu request"
         );

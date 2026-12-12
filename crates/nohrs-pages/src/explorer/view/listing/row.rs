@@ -7,7 +7,6 @@ use gpui::prelude::*;
 use gpui::*;
 use gpui_component::Sizable as _;
 use gpui_component::input::Input;
-use gpui_component::list::ListItem;
 use gpui_component::{Icon, IconName};
 use nohrs_core::config::IconMode;
 use nohrs_core::t;
@@ -33,6 +32,7 @@ pub fn render(
     item: &FileEntryDto,
     ix: usize,
     shell_icon: Option<std::sync::Arc<gpui::RenderImage>>,
+    selection_outline_path: Option<&str>,
     cx: &mut Context<ExplorerPane>,
 ) -> impl IntoElement + use<> {
     use nohrs_ui::components::file_list::{format_date, human_bytes};
@@ -47,6 +47,8 @@ pub fn render(
     };
 
     let is_selected = page.is_selected(ix);
+    let is_selection_outline =
+        is_selected && page.selection_outline && selection_outline_path == Some(item.path.as_str());
     // The type decides the colour of the name, the type badge, the size and
     // the date: one hue per kind of file, from the user's rules first and the
     // built-in palette after them.
@@ -71,7 +73,7 @@ pub fn render(
     let max_chars = ((page.col_name_width - NAME_INDENT) / 7.0) as usize;
     let display_name = truncate_middle(&item.name, max_chars.max(20));
 
-    let total_width = page.total_table_width();
+    let total_width = page.listing_table_width();
     let item_for_preview = item.clone();
     let item_for_activate = item.clone();
     let item_for_new_tab = item.clone();
@@ -136,22 +138,17 @@ pub fn render(
     // A dot per tag the item carries, after its name, as the Files app shows.
     let tag_colors = crate::explorer::tags::Tags::colors_of(&item.path, cx);
 
-    // ... rendering ...
-    // Note: page.total_table_width() method is needed.
-    // I need to make `total_table_width` pub on ExplorerPane. I did make fields pub, but method?
-    // I should check if `total_table_width` is a method. Yes (line 347 in original).
-    // I need to ensure that method is `pub` or copy logic.
-    // Copying logic is safer: `page.col_name_width + ...`.
-    // I'll copy the logic.
-
     let folder = (item.kind == "dir").then(|| item.path.clone());
+    let hover_key = SharedString::from(item.path.clone());
     let row = div()
         .id(("list-row", ix))
+        .debug_selector(move || format!("list-row-{ix}"))
         .map(|this| page.hover_audio_target(this, item, cx))
         .relative()
         .flex()
         .flex_col()
-        .w(px(total_width))
+        .w_full()
+        .min_w(px(total_width))
         .on_mouse_down(
             gpui::MouseButton::Left,
             cx.listener(move |this, event: &gpui::MouseDownEvent, _window, cx| {
@@ -183,27 +180,42 @@ pub fn render(
             }),
         )
         .child(
-            ListItem::new(("file-row", ix))
-                .w(px(total_width))
+            div()
+                .id(("file-row", ix))
+                .relative()
+                .flex()
+                .items_center()
+                .py_1()
+                .px_3()
+                .text_base()
+                .text_color(rgb(theme::fg()))
+                .w_full()
+                .min_w(px(total_width))
                 .h(px(page.row_height))
                 .pr(px(24.0))
-                // A flush-left accent bar carries the selection; with the
-                // outline setting on, the same accent closes a frame around the
-                // row instead of leaving it open on three sides.
+                // One frame marks the primary entry, leaving the rest of a
+                // multi-selection as a quiet, continuous tint.
                 .border_l_2()
-                .when(is_selected && page.selection_outline, |this| {
-                    this.border_1().border_l_2()
-                })
-                .border_color(rgb(if is_selected {
+                .when(is_selection_outline, |this| this.border_1().border_l_2())
+                .border_color(rgb(if is_selection_outline {
                     theme::accent()
                 } else {
                     theme::bg()
                 }))
                 .pl(px(22.0))
-                // `ListItem` paints its own hover fill, which also covers a
-                // selected row's tint; the accent bar above is what keeps the
-                // selection legible while the pointer is over it.
                 .bg(rgb(row_background(is_selected, ix, page)))
+                .child(crate::moving_highlight::surface(
+                    &page.hover_highlight,
+                    hover_key,
+                    (
+                        if is_selected {
+                            theme::accent_subtle()
+                        } else {
+                            theme::bg_hover()
+                        },
+                        None,
+                    ),
+                ))
                 .on_click(
                     cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                         if let gpui::ClickEvent::Mouse(mouse) = event
@@ -553,6 +565,7 @@ pub fn render(
         .children(crate::explorer::hover_audio::progress_strip(&item.path))
         .children(page.reveal_glow(&item.path));
     let row = page.track_hit(row, ix);
+    let row = crate::explorer::drag::archive_drag(row, page, item);
     match folder {
         Some(folder) => crate::explorer::drag::drop_into(row, &folder, cx),
         None => row,

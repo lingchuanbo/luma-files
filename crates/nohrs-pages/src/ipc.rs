@@ -328,6 +328,23 @@ impl RootView {
         }
     }
 
+    /// Opens the requested path as the only tab in a newly created window.
+    pub fn open_single_tab_window_path(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match folder_and_selection(path) {
+            Some((folder, select)) => {
+                self.explorer_entity().update(cx, |page, cx| {
+                    page.open_single_tab_path(folder, select, window, cx);
+                });
+            }
+            None => tracing::warn!("cannot open {}: no such path", path.display()),
+        }
+    }
+
     fn handle_ipc(
         &mut self,
         request: Request,

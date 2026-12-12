@@ -86,11 +86,17 @@ pub fn availability(node: &MenuNode, lookup: &Lookup<'_>) -> Availability {
         }
     }
 
-    if node.multi_select == MultiSelect::Disabled && selection.selected.len() > 1 {
+    // `%P%S` is itself the request for every selected path, so it does not
+    // need the item's multi-select setting to say "joined" as well.
+    let wants_all = node
+        .args
+        .as_deref()
+        .is_some_and(crate::placeholders::uses_all_selection);
+    if node.multi_select == MultiSelect::Disabled && selection.selected.len() > 1 && !wants_all {
         return Err("该命令不支持多选".to_string());
     }
 
-    let joined = node.multi_select == MultiSelect::Joined;
+    let joined = node.multi_select == MultiSelect::Joined || wants_all;
     let command = crate::runner::command_line(node, selection, joined, lookup.variables);
     if command.needs_selection() && selection.is_empty() {
         return Err("该命令需要使用当前选中的文件".to_string());
@@ -298,6 +304,48 @@ mod tests {
             variables: &variables(),
         };
         assert_eq!(availability(&node, &lookup), Ok(()));
+    }
+
+    #[test]
+    fn the_whole_selection_token_lets_a_single_item_command_take_several_files() {
+        let found = selection(&[&file("a.mov"), &file("b.mov")]);
+        let lookup = Lookup {
+            selection: &found,
+            variables: &variables(),
+        };
+        // A command with no multi-select support refuses several files...
+        assert!(availability(&command(Scope::File, MultiSelect::Disabled, "%S"), &lookup).is_err());
+        // ... unless its arguments ask for the whole selection.
+        assert_eq!(
+            availability(
+                &command(Scope::File, MultiSelect::Disabled, "%P%S"),
+                &lookup
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn the_whole_selection_token_lets_a_folder_command_take_several_folders() {
+        // The folders a real entry packs: two directories of the selection,
+        // with the item set to single-item and `%P%S` in its arguments.
+        let temp = std::env::temp_dir();
+        let current = std::env::current_dir().expect("the test has a working directory");
+        let found = SelectionContext {
+            folder: None,
+            selected: vec![temp, current],
+        };
+        let lookup = Lookup {
+            selection: &found,
+            variables: &variables(),
+        };
+        assert_eq!(
+            availability(
+                &command(Scope::Folder, MultiSelect::Disabled, "%P%S"),
+                &lookup
+            ),
+            Ok(())
+        );
     }
 
     #[test]

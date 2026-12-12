@@ -195,6 +195,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "A largura de cada aba horizontal, em pixels. Vale com a largura fixa.",
+        [
+            "La largeur de chaque onglet horizontal, en pixels. S'applique avec la largeur fixe.",
+            "Die Breite jeder horizontalen Registerkarte in Pixeln. Gilt bei fester Breite.",
+            "La larghezza di ogni scheda orizzontale, in pixel. Vale con la larghezza fissa.",
+            "Ширина каждой горизонтальной вкладки в пикселях. Действует при фиксированной ширине.",
+            "各横タブの幅（ピクセル）。固定幅のときに適用されます。",
+            "每个水平标签的宽度（像素），仅在固定宽度时生效。",
+        ],
+    ),
+    (
         "A linha com Nome, Tipo, Tamanho e Modificado fica no topo enquanto a lista rola.",
         [
             "La ligne avec Nom, Type, Taille et Modifié reste en haut pendant que la liste défile.",
@@ -907,14 +918,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Ajuste automático distribui o espaço; largura fixa mantém todas previsíveis.",
+        "Ajuste automático segue o título de cada aba; largura fixa mantém todas previsíveis.",
         [
-            "Le réglage automatique répartit l’espace ; la largeur fixe garde des onglets prévisibles.",
-            "Die automatische Anpassung verteilt den Platz; eine feste Breite hält Tabs berechenbar.",
-            "La regolazione automatica distribuisce lo spazio; la larghezza fissa mantiene le schede prevedibili.",
-            "Автоподбор распределяет пространство; фиксированная ширина делает вкладки предсказуемыми.",
-            "自動調整は幅を均等に配分し、固定幅では各タブの幅を一定に保ちます。",
-            "自动分配空间；固定宽度让每个标签页宽度一致。",
+            "L'ajustement automatique suit le titre de chaque onglet ; la largeur fixe les garde prévisibles.",
+            "Automatische Anpassung folgt dem Titel jeder Registerkarte; feste Breite hält alle berechenbar.",
+            "La regolazione automatica segue il titolo di ogni scheda; la larghezza fissa le rende prevedibili.",
+            "Автоподбор следует заголовку каждой вкладки; фиксированная ширина делает их предсказуемыми.",
+            "自動調整は各タブのタイトルに合わせ、固定幅はすべて同じ幅にします。",
+            "自动调整跟随每个标签的标题；固定宽度让所有标签一致。",
         ],
     ),
     (
@@ -999,6 +1010,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Animar a interface",
+        [
+            "Animer l'interface",
+            "Oberfläche animieren",
+            "Anima l'interfaccia",
+            "Анимировать интерфейс",
+            "インターフェースをアニメーション",
+            "启用界面动画",
+        ],
+    ),
+    (
         "Animação",
         [
             "Animation",
@@ -1007,6 +1029,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Анимация",
             "アニメーション",
             "动画",
+        ],
+    ),
+    (
+        "Animação nas abas",
+        [
+            "Animation des onglets",
+            "Animation der Registerkarten",
+            "Animazione delle schede",
+            "Анимация вкладок",
+            "タブのアニメーション",
+            "标签动画",
         ],
     ),
     (
@@ -1040,6 +1073,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "При закрытии окна LumaFiles остаётся в трее, копирование и другие задачи продолжаются; повторный запуск возвращает окно.",
             "ウィンドウを閉じても LumaFiles はタスクトレイに残り、コピーなどの処理は続きます。もう一度起動するとウィンドウが戻ります。",
             "关闭窗口后 LumaFiles 留在托盘，复制等任务继续；再次打开 LumaFiles 会恢复窗口。",
+        ],
+    ),
+    (
+        "Ao passar o mouse",
+        [
+            "Au survol",
+            "Beim Darüberfahren",
+            "Al passaggio del mouse",
+            "При наведении",
+            "マウスオーバー時",
+            "悬停时展开显示",
         ],
     ),
     (
@@ -1757,6 +1801,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Добро пожаловать в LumaFiles",
             "LumaFiles へようこそ",
             "欢迎使用 轻寻文件",
+        ],
+    ),
+    (
+        "Botão de fechar nas abas",
+        [
+            "Bouton de fermeture des onglets",
+            "Schließen-Schaltfläche auf Tabs",
+            "Pulsante di chiusura delle schede",
+            "Кнопка закрытия вкладки",
+            "タブの閉じるボタン",
+            "标签页关闭按钮",
         ],
     ),
     (
@@ -3037,6 +3092,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Désactivé", "Aus", "Disattivato", "Выключено", "オフ", "关"],
     ),
     (
+        "Desligado, tudo aparece de uma vez: as barras do modo compacto e as abas deixam de animar.",
+        [
+            "Désactivé, tout apparaît d'un coup : les barres du mode compact et les onglets cessent de s'animer.",
+            "Ausgeschaltet erscheint alles sofort: die Leisten des Kompaktmodus und die Registerkarten animieren nicht mehr.",
+            "Disattivato, tutto compare subito: le barre della modalità compatta e le schede smettono di animarsi.",
+            "Выключено — всё появляется сразу: панели компактного режима и вкладки больше не анимируются.",
+            "オフにするとすべて即座に表示され、コンパクトモードのバーとタブはアニメーションしません。",
+            "关闭后所有内容立即出现：紧凑模式的栏和标签都不再播放动画。",
+        ],
+    ),
+    (
         "Desmarcar tudo",
         [
             "Tout désélectionner",
@@ -3457,17 +3523,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Отправить на полку",
             "シェルフに送る",
             "发送到暂存架",
-        ],
-    ),
-    (
-        "Escolha a largura em pixels de cada aba horizontal.",
-        [
-            "Choisissez la largeur en pixels de chaque onglet horizontal.",
-            "Wählen Sie die Breite jedes horizontalen Tabs in Pixeln.",
-            "Scegli la larghezza in pixel di ogni scheda orizzontale.",
-            "Выберите ширину каждой горизонтальной вкладки в пикселях.",
-            "各横タブの幅をピクセル単位で選択します。",
-            "设置每个水平标签页的像素宽度。",
         ],
     ),
     (
@@ -7065,6 +7120,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "O que se move ao clicar e ao trocar de aba, e o interruptor que para tudo.",
+        [
+            "Ce qui bouge au clic et au changement d'onglet, et l'interrupteur qui arrête tout.",
+            "Was sich beim Klicken und beim Tab-Wechsel bewegt, und der Schalter, der alles anhält.",
+            "Ciò che si muove al clic e al cambio di scheda, e l'interruttore che ferma tutto.",
+            "Что движется при щелчке и смене вкладки, и выключатель, который останавливает всё.",
+            "クリックやタブ切り替えで動くものと、すべてを止めるスイッチ。",
+            "点击和切换标签时会动的部分，以及一键停止全部动画的开关。",
+        ],
+    ),
+    (
         "O serviço de indexação aceitou o pedido.",
         [
             "Le service d’indexation a accepté la demande.",
@@ -8625,6 +8691,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Rapide", "Schnell", "Veloce", "Быстрая", "速い", "快"],
     ),
     (
+        "Rápida (0,1 s), média (0,3 s) ou lenta (0,5 s) para cruzar uma aba; saltos maiores ganham um pouco mais.",
+        [
+            "Rapide (0,1 s), moyenne (0,3 s) ou lente (0,5 s) pour traverser un onglet ; les sauts plus longs prennent un peu plus.",
+            "Schnell (0,1 s), mittel (0,3 s) oder langsam (0,5 s) pro Registerkarte; weitere Sprünge dauern etwas länger.",
+            "Rapida (0,1 s), media (0,3 s) o lenta (0,5 s) per attraversare una scheda; i salti più lunghi durano un po' di più.",
+            "Быстро (0,1 с), средне (0,3 с) или медленно (0,5 с) на одну вкладку; длинные прыжки чуть дольше.",
+            "1タブを渡るのに速い（0.1秒）、中（0.3秒）、遅い（0.5秒）。大きく飛ぶと少し長くなります。",
+            "跨过一个标签用时：快（0.1 秒）、中（0.3 秒）、慢（0.5 秒）；跳得越远会稍长一点。",
+        ],
+    ),
+    (
         "Sair",
         ["Quitter", "Beenden", "Esci", "Выход", "終了", "退出"],
     ),
@@ -9494,6 +9571,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Um realce ao clicar e um facho que corre até a aba ativa, deixando um rastro para trás.",
+        [
+            "Un halo au clic et un faisceau qui file vers l'onglet actif en laissant une traînée derrière lui.",
+            "Ein Aufleuchten beim Klick und ein Strahl, der zur aktiven Registerkarte läuft und eine Spur hinter sich lässt.",
+            "Un bagliore al clic e un fascio che corre verso la scheda attiva, lasciando una scia dietro di sé.",
+            "Подсветка при щелчке и луч, бегущий к активной вкладке и оставляющий за собой след.",
+            "クリック時のハイライトと、アクティブなタブへ走る光の筋。背後に残光が残ります。",
+            "点击时的高亮，以及一束光跑向活动标签、身后拖着余辉。",
+        ],
+    ),
+    (
         "Uma alça no meio da borda de cada painel, para arrastá-lo até outro lado.",
         [
             "Une poignée au milieu du bord de chaque panneau, pour le faire glisser vers un autre côté.",
@@ -9652,6 +9740,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     ("Vazios", ["Vides", "Leer", "Vuoti", "Пустые", "空", "空"]),
+    (
+        "Velocidade da animação",
+        [
+            "Vitesse de l'animation",
+            "Geschwindigkeit der Animation",
+            "Velocità dell'animazione",
+            "Скорость анимации",
+            "アニメーションの速さ",
+            "动画速度",
+        ],
+    ),
     (
         "Ver formatado",
         [

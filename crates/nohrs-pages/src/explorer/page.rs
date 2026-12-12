@@ -18,8 +18,8 @@ use gpui::*;
 use gpui_component::resizable::ResizableState;
 use gpui_component::scroll::ScrollableElement;
 use nohrs_core::config::{
-    Archive, Compact, ContextMenu as ContextMenuConfig, DockSide, Explorer as ExplorerConfig,
-    Layout, OpenWith, Organize, SpaceMap, SplitDirection, Ui,
+    Animations, Archive, Compact, ContextMenu as ContextMenuConfig, DockSide,
+    Explorer as ExplorerConfig, Layout, OpenWith, Organize, SpaceMap, SplitDirection, Ui,
 };
 use nohrs_core::telemetry::LogErr;
 use nohrs_services::fs::trash::Ledger as TrashLedger;
@@ -316,6 +316,7 @@ pub struct ExplorerPage {
     // Last-applied `[ui]` settings, replayed onto tabs opened later so they match
     // config rather than reverting to pane defaults.
     ui: Ui,
+    animations: Animations,
     // Last-applied `[space_map]` settings, replayed the same way: how the
     // treemap colours its tiles.
     space_map: SpaceMap,
@@ -421,6 +422,7 @@ impl ExplorerPage {
             layout_applied: false,
             new_tab_next_to_current: true,
             ui: Ui::default(),
+            animations: Animations::default(),
             space_map: SpaceMap::default(),
             total_commander: String::new(),
             copy_speed_limit_kib: 0,
@@ -575,6 +577,9 @@ impl ExplorerPage {
         let open_with = self.open_with.clone();
         tab.update(cx, |pane, cx| {
             pane.apply_config_ui(&ui, cx);
+            pane.hover_highlight
+                .borrow_mut()
+                .configure(self.animations.enabled, 180.0);
             pane.apply_config_space_map(&space_map, cx);
             pane.total_commander = total_commander;
             pane.copy_speed_limit_kib = copy_speed_limit_kib;
@@ -783,8 +788,13 @@ impl ExplorerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The flash plays even when the tab was already active, so a click
+        // always answers.
+        self.group.pulse_tab(pane_index, tab_index);
         if self.group.set_active_tab(pane_index, tab_index, window, cx) {
             self.schedule_save(cx);
+            cx.notify();
+        } else {
             cx.notify();
         }
     }
@@ -1453,6 +1463,7 @@ impl ExplorerPage {
                 show_icons: layout.show_tab_icons,
                 asterisk_locked: layout.asterisk_locked_tabs,
                 close_on_double_click: layout.close_tab_on_double_click,
+                close_on_hover: layout.show_tab_close_on_hover,
                 click_activates_pane: layout.tab_click_activates_pane,
             });
         for tab in self.group.active_tabs() {
@@ -1490,6 +1501,26 @@ impl ExplorerPage {
     pub fn apply_config_compact(&mut self, compact: &Compact, cx: &mut Context<Self>) {
         self.group.set_compact(compact.clone());
         cx.notify();
+    }
+
+    /// Applies the `[animations]` config section: the tabs' own switch, the
+    /// time crossing one tab takes, and the master switch, which also stops
+    /// the compact bars' slide.
+    pub fn apply_config_animations(&mut self, animations: &Animations, cx: &mut Context<Self>) {
+        self.animations = animations.clone();
+        for tab in self.group.all_tabs() {
+            tab.update(cx, |pane, cx| {
+                pane.hover_highlight
+                    .borrow_mut()
+                    .configure(animations.enabled, 180.0);
+                cx.notify();
+            });
+        }
+        self.group.set_animations(
+            animations.enabled,
+            animations.tabs,
+            animations.tab_animation_ms,
+        );
     }
 
     /// Footer status for the active tab (a config error in `RootView` still
@@ -1575,6 +1606,34 @@ impl ExplorerPage {
         self.group.focus_active(window, cx);
         self.schedule_save(cx);
         cx.notify();
+    }
+
+    pub(crate) fn open_single_tab_path(
+        &mut self,
+        folder: String,
+        select: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A secondary window owns just the requested tab, including when the
+        // saved session contains protected tabs or several panes.
+        for pane in (1..self.group.pane_count()).rev() {
+            self.remove_pane_and_cleanup(pane, window, cx);
+        }
+        for index in (1..self.group.tab_count(0)).rev() {
+            let outcome = self.group.close_tab(0, index, window, cx);
+            for id in outcome.removed {
+                self.tab_subscriptions.remove(&id);
+                self.terminals.remove(&id);
+            }
+        }
+        if let Some(tab) = self.group.tab(0, 0) {
+            self.group
+                .set_tab_metadata(tab.entity_id(), TabMetadata::default());
+            tab.update(cx, |pane, _| pane.open_folders_in_new_tab = false);
+            self.navigate_tab(tab.entity_id().as_u64(), folder, select, window, cx);
+        }
+        self.schedule_save(cx);
     }
 
     /// Points the tab with entity id `tab_id` at `folder`, selecting `select`
@@ -3479,6 +3538,10 @@ impl ExplorerPage {
         self.tab_subscriptions.len()
     }
 }
+
+#[cfg(test)]
+#[path = "tab_window_tests.rs"]
+mod tab_window_tests;
 
 #[cfg(test)]
 mod tab_feature_tests {

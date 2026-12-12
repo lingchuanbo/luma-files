@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use gpui::{App, AsyncApp, Global};
 
-use crate::config::QuickMainConfig;
+use crate::config::{HotkeyScope, QuickMainConfig};
 use crate::placeholders::SelectionContext;
 use crate::variables::VariableContext;
 use crate::view::Notice;
@@ -71,6 +71,9 @@ pub struct ForegroundHooks {
     /// Dresses that window so the compositor paints no light frame around it.
     /// The colour is the panel's own (0xRRGGBB), used for the frame it draws.
     pub dress_frame: fn(&gpui::Window, u32),
+    /// The executable name (lowercase, no directory) of the process whose window
+    /// is in front right now, for the blocked-programs list.
+    pub foreground_program: fn() -> Option<String>,
 }
 
 /// The hooks, if they were installed. The binary installs them once, at start-up.
@@ -99,6 +102,14 @@ pub(crate) fn dress_frame(window: &gpui::Window, background: u32) {
     if let Some(hooks) = FOREGROUND_HOOKS.get() {
         (hooks.dress_frame)(window, background);
     }
+}
+
+/// The executable name of the process whose window is in front, when the
+/// binary installed a way to ask.
+fn front_program() -> Option<String> {
+    FOREGROUND_HOOKS
+        .get()
+        .and_then(|hooks| (hooks.foreground_program)())
 }
 
 /// The selection the menu acts on.
@@ -139,6 +150,15 @@ struct Installed {
 }
 
 impl Global for Installed {}
+
+/// The in-app keystroke interceptor a [`HotkeyScope::App`] menu listens with.
+///
+/// Kept in a global rather than next to `Installed` because dropping the
+/// subscription is what takes the interceptor back, and a global lives as long
+/// as the application does.
+struct InAppHotkeys(Option<gpui::Subscription>);
+
+impl Global for InAppHotkeys {}
 
 /// The channel a command reports a failure on after the menu has closed (§7 ⑨).
 struct FailureReporter(async_channel::Sender<String>);
@@ -186,6 +206,7 @@ pub fn start(cx: &mut App, enabled: bool) {
         registrations: Vec::new(),
         enabled,
     });
+    cx.set_global(InAppHotkeys(None));
     cx.set_global(CachedVariables(VariableContext::current()));
     watch_failures(cx);
 
@@ -262,7 +283,17 @@ pub(crate) fn sync_hotkeys(cx: &mut App, config: &QuickMainConfig) -> Vec<String
         clear_hotkeys(cx);
         return Vec::new();
     }
-    let (desired, mut problems) = desired_hotkeys(config);
+    let (mut desired, mut problems) = desired_hotkeys(config);
+    // The scope decides who listens: the OS holds the chord anywhere, or the
+    // application intercepts the keystroke itself while one of its windows has
+    // focus. Switching either way must leave the other listener with nothing.
+    if config.hotkey_scope == HotkeyScope::App {
+        // Releasing every held chord is the loop below with nothing to add.
+        desired.clear();
+        install_in_app_hotkeys(cx);
+    } else {
+        clear_in_app_hotkeys(cx);
+    }
     let previous = std::mem::take(&mut cx.global_mut::<Installed>().registrations);
     let mut kept: Vec<Registration> = Vec::new();
     for registration in previous {
@@ -283,7 +314,12 @@ pub(crate) fn sync_hotkeys(cx: &mut App, config: &QuickMainConfig) -> Vec<String
             continue;
         }
         let open_at = trail.clone();
-        match hotkey::install(cx, &text, move |cx| toggle_at(cx, open_at.clone())) {
+        match hotkey::install(cx, &text, move |cx| {
+            if blocked_by_foreground(cx) {
+                return;
+            }
+            toggle_at(cx, open_at.clone());
+        }) {
             Ok(id) => {
                 kept.push(Registration {
                     text: text.clone(),
@@ -300,7 +336,11 @@ pub(crate) fn sync_hotkeys(cx: &mut App, config: &QuickMainConfig) -> Vec<String
 }
 
 /// Gives every held chord back, for a feature switch being turned off.
+///
+/// Both listeners are taken back: an in-app interceptor left behind would
+/// swallow the chord even though the menu can no longer open.
 fn clear_hotkeys(cx: &mut App) {
+    clear_in_app_hotkeys(cx);
     let Some(installed) = cx.try_global::<Installed>() else {
         return;
     };
@@ -315,6 +355,72 @@ fn clear_hotkeys(cx: &mut App) {
         }
     }
     cx.global_mut::<Installed>().registrations.clear();
+}
+
+/// Installs the in-app keystroke interceptor [`HotkeyScope::App`] summons with.
+///
+/// `intercept_keystrokes` runs before action dispatch, so the chord cannot also
+/// type into the focused field or trigger a menu command; the interceptor reads
+/// the cached menu, so a re-save changes which chord toggles without
+/// reinstalling it. Called on every sync, and does nothing when one is already
+/// installed.
+fn install_in_app_hotkeys(cx: &mut App) {
+    if cx.try_global::<InAppHotkeys>().is_none() {
+        cx.set_global(InAppHotkeys(None));
+    }
+    if cx
+        .try_global::<InAppHotkeys>()
+        .is_some_and(|hotkeys| hotkeys.0.is_some())
+    {
+        return;
+    }
+    let subscription = cx.intercept_keystrokes(move |event, _window, cx| {
+        let Some(config) = cx
+            .try_global::<MenuCache>()
+            .and_then(|cache| cache.config.clone())
+        else {
+            return;
+        };
+        let Some(trail) = config::chord_trail(&config, &event.keystroke) else {
+            return;
+        };
+        cx.stop_propagation();
+        toggle_at(cx, trail);
+    });
+    cx.global_mut::<InAppHotkeys>().0 = Some(subscription);
+}
+
+/// Takes the in-app interceptor back, if one is installed.
+fn clear_in_app_hotkeys(cx: &mut App) {
+    if cx
+        .try_global::<InAppHotkeys>()
+        .is_some_and(|hotkeys| hotkeys.0.is_some())
+    {
+        cx.global_mut::<InAppHotkeys>().0 = None;
+    }
+}
+
+/// Whether the program in front is on the menu's blocked list (§3.1).
+///
+/// An OS-registered chord reaches the whole desktop, so a program that owns the
+/// keyboard (a game, a full-screen player) can keep the menu quiet while it is
+/// in front. The list is read from the cached menu — the same tree the
+/// registration was made from — and only applies to the global scope: an in-app
+/// chord already requires LumaFiles to be the front application.
+fn blocked_by_foreground(cx: &App) -> bool {
+    let Some(config) = cx
+        .try_global::<MenuCache>()
+        .and_then(|cache| cache.config.clone())
+    else {
+        return false;
+    };
+    if config.blocked_programs.is_empty() {
+        return false;
+    }
+    let Some(program) = front_program() else {
+        return false;
+    };
+    config::program_is_blocked(&config.blocked_programs, &program)
 }
 
 /// Turns the feature on or off at runtime, from the settings switch.
@@ -664,5 +770,99 @@ hotkey = "alt+g"
         assert_eq!(desired.len(), 1, "the root chord wins");
         assert_eq!(desired[0].1, Vec::<usize>::new());
         assert_eq!(problems.len(), 1, "{problems:?}");
+    }
+
+    /// A started menu, as [`start`] installs it, without reading a file.
+    fn started(cx: &mut gpui::App, enabled: bool) {
+        cx.set_global(Installed {
+            registrations: Vec::new(),
+            enabled,
+        });
+        cx.set_global(InAppHotkeys(None));
+    }
+
+    /// A chord no other test or application is likely to hold.
+    fn spare_chord() -> String {
+        "Ctrl+Alt+Shift+F24".to_string()
+    }
+
+    #[gpui::test]
+    fn the_app_scope_intercepts_keys_and_takes_no_os_chord(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            started(cx, true);
+            let config = QuickMainConfig {
+                hotkey_scope: HotkeyScope::App,
+                ..QuickMainConfig::default()
+            };
+            let problems = sync_hotkeys(cx, &config);
+            assert!(problems.is_empty(), "{problems:?}");
+            assert!(
+                cx.global::<Installed>().registrations.is_empty(),
+                "the app scope must not ask the OS for the chord"
+            );
+            assert!(
+                cx.try_global::<InAppHotkeys>()
+                    .is_some_and(|hotkeys| hotkeys.0.is_some()),
+                "the interceptor is what summons the menu instead"
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn the_global_scope_registers_and_a_scope_switch_releases(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            started(cx, true);
+            let global = QuickMainConfig {
+                global_hotkey: spare_chord(),
+                ..QuickMainConfig::default()
+            };
+            let problems = sync_hotkeys(cx, &global);
+            assert!(problems.is_empty(), "{problems:?}");
+            assert_eq!(
+                cx.global::<Installed>().registrations.len(),
+                1,
+                "the global scope registers the chord with the OS"
+            );
+            assert!(
+                cx.try_global::<InAppHotkeys>()
+                    .is_none_or(|hotkeys| hotkeys.0.is_none()),
+                "no interceptor is installed for the global scope"
+            );
+
+            // Syncing the same menu again must not churn the registration.
+            let id = cx.global::<Installed>().registrations[0].id;
+            assert!(sync_hotkeys(cx, &global).is_empty());
+            assert_eq!(cx.global::<Installed>().registrations[0].id, id);
+
+            // Switching to the app scope gives the chord back to the OS and
+            // installs the interceptor instead.
+            let app = QuickMainConfig {
+                hotkey_scope: HotkeyScope::App,
+                ..global.clone()
+            };
+            assert!(sync_hotkeys(cx, &app).is_empty());
+            assert!(
+                cx.global::<Installed>().registrations.is_empty(),
+                "the OS chord is released when the scope becomes app-only"
+            );
+            assert!(
+                cx.try_global::<InAppHotkeys>()
+                    .is_some_and(|hotkeys| hotkeys.0.is_some()),
+                "the interceptor replaces the OS registration"
+            );
+
+            // And switching back registers again.
+            assert!(sync_hotkeys(cx, &global).is_empty());
+            assert_eq!(
+                cx.global::<Installed>().registrations.len(),
+                1,
+                "the global scope comes back"
+            );
+            assert!(
+                cx.try_global::<InAppHotkeys>()
+                    .is_none_or(|hotkeys| hotkeys.0.is_none()),
+                "the interceptor is dropped again"
+            );
+        });
     }
 }

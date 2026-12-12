@@ -118,7 +118,7 @@ impl ExplorerWindow {
             });
             if let Some(path) = &path {
                 view.update(cx, |root, cx| {
-                    root.open_initial_path(std::path::Path::new(path), window, cx)
+                    root.open_single_tab_window_path(std::path::Path::new(path), window, cx)
                 });
             }
             nohrs_pages::jumplist::install();
@@ -218,6 +218,9 @@ impl NohrsApp {
             nohrs_quickmain::set_foreground_hook(nohrs_quickmain::ForegroundHooks {
                 bring_to_front: nohrs_pages::foreground::bring_to_front,
                 dress_frame: nohrs_pages::foreground::dress_window_frame,
+                // The blocked-programs list reads the process in front, which
+                // only the platform layer can name.
+                foreground_program: nohrs_pages::foreground::foreground_program,
             });
             // The settings page reaches QuickMain through this hook, since
             // `nohrs-pages` may not depend on the crate the editor lives in.

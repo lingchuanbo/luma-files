@@ -22,7 +22,9 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{ActiveTheme, Sizable};
 use nohrs_core::telemetry::LogErr;
 
-use crate::config::{self, MenuNode, MultiSelect, NodeKind, QuickMainConfig, RunMode, Scope};
+use crate::config::{
+    self, HotkeyScope, MenuNode, MultiSelect, NodeKind, QuickMainConfig, RunMode, Scope,
+};
 use crate::menu::{self, Lookup};
 use crate::placeholders::SelectionContext;
 use crate::runner;
@@ -128,7 +130,9 @@ pub struct EditorView {
     selected: Option<Vec<usize>>,
     inputs: Option<FormInputs>,
     global_hotkey: Entity<InputState>,
-    _global_subscription: Option<Subscription>,
+    /// The programs that keep the global chord quiet (§3.1).
+    blocked_programs: Entity<InputState>,
+    _toolbar_subscriptions: Vec<Subscription>,
     variables: VariableContext,
     notice: Option<Notice>,
     /// Set when a close or reload was refused once for unsaved changes.
@@ -158,6 +162,12 @@ impl EditorView {
         let config = (*loaded.config).clone();
         let selected = (!config.menu.is_empty()).then(|| vec![0]);
         let global_hotkey = Self::text_field(&config.global_hotkey, "Alt+G", window, cx);
+        let blocked_programs = Self::text_field(
+            &config.blocked_programs.join(", "),
+            "game.exe, photoshop.exe",
+            window,
+            cx,
+        );
 
         let mut view = Self {
             path,
@@ -166,7 +176,8 @@ impl EditorView {
             selected,
             inputs: None,
             global_hotkey,
-            _global_subscription: None,
+            blocked_programs,
+            _toolbar_subscriptions: Vec::new(),
             variables: crate::variables(cx),
             notice,
             close_armed: false,
@@ -174,16 +185,20 @@ impl EditorView {
             test_result: None,
             focus_handle: cx.focus_handle(),
         };
-        view._global_subscription = Some(cx.subscribe_in(
-            &view.global_hotkey,
-            window,
-            |this, _input, event: &InputEvent, _window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.sync(cx);
-                    cx.notify();
-                }
-            },
-        ));
+        let mut subscriptions = Vec::new();
+        for input in [&view.global_hotkey, &view.blocked_programs] {
+            subscriptions.push(cx.subscribe_in(
+                input,
+                window,
+                |this, _input, event: &InputEvent, _window, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        this.sync(cx);
+                        cx.notify();
+                    }
+                },
+            ));
+        }
+        view._toolbar_subscriptions = subscriptions;
         view.rebuild_form(window, cx);
         window.focus(&view.focus_handle);
         view
@@ -255,6 +270,10 @@ impl EditorView {
     /// computed. It only reads the inputs, so calling it from a render is safe.
     fn sync(&mut self, cx: &App) {
         self.config.global_hotkey = self.global_hotkey.read(cx).value().trim().to_string();
+        // The scope is set by the toolbar's buttons, not read back from an
+        // input: only the blocked list is typed text.
+        let blocked = self.blocked_programs.read(cx).value().to_string();
+        self.config.blocked_programs = config::parse_program_list(&blocked);
         let Some(inputs) = self.inputs.as_ref() else {
             return;
         };
@@ -589,12 +608,16 @@ impl EditorView {
         }
         let loaded = crate::load_menu(cx, &self.path);
         let hotkey = loaded.config.global_hotkey.clone();
+        let blocked = loaded.config.blocked_programs.join(", ");
         self.close_armed = false;
         self.config = (*loaded.config).clone();
         self.saved = self.config.clone();
         self.selected = (!self.config.menu.is_empty()).then(|| vec![0]);
         self.global_hotkey.update(cx, |state, cx| {
             state.set_value(SharedString::from(hotkey), window, cx);
+        });
+        self.blocked_programs.update(cx, |state, cx| {
+            state.set_value(SharedString::from(blocked), window, cx);
         });
         self.rebuild_form(window, cx);
         self.notice = Some(Notice::warning("已重新载入".to_string()));
@@ -759,6 +782,18 @@ impl EditorView {
                         window,
                         cx,
                     );
+                });
+            }
+            // The scope and the blocked list follow the chord's policy: only a
+            // non-default value in the imported file replaces what is here.
+            if imported.hotkey_scope != HotkeyScope::Global {
+                self.config.hotkey_scope = imported.hotkey_scope;
+            }
+            if !imported.blocked_programs.is_empty() {
+                let blocked = imported.blocked_programs.join(", ");
+                self.config.blocked_programs = imported.blocked_programs;
+                self.blocked_programs.update(cx, |state, cx| {
+                    state.set_value(SharedString::from(blocked), window, cx);
                 });
             }
         } else {
@@ -1073,6 +1108,11 @@ fn set_multi_select(this: &mut EditorView, value: MultiSelect) {
     }
 }
 
+/// Sets whether the menu's chords are held by the OS or only in the app.
+fn set_hotkey_scope(this: &mut EditorView, value: HotkeyScope) {
+    this.config.hotkey_scope = value;
+}
+
 /// Sets whether the selected command asks for elevation.
 fn set_elevated(this: &mut EditorView, value: bool) {
     if let Some(node) = this.selected_node_mut() {
@@ -1142,6 +1182,26 @@ impl EditorView {
                     .w(px(130.0))
                     .child(Input::new(&self.global_hotkey).small()),
             )
+            .child(chips(
+                "qm-hotkey-scope",
+                &[(HotkeyScope::Global, "全局"), (HotkeyScope::App, "软件内")],
+                self.config.hotkey_scope,
+                set_hotkey_scope,
+                cx,
+            ))
+            .when(self.config.hotkey_scope == HotkeyScope::Global, |this| {
+                this.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(muted)
+                        .child(SharedString::from("屏蔽程序")),
+                )
+                .child(
+                    div()
+                        .w(px(200.0))
+                        .child(Input::new(&self.blocked_programs).small()),
+                )
+            })
             .child(div().flex_1())
             .child(
                 Button::new("qm-add-category")
@@ -1582,9 +1642,9 @@ impl EditorView {
                     ));
                 }
                 if let Some(arguments) = inputs.arguments.as_ref() {
-                    let placeholder_chips = ["%P", "%N", "%S", "%E", "%D", "%T"].into_iter().fold(
-                        div().flex().items_center().gap(px(4.0)),
-                        |row, token| {
+                    let placeholder_chips = ["%P", "%N", "%S", "%P%S", "%E", "%D", "%T"]
+                        .into_iter()
+                        .fold(div().flex().items_center().gap(px(4.0)), |row, token| {
                             row.child(
                                 div()
                                     .id(SharedString::from(format!("qm-insert-{token}")))
@@ -1599,8 +1659,7 @@ impl EditorView {
                                     }))
                                     .child(SharedString::from(token)),
                             )
-                        },
-                    );
+                        });
                     form = form.child(labeled(
                         "命令行参数",
                         div()
@@ -1610,7 +1669,7 @@ impl EditorView {
                             .child(Input::new(arguments).small())
                             .child(placeholder_chips)
                             .into_any_element(),
-                        Some("点上面的占位符可追加到末尾;引号内的占位符不会重复加引号".to_string()),
+                        Some("点上面的占位符可追加到末尾;引号内的占位符不会重复加引号;%P%S 一次传入所有选中文件".to_string()),
                         muted,
                     ));
                 }
@@ -2369,5 +2428,37 @@ name = "格式转换"
             rows.len() > config.menu.len(),
             "children are rows of their own"
         );
+    }
+
+    /// The toolbar's two settings are plain configuration: the scope button and
+    /// the typed list must produce a menu that survives a write/read cycle.
+    ///
+    /// This is a window-free version of the working-copy test: the editor's
+    /// window tests need a writable scratch directory, which this machine's
+    /// `target` ACL refuses.
+    #[test]
+    fn the_scope_and_blocked_programs_live_in_the_working_config() {
+        let mut config = QuickMainConfig::default();
+        config.hotkey_scope = HotkeyScope::App;
+        config.blocked_programs =
+            config::parse_program_list("game.exe, C:\\Games\\steam.exe; game.exe");
+        assert_eq!(
+            config.blocked_programs,
+            vec!["game.exe".to_string(), "C:\\Games\\steam.exe".to_string(),]
+        );
+
+        let text = config::to_toml(&config).expect("the menu writes");
+        let read_back = config::parse(&text).expect("what was written reads back");
+        assert_eq!(read_back.hotkey_scope, HotkeyScope::App);
+        assert_eq!(read_back.blocked_programs, config.blocked_programs);
+        assert!(config::program_is_blocked(
+            &read_back.blocked_programs,
+            "GAME.EXE"
+        ));
+
+        // Clicking 全局 hides the field but keeps the list for the next save.
+        let mut global = read_back;
+        global.hotkey_scope = HotkeyScope::Global;
+        assert_eq!(global.blocked_programs.len(), 2);
     }
 }

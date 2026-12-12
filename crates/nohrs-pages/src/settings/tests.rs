@@ -273,3 +273,29 @@ fn the_index_section_shows_its_three_tabs(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[gpui::test]
+fn tab_close_buttons_default_to_hover_and_can_reset(cx: &mut TestAppContext) {
+    let page = cx.new(SettingsPage::new);
+    page.update(cx, |page, cx| {
+        assert!(page.config.layout.show_tab_close_on_hover);
+        let groups = page.tabs(cx);
+        let row = groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .find(|row| row.label == t!("Botão de fechar nas abas"))
+            .expect("tab close button setting");
+        assert!(row.reset.is_none());
+        page.config.layout.show_tab_close_on_hover = false;
+        let groups = page.tabs(cx);
+        let row = groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .find(|row| row.label == t!("Botão de fechar nas abas"))
+            .expect("tab close button setting");
+        assert!(matches!(&row.reset,
+            Some(Pick::Config("layout", "show_tab_close_on_hover", value))
+                if value.as_ref() == "true"
+        ));
+    });
+}

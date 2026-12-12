@@ -193,15 +193,18 @@ impl ExplorerPane {
         item: &nohrs_services::fs::listing::FileEntryDto,
         cx: &mut Context<Self>,
     ) -> E {
-        if !self.hover_audio_enabled
-            || item.kind == "dir"
-            || !super::waveforms::is_audio(&item.path)
-        {
-            return element;
-        }
+        let audio = self.hover_audio_enabled
+            && item.kind != "dir"
+            && super::waveforms::is_audio(&item.path);
         let path = item.path.clone();
-        element.on_hover(cx.listener(move |pane, hovered: &bool, _window, cx| {
-            pane.hover_audio_changed(path.clone(), *hovered, cx);
+        let highlight = self.hover_highlight.clone();
+        let key = gpui::SharedString::from(path.clone());
+        element.on_hover(cx.listener(move |pane, hovered: &bool, window, cx| {
+            crate::moving_highlight::set_hover(&highlight, &key, *hovered);
+            if audio {
+                pane.hover_audio_changed(path.clone(), *hovered, cx);
+            }
+            window.refresh();
         }))
     }
 }

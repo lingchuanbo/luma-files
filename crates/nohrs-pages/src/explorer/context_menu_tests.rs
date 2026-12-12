@@ -44,7 +44,7 @@ fn item_menu_is_ready_synchronously_without_a_shell_session(cx: &mut TestAppCont
     window
         .update(cx, |pane, window, cx| {
             pane.filtered_entries = vec![entry("folder", "dir")];
-            pane.open_context_menu(Some(0), true, window, cx);
+            pane.open_context_menu(Some(0), false, window, cx);
             let menu = pane
                 .context_menu
                 .as_ref()
@@ -77,7 +77,7 @@ fn item_menu_is_ready_synchronously_without_a_shell_session(cx: &mut TestAppCont
                 panic!("original Shell target must be retained")
             };
             assert_eq!(&vec!["C:/menu-test/folder".to_owned()], paths);
-            assert!(*one_folder && *extended);
+            assert!(*one_folder && !*extended);
         })
         .unwrap();
 }

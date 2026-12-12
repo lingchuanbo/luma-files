@@ -72,6 +72,14 @@ pub fn plan(
         .map(|directory| menu::absolute(&variables::expand(directory, variables).text, variables));
 
     let mut invocations = Vec::new();
+    // `%P%S` asks for every selected path in one command line. The item's
+    // multi-select setting cannot say less than that, so it runs joined.
+    let wants_all = node
+        .args
+        .as_deref()
+        .is_some_and(placeholders::uses_all_selection);
+    let joined = node.multi_select == MultiSelect::Joined
+        || (wants_all && node.multi_select != MultiSelect::Foreach);
     match node.multi_select {
         MultiSelect::Foreach if selection.selected.len() > 1 => {
             for path in &selection.selected {
@@ -84,7 +92,7 @@ pub fn plan(
                 });
             }
         }
-        MultiSelect::Joined => invocations.push(Invocation {
+        _ if joined => invocations.push(Invocation {
             program,
             arguments: command_line(node, selection, true, variables).text,
             working_dir,
@@ -439,6 +447,36 @@ mod tests {
         .expect("the plan should hold");
         assert_eq!(planned.len(), 1);
         assert_eq!(planned[0].arguments, "D:\\work\\a.mov D:\\work\\b.mov");
+    }
+
+    #[test]
+    fn the_whole_selection_token_joins_a_single_item_command() {
+        // `%P%S` is the request for every path, so the item's multi-select
+        // setting cannot stop it from being one command line.
+        let planned = plan(
+            &node("%P%S", MultiSelect::Disabled),
+            &selection(&["D:\\work\\a.mov", "D:\\work\\b 2.mov"]),
+            &variables(),
+        )
+        .expect("the plan should hold");
+        assert_eq!(planned.len(), 1);
+        assert_eq!(
+            planned[0].arguments,
+            "D:\\work\\a.mov \"D:\\work\\b 2.mov\""
+        );
+    }
+
+    #[test]
+    fn a_foreached_command_keeps_the_token_to_one_item_per_process() {
+        let planned = plan(
+            &node("cp %P%S .", MultiSelect::Foreach),
+            &selection(&["D:\\work\\a.mov", "D:\\work\\b 2.mov"]),
+            &variables(),
+        )
+        .expect("the plan should hold");
+        assert_eq!(planned.len(), 2);
+        assert_eq!(planned[0].arguments, "cp D:\\work\\a.mov .");
+        assert_eq!(planned[1].arguments, "cp \"D:\\work\\b 2.mov\" .");
     }
 
     #[test]

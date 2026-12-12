@@ -1,10 +1,10 @@
 //! The command-line placeholders of §4.1 and how a selection fills them.
 //!
-//! A template is the user's own text with `%P`, `%N`, `%S`, `%E`, `%D`, `%T` and
-//! `%%` in it. The expansion is quote-aware in one direction: a placeholder that
-//! already sits inside double quotes is substituted bare, because the author
-//! wrote the quotes themselves. Everything outside quotes is quoted when the
-//! value needs it, which is what turns
+//! A template is the user's own text with `%P`, `%N`, `%S`, `%E`, `%D`, `%T`,
+//! the whole-selection `%P%S` and `%%` in it. The expansion is quote-aware in
+//! one direction: a placeholder that already sits inside double quotes is
+//! substituted bare, because the author wrote the quotes themselves. Everything
+//! outside quotes is quoted when the value needs it, which is what turns
 //!
 //! ```text
 //! -i %S -c:a aac "%P\%N.mp4"
@@ -192,6 +192,26 @@ fn expand_core(
             index += 2;
             continue;
         }
+        // `%P%S`: the whole selection at once, the way Total Commander spells
+        // it. Handled before `%P` and `%S` separately, because read one at a
+        // time they would be "the folder, then the first file". Inside the
+        // user's own quotes the paths are joined bare, as with `%S`.
+        if is_whole_selection_token(&characters, index) {
+            if !used.contains(&'S') {
+                used.push('S');
+            }
+            match all_selected_paths(selection, quoted) {
+                Some(paths) => {
+                    text.push_str(&paths);
+                    index += 4;
+                }
+                None => {
+                    text.push('%');
+                    index += 1;
+                }
+            }
+            continue;
+        }
         // `%NAME%`: a variable, when the name is one this build accepts.
         let closing = characters[index + 1..].iter().position(|unit| *unit == '%');
         if let Some(closing) = closing {
@@ -272,13 +292,8 @@ fn value_of(
         }
         'N' => Some(first?.file_stem()?.to_string_lossy().into_owned()),
         'S' => {
-            if joined && selection.selected.len() > 1 {
-                let paths: Vec<String> = selection
-                    .selected
-                    .iter()
-                    .map(|path| quoted_if_needed(&path.to_string_lossy(), quoted))
-                    .collect();
-                Some(paths.join(" "))
+            if joined {
+                all_selected_paths(selection, quoted)
             } else {
                 Some(quoted_if_needed(&first?.to_string_lossy(), quoted))
             }
@@ -299,6 +314,57 @@ fn value_of(
         )),
         _ => None,
     }
+}
+
+/// Every selected path, space separated, each quoted when the command line
+/// needs it. `None` for an empty selection, so the token stays as written for
+/// the user to see.
+fn all_selected_paths(selection: &SelectionContext, quoted: bool) -> Option<String> {
+    if selection.selected.is_empty() {
+        return None;
+    }
+    let paths: Vec<String> = selection
+        .selected
+        .iter()
+        .map(|path| quoted_if_needed(&path.to_string_lossy(), quoted))
+        .collect();
+    Some(paths.join(" "))
+}
+
+/// Whether the `%P%S` token starts at `index` of `characters`.
+fn is_whole_selection_token(characters: &[char], index: usize) -> bool {
+    let (Some(&first), Some(&percent), Some(&second)) = (
+        characters.get(index + 1),
+        characters.get(index + 2),
+        characters.get(index + 3),
+    ) else {
+        return false;
+    };
+    first.eq_ignore_ascii_case(&'P') && percent == '%' && second.eq_ignore_ascii_case(&'S')
+}
+
+/// Whether `template` asks for the whole selection with the `%P%S` token.
+///
+/// A menu entry that uses it runs once with every selected path, whatever its
+/// multi-select setting says: the token is the request for them all.
+#[must_use]
+pub fn uses_all_selection(template: &str) -> bool {
+    let characters: Vec<char> = template.chars().collect();
+    let mut index = 0;
+    while index < characters.len() {
+        if characters[index] == '%' {
+            // `%%` is a literal percent, never the start of the token.
+            if characters.get(index + 1) == Some(&'%') {
+                index += 2;
+                continue;
+            }
+            if is_whole_selection_token(&characters, index) {
+                return true;
+            }
+        }
+        index += 1;
+    }
+    false
 }
 
 /// The folder part of `path`, without a trailing separator.
@@ -525,6 +591,56 @@ mod tests {
     #[test]
     fn an_unjoined_selection_uses_the_first_item() {
         assert_eq!(expanded("%S", &multiple(), false), "\"D:\\视频\\a.mov\"");
+    }
+
+    #[test]
+    fn the_whole_selection_token_takes_every_path_at_once() {
+        // `%P%S` is the Total Commander spelling for "all of them": every
+        // selected full path, each quoted when it needs it, one command line.
+        assert_eq!(
+            expanded("%P%S", &multiple(), false),
+            "\"D:\\视频\\a.mov\" \"D:\\视频\\b 2.mov\""
+        );
+        // It asks for the whole selection even when the item is set to hand
+        // over only the first one.
+        assert_eq!(
+            expanded("%P%S", &multiple(), false),
+            expanded("%S", &multiple(), true)
+        );
+        // Inside the user's own quotes the paths are joined bare, as with %S.
+        assert_eq!(
+            expanded("\"%P%S\"", &multiple(), true),
+            "\"D:\\视频\\a.mov D:\\视频\\b 2.mov\""
+        );
+        // One selected item is one path, and a lower-case token reads the same.
+        assert_eq!(
+            expanded("%P%S", &context(), true),
+            expanded("%S", &context(), true)
+        );
+        assert_eq!(
+            expanded("%p%s", &multiple(), false),
+            expanded("%P%S", &multiple(), false)
+        );
+        // Nothing selected: the token stays readable instead of vanishing.
+        assert_eq!(
+            expanded("%P%S", &SelectionContext::default(), false),
+            "%P%S"
+        );
+        let result = expand("-i %P%S", &multiple(), false);
+        assert_eq!(result.used, vec!['S']);
+        assert!(result.needs_selection());
+    }
+
+    #[test]
+    fn a_template_can_be_asked_whether_it_wants_the_whole_selection() {
+        assert!(uses_all_selection("%P%S"));
+        assert!(uses_all_selection("-i %P%S -o out"));
+        assert!(uses_all_selection("%p%s"));
+        assert!(!uses_all_selection("%P %S"));
+        assert!(!uses_all_selection("%S"));
+        // `%%` escapes the percent, so this is the literal text and not the
+        // token.
+        assert!(!uses_all_selection("%%P%S"));
     }
 
     #[test]

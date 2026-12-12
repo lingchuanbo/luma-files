@@ -102,11 +102,17 @@ expression: parsed
             show_tab_numbers: true,
             tab_title_limit: 15,
             close_tab_on_double_click: true,
+            show_tab_close_on_hover: true,
             tab_click_activates_pane: false,
             show_tab_icons: true,
             asterisk_locked_tabs: true,
             show_drive_letter_on_tabs: true,
             new_tab_next_to_current: true,
+        },
+        animations: Animations {
+            enabled: true,
+            tabs: true,
+            tab_animation_ms: 100,
         },
         updates: Updates {
             automatic: true,

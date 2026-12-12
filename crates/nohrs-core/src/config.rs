@@ -31,7 +31,7 @@ pub use loader::{
 };
 pub use open_with::{AssociationRule, ForceExternalModifier, OpenWith, OpenWithRunMode};
 pub use settings::{
-    Advanced, Archive, ArchiveTool, BarSize, CURRENT_SCHEMA_VERSION, Compact, Config,
+    Advanced, Animations, Archive, ArchiveTool, BarSize, CURRENT_SCHEMA_VERSION, Compact, Config,
     ConfigOverride, ContextMenu, Diagnostic, DiagnosticLevel, Diagnostics, DiagnosticsStore,
     DirectoryMenuPosition, DockSide, DoubleClickEmpty, Explorer, FileTypeColorRule, IconMode,
     IndexSource, Indexing, IndexingExclude, IndexingMode, Keybindings, Launcher, Layout,

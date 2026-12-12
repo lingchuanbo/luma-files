@@ -507,6 +507,9 @@ mod tests {
         crate::set_foreground_hook(crate::ForegroundHooks {
             bring_to_front: |_| {},
             dress_frame: |_, _| {},
+            // The test platform has no foreground process to name, so the
+            // blocked-programs list never matches one.
+            foreground_program: || None,
         });
     }
 

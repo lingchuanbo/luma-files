@@ -844,15 +844,27 @@ impl ExplorerPane {
         let Some(sibling) = self.sibling_pane.clone() else {
             return;
         };
-        let dest = PathBuf::from(sibling.read(cx).cwd.clone());
-        let sources: Vec<PathBuf> = self
-            .selected_paths()
-            .into_iter()
-            .map(PathBuf::from)
-            .collect();
-        if sources.is_empty() {
+        let dest = sibling.read(cx).cwd.clone();
+        let selected = self.selected_paths();
+        if selected.is_empty() {
             return;
         }
+        // Entries inside an archive have nothing on disk to move: they leave
+        // the same way a drag does, by being unpacked into the other folder.
+        if selected
+            .iter()
+            .any(|path| path.starts_with(super::archive::PREFIX))
+        {
+            if !copy {
+                self.set_status(StatusLevel::Warning, "从压缩包移出暂不支持（只支持复制）");
+                cx.notify();
+                return;
+            }
+            self.drop_archive_entries(&selected, dest, cx);
+            return;
+        }
+        let sources: Vec<PathBuf> = selected.into_iter().map(PathBuf::from).collect();
+        let dest = PathBuf::from(dest);
         let mode = if copy {
             super::file_ops::ClipMode::Copy
         } else {

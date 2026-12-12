@@ -45,6 +45,24 @@ pub fn is_foreground(window: &Window) -> bool {
     false
 }
 
+/// The executable name of the process whose window is in front, lowercase and
+/// without its directory (`photoshop.exe`).
+///
+/// The QuickMain chords use it to stay quiet over the programs the user listed:
+/// a global chord is delivered no matter who is in front, so the answer has to
+/// come from the OS rather than from this program's own windows.
+#[must_use]
+pub fn foreground_program() -> Option<String> {
+    #[cfg(windows)]
+    {
+        platform::foreground_program()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// Dresses a window the compositor would otherwise frame for the system theme.
 ///
 /// A pop-up that paints its own panel is, to the compositor, just a rectangle:
@@ -155,5 +173,46 @@ mod platform {
             }
             tracing::debug!("the foreground would not stay with the window");
         }
+    }
+
+    /// The executable name of the process in front, lowercase and without its
+    /// directory: what the blocked-programs list compares against.
+    pub fn foreground_program() -> Option<String> {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{
+            OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+            QueryFullProcessImageNameW,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+        let window = unsafe { GetForegroundWindow() };
+        if window.0.is_null() {
+            return None;
+        }
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        if pid == 0 {
+            return None;
+        }
+        // The foreground program is not ours to inspect any further than its
+        // path; a process that cannot be opened (a protected one) simply has no
+        // name to compare.
+        let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+        let mut buffer = [0u16; 1024];
+        let mut length = buffer.len() as u32;
+        let queried = unsafe {
+            QueryFullProcessImageNameW(
+                process,
+                PROCESS_NAME_WIN32,
+                windows::core::PWSTR(buffer.as_mut_ptr()),
+                &mut length,
+            )
+        };
+        unsafe { CloseHandle(process) }.ok();
+        queried.ok()?;
+        let path = String::from_utf16_lossy(&buffer[..length as usize]);
+        std::path::Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
     }
 }

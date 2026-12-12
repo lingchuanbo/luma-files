@@ -41,6 +41,7 @@ pub mod ipc;
 pub mod jumplist;
 pub mod listary;
 pub mod locale;
+mod moving_highlight;
 pub mod multi_window;
 pub mod pane_group;
 pub mod preview_process;
@@ -59,6 +60,7 @@ pub mod search_window;
 /// The folder windows other programs see through `IShellWindows`, so their
 /// "show in folder" is answered here instead of by a new Explorer window.
 pub mod shell_windows;
+mod tab_close_button;
 /// The tray icon and its menu.
 pub(crate) mod tray;
 /// Automatic updates from the project's GitHub releases.

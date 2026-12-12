@@ -11,7 +11,7 @@
 //! 7-Zip or `tar.exe`. Nothing is decompressed to list a folder; opening a
 //! file inside one is left to the preview, which asks for the entry itself.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nohrs_services::fs::listing::FileEntryDto;
 
@@ -317,6 +317,295 @@ fn extract_with_7z(archive: &Path, inner: &str, folder: &Path) -> Result<(), Str
         .map_err(|error| error.to_string())?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    Ok(())
+}
+
+// ---- Unpacking entries onto disk -------------------------------------------
+//
+// The listing's rows address entries inside the archive; a drop onto a folder
+// on disk has to write them out with the names the user sees. Zip and 7z are
+// read in Rust, the formats Windows only shows are left to 7-Zip/`tar.exe` the
+// same way the preview reads them.
+
+/// Unpacks the entries `addresses` name into `destination`, keeping each
+/// entry's own name — and, when a folder was picked, the tree under it — and
+/// refusing anything that would climb out of the destination.
+///
+/// Returns how many files were written. This is the drop side of dragging out
+/// of an archive; the archive itself is only read.
+pub(crate) fn extract_into(addresses: &[String], destination: &Path) -> Result<usize, String> {
+    if addresses.is_empty() {
+        return Ok(0);
+    }
+    std::fs::create_dir_all(destination).map_err(|error| error.to_string())?;
+    // One read per archive: several picked entries usually come from the same
+    // file.
+    let mut by_archive: Vec<(&str, Vec<&str>)> = Vec::new();
+    for address in addresses {
+        let (archive, inner) =
+            split(address).ok_or_else(|| format!("not an archive address: {address}"))?;
+        let inner = inner.trim_matches('/');
+        if inner.is_empty() {
+            continue;
+        }
+        match by_archive
+            .iter_mut()
+            .find(|(known, _)| known.eq_ignore_ascii_case(archive))
+        {
+            Some((_, inners)) => inners.push(inner),
+            None => by_archive.push((archive, vec![inner])),
+        }
+    }
+    let mut written = 0usize;
+    for (archive, inners) in by_archive {
+        let path = Path::new(archive);
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        written += match extension.as_str() {
+            "zip" => extract_zip_into(path, &inners, destination)?,
+            "7z" => extract_sevenz_into(path, &inners, destination)?,
+            _ => extract_tool_into(path, &inners, destination)?,
+        };
+    }
+    Ok(written)
+}
+
+/// Where the archive entry `name` (normalized with `/`) goes when `picked` is
+/// what was dragged: the picked name itself, or the same name with the rest of
+/// the path under it for the tree below a picked folder.
+fn extracted_relative(picked: &str, name: &str) -> Option<PathBuf> {
+    let base = picked.rsplit('/').next().unwrap_or(picked);
+    if name == picked {
+        return Some(PathBuf::from(base));
+    }
+    let rest = name.strip_prefix(picked)?.strip_prefix('/')?;
+    Some(PathBuf::from(base).join(safe_relative(rest)?))
+}
+
+/// A path from inside an archive, refused when it is absolute or could climb
+/// out of the folder the drop is going into.
+fn safe_relative(path: &str) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for part in path.split(['/', '\\']) {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." || part.contains(':') {
+            return None;
+        }
+        out.push(part);
+    }
+    (!out.as_os_str().is_empty()).then_some(out)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn extract_zip_into(archive: &Path, picked: &[&str], destination: &Path) -> Result<usize, String> {
+    let file = std::fs::File::open(archive).map_err(|error| error.to_string())?;
+    let mut zip =
+        zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|error| error.to_string())?;
+    let mut names: Vec<(usize, String)> = Vec::with_capacity(zip.len());
+    for index in 0..zip.len() {
+        let entry = zip.by_index_raw(index).map_err(|error| error.to_string())?;
+        names.push((index, entry.name().to_string()));
+    }
+    let wanted: Vec<String> = picked
+        .iter()
+        .map(|inner| normalized_entry(inner).trim_end_matches('/').to_string())
+        .collect();
+    let mut files: Vec<(usize, PathBuf, bool)> = Vec::new();
+    let mut seen: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    for (index, name) in names {
+        let normalized = normalized_entry(&name);
+        let directory = normalized.ends_with('/');
+        let name = normalized.trim_end_matches('/');
+        let Some(relative) = wanted
+            .iter()
+            .find_map(|picked| extracted_relative(picked, name))
+        else {
+            continue;
+        };
+        if !seen.insert(relative.clone()) {
+            continue;
+        }
+        files.push((index, relative, directory));
+    }
+    if files.is_empty() {
+        return Err("没有在压缩包里找到要解压的条目".to_string());
+    }
+    let mut written = 0usize;
+    for (index, relative, directory) in files {
+        let target = destination.join(&relative);
+        if directory {
+            std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let mut reader = zip.by_index(index).map_err(|error| error.to_string())?;
+        let mut out = std::fs::File::create(&target).map_err(|error| error.to_string())?;
+        std::io::copy(&mut reader, &mut out).map_err(|error| error.to_string())?;
+        written += 1;
+    }
+    Ok(written)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn extract_sevenz_into(
+    archive: &Path,
+    picked: &[&str],
+    destination: &Path,
+) -> Result<usize, String> {
+    let wanted: Vec<String> = picked
+        .iter()
+        .map(|inner| normalized_entry(inner).trim_end_matches('/').to_string())
+        .collect();
+    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+        .map_err(|error| error.to_string())?;
+    let mut written = 0usize;
+    let mut seen: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    let mut failure: Option<String> = None;
+    reader
+        .for_each_entries(|entry, data| {
+            let name = normalized_entry(&entry.name);
+            let is_directory = entry.is_directory;
+            let name = name.trim_end_matches('/');
+            let Some(relative) = wanted
+                .iter()
+                .find_map(|picked| extracted_relative(picked, name))
+            else {
+                return Ok(true);
+            };
+            if !seen.insert(relative.clone()) {
+                return Ok(true);
+            }
+            let target = destination.join(&relative);
+            let written_entry = if is_directory {
+                std::fs::create_dir_all(&target).map(|()| false)
+            } else {
+                target
+                    .parent()
+                    .map_or(Ok(()), std::fs::create_dir_all)
+                    .and_then(|()| std::fs::File::create(&target))
+                    .and_then(|mut out| std::io::copy(data, &mut out).map(|_| true))
+            };
+            match written_entry {
+                Ok(wrote_file) => {
+                    written += usize::from(wrote_file);
+                    Ok(true)
+                }
+                Err(error) => {
+                    failure = Some(error.to_string());
+                    Ok(false)
+                }
+            }
+        })
+        .map_err(|error| error.to_string())?;
+    if let Some(error) = failure {
+        return Err(error);
+    }
+    if written == 0 {
+        return Err("没有在压缩包里找到要解压的条目".to_string());
+    }
+    Ok(written)
+}
+
+/// Formats read through 7-Zip/`tar.exe`: unpacked to a scratch folder first, so
+/// a picked file lands under its own name instead of the tree it sat in.
+fn extract_tool_into(archive: &Path, picked: &[&str], destination: &Path) -> Result<usize, String> {
+    let scratch = std::env::temp_dir().join(format!(
+        "nohrs-archive-drop-{}-{}",
+        std::process::id(),
+        archive
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    ));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).map_err(|error| error.to_string())?;
+    let unpack = if let Some(seven) = seven_zip() {
+        let mut command = hidden_command(&seven);
+        command
+            .arg("x")
+            .arg("-y")
+            .arg(format!("-o{}", scratch.display()))
+            .arg("--")
+            .arg(archive);
+        for inner in picked {
+            command.arg(inner);
+        }
+        command.output().map_err(|error| error.to_string())
+    } else {
+        let mut command = hidden_command(Path::new(r"C:\Windows\System32\tar.exe"));
+        command.arg("-xf").arg(archive).arg("-C").arg(&scratch);
+        for inner in picked {
+            command.arg(inner);
+        }
+        command.output().map_err(|error| error.to_string())
+    };
+    let output = unpack?;
+    if !output.status.success() {
+        let _ = std::fs::remove_dir_all(&scratch);
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    let mut written = 0usize;
+    for inner in picked {
+        let normalized = normalized_entry(inner).trim_end_matches('/').to_string();
+        let source = scratch.join(
+            safe_relative(&normalized)
+                .ok_or_else(|| format!("压缩包里的路径不能解压到目标文件夹: {inner}"))?,
+        );
+        if !source.exists() {
+            continue;
+        }
+        let base = normalized
+            .rsplit('/')
+            .next()
+            .unwrap_or(normalized.as_str())
+            .to_string();
+        let target = destination.join(&base);
+        move_entry(&source, &target)?;
+        written += 1;
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+    if written == 0 {
+        return Err("没有在压缩包里找到要解压的条目".to_string());
+    }
+    Ok(written)
+}
+
+/// Moves a file or a whole folder, falling back to copying when the scratch
+/// folder and the destination are on different drives.
+#[allow(clippy::disallowed_methods)]
+fn move_entry(source: &Path, target: &Path) -> Result<(), String> {
+    if std::fs::rename(source, target).is_ok() {
+        return Ok(());
+    }
+    if source.is_dir() {
+        copy_tree(source, target)
+    } else {
+        std::fs::copy(source, target)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+}
+
+#[allow(clippy::disallowed_methods)]
+fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(target).map_err(|error| error.to_string())?;
+    for entry in std::fs::read_dir(source).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let from = entry.path();
+        let to = target.join(entry.file_name());
+        if from.is_dir() {
+            copy_tree(&from, &to)?;
+        } else {
+            std::fs::copy(&from, &to).map_err(|error| error.to_string())?;
+        }
     }
     Ok(())
 }
@@ -1041,5 +1330,145 @@ mod tests {
                 .iter()
                 .any(|name| name == "docs/dentro.txt")
         );
+    }
+
+    /// A folder of this test's own, beside the build output.
+    ///
+    /// `None` when this process cannot write anywhere (some sandboxes deny it);
+    /// the tests that need files then skip instead of failing over an
+    /// environment they cannot fix. `target/` is used rather than the system
+    /// temporary folder because that is where the build already writes.
+    fn scratch_folder(name: &str) -> Option<PathBuf> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/nohrs-archive-tests")
+            .join(format!("{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        if let Err(error) = std::fs::create_dir_all(&path) {
+            eprintln!("skipping: no writable scratch folder for this test: {error}");
+            return None;
+        }
+        Some(path)
+    }
+
+    fn zip_fixture_at(folder: &Path) -> PathBuf {
+        use std::io::Write as _;
+
+        let path = folder.join("pacote.zip");
+        let file = std::fs::File::create(&path).expect("create");
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("nota.txt", options).expect("entry");
+        zip.write_all(b"oi").expect("write");
+        zip.add_directory("docs/", options).expect("folder");
+        zip.start_file("docs/leiame.md", options).expect("entry");
+        zip.write_all(b"# oi").expect("write");
+        zip.add_directory("docs/mais/", options).expect("folder");
+        zip.start_file("docs/mais/fundo.txt", options)
+            .expect("entry");
+        zip.write_all(b"x").expect("write");
+        zip.finish().expect("finish");
+        path
+    }
+
+    fn sevenz_fixture_at(folder: &Path) -> PathBuf {
+        let path = folder.join("pacote.7z");
+        let mut writer = sevenz_rust2::ArchiveWriter::create(&path).expect("create");
+        let mut note: &[u8] = b"oi";
+        writer
+            .push_archive_entry(
+                sevenz_rust2::ArchiveEntry::new_file("nota.txt"),
+                Some(&mut note),
+            )
+            .expect("entry");
+        writer
+            .push_archive_entry(
+                sevenz_rust2::ArchiveEntry::new_directory("docs/"),
+                None::<&mut dyn std::io::Read>,
+            )
+            .expect("folder");
+        let mut readme: &[u8] = b"# oi";
+        writer
+            .push_archive_entry(
+                sevenz_rust2::ArchiveEntry::new_file("docs/leiame.md"),
+                Some(&mut readme),
+            )
+            .expect("entry");
+        writer.finish().expect("finish");
+        path
+    }
+
+    #[test]
+    fn a_path_from_inside_an_archive_cannot_climb_out() {
+        assert_eq!(safe_relative("../../evil.txt"), None);
+        assert_eq!(safe_relative("C:/Windows/evil.txt"), None);
+        assert_eq!(
+            safe_relative("docs/leiame.md"),
+            Some(PathBuf::from("docs/leiame.md"))
+        );
+        // A picked folder keeps its tree; a picked file lands under its name.
+        assert_eq!(
+            extracted_relative("docs", "docs/mais/fundo.txt"),
+            Some(PathBuf::from("docs/mais/fundo.txt"))
+        );
+        assert_eq!(
+            extracted_relative("docs/leiame.md", "docs/leiame.md"),
+            Some(PathBuf::from("leiame.md"))
+        );
+        assert_eq!(extracted_relative("docs", "outra/leiame.md"), None);
+    }
+
+    #[test]
+    fn dragging_a_folder_out_of_a_zip_writes_the_tree_below_it() {
+        let Some(scratch) = scratch_folder("zip-folder") else {
+            return;
+        };
+        let path = zip_fixture_at(&scratch);
+        let target = scratch.join("saida");
+        let address = location(&path.to_string_lossy(), "docs");
+        let written = extract_into(&[address], &target).expect("unpack");
+        assert_eq!(written, 2);
+        assert_eq!(
+            std::fs::read_to_string(target.join("docs/leiame.md")).expect("read"),
+            "# oi"
+        );
+        assert_eq!(
+            std::fs::read_to_string(target.join("docs/mais/fundo.txt")).expect("read"),
+            "x"
+        );
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn dragging_one_file_out_of_a_zip_lands_it_under_its_own_name() {
+        let Some(scratch) = scratch_folder("zip-file") else {
+            return;
+        };
+        let path = zip_fixture_at(&scratch);
+        let target = scratch.join("saida");
+        let address = location(&path.to_string_lossy(), "docs/leiame.md");
+        extract_into(&[address], &target).expect("unpack");
+        assert_eq!(
+            std::fs::read_to_string(target.join("leiame.md")).expect("read"),
+            "# oi"
+        );
+        assert!(!target.join("docs").exists(), "the tree above it stays out");
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn dragging_a_folder_out_of_a_sevenz_writes_it_too() {
+        let Some(scratch) = scratch_folder("sevenz-folder") else {
+            return;
+        };
+        let path = sevenz_fixture_at(&scratch);
+        let target = scratch.join("saida");
+        let address = location(&path.to_string_lossy(), "docs");
+        let written = extract_into(&[address], &target).expect("unpack");
+        assert_eq!(written, 1);
+        assert_eq!(
+            std::fs::read_to_string(target.join("docs/leiame.md")).expect("read"),
+            "# oi"
+        );
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 }

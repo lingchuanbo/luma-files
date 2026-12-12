@@ -6,12 +6,21 @@
 //! drag, so dropping it back on Nohrs arrives through the same door as a drag
 //! from Explorer: gpui's drop target, as `ExternalPaths`. The drop side then
 //! only has to handle that.
+//!
+//! An archive's rows are the exception: they address entries inside a file,
+//! which the shell cannot carry (its drag data has no file list for such an
+//! address). Dragging one is therefore an in-app drag — gpui holds the `arc:`
+//! addresses as [`ArchiveDrag`] and the drop side unpacks them into the folder
+//! they land on.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AppContext as _, Context, ExternalPaths, InteractiveElement, MouseMoveEvent, Pixels, Point,
-    Styled, Window, rgb,
+    AppContext as _, Context, ExternalPaths, InteractiveElement, IntoElement, MouseMoveEvent,
+    ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, px, rgb,
 };
 use nohrs_core::{t, tf};
+use nohrs_services::fs::listing::FileEntryDto;
 use nohrs_ui::theme::theme;
 use std::path::{Path, PathBuf};
 
@@ -56,6 +65,93 @@ impl PreviewDragCandidate {
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
+}
+
+/// What a drag out of an archive carries: the `arc:` addresses of the entries
+/// picked, which the drop side unpacks into the folder it lands on.
+#[derive(Clone)]
+pub(crate) struct ArchiveDrag {
+    pub entries: Vec<String>,
+}
+
+/// What follows the pointer while archive entries are dragged.
+struct ArchiveDragPreview {
+    label: SharedString,
+    count: usize,
+}
+
+impl Render for ArchiveDragPreview {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(8.0))
+            .py(px(3.0))
+            .rounded(px(4.0))
+            .bg(rgb(theme::accent()))
+            .text_color(rgb(theme::accent_fg()))
+            .text_size(px(11.0))
+            .child(self.label.clone())
+            .when(self.count > 1, |this| {
+                this.child(SharedString::from(format!("+{}", self.count - 1)))
+            })
+    }
+}
+
+/// Attaches the in-app drag to a row of an archive listing.
+///
+/// What it carries is the whole selection when the pressed row is part of it,
+/// just that entry otherwise — the same rule the OLE drag follows for files on
+/// disk. Rows of an ordinary folder are left alone: they drag like files.
+pub(crate) fn archive_drag<E: StatefulInteractiveElement + Styled + Sized>(
+    element: E,
+    page: &ExplorerPane,
+    item: &FileEntryDto,
+) -> E {
+    if !item.path.starts_with(super::archive::PREFIX) {
+        return element;
+    }
+    let entries = if page.selection.contains(&item.path) {
+        page.selected_paths()
+    } else {
+        vec![item.path.clone()]
+    };
+    if entries.is_empty() {
+        return element;
+    }
+    let count = entries.len();
+    let label: SharedString = if count == 1 {
+        item.name.clone().into()
+    } else {
+        format!("{count} 项").into()
+    };
+    element.on_drag(ArchiveDrag { entries }, move |_, _, _, cx| {
+        cx.new(|_cx| ArchiveDragPreview {
+            label: label.clone(),
+            count,
+        })
+    })
+}
+
+/// Makes `element` take archive entries dragged out of a listing into `folder`:
+/// unpacked there when it is a folder on disk.
+pub(crate) fn drop_archive_into<E: InteractiveElement + Styled>(
+    element: E,
+    folder: &str,
+    cx: &mut Context<ExplorerPane>,
+) -> E {
+    let dest = folder.to_string();
+    element
+        .drag_over::<ArchiveDrag>(|style, _, _, _| {
+            style
+                .bg(rgb(theme::accent_subtle()))
+                .border_2()
+                .border_color(rgb(theme::accent()))
+        })
+        .on_drop(cx.listener(move |this, drag: &ArchiveDrag, _window, cx| {
+            this.drop_archive_entries(&drag.entries, dest.clone(), cx);
+        }))
 }
 
 impl ExplorerPane {
@@ -157,6 +253,12 @@ impl ExplorerPane {
         let Some(entry) = self.filtered_entries.get(candidate.ix) else {
             return;
         };
+        // An archive's rows are dragged in-app (see [`ArchiveDrag`]): the shell
+        // has no path to hand over, so asking it would start a drag with no
+        // files in it at all.
+        if entry.path.starts_with(super::archive::PREFIX) {
+            return;
+        }
         // The selection if the press was on part of it, else just that entry.
         let paths: Vec<PathBuf> = if self.selection.contains(&entry.path) {
             self.selected_paths()
@@ -303,6 +405,57 @@ impl ExplorerPane {
             self.execute_paste_plan(cx);
         }
     }
+
+    /// Unpacks archive entries dragged out of another listing into `dest`.
+    ///
+    /// `dest` is normally the other pane's folder: an entry inside an archive
+    /// has no file on disk for a copy to read, so the only way out is to write
+    /// it there. A drop back onto an archive (or onto the folder the entries
+    /// already live in) has nothing to unpack into and says so.
+    pub(crate) fn drop_archive_entries(
+        &mut self,
+        entries: &[String],
+        dest: String,
+        cx: &mut Context<Self>,
+    ) {
+        use nohrs_core::telemetry::LogErr as _;
+        if entries.is_empty() {
+            return;
+        }
+        if super::archive::split(&dest).is_some() {
+            self.set_status(
+                StatusLevel::Warning,
+                "暂不支持把压缩包里的条目拖进另一个压缩包",
+            );
+            cx.notify();
+            return;
+        }
+        if dest == self.cwd {
+            self.set_status(StatusLevel::Warning, "条目已经在这个文件夹里");
+            cx.notify();
+            return;
+        }
+        let target = PathBuf::from(&dest);
+        let sources: Vec<String> = entries.to_vec();
+        let task =
+            cx.background_spawn(async move { super::archive::extract_into(&sources, &target) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |pane, cx| {
+                match result {
+                    Ok(written) => pane.set_status(
+                        StatusLevel::Info,
+                        format!("已解压 {written} 个文件到 {}", dest),
+                    ),
+                    Err(error) => pane.set_status(StatusLevel::Error, format!("解压失败: {error}")),
+                }
+                pane.reload(cx);
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+    }
 }
 
 /// Makes `element` take files dropped on it into `folder`, tinted while a
@@ -313,7 +466,8 @@ pub(crate) fn drop_into<E: InteractiveElement + Styled>(
     cx: &mut Context<ExplorerPane>,
 ) -> E {
     let dest = PathBuf::from(folder);
-    element
+    let archive_dest = folder.to_string();
+    let element = element
         .drag_over::<ExternalPaths>(|style, _, _, _| {
             style
                 .bg(rgb(theme::accent_subtle()))
@@ -322,7 +476,8 @@ pub(crate) fn drop_into<E: InteractiveElement + Styled>(
         })
         .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
             this.drop_paths(paths.paths(), dest.clone(), window, cx);
-        }))
+        }));
+    drop_archive_into(element, &archive_dest, cx)
 }
 
 // What a drop onto `dest` means when `dest` is an archive address.

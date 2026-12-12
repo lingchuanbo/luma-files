@@ -109,6 +109,8 @@ pub struct AssociationRule {
     /// The program to start, with `%NAME%` and `{luma}` variables.
     pub program: String,
     /// The command line template with `%P`/`%N`/`%S`/`%E`; empty means `%S`.
+    /// `%P%S` is the whole selection's full paths (a double click opens one
+    /// file, so there it is that file's path).
     pub args: Option<String>,
     /// The working directory; empty means the program's own folder.
     pub cwd: Option<String>,

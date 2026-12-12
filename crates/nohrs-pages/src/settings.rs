@@ -46,6 +46,8 @@ pub enum SettingsSection {
     Tabs,
     /// Theme, accent colour and how the listing moves.
     Appearance,
+    /// Motion in the interface: the master switch and the tab animation.
+    Animations,
     /// Compact mode: hiding the bars.
     Compact,
     /// What a folder shows and in which order.
@@ -73,10 +75,11 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::General,
         Self::Tabs,
         Self::Appearance,
+        Self::Animations,
         Self::Compact,
         Self::Files,
         Self::Media,
@@ -96,6 +99,7 @@ impl SettingsSection {
             Self::General => t!("Geral"),
             Self::Tabs => t!("Abas"),
             Self::Appearance => t!("Aparência"),
+            Self::Animations => t!("Animação"),
             Self::Compact => t!("Modo compacto"),
             Self::Files => t!("Arquivos e pastas"),
             Self::Media => t!("Mídia"),
@@ -116,6 +120,9 @@ impl SettingsSection {
             Self::General => t!("Idioma, abas e painéis."),
             Self::Tabs => t!("Largura, numeração e comportamento das abas."),
             Self::Appearance => t!("Tema, cores e como a lista se move."),
+            Self::Animations => {
+                t!("O que se move ao clicar e ao trocar de aba, e o interruptor que para tudo.")
+            }
             Self::Compact => t!("Esconda as barras e deixe só os arquivos na tela."),
             Self::Files => t!("O que aparece em cada pasta e em que ordem."),
             Self::Media => t!(
@@ -152,6 +159,7 @@ impl SettingsSection {
             Self::General => "icons/settings.svg",
             Self::Tabs => "icons/folder.svg",
             Self::Appearance => "icons/palette.svg",
+            Self::Animations => "icons/loader.svg",
             Self::Compact => "icons/layout-dashboard.svg",
             Self::Files => "icons/folder-open.svg",
             Self::Media => "icons/music.svg",
@@ -243,6 +251,9 @@ struct Row {
     // Present when the row can be dragged onto another of its kind, and takes
     // the drop: the right-click menu rows reorder that way.
     drag: Option<MenuRowDrag>,
+    // The row's value is decided elsewhere for now: shown greyed and inert,
+    // as the fixed width is while the tabs size themselves.
+    greyed: bool,
 }
 
 impl Row {
@@ -259,6 +270,7 @@ impl Row {
             wide: false,
             icon: None,
             drag: None,
+            greyed: false,
         }
     }
 
@@ -282,6 +294,14 @@ impl Row {
 
     fn draggable(mut self, drag: MenuRowDrag) -> Self {
         self.drag = Some(drag);
+        self
+    }
+
+    // The control cannot change anything until something else does: drawn
+    // greyed, with no reset offered.
+    fn greyed(mut self) -> Self {
+        self.greyed = true;
+        self.reset = None;
         self
     }
 
@@ -1507,6 +1527,7 @@ impl SettingsPage {
             SettingsSection::General => self.general(cx),
             SettingsSection::Tabs => self.tabs(cx),
             SettingsSection::Appearance => self.appearance(cx),
+            SettingsSection::Animations => self.animations(cx),
             SettingsSection::Compact => self.compact(cx),
             SettingsSection::Files => self.files(cx),
             SettingsSection::Media => self.media(cx),
@@ -1528,12 +1549,32 @@ impl SettingsPage {
 
     fn tabs(&self, cx: &mut Context<Self>) -> Vec<Group> {
         let layout = &self.config.layout;
+        let adaptive = layout.tab_width_mode == TabWidthMode::Adaptive;
+        // Fixed width decides nothing while the tabs size themselves, so the
+        // row is greyed out instead of pretending to work.
+        let width_row = if adaptive {
+            Row::hint(
+                t!("Largura fixa"),
+                t!("A largura de cada aba horizontal, em pixels. Vale com a largura fixa."),
+                self.tab_width_select(true),
+            )
+            .wide()
+            .greyed()
+        } else {
+            Row::hint(
+                t!("Largura fixa"),
+                t!("A largura de cada aba horizontal, em pixels. Vale com a largura fixa."),
+                self.tab_width_select(false),
+            )
+            .wide()
+            .reset(("layout", "tab_width"), layout.tab_width == 160, "160")
+        };
         vec![Group::titled(
             t!("Abas horizontais"),
             vec![
                 Row::hint(
                     t!("Largura das abas"),
-                    t!("Ajuste automático distribui o espaço; largura fixa mantém todas previsíveis."),
+                    t!("Ajuste automático segue o título de cada aba; largura fixa mantém todas previsíveis."),
                     self.config_choice(
                         "tab-width-mode",
                         &[
@@ -1544,13 +1585,7 @@ impl SettingsPage {
                         cx,
                     ),
                 ).reset(("layout", "tab_width_mode"), layout.tab_width_mode == TabWidthMode::Adaptive, "\"adaptive\""),
-                Row::hint(
-                    t!("Largura fixa"),
-                    t!("Escolha a largura em pixels de cada aba horizontal."),
-                    self.tab_width_select(),
-                )
-                .wide()
-                .reset(("layout", "tab_width"), layout.tab_width == 160, "160"),
+                width_row,
                 Row::hint(
                     t!("Mostrar numeração rápida"),
                     t!("Mostra números nas dez primeiras abas; use Alt+número para alternar."),
@@ -1573,6 +1608,20 @@ impl SettingsPage {
                     ),
                 )
                 .reset(("layout", "tab_title_limit"), layout.tab_title_limit == 15, "15"),
+                Row::new(
+                    t!("Botão de fechar nas abas"),
+                    None,
+                    self.config_choice(
+                        "tab-close-visibility",
+                        &[
+                            (t!("Sempre visível"), !layout.show_tab_close_on_hover, "false"),
+                            (t!("Ao passar o mouse"), layout.show_tab_close_on_hover, "true"),
+                        ],
+                        ("layout", "show_tab_close_on_hover"),
+                        cx,
+                    ),
+                )
+                .reset(("layout", "show_tab_close_on_hover"), layout.show_tab_close_on_hover, "true"),
                 Row::new(
                     t!("Fechar a aba com dois cliques"),
                     None,
@@ -1863,13 +1912,17 @@ impl SettingsPage {
         self.tab_width_select = Some(state);
     }
 
-    fn tab_width_select(&self) -> Div {
+    fn tab_width_select(&self, disabled: bool) -> Div {
         let shown = format!("{} px", self.config.layout.tab_width);
-        div().flex().items_center().children(
-            self.tab_width_select
-                .clone()
-                .map(|state| Select::new(&state).w(px(128.0)).placeholder(shown)),
-        )
+        div()
+            .flex()
+            .items_center()
+            .children(self.tab_width_select.clone().map(|state| {
+                Select::new(&state)
+                    .w(px(128.0))
+                    .disabled(disabled)
+                    .placeholder(shown)
+            }))
     }
 
     // The wheel's button, beside the presets: it opens the ring under them and
@@ -2201,6 +2254,74 @@ impl SettingsPage {
         )
         .wide()
         .reset(("ui", "language"), chosen == Some(Lang::Zh), "\"zh-CN\"")
+    }
+
+    fn animations(&self, cx: &mut Context<Self>) -> Vec<Group> {
+        let animations = &self.config.animations;
+        let mut tab_animation_row = Row::hint(
+            t!("Animação nas abas"),
+            t!("Um realce ao clicar e um facho que corre até a aba ativa, deixando um rastro para trás."),
+            self.switch_pick_when(
+                "animations-tabs",
+                animations.tabs,
+                Pick::Config(
+                    "animations",
+                    "tabs",
+                    SharedString::from(if animations.tabs { "false" } else { "true" }),
+                ),
+                animations.enabled,
+                cx,
+            ),
+        )
+        .reset(("animations", "tabs"), animations.tabs, "true");
+        // The master switch turns the rest of the page off too, so the rows
+        // are shown greyed rather than remembering a value that is not in use.
+        let mut speed_row = Row::hint(
+            t!("Velocidade da animação"),
+            t!("Rápida (0,1 s), média (0,3 s) ou lenta (0,5 s) para cruzar uma aba; saltos maiores ganham um pouco mais."),
+            self.config_choice_when(
+                "animations-tab-speed",
+                &[
+                    (t!("Rápida"), animations.tab_animation_ms == 100, "100"),
+                    (t!("Média"), animations.tab_animation_ms == 300, "300"),
+                    (t!("Lenta"), animations.tab_animation_ms == 500, "500"),
+                ],
+                ("animations", "tab_animation_ms"),
+                animations.enabled,
+                cx,
+            ),
+        )
+        .reset(
+            ("animations", "tab_animation_ms"),
+            animations.tab_animation_ms == 100,
+            "100",
+        );
+        if !animations.enabled {
+            tab_animation_row = tab_animation_row.greyed();
+            speed_row = speed_row.greyed();
+        }
+        vec![
+            Group::titled(
+                t!("Animação"),
+                vec![
+                    Row::hint(
+                        t!("Animar a interface"),
+                        t!("Desligado, tudo aparece de uma vez: as barras do modo compacto e as abas deixam de animar."),
+                        self.switch(
+                            "animations-enabled",
+                            animations.enabled,
+                            ("animations", "enabled"),
+                            cx,
+                        ),
+                    )
+                    .reset(("animations", "enabled"), animations.enabled, "true"),
+                ],
+            ),
+            Group::titled(
+                t!("Abas"),
+                vec![tab_animation_row, speed_row],
+            ),
+        ]
     }
 
     fn appearance(&self, cx: &mut Context<Self>) -> Vec<Group> {
@@ -3823,6 +3944,18 @@ impl SettingsPage {
         (section, key): (&'static str, &'static str),
         cx: &mut Context<Self>,
     ) -> Div {
+        self.config_choice_when(id, options, (section, key), true, cx)
+    }
+
+    // The same row, greyed and inert while `enabled` is false.
+    fn config_choice_when(
+        &self,
+        id: &'static str,
+        options: &[(&'static str, bool, &'static str)],
+        (section, key): (&'static str, &'static str),
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let options: Vec<_> = options
             .iter()
             .map(|&(label, selected, value)| {
@@ -3833,7 +3966,7 @@ impl SettingsPage {
                 )
             })
             .collect();
-        self.chips(id, &options, false, cx)
+        self.chips_when(id, &options, false, enabled, cx)
     }
 
     // Independent on/off switches in one row: each chip flips its own key
@@ -4074,6 +4207,7 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let stacked = stacked || row.wide;
+        let greyed = row.greyed;
         let reset = row.reset.map(|pick| {
             div()
                 .id(ElementId::Name(SharedString::from(format!(
@@ -4161,6 +4295,7 @@ impl SettingsPage {
         let row = div()
             .px(px(16.0))
             .py(px(13.0))
+            .when(greyed, |this| this.opacity(0.45))
             .when(divider, |this| {
                 this.border_b_1().border_color(rgb(theme::border()))
             })
@@ -4181,7 +4316,9 @@ impl SettingsPage {
                         .child(div().flex_shrink_0().child(row.control))
                 }
             });
-        let Some(target) = drag else {
+        // A greyed row is not a setting to change, so it cannot be dragged
+        // either.
+        let Some(target) = drag.filter(|_| !greyed) else {
             return row.into_any_element();
         };
         row.id(ElementId::Name(SharedString::from(format!(

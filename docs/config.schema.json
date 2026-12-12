@@ -16,6 +16,28 @@
       },
       "type": "object"
     },
+    "Animations": {
+      "description": "Motion in the interface: which parts are allowed to animate.\n\nThe master switch turns every animation off at once, so a machine that\ndraws slowly (a remote desktop, an old graphics driver) can be told to\nshow each state at once instead of easing into it. The per-part switches\nlet one animation go while the others stay.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Master switch: off stops every animation the interface draws.",
+          "type": "boolean"
+        },
+        "tab_animation_ms": {
+          "default": 100,
+          "description": "How long the tab highlight takes to cross one tab, in milliseconds;\na longer jump adds a little per tab, up to twice this. 100 = quick,\n300 = medium, 500 = slow.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tabs": {
+          "default": true,
+          "description": "The press flash on a clicked tab and the highlight travelling to the\nnew active tab.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "Archive": {
       "description": "Settings for unpacking archives (\"瑙ｅ帇鍒板悓鍚嶆枃浠跺す\").",
       "properties": {
@@ -683,6 +705,11 @@
         "show_drive_letter_on_tabs": {
           "default": true,
           "description": "`D:` and the like on a tab rooted at a drive.",
+          "type": "boolean"
+        },
+        "show_tab_close_on_hover": {
+          "default": true,
+          "description": "Reveal tab close buttons only while the pointer is over their tab.",
           "type": "boolean"
         },
         "show_tab_icons": {
@@ -1389,6 +1416,15 @@
       },
       "description": "Advanced, opt-in features; each one behind its own switch\n(docs/LumaFiles-自动启动任务方案.md)."
     },
+    "animations": {
+      "$ref": "#/$defs/Animations",
+      "default": {
+        "enabled": true,
+        "tab_animation_ms": 100,
+        "tabs": true
+      },
+      "description": "Motion in the interface: which parts animate."
+    },
     "archive": {
       "$ref": "#/$defs/Archive",
       "default": {
@@ -1501,6 +1537,7 @@
         "preview": "right",
         "preview_visible": true,
         "show_drive_letter_on_tabs": true,
+        "show_tab_close_on_hover": true,
         "show_tab_icons": true,
         "show_tab_numbers": true,
         "sidebar": "left",

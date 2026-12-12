@@ -15,6 +15,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use gpui::Keystroke;
 use serde::{Deserialize, Serialize};
 
 /// The schema version this build writes.
@@ -29,6 +30,18 @@ pub enum PopupPosition {
     Cursor,
     /// Centred on the display the pointer is on.
     Fixed,
+}
+
+/// Where the summon chord is listened for (§3.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum HotkeyScope {
+    /// Registered with the operating system, so the chord works anywhere.
+    #[default]
+    Global,
+    /// Only while a LumaFiles window has focus; nothing is registered with
+    /// the operating system.
+    App,
 }
 
 /// How much of a window a command gets (§6.3).
@@ -213,6 +226,16 @@ pub struct QuickMainConfig {
     /// The chord that summons the menu, in `global-hotkey` syntax.
     #[serde(default = "default_hotkey")]
     pub global_hotkey: String,
+    /// Whether the chord is held by the operating system or only inside this
+    /// application (§3.1).
+    #[serde(default)]
+    pub hotkey_scope: HotkeyScope,
+    /// Programs that keep the global chord quiet while they are in front.
+    ///
+    /// Only the global scope reads this list: an in-app chord only exists while
+    /// LumaFiles is the front application anyway.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocked_programs: Vec<String>,
     /// Where the menu opens.
     #[serde(default)]
     pub popup_position: PopupPosition,
@@ -230,6 +253,8 @@ impl Default for QuickMainConfig {
         Self {
             version: CURRENT_VERSION,
             global_hotkey: default_hotkey(),
+            hotkey_scope: HotkeyScope::Global,
+            blocked_programs: Vec::new(),
             popup_position: PopupPosition::Cursor,
             menu: Vec::new(),
         }
@@ -289,6 +314,161 @@ fn collect_hotkeys(
         collect_hotkeys(&node.children, parent, out);
         parent.pop();
     }
+}
+
+/// Whether `program` (an executable file name) is one of the `blocked` entries.
+///
+/// An entry may be a full path, a bare file name, or a name without `.exe`;
+/// comparison is case-insensitive on the file name.
+#[must_use]
+pub fn program_is_blocked(blocked: &[String], program: &str) -> bool {
+    let program = file_name(program.trim()).to_lowercase();
+    if program.is_empty() {
+        return false;
+    }
+    blocked.iter().any(|entry| {
+        let entry = file_name(entry.trim()).to_lowercase();
+        !entry.is_empty() && same_program(&entry, &program)
+    })
+}
+
+/// The last path component of `text`, which handles both separators because a
+/// user may paste either kind of path.
+fn file_name(text: &str) -> &str {
+    text.rsplit(['/', '\\']).next().unwrap_or(text)
+}
+
+/// Whether two lowercased file names name the same program, with `.exe`
+/// optional on either side.
+fn same_program(left: &str, right: &str) -> bool {
+    left == right
+        || left.strip_suffix(".exe").is_some_and(|left| left == right)
+        || right
+            .strip_suffix(".exe")
+            .is_some_and(|right| left == right)
+}
+
+/// Splits a comma/semicolon/newline separated list of program names.
+///
+/// Empty entries are dropped, the order is kept, and a name that appears more
+/// than once (in any case) is kept once. This is the text-field format of the
+/// editor; [`program_is_blocked`] is what the chord consults.
+#[must_use]
+pub fn parse_program_list(text: &str) -> Vec<String> {
+    let mut programs: Vec<String> = Vec::new();
+    for entry in text.split([',', ';', '\n', '\r']) {
+        let entry = entry.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        if !programs
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(entry))
+        {
+            programs.push(entry.to_string());
+        }
+    }
+    programs
+}
+
+/// A chord as `quickmain.toml` spells it ("Alt+G"), split into its parts.
+struct ChordSpec {
+    control: bool,
+    alt: bool,
+    shift: bool,
+    platform: bool,
+    key: String,
+}
+
+/// Reads `text` as a [`ChordSpec`], or `None` when it is not a chord.
+///
+/// The registration reads the same text with `global-hotkey`; this parser only
+/// has to agree with it about what a user sees on the key caps, which is why
+/// the separator is `+` here and the aliases are the ones a user is likely to
+/// type.
+fn chord_spec(text: &str) -> Option<ChordSpec> {
+    let mut tokens = text.trim().split('+').rev();
+    let key = tokens.next()?.trim();
+    if key.is_empty() {
+        return None;
+    }
+    let mut spec = ChordSpec {
+        control: false,
+        alt: false,
+        shift: false,
+        platform: false,
+        key: key_name(key)?,
+    };
+    for token in tokens {
+        match token.trim().to_ascii_lowercase().as_str() {
+            "alt" => spec.alt = true,
+            "ctrl" | "control" => spec.control = true,
+            "shift" => spec.shift = true,
+            "cmd" | "win" | "super" | "meta" | "platform" => spec.platform = true,
+            _ => return None,
+        }
+    }
+    Some(spec)
+}
+
+/// The key part of a chord in the lowercase spelling a [`Keystroke`] uses.
+///
+/// The aliases (`return`, `esc`, `ins`, `del`, `plus`, `minus`) are the
+/// spellings a user is likely to write; a name that is not one of them, a
+/// single character or `f1`..`f24` cannot be a chord key and answers `None`.
+fn key_name(text: &str) -> Option<String> {
+    let text = text.trim().to_ascii_lowercase();
+    let name = match text.as_str() {
+        "space" | "tab" | "up" | "down" | "left" | "right" | "home" | "end" | "pageup"
+        | "pagedown" | "backspace" => text.clone(),
+        "enter" | "return" => "enter".to_string(),
+        "esc" | "escape" => "escape".to_string(),
+        "ins" | "insert" => "insert".to_string(),
+        "del" | "delete" => "delete".to_string(),
+        "plus" => "+".to_string(),
+        "minus" => "-".to_string(),
+        _ if text.chars().count() == 1 => text.clone(),
+        _ if is_function_key(&text) => text.clone(),
+        _ => return None,
+    };
+    Some(name)
+}
+
+/// Whether `text` is `f1`..`f24`, the function keys a chord may name.
+fn is_function_key(text: &str) -> bool {
+    text.strip_prefix('f')
+        .and_then(|digits| digits.parse::<u8>().ok())
+        .is_some_and(|number| (1..=24).contains(&number))
+}
+
+/// Whether `keystroke` is the chord `text` names.
+fn chord_matches(text: &str, keystroke: &Keystroke) -> bool {
+    let Some(chord) = chord_spec(text) else {
+        return false;
+    };
+    let modifiers = keystroke.modifiers;
+    !modifiers.function
+        && modifiers.control == chord.control
+        && modifiers.alt == chord.alt
+        && modifiers.shift == chord.shift
+        && modifiers.platform == chord.platform
+        && keystroke.key.eq_ignore_ascii_case(&chord.key)
+}
+
+/// The trail the chord `keystroke` opens the menu at, or `None` when it names
+/// no configured chord (§3.1).
+///
+/// The root chord is checked first and wins over a category's, the same order
+/// the registration uses, so one chord always opens one level.
+#[must_use]
+pub(crate) fn chord_trail(config: &QuickMainConfig, keystroke: &Keystroke) -> Option<Vec<usize>> {
+    if chord_matches(&config.global_hotkey, keystroke) {
+        return Some(Vec::new());
+    }
+    config
+        .hotkey_bindings()
+        .into_iter()
+        .find_map(|(trail, text)| chord_matches(&text, keystroke).then_some(trail))
 }
 
 /// Why the file could not be read as a menu.
@@ -390,8 +570,13 @@ pub fn load(path: &Path) -> Loaded {
 /// Fields the file leaves out take their documented defaults, so a menu can be
 /// written by hand with only the parts that matter.
 pub fn parse(text: &str) -> Result<QuickMainConfig, ConfigError> {
-    let config: QuickMainConfig =
+    let mut config: QuickMainConfig =
         toml::from_str(text).map_err(|error| ConfigError::Parse(error.to_string()))?;
+    // A blank list entry is a stray comma, not a program: drop it once here so
+    // the matcher and the editor never see one.
+    config
+        .blocked_programs
+        .retain(|program| !program.trim().is_empty());
     if config.version > CURRENT_VERSION {
         return Err(ConfigError::FutureVersion {
             found: config.version,
@@ -493,6 +678,10 @@ pub fn read_import(path: &Path) -> Result<QuickMainConfig, ConfigError> {
 /// paths are written as variables so the file also demonstrates §4.4.
 pub const STARTER_MENU: &str = r#"version = 1
 global_hotkey = "Alt+G"
+# 热键作用范围: "global" = 任何程序在前台都响应; "app" = 只有 LumaFiles 在前台时响应
+hotkey_scope = "global"
+# 仅全局作用时生效: 这些程序在前台时热键不响应 (进程名, 可省略 .exe; 也可写完整路径)
+blocked_programs = ["game.exe"]
 popup_position = "cursor"
 
 # QuickMain 快捷菜单:每次按下热键都会重新读取本文件,改完再按一次即可生效。
@@ -591,6 +780,13 @@ pub fn validate(config: &QuickMainConfig) -> Vec<String> {
         );
     }
     check_level(&config.menu, &mut notices, 0);
+
+    // The blocked list is only consulted by the OS-registered chord: an in-app
+    // chord already requires LumaFiles to be the front window. Saying so beats
+    // leaving a list that looks active but is not.
+    if config.hotkey_scope == HotkeyScope::App && !config.blocked_programs.is_empty() {
+        notices.push("hotkey_scope = \"app\" 时 blocked_programs 不生效".to_string());
+    }
 
     // Chords have to be unique across the whole menu: two groups on one chord
     // would fight over which one opens.
@@ -1038,5 +1234,144 @@ hotkey = "Alt+H"
         );
         assert!(config.level(&[9]).is_empty());
         assert!(config.node_at(&[0, 9]).is_none());
+    }
+
+    #[test]
+    fn the_default_scope_is_global_with_no_blocked_programs() {
+        let config = QuickMainConfig::default();
+        assert_eq!(config.hotkey_scope, HotkeyScope::Global);
+        assert!(config.blocked_programs.is_empty());
+    }
+
+    #[test]
+    fn the_scope_and_blocked_programs_are_read_and_written_back() {
+        let config = parse(
+            r#"
+global_hotkey = "Alt+G"
+hotkey_scope = "app"
+blocked_programs = ["game.exe", " C:\\Games\\steam.exe ", ""]
+"#,
+        )
+        .expect("the file parses");
+        assert_eq!(config.hotkey_scope, HotkeyScope::App);
+        assert_eq!(
+            config.blocked_programs,
+            vec!["game.exe".to_string(), " C:\\Games\\steam.exe ".to_string(),],
+            "a blank entry is dropped, the rest is kept as written"
+        );
+
+        let text = to_toml(&config).expect("the menu writes");
+        assert!(text.contains("hotkey_scope = \"app\""), "{text}");
+        assert_eq!(parse(&text).expect("what was written reads back"), config);
+    }
+
+    #[test]
+    fn the_blocked_program_field_parses_its_list() {
+        assert_eq!(
+            parse_program_list(" game.exe, C:\\Games\\steam.exe; vlc\ngame.exe ,, "),
+            vec![
+                "game.exe".to_string(),
+                "C:\\Games\\steam.exe".to_string(),
+                "vlc".to_string(),
+            ],
+            "separators, empty entries and repeats are folded"
+        );
+    }
+
+    #[test]
+    fn a_blocked_program_matches_by_file_name_with_optional_exe() {
+        let blocked = vec![
+            "game.exe".to_string(),
+            "C:\\Program Files\\Adobe\\Photoshop.exe".to_string(),
+            "vlc".to_string(),
+            "  ".to_string(),
+        ];
+        assert!(program_is_blocked(&blocked, "game.exe"));
+        assert!(program_is_blocked(&blocked, "GAME.EXE"), "case-insensitive");
+        assert!(program_is_blocked(&blocked, "photoshop.exe"), "path entry");
+        assert!(
+            program_is_blocked(&blocked, "vlc.exe"),
+            "entry without .exe"
+        );
+        assert!(program_is_blocked(&blocked, "game"), "program without .exe");
+        assert!(!program_is_blocked(&blocked, "notepad.exe"));
+        assert!(!program_is_blocked(&[], "game.exe"));
+        assert!(
+            !program_is_blocked(&blocked, ""),
+            "a blank name is never blocked"
+        );
+    }
+
+    #[test]
+    fn the_blocked_list_is_reported_only_under_the_app_scope() {
+        let app = QuickMainConfig {
+            hotkey_scope: HotkeyScope::App,
+            blocked_programs: vec!["game.exe".to_string()],
+            ..QuickMainConfig::default()
+        };
+        assert!(
+            validate(&app)
+                .iter()
+                .any(|notice| notice.contains("blocked_programs")),
+            "{:?}",
+            validate(&app)
+        );
+        let global = QuickMainConfig {
+            blocked_programs: vec!["game.exe".to_string()],
+            ..QuickMainConfig::default()
+        };
+        assert!(
+            validate(&global)
+                .iter()
+                .all(|notice| !notice.contains("blocked_programs")),
+            "{:?}",
+            validate(&global)
+        );
+    }
+
+    #[test]
+    fn the_chord_matcher_reads_the_config_spelling() {
+        let alt_g = Keystroke::parse("alt-g").expect("a keystroke parses");
+        assert!(chord_matches("Alt+G", &alt_g));
+        assert!(chord_matches("alt+g", &alt_g), "capitals do not matter");
+        assert!(
+            !chord_matches("Alt+Shift+G", &alt_g),
+            "an extra modifier is a different chord"
+        );
+        assert!(!chord_matches("Ctrl+Alt+G", &alt_g));
+        assert!(
+            !chord_matches("Alt+Nope", &alt_g),
+            "an unknown key matches nothing"
+        );
+        // Named keys carry the spellings gpui writes, plus the usual aliases.
+        let space = Keystroke::parse("ctrl-shift-space").expect("a keystroke parses");
+        assert!(chord_matches("Ctrl+Shift+Space", &space));
+        assert!(chord_matches("ctrl+shift+space", &space));
+        let enter = Keystroke::parse("alt-enter").expect("a keystroke parses");
+        assert!(chord_matches("Alt+Return", &enter));
+        assert!(chord_matches("Alt+ENTER", &enter));
+    }
+
+    #[test]
+    fn the_root_chord_opens_the_root_and_a_category_chord_its_level() {
+        let config = parse(
+            r#"
+global_hotkey = "Alt+G"
+[[category]]
+type = "category"
+name = "格式转换"
+hotkey = "Alt+H"
+[[category]]
+type = "category"
+name = "图片处理"
+"#,
+        )
+        .expect("the menu parses");
+        let root = Keystroke::parse("alt-g").expect("a keystroke parses");
+        assert_eq!(chord_trail(&config, &root), Some(Vec::new()));
+        let group = Keystroke::parse("alt-h").expect("a keystroke parses");
+        assert_eq!(chord_trail(&config, &group), Some(vec![0]));
+        let unused = Keystroke::parse("alt-i").expect("a keystroke parses");
+        assert_eq!(chord_trail(&config, &unused), None);
     }
 }

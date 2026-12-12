@@ -1085,10 +1085,10 @@ fn browse_button(target: Field, cx: &mut Context<RuleDialog>) -> Stateful<Div> {
     .on_click(cx.listener(move |this, _event, window, cx| this.browse(target, window, cx)))
 }
 
-/// The `%P %N %S %E` buttons under the arguments field.
+/// The `%P %N %S %E %P%S` buttons under the arguments field.
 fn placeholder_chips(cx: &mut Context<RuleDialog>) -> Div {
     let mut chips = div().flex().items_center().gap_1();
-    for placeholder in ["%P", "%N", "%S", "%E"] {
+    for placeholder in ["%P", "%N", "%S", "%E", "%P%S"] {
         chips = chips.child(
             button(
                 ElementId::Name(SharedString::from(format!(

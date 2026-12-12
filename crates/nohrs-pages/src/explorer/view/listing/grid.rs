@@ -344,9 +344,18 @@ fn render_grid_item(
         .border_1()
         .border_color(border_color)
         .bg(bg_color)
-        .when(!selected, |this| {
-            this.hover(|this| this.bg(rgb(theme::bg_secondary())))
-        })
+        .child(crate::moving_highlight::surface(
+            &page.hover_highlight,
+            SharedString::from(item.path.clone()),
+            (
+                if selected {
+                    theme::accent_subtle()
+                } else {
+                    theme::bg_secondary()
+                },
+                None,
+            ),
+        ))
         .cursor_pointer()
         .flex()
         .flex_col()
@@ -480,6 +489,7 @@ fn render_grid_item(
         })
         .children(page.reveal_glow(&item.path))
         .map(|this| page.track_hit(this, ix))
+        .map(|this| crate::explorer::drag::archive_drag(this, page, &item))
         .when(is_dir, |this| {
             crate::explorer::drag::drop_into(this, &item.path, cx)
         })

@@ -128,6 +128,7 @@ pub struct ExplorerPane {
     pub(crate) zebra_rows: bool,
     /// An accent outline around the selected rows; `ui.selection_outline`.
     pub(crate) selection_outline: bool,
+    pub(crate) hover_highlight: crate::moving_highlight::Highlight,
     /// What a double click on the listing's empty space does;
     /// `ui.double_click_empty`.
     pub(crate) double_click_empty: config::DoubleClickEmpty,
@@ -718,6 +719,7 @@ impl ExplorerPane {
             row_height: nohrs_core::config::ListRowHeight::default().row_height(),
             zebra_rows: false,
             selection_outline: false,
+            hover_highlight: crate::moving_highlight::MovingHighlight::shared(true),
             double_click_empty: config::DoubleClickEmpty::None,
             open_with: config::OpenWith::default(),
             show_sync_status: false,
@@ -1385,6 +1387,10 @@ impl ExplorerPane {
             + super::property_column::WIDTH * self.property_columns.len() as f32
             + self.col_action_width
             + config::TABLE_HORIZONTAL_PADDING
+    }
+
+    pub(crate) fn listing_table_width(&self) -> f32 {
+        self.total_table_width()
     }
 
     /// Rebuilds the rows on screen from `entries`, sorted. `entries` itself

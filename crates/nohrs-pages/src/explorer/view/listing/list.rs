@@ -24,7 +24,7 @@ pub const HEADER_HEIGHT: f32 = 40.0;
 
 /// Renders the file listing as a virtualized multi-column table.
 pub fn render(page: &mut ExplorerPane, cx: &mut Context<ExplorerPane>) -> AnyElement {
-    let table_width = page.total_table_width();
+    let table_width = page.listing_table_width();
     let col_name = page.col_name_width;
     let col_type = page.col_type_width;
     let col_size = page.col_size_width;
@@ -101,7 +101,7 @@ fn render_table_with_header(
                     ListRow::Entry(index) => page
                         .item_sizes
                         .get(*index)
-                        .copied()
+                        .map(|size| gpui::size(px(table_width), size.height))
                         .unwrap_or_else(|| gpui::size(px(table_width), px(page.row_height))),
                 }
             }));
@@ -140,6 +140,18 @@ fn render_table_with_header(
             // The Shell draws icons at the exact pixel size asked for, so
             // the row's 16px icon is fetched at the screen's scale.
             let icon_px = ((row::ICON_SIZE * window.scale_factor()).round() as u32).max(16);
+            let selection_outline_path = view
+                .active_path
+                .as_deref()
+                .filter(|path| view.selection.contains(*path))
+                .or_else(|| {
+                    view.filtered_entries
+                        .iter()
+                        .rev()
+                        .find(|entry| view.selection.contains(&entry.path))
+                        .map(|entry| entry.path.as_str())
+                })
+                .map(str::to_owned);
             // The property columns read only the rows on screen, one background trip
             // at a time; a row scrolled back into view is not asked again.
             if !view.property_columns.is_empty() {
@@ -255,7 +267,15 @@ fn render_table_with_header(
                                         )
                                     })
                                     .flatten();
-                                row::render(view, &item, data_ix, icon, cx).into_any_element()
+                                row::render(
+                                    view,
+                                    &item,
+                                    data_ix,
+                                    icon,
+                                    selection_outline_path.as_deref(),
+                                    cx,
+                                )
+                                .into_any_element()
                             })
                         }
                     }
@@ -288,7 +308,8 @@ fn render_header_row(
 ) -> impl IntoElement + use<> {
     div()
         .debug_selector(|| "column-header-row".to_string())
-        .w(px(table_width))
+        .w_full()
+        .min_w(px(table_width))
         .h(px(HEADER_HEIGHT))
         .pr(px(24.0))
         .bg(rgb(theme::bg()))
@@ -561,14 +582,16 @@ fn render_parent_row(
     use gpui_component::Icon;
     let _ = (col_type, col_size, col_modified, col_action);
     div()
-        .w(px(table_width))
+        .w_full()
+        .min_w(px(table_width))
         .h(px(page.row_height))
         // The ".." row is filled, not blank space: the empty-space double
         // click must not fire on it (it has its own click, going up).
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
             gpui_component::list::ListItem::new("list-parent")
-                .w(px(table_width))
+                .w_full()
+                .min_w(px(table_width))
                 .h(px(page.row_height))
                 .pr(px(24.0))
                 .border_l_2()

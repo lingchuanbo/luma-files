@@ -176,9 +176,18 @@ fn render_item(
         .when(selected && page.selection_outline, |this| {
             this.border_1().border_color(rgb(theme::accent()))
         })
-        .when(!selected, |this| {
-            this.hover(|this| this.bg(rgb(theme::bg_hover())))
-        })
+        .child(crate::moving_highlight::surface(
+            &page.hover_highlight,
+            SharedString::from(item.path.clone()),
+            (
+                if selected {
+                    theme::accent_subtle()
+                } else {
+                    theme::bg_hover()
+                },
+                None,
+            ),
+        ))
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -269,6 +278,7 @@ fn render_item(
         .children(crate::explorer::hover_audio::progress_strip(&item.path))
         .children(page.reveal_glow(&item.path))
         .map(|this| page.track_hit(this, ix))
+        .map(|this| crate::explorer::drag::archive_drag(this, page, &item))
         .when(is_dir, |this| {
             crate::explorer::drag::drop_into(this, &item.path, cx)
         })

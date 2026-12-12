@@ -888,6 +888,10 @@ impl ExplorerPane {
             one_folder,
             extended,
         };
+        if extended {
+            self.show_classic_menu(purpose, window, cx);
+            return;
+        }
         let started = std::time::Instant::now();
         tracing::info!("context_menu own_entries begin");
         let own = self.listing_entries(&purpose, cx);
@@ -1593,19 +1597,34 @@ impl ExplorerPane {
         };
         let dark = nohrs_ui::theme::theme::is_dark();
         tracing::info!("context_menu more_options requested");
-        cx.spawn_in(
-            window,
-            async move |this: WeakEntity<Self>, cx: &mut AsyncWindowContext| {
+        let (sender, receiver) = async_channel::bounded(1);
+        let intercept = intercepted(one_folder);
+        let own_first = matches!(target, Target::Background(_));
+        let spawn_result = std::thread::Builder::new()
+            .name("nohrs-classic-menu".into())
+            .spawn(move || {
                 let choice = shell_menu::show(&Request {
                     hwnd: hwnd as isize,
                     target: &target,
                     own: &own,
-                    own_first: matches!(target, Target::Background(_)),
+                    own_first,
                     extended,
                     dark,
-                    intercept: intercepted(one_folder),
+                    intercept,
                     hide: &["paste"],
                 });
+                let _ = sender.send_blocking(choice);
+            });
+        if let Err(error) = spawn_result {
+            tracing::error!("could not start the classic context menu thread: {error}");
+            return;
+        }
+        cx.spawn_in(
+            window,
+            async move |this: WeakEntity<Self>, cx: &mut AsyncWindowContext| {
+                let Ok(choice) = receiver.recv().await else {
+                    return;
+                };
                 this.update_in(cx, |pane, window, cx| {
                     pane.apply_choice(purpose, choice, window, cx)
                 })

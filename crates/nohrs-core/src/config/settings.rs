@@ -61,6 +61,8 @@ pub struct Config {
     pub compact: Compact,
     /// Where the sidebar, preview and terminal dock, and the tabs' layout.
     pub layout: Layout,
+    /// Motion in the interface: which parts animate.
+    pub animations: Animations,
     /// Automatic updates from the project's releases.
     pub updates: Updates,
     /// Keybinding overrides (draft; full support in P3). Empty means the
@@ -100,6 +102,7 @@ impl Default for Config {
             explorer: Explorer::default(),
             compact: Compact::default(),
             layout: Layout::default(),
+            animations: Animations::default(),
             updates: Updates::default(),
             keybindings: Keybindings::default(),
             plugins: Plugins::default(),
@@ -777,6 +780,36 @@ impl Default for Compact {
     }
 }
 
+/// Motion in the interface: which parts are allowed to animate.
+///
+/// The master switch turns every animation off at once, so a machine that
+/// draws slowly (a remote desktop, an old graphics driver) can be told to
+/// show each state at once instead of easing into it. The per-part switches
+/// let one animation go while the others stay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Animations {
+    /// Master switch: off stops every animation the interface draws.
+    pub enabled: bool,
+    /// The press flash on a clicked tab and the highlight travelling to the
+    /// new active tab.
+    pub tabs: bool,
+    /// How long the tab highlight takes to cross one tab, in milliseconds;
+    /// a longer jump adds a little per tab, up to twice this. 100 = quick,
+    /// 300 = medium, 500 = slow.
+    pub tab_animation_ms: u32,
+}
+
+impl Default for Animations {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            tabs: true,
+            tab_animation_ms: 100,
+        }
+    }
+}
+
 /// Where the window's panels sit and how the tabs are laid out. Each panel
 /// docks to one side of what it accompanies: the sidebar and the preview to a
 /// side of the listing, the terminal to a side of the panes.
@@ -814,6 +847,8 @@ pub struct Layout {
     pub tab_title_limit: u32,
     /// A double click on a tab closes it.
     pub close_tab_on_double_click: bool,
+    /// Reveal tab close buttons only while the pointer is over their tab.
+    pub show_tab_close_on_hover: bool,
     /// Clicking a tab makes its pane the one in use.
     pub tab_click_activates_pane: bool,
     /// Folder icons before the tab titles.
@@ -842,6 +877,7 @@ impl Default for Layout {
             show_tab_numbers: true,
             tab_title_limit: 15,
             close_tab_on_double_click: true,
+            show_tab_close_on_hover: true,
             tab_click_activates_pane: false,
             show_tab_icons: true,
             asterisk_locked_tabs: true,
@@ -1721,6 +1757,14 @@ impl Config {
                 None => diagnostics.push(Diagnostic::warn("[layout] is not a table; ignoring")),
             }
         }
+        if let Some(value) = table.get("animations") {
+            match value.as_table() {
+                Some(animations) => {
+                    read_animations(animations, &mut config.animations, &mut diagnostics);
+                }
+                None => diagnostics.push(Diagnostic::warn("[animations] is not a table; ignoring")),
+            }
+        }
         if let Some(value) = table.get("keybindings") {
             match value.as_table() {
                 Some(keys) => read_keybindings(keys, &mut config.keybindings, &mut diagnostics),
@@ -1809,6 +1853,7 @@ impl Config {
                 "explorer",
                 "compact",
                 "layout",
+                "animations",
                 "updates",
                 "keybindings",
                 "plugins",
@@ -1860,6 +1905,13 @@ impl Config {
              preview_visible = true       # whether the preview panel starts shown; written when it is toggled\n\
              sidebar_visible = true       # whether the sidebar starts shown; written when it is toggled\n\
              \n\
+             # Interface motion. The master switch stops every animation at\n\
+             # once; the per-part switches keep the rest of them going.\n\
+             [animations]\n\
+             enabled = true   # false = nothing eases: the bars and the tabs appear at once\n\
+             tabs = true      # the press flash on a clicked tab and the highlight travelling to it\n\
+             tab_animation_ms = 100   # crossing one tab, in ms; a longer jump adds a little, up to twice this\n\
+             \n\
              [ui]\n\
              language = \"zh-CN\"   # \"zh-CN\" (default) | \"auto\" (Windows region) | \"pt-BR\" | \"en\" | \"es\" | \"fr\" | \"de\" | \"it\" | \"ru\" | \"ja\"\n\
              default_sort =\"name\"   # \"name\" | \"modified\" | \"size\" | \"kind\"\n\
@@ -1910,7 +1962,7 @@ impl Config {
              # extensions = [\"psd\", \"psb\"]\n\
              # enabled = true\n\
              # program = \"%LumaFiles%\\\\tools\\\\photopea.exe\"\n\
-             # args = \"%S\"                       # 占位符: %P 目录 %N 文件名 %S 完整路径 %E 扩展名\n\
+             # args = \"%S\"                       # 占位符: %P 目录 %N 文件名 %S 完整路径 %E 扩展名 %P%S 所有选中文件的全路径\n\
              # cwd = \"\"                          # 工作目录;留空 = 程序所在目录\n\
              # run_mode = \"normal\"               # \"normal\" | \"hidden\" | \"minimized\"\n\
              # elevated = false                  # 以管理员权限启动\n\
@@ -2894,6 +2946,10 @@ fn read_layout(table: &toml::Table, layout: &mut Layout, diagnostics: &mut Vec<D
         ("sidebar_visible", &mut layout.sidebar_visible),
         ("show_tab_numbers", &mut layout.show_tab_numbers),
         (
+            "show_tab_close_on_hover",
+            &mut layout.show_tab_close_on_hover,
+        ),
+        (
             "close_tab_on_double_click",
             &mut layout.close_tab_on_double_click,
         ),
@@ -2936,6 +2992,7 @@ fn read_layout(table: &toml::Table, layout: &mut Layout, diagnostics: &mut Vec<D
             "tab_width",
             "show_tab_numbers",
             "tab_title_limit",
+            "show_tab_close_on_hover",
             "close_tab_on_double_click",
             "tab_click_activates_pane",
             "show_tab_icons",
@@ -2986,6 +3043,45 @@ fn read_layout(table: &toml::Table, layout: &mut Layout, diagnostics: &mut Vec<D
             ))),
         }
     }
+}
+
+fn read_animations(
+    table: &toml::Table,
+    animations: &mut Animations,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for (key, slot) in [
+        ("enabled", &mut animations.enabled),
+        ("tabs", &mut animations.tabs),
+    ] {
+        if let Some(value) = table.get(key) {
+            match value.as_bool() {
+                Some(flag) => *slot = flag,
+                None => diagnostics.push(Diagnostic::warn(format!(
+                    "invalid animations.{key} {value}; using {slot}"
+                ))),
+            }
+        }
+    }
+    if let Some(value) = table.get("tab_animation_ms") {
+        match value
+            .as_integer()
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|value| (40..=2000).contains(value))
+        {
+            Some(duration) => animations.tab_animation_ms = duration,
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid animations.tab_animation_ms {value}; using {}",
+                animations.tab_animation_ms
+            ))),
+        }
+    }
+    warn_unknown_keys(
+        table,
+        &["enabled", "tabs", "tab_animation_ms"],
+        "animations.",
+        diagnostics,
+    );
 }
 
 fn read_keybindings(
@@ -4449,6 +4545,36 @@ mod tests {
     }
 
     #[test]
+    fn animations_section_reads_its_switches() {
+        // Both switches the settings page writes have to come back, or a
+        // turned-off animation turns itself back on at the next start.
+        let toml = "[animations]\nenabled = false\ntabs = false\ntab_animation_ms = 300\n";
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(!config.animations.enabled);
+        assert!(!config.animations.tabs);
+        assert_eq!(config.animations.tab_animation_ms, 300);
+
+        assert_eq!(
+            Animations::default(),
+            Animations {
+                enabled: true,
+                tabs: true,
+                tab_animation_ms: 100,
+            }
+        );
+        // The template ships the defaults, so a fresh file round-trips.
+        let (fresh, diagnostics) = Config::from_toml_str(&Config::default_toml_template());
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(fresh.animations, Animations::default());
+
+        // A value that is not a boolean is a warning and leaves the default.
+        let (config, diagnostics) = Config::from_toml_str("[animations]\nenabled = \"no\"\n");
+        assert!(config.animations.enabled);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    #[test]
     fn compact_section_reads_values_and_rejects_out_of_range() {
         let toml = r#"
             [compact]
@@ -4769,6 +4895,29 @@ mod tests {
         assert_eq!(TabWidthMode::Fixed, config.layout.tab_width_mode);
         assert_eq!(240, config.layout.tab_width);
         assert!(!config.layout.show_tab_numbers);
+    }
+
+    #[test]
+    fn tab_close_visibility_defaults_and_round_trips() {
+        assert!(Config::from_toml_str("").0.layout.show_tab_close_on_hover);
+        for hover_only in [false, true] {
+            let input = format!("[layout]\nshow_tab_close_on_hover = {hover_only}\n");
+            let (config, diagnostics) = Config::from_toml_str(&input);
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            assert_eq!(hover_only, config.layout.show_tab_close_on_hover);
+            let serialized = toml::to_string(&config).expect("serialize config");
+            assert_eq!(
+                hover_only,
+                Config::from_toml_str(&serialized)
+                    .0
+                    .layout
+                    .show_tab_close_on_hover
+            );
+        }
+        let (config, diagnostics) =
+            Config::from_toml_str("[layout]\nshow_tab_close_on_hover = \"bad\"\n");
+        assert!(config.layout.show_tab_close_on_hover);
+        assert!(!diagnostics.is_empty());
     }
 
     #[test]

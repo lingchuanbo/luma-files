@@ -165,7 +165,7 @@ id = "rule-psd"                  # 唯一标识, 设置页用来区分规则
 extensions = ["psd", "psb"]      # 不含点号; "" 表示没有扩展名的文件
 enabled = true                   # 禁用后等同没有这条规则
 program = "%LumaFiles%\\tools\\photopea.exe"   # 支持 %NAME% 与 {luma}/{config}/{portable}
-args = "%S"                      # 占位符 %P %N %S %E; 留空等同 "%S"
+args = "%S"                      # 占位符 %P %N %S %E %P%S(所有选中文件的全路径); 留空等同 "%S"
 cwd = ""                         # 工作目录; 留空 = 程序所在目录
 run_mode = "normal"              # "normal" | "hidden" | "minimized"
 elevated = false                 # 以管理员权限启动 (Shell 的 runas)

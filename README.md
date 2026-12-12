@@ -491,7 +491,7 @@ id = "rule-psd"
 extensions = ["psd", "psb"]      # 不含点号；"" 表示无扩展名的文件
 enabled = true
 program = "%LumaFiles%\\tools\\photopea.exe"
-args = "%S"                      # 占位符 %P %N %S %E；留空等同 "%S"
+args = "%S"                      # 占位符 %P %N %S %E %P%S（所有选中文件的全路径）；留空等同 "%S"
 cwd = ""                         # 留空 = 程序所在目录
 run_mode = "normal"              # "normal" | "hidden" | "minimized"
 elevated = false

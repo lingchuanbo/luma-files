@@ -494,6 +494,7 @@ impl RootView {
         let explorer_cfg = config.explorer.clone();
         let compact = config.compact.clone();
         let layout = config.layout.clone();
+        let animations = config.animations.clone();
         let space_map = config.space_map.clone();
         let archive = config.archive.clone();
         let organize = config.organize.clone();
@@ -504,6 +505,9 @@ impl RootView {
             page.apply_config_explorer(&explorer_cfg, cx);
             page.apply_config_compact(&compact, cx);
             page.apply_config_layout(&layout, cx);
+            // After `[compact]`: the master switch has to win over the slide
+            // length the section above just handed in.
+            page.apply_config_animations(&animations, cx);
             page.apply_config_archive(&archive, cx);
             page.apply_config_organize(&organize, cx);
             page.apply_config_context_menu(&context_menu, cx);

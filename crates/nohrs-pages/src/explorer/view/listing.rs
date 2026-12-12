@@ -1,6 +1,7 @@
 use super::super::types::ViewMode;
 use crate::explorer::{ExplorerPane, zoom};
 use gpui::*;
+use nohrs_ui::theme::theme;
 
 /// The List view: names in columns, scrolling sideways.
 pub mod compact;
@@ -23,6 +24,17 @@ pub fn render(
     cx: &mut Context<ExplorerPane>,
 ) -> AnyElement {
     page.ensure_list_initialized(window, cx);
+    page.hover_highlight
+        .borrow_mut()
+        .scope(SharedString::from(format!(
+            "{}-{}-{}-{}-{}-{}",
+            page.cwd,
+            page.view_mode as u8,
+            page.search_query,
+            page.filtered_entries.len(),
+            page.sort_key as u8,
+            page.sort_asc,
+        )));
     // In both modes: the preview pane draws from the same cache, and the list
     // has to release a folder's thumbnails on leaving it just as the grid does.
     page.thumbnails.show_directory(&page.cwd, cx);
@@ -106,7 +118,8 @@ pub const GROUP_HEADER_HEIGHT: f32 = 34.0;
 pub fn group_header(group: &crate::explorer::grouping::Group, width: f32) -> Div {
     use nohrs_ui::theme::theme;
     div()
-        .w(px(width))
+        .w_full()
+        .min_w(px(width))
         .h(px(GROUP_HEADER_HEIGHT))
         .px(px(24.0))
         .flex()
@@ -153,6 +166,7 @@ fn with_wheel_zoom(
 ) -> AnyElement {
     let entity = cx.entity();
     let hit_boxes = page.hit_boxes.clone();
+    let layout_entity = entity.clone();
     div()
         .relative()
         .flex_1()
@@ -199,6 +213,17 @@ fn with_wheel_zoom(
             let folder = std::path::PathBuf::from(&this.cwd);
             this.drop_paths(paths.paths(), folder, window, cx);
         }))
+        // Entries dragged out of an archive are an in-app drag: they land on
+        // the folder being shown and are unpacked into it.
+        .drag_over::<crate::explorer::drag::ArchiveDrag>(|style, _, _, _| {
+            style.bg(rgb(theme::accent_subtle()))
+        })
+        .on_drop(cx.listener(
+            |this, drag: &crate::explorer::drag::ArchiveDrag, _window, cx| {
+                let folder = this.cwd.clone();
+                this.drop_archive_entries(&drag.entries, folder, cx);
+            },
+        ))
         .child(listing)
         // A fixed header sits above the rows the bar scrolls, so the bar
         // starts below it: its thumb must not travel over the headings.
@@ -214,8 +239,14 @@ fn with_wheel_zoom(
         .children(page.marquee_overlay())
         .child(
             canvas(
-                move |bounds, window, _| {
+                move |bounds, window, cx| {
+                    let width_changed = hit_boxes
+                        .listing()
+                        .is_none_or(|previous| previous.size.width != bounds.size.width);
                     hit_boxes.set_listing(bounds);
+                    if width_changed {
+                        cx.notify(layout_entity.entity_id());
+                    }
                     // The wheel belongs to the listing only where nothing is
                     // drawn over it: compact mode's sliding bars (sidebar,
                     // preview) float over the listing, and with the bounds

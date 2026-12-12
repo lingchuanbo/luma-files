@@ -31,6 +31,7 @@ use nohrs_ui::components::layout::unified_toolbar::{TITLE_CONTROLS_WIDTH, title_
 use nohrs_ui::theme::theme;
 
 use crate::compact::{self, Edge, Reveal};
+use crate::moving_highlight::{self, Highlight, MovingHighlight};
 
 /// Content that a [`PaneGroup`] can host as a tab. Implemented by the views shown
 /// inside a tab (today only `ExplorerPane`).
@@ -95,6 +96,10 @@ const TAB_COLUMN_MAX: f32 = 420.0;
 /// A pane dragged smaller than this by the divider closes when let go.
 const PANE_COLLAPSE: f32 = 120.0;
 const DIVIDER_GRIP: f32 = 7.0;
+
+/// How long the press flash on a clicked tab lasts, in milliseconds.
+const TAB_PRESS_MS: f32 = 140.0;
+const TAB_PRESS_ALPHA: f32 = 0.06;
 
 thread_local! {
     // One width for every pane's column, as Zen keeps one sidebar. The rail a
@@ -238,6 +243,8 @@ pub struct TabDisplaySettings {
     pub asterisk_locked: bool,
     /// A double click on a tab closes it.
     pub close_on_double_click: bool,
+    /// Reveal the close button only while its tab is hovered.
+    pub close_on_hover: bool,
     /// Clicking a tab makes its pane the one in use.
     pub click_activates_pane: bool,
 }
@@ -249,6 +256,7 @@ impl Default for TabDisplaySettings {
             show_icons: true,
             asterisk_locked: true,
             close_on_double_click: true,
+            close_on_hover: true,
             click_activates_pane: false,
         }
     }
@@ -366,6 +374,31 @@ fn tab_drop(split: bool, from_pane: usize, to_pane: usize) -> TabDrop {
     }
 }
 
+/// Interpolates two `#rrggbb` colours channel by channel.
+fn blend(from: u32, to: u32, amount: f32) -> u32 {
+    let amount = amount.clamp(0.0, 1.0);
+    let channel = |shift: u32| {
+        let a = ((from >> shift) & 0xFF) as f32;
+        let b = ((to >> shift) & 0xFF) as f32;
+        ((a + (b - a) * amount).round() as u32).min(0xFF) << shift
+    };
+    channel(16) | channel(8) | channel(0)
+}
+
+/// Quick start, soft landing: the press flash fades out this way.
+fn ease_out_cubic(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    1.0 - (1.0 - t).powi(3)
+}
+
+/// The tab clicked last and when, for the flash that confirms the press.
+#[derive(Clone, Copy)]
+struct TabPress {
+    pane: usize,
+    tab: usize,
+    started: Instant,
+}
+
 /// The view rendered under the cursor while a tab is dragged.
 struct TabDragPreview {
     title: SharedString,
@@ -420,6 +453,15 @@ pub struct PaneGroup<T: PaneItem> {
     show_tab_numbers: bool,
     /// How tab titles and icons are drawn.
     tab_display: TabDisplaySettings,
+    /// Whether the tab press and switch animations play (the `[animations]`
+    /// settings, both the master switch and the tab one).
+    tab_animation: bool,
+    /// How long crossing one tab takes, in ms, from `[animations]`.
+    tab_speed_ms: f32,
+    /// The tab clicked last, while its press flash is still running.
+    tab_press: Option<TabPress>,
+    tab_highlights: [Highlight; 2],
+    tab_hover_highlights: [Highlight; 2],
 }
 
 impl<T: PaneItem> PaneGroup<T> {
@@ -446,6 +488,11 @@ impl<T: PaneItem> PaneGroup<T> {
             tab_width: 160.0,
             show_tab_numbers: true,
             tab_display: TabDisplaySettings::default(),
+            tab_animation: true,
+            tab_speed_ms: 100.0,
+            tab_press: None,
+            tab_highlights: std::array::from_fn(|_| MovingHighlight::shared(false)),
+            tab_hover_highlights: std::array::from_fn(|_| MovingHighlight::shared(true)),
         };
         (group, first)
     }
@@ -586,6 +633,67 @@ impl<T: PaneItem> PaneGroup<T> {
         self.tab_width_mode = mode;
         self.tab_width = width.clamp(80, 400) as f32;
         self.show_tab_numbers = show_numbers;
+    }
+
+    /// Turns the tab press and switch animations on or off. Off also drops the
+    /// ones still running, so the strip snaps to its resting look.
+    pub fn set_tab_animation(&mut self, enabled: bool) {
+        self.tab_animation = enabled;
+        for highlight in self.tab_highlights.iter().chain(&self.tab_hover_highlights) {
+            highlight.borrow_mut().configure(enabled, self.tab_speed_ms);
+        }
+        if !enabled {
+            self.tab_press = None;
+        }
+    }
+
+    /// Applies `[animations]`: the per-part switch for the tabs, the time
+    /// crossing one tab takes, and the master switch, which also stops the
+    /// compact bars' slide — that is an animation too, and "no animation" has
+    /// to mean no animation.
+    pub fn set_animations(&mut self, enabled: bool, tabs: bool, speed_ms: u32) {
+        self.tab_speed_ms = speed_ms.clamp(40, 2000) as f32;
+        self.set_tab_animation(enabled && tabs);
+        if !enabled {
+            self.compact.animation_ms = 0;
+        }
+    }
+
+    /// Starts the press flash on a tab, as its click handler runs. Nothing
+    /// happens while the tab animation is off.
+    pub fn pulse_tab(&mut self, pane_index: usize, tab_index: usize) {
+        if !self.tab_animation {
+            return;
+        }
+        let Some(pane) = self.panes.get(pane_index) else {
+            return;
+        };
+        if tab_index >= pane.tabs.len() {
+            return;
+        }
+        self.tab_press = Some(TabPress {
+            pane: pane_index,
+            tab: tab_index,
+            started: Instant::now(),
+        });
+    }
+
+    /// How far the press flash on `(pane, tab)` still has to fade, 1 at the
+    /// click down to 0 when it is over; `None` when that tab is not the
+    /// pressed one.
+    fn tab_press_amount(&self, pane: usize, tab: usize, now: Instant) -> Option<f32> {
+        let press = self.tab_press?;
+        if press.pane != pane || press.tab != tab {
+            return None;
+        }
+        let elapsed = now.saturating_duration_since(press.started).as_secs_f32() * 1000.0;
+        (elapsed < TAB_PRESS_MS).then(|| 1.0 - ease_out_cubic(elapsed / TAB_PRESS_MS))
+    }
+
+    fn tab_animation_running(&self, now: Instant) -> bool {
+        self.tab_press.is_some_and(|press| {
+            now.saturating_duration_since(press.started).as_secs_f32() * 1000.0 < TAB_PRESS_MS
+        })
     }
 
     /// Starts one of the group's drags.
@@ -1293,6 +1401,7 @@ impl<T: PaneItem> PaneGroup<T> {
                 let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
                 let tabs = self.panes[pane_index].tabs.len();
                 move |this, drag: &TabDrag, window, cx| {
+                    let tear_out = tab_tear_off_active();
                     set_tab_tear_off(false);
                     match tab_drop(split, drag.pane, pane_index) {
                         TabDrop::MoveToEnd => {
@@ -1300,10 +1409,10 @@ impl<T: PaneItem> PaneGroup<T> {
                         }
                         // Only a single pane tears out; a split moves tabs and
                         // a tab dropped back on its own side stays put.
-                        TabDrop::TearOut => {
+                        TabDrop::TearOut if tear_out => {
                             on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
                         }
-                        TabDrop::Nothing => {}
+                        TabDrop::TearOut | TabDrop::Nothing => {}
                     }
                 }
             }))
@@ -1316,17 +1425,6 @@ impl<T: PaneItem> PaneGroup<T> {
                         on_drop_folder(this, pane_index, folder, window, cx);
                     }
                 })
-            })
-            // While a tab is being dragged, a single pane offers itself as the
-            // "open this tab in a window" target (see the overlay below). A
-            // split has no tear-out: there the drag is an ordinary move.
-            .when(!split, |this| {
-                this.on_drag_move::<TabDrag>(cx.listener(|_this, _event, _window, cx| {
-                    if !tab_tear_off_active() {
-                        set_tab_tear_off(true);
-                        cx.notify();
-                    }
-                }))
             })
             .on_mouse_up(
                 MouseButton::Left,
@@ -1341,49 +1439,63 @@ impl<T: PaneItem> PaneGroup<T> {
             .children(in_flow)
             .child(
                 div()
+                    .debug_selector(move || format!("pane-content-{pane_index}"))
+                    .relative()
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_hidden()
-                    .child(content),
+                    .when(!split, |this| {
+                        this.on_drag_move::<TabDrag>(cx.listener(
+                            |_this, event: &gpui::DragMoveEvent<TabDrag>, _window, cx| {
+                                let active = event.bounds.contains(&event.event.position);
+                                if active != tab_tear_off_active() {
+                                    set_tab_tear_off(active);
+                                    cx.notify();
+                                }
+                            },
+                        ))
+                    })
+                    .child(content)
+                    // The tear-out target belongs to a single pane; a split only moves
+                    // tabs, so its panes never show it.
+                    .when(tab_tear_off_active() && !split, |this| {
+                        let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
+                        this.child(
+                            div()
+                                .id(("tab-tear-off", pane_index))
+                                .debug_selector(move || format!("tab-tear-off-{pane_index}"))
+                                .absolute()
+                                .top_0()
+                                .left(px(0.0))
+                                .right(px(0.0))
+                                .bottom(px(0.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .bg(gpui::black().opacity(0.18))
+                                .border_2()
+                                .border_color(rgb(theme::accent()))
+                                .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                                    set_tab_tear_off(false);
+                                    on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
+                                }))
+                                .child(
+                                    div()
+                                        .px(px(14.0))
+                                        .py(px(8.0))
+                                        .rounded(px(8.0))
+                                        .bg(rgb(theme::bg_secondary()))
+                                        .border_1()
+                                        .border_color(rgb(theme::border()))
+                                        .text_sm()
+                                        .text_color(rgb(theme::fg()))
+                                        .child("松手：在新窗口打开这个标签"),
+                                ),
+                        )
+                    }),
             )
             // After the content, so what floats is painted over it.
             .children(layered)
-            // The tear-out target belongs to a single pane; a split only moves
-            // tabs, so its panes never show it.
-            .when(tab_tear_off_active() && !split, |this| {
-                let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
-                this.child(
-                    div()
-                        .id(("tab-tear-off", pane_index))
-                        .absolute()
-                        .top(px(40.0))
-                        .left(px(0.0))
-                        .right(px(0.0))
-                        .bottom(px(0.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(gpui::black().opacity(0.18))
-                        .border_2()
-                        .border_color(rgb(theme::accent()))
-                        .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
-                            set_tab_tear_off(false);
-                            on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
-                        }))
-                        .child(
-                            div()
-                                .px(px(14.0))
-                                .py(px(8.0))
-                                .rounded(px(8.0))
-                                .bg(rgb(theme::bg_secondary()))
-                                .border_1()
-                                .border_color(rgb(theme::border()))
-                                .text_sm()
-                                .text_color(rgb(theme::fg()))
-                                .child("松手：在新窗口打开这个标签"),
-                        ),
-                )
-            })
             .into_any_element()
     }
 
@@ -1489,6 +1601,10 @@ impl<T: PaneItem> PaneGroup<T> {
         let pane = &self.panes[pane_index];
         let tab_count = pane.tabs.len();
         let active_tab = pane.active_tab;
+        let active_key = SharedString::from(pane.tabs[active_tab].entity_id().as_u64().to_string());
+        self.tab_highlights[pane_index]
+            .borrow_mut()
+            .target(Some(active_key), Instant::now());
         let tabs: Vec<AnyElement> = pane
             .tabs
             .iter()
@@ -1514,10 +1630,14 @@ impl<T: PaneItem> PaneGroup<T> {
             })
             .collect();
 
+        if self.tab_animation_running(Instant::now()) {
+            window.request_animation_frame();
+        }
+
         let on_new_tab = callbacks.on_new_tab.clone();
         let on_close_pane = callbacks.on_close_pane.clone();
-        let on_tear_out_tab = callbacks.on_tear_out_tab.clone();
         let on_move_tab = callbacks.on_move_tab.clone();
+        let on_reorder_tab = callbacks.on_reorder_tab.clone();
 
         // Tabs sit on the bar's bottom edge and the active one takes the
         // content's colour, so it reads as the front of the folder below, as in
@@ -1612,30 +1732,19 @@ impl<T: PaneItem> PaneGroup<T> {
                             .debug_selector(move || format!("tab-bar-drag-{pane_index}"))
                             .flex_grow()
                             .h(px(32.0))
-                            // Dropped here, a tab leaves this window for one of
-                            // its own: the empty stretch is the "outside the tab
-                            // strip" a drag can reach. A split has no windows to
-                            // tear out to, so the tab just joins the pane whose
-                            // row it was dropped on.
-                            .on_drop(cx.listener(
-                                move |this, drag: &TabDrag, window, cx| {
-                                    if split {
-                                        if drag.pane != pane_index {
-                                            on_move_tab(
-                                                this,
-                                                drag.pane,
-                                                drag.tab,
-                                                pane_index,
-                                                tab_count,
-                                                window,
-                                                cx,
-                                            );
-                                        }
-                                    } else {
-                                        on_tear_out_tab(this, drag.pane, drag.tab, window, cx);
-                                    }
-                                },
-                            ))
+                            // The empty stretch is still part of the tab strip.
+                            .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                                set_tab_tear_off(false);
+                                if drag.pane == pane_index {
+                                    on_reorder_tab(
+                                        this, pane_index, drag.tab, tab_count.saturating_sub(1), window, cx,
+                                    );
+                                } else {
+                                    on_move_tab(
+                                        this, drag.pane, drag.tab, pane_index, tab_count, window, cx,
+                                    );
+                                }
+                            }))
                             .window_control_area(WindowControlArea::Drag),
                     ),
             )
@@ -1932,6 +2041,12 @@ impl<T: PaneItem> PaneGroup<T> {
         let pane = &self.panes[pane_index];
         let tab_count = pane.tabs.len();
         let tab = &pane.tabs[tab_index];
+        let highlight_key = SharedString::from(tab.entity_id().as_u64().to_string());
+        if tab_index == pane.active_tab {
+            self.tab_highlights[pane_index]
+                .borrow_mut()
+                .target(Some(highlight_key.clone()), Instant::now());
+        }
         let (title, icon) = {
             let item = tab.read(cx);
             (
@@ -1960,6 +2075,14 @@ impl<T: PaneItem> PaneGroup<T> {
         div()
             .id(SharedString::from(format!("vtab-{pane_index}-{tab_index}")))
             .debug_selector(move || format!("vtab-{pane_index}-{tab_index}"))
+            .relative()
+            .map(|this| {
+                moving_highlight::hover(
+                    this,
+                    &self.tab_hover_highlights[pane_index],
+                    highlight_key.clone(),
+                )
+            })
             .group(group.clone())
             .flex()
             .flex_shrink_0()
@@ -2003,27 +2126,25 @@ impl<T: PaneItem> PaneGroup<T> {
             .rounded(px(if shared { 6.0 } else { 8.0 }))
             .text_sm()
             .cursor_pointer()
-            .when(is_active, |this| {
-                let this = this.text_color(rgb(theme::accent()));
-                if shared {
-                    if focused {
-                        this.bg(rgb(theme::accent_subtle()))
-                            .border_color(rgb(theme::border()))
-                    } else {
-                        this
-                    }
-                } else {
-                    this.bg(rgb(theme::accent_subtle()))
-                        .border_1()
-                        .border_color(rgb(theme::border()))
-                }
-            })
+            .text_color(rgb(if is_active {
+                theme::accent()
+            } else {
+                theme::toolbar_text()
+            }))
             .when(metadata.pinned && !is_active, |this| {
                 this.bg(rgb(theme::bg_secondary()))
             })
-            .when(!is_active, |this| {
-                this.text_color(rgb(theme::toolbar_text()))
-                    .hover(|style| style.bg(rgb(theme::toolbar_hover())))
+            .child(moving_highlight::surface(
+                &self.tab_hover_highlights[pane_index],
+                highlight_key.clone(),
+                (theme::toolbar_hover(), None),
+            ))
+            .when(!shared || focused, |this| {
+                this.child(moving_highlight::surface(
+                    &self.tab_highlights[pane_index],
+                    highlight_key.clone(),
+                    (theme::accent_subtle(), Some(theme::border())),
+                ))
             })
             .on_mouse_down(
                 MouseButton::Right,
@@ -2063,6 +2184,7 @@ impl<T: PaneItem> PaneGroup<T> {
                 },
             )
             .on_drop(cx.listener(move |this, drag: &TabDrag, window, cx| {
+                set_tab_tear_off(false);
                 if drag.pane == pane_index {
                     on_reorder_tab(this, pane_index, drag.tab, tab_index, window, cx);
                 } else {
@@ -2102,8 +2224,8 @@ impl<T: PaneItem> PaneGroup<T> {
                 )
             })
             .when(labels && show_close, |this| {
-                this.child(
-                    div()
+                this.child(crate::tab_close_button::TabCloseButton {
+                    button: div()
                         .id(SharedString::from(format!(
                             "vtab-close-{pane_index}-{tab_index}"
                         )))
@@ -2113,10 +2235,6 @@ impl<T: PaneItem> PaneGroup<T> {
                         .justify_center()
                         .size(px(if shared { 16.0 } else { 20.0 }))
                         .rounded(px(4.0))
-                        .when(!is_active, |this| {
-                            this.opacity(0.0)
-                                .group_hover(group.clone(), |style| style.opacity(1.0))
-                        })
                         .text_color(rgb(theme::muted()))
                         .hover(|style| {
                             style
@@ -2126,9 +2244,12 @@ impl<T: PaneItem> PaneGroup<T> {
                         .on_mouse_down(MouseButton::Left, |_, _window, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _event, window, cx| {
                             on_close_tab(this, pane_index, tab_index, window, cx)
-                        }))
-                        .child(Icon::new(IconName::Close).size_3()),
-                )
+                        })),
+                    highlight: self.tab_hover_highlights[pane_index].clone(),
+                    key: highlight_key,
+                    hover_only: self.tab_display.close_on_hover,
+                    animated: self.tab_animation,
+                })
             })
             .into_any_element()
     }
@@ -2477,55 +2598,83 @@ impl<T: PaneItem> PaneGroup<T> {
         let drag_title = SharedString::from(title.clone());
         let on_middle_close = callbacks.on_close_tab.clone();
         let group = SharedString::from(format!("tab-group-{pane_index}-{tab_index}"));
+        // Auto-sized tabs hug their own title; fixed ones all take the
+        // configured width so the strip stays predictable.
+        let adaptive = self.tab_width_mode == TabWidthMode::Adaptive;
+        let now = Instant::now();
+        let active_amount = if is_active { 1.0 } else { 0.0 };
+        let highlight_key = SharedString::from(
+            self.panes[pane_index].tabs[tab_index]
+                .entity_id()
+                .as_u64()
+                .to_string(),
+        );
+        let pressing = self.tab_press_amount(pane_index, tab_index, now);
+        let text_color = blend(theme::toolbar_text(), theme::fg(), active_amount);
+        let number_color = blend(theme::muted(), theme::accent(), active_amount);
+        let icon_color = metadata
+            .color
+            .unwrap_or_else(|| blend(theme::muted(), theme::accent(), active_amount));
 
         div()
             .id(SharedString::from(format!("tab-{pane_index}-{tab_index}")))
+            .debug_selector(move || format!("tab-{pane_index}-{tab_index}"))
             .group(group.clone())
+            .map(|this| {
+                moving_highlight::hover(
+                    this,
+                    &self.tab_hover_highlights[pane_index],
+                    highlight_key.clone(),
+                )
+            })
             .relative()
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(if adaptive { 6.0 } else { 8.0 }))
             .h(px(32.0))
-            // Adaptive tabs use a comfortable band; fixed tabs use the
-            // configured width so the strip remains predictable.
             .when(self.tab_width_mode == TabWidthMode::Fixed, |this| {
                 this.w(px(self.tab_width))
                     .min_w(px(self.tab_width))
                     .max_w(px(self.tab_width))
             })
-            .when(self.tab_width_mode == TabWidthMode::Adaptive, |this| {
-                this.min_w(px(110.0)).max_w(px(220.0))
-            })
+            // No minimum: the tab takes exactly what its number, title and
+            // close button need, so a short name does not leave a blank tail.
+            .when(adaptive, |this| this.max_w(px(220.0)))
             .flex_shrink()
-            .pl(px(12.0))
-            .pr(px(6.0))
+            .pl(px(if adaptive { 10.0 } else { 12.0 }))
+            .pr(px(if adaptive { 4.0 } else { 6.0 }))
             .rounded_t(px(8.0))
             .text_sm()
+            .text_color(rgb(text_color))
             .cursor_pointer()
+            .border_1()
+            .border_b_0()
+            .border_color(gpui::transparent_black())
+            .child(moving_highlight::surface(
+                &self.tab_hover_highlights[pane_index],
+                highlight_key.clone(),
+                (theme::toolbar_hover(), None),
+            ))
+            .child(moving_highlight::surface(
+                &self.tab_highlights[pane_index],
+                highlight_key.clone(),
+                (theme::accent_subtle(), Some(theme::accent())),
+            ))
             .when(is_active, |this| {
-                this.bg(rgb(theme::accent_subtle()))
-                    .text_color(rgb(theme::fg()))
-                    .border_1()
-                    .border_b_0()
-                    .border_color(rgb(theme::accent()))
-                    // Covers the bar's bottom border, joining the tab to the
-                    // content beneath it.
-                    .mb(px(-1.0))
-                    .h(px(33.0))
+                // Covers the bar's bottom border, joining the tab to the
+                // content beneath it.
+                this.mb(px(-1.0)).h(px(33.0))
             })
             .when(!is_active, |this| {
-                this.text_color(rgb(theme::toolbar_text()))
-                    .hover(|style| style.bg(rgb(theme::toolbar_hover())))
-                    // A hairline between neighbouring inactive tabs.
-                    .child(
-                        div()
-                            .absolute()
-                            .right_0()
-                            .top(px(9.0))
-                            .h(px(14.0))
-                            .w(px(1.0))
-                            .bg(rgb(theme::border())),
-                    )
+                this.child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .top(px(9.0))
+                        .h(px(14.0))
+                        .w(px(1.0))
+                        .bg(rgb(theme::border())),
+                )
             })
             .on_mouse_down(
                 MouseButton::Right,
@@ -2587,11 +2736,7 @@ impl<T: PaneItem> PaneGroup<T> {
                     div()
                         .flex_shrink_0()
                         .text_xs()
-                        .text_color(rgb(if is_active {
-                            theme::accent()
-                        } else {
-                            theme::muted()
-                        }))
+                        .text_color(rgb(number_color))
                         .child(if tab_index == 9 {
                             "0".to_string()
                         } else {
@@ -2602,13 +2747,12 @@ impl<T: PaneItem> PaneGroup<T> {
             .when_some(
                 icon.or(metadata.color.map(|_| IconName::Folder)),
                 |this, icon| {
-                    this.child(Icon::new(icon).size_4().flex_shrink_0().text_color(rgb(
-                        metadata.color.unwrap_or(if is_active {
-                            theme::accent()
-                        } else {
-                            theme::muted()
-                        }),
-                    )))
+                    this.child(
+                        Icon::new(icon)
+                            .size_4()
+                            .flex_shrink_0()
+                            .text_color(rgb(icon_color)),
+                    )
                 },
             )
             .child(
@@ -2618,12 +2762,15 @@ impl<T: PaneItem> PaneGroup<T> {
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
+                    // Weight only follows the active tab, never the glow: a
+                    // bolder word is a wider word, and in the auto-sized strip
+                    // that would re-lay out the row on every frame.
                     .when(is_active, |this| this.font_weight(gpui::FontWeight::MEDIUM))
                     .child(title),
             )
             .when(show_close, |this| {
-                this.child(
-                    div()
+                this.child(crate::tab_close_button::TabCloseButton {
+                    button: div()
                         .id(SharedString::from(format!(
                             "close-tab-{pane_index}-{tab_index}"
                         )))
@@ -2633,12 +2780,6 @@ impl<T: PaneItem> PaneGroup<T> {
                         .justify_center()
                         .size(px(20.0))
                         .rounded(px(4.0))
-                        // Only on the active tab and the one under the
-                        // pointer, so a row of tabs is not a row of crosses.
-                        .when(!is_active, |this| {
-                            this.opacity(0.0)
-                                .group_hover(group.clone(), |style| style.opacity(1.0))
-                        })
                         .text_color(rgb(theme::muted()))
                         .hover(|style| {
                             style
@@ -2650,8 +2791,24 @@ impl<T: PaneItem> PaneGroup<T> {
                         .on_mouse_down(MouseButton::Left, |_, _window, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _event, window, cx| {
                             on_close_tab(this, pane_index, tab_index, window, cx)
-                        }))
-                        .child(Icon::new(IconName::Close).size_3()),
+                        })),
+                    highlight: self.tab_hover_highlights[pane_index].clone(),
+                    key: highlight_key,
+                    hover_only: self.tab_display.close_on_hover,
+                    animated: self.tab_animation,
+                })
+            })
+            // The click flash: a wash of the accent over the whole tab that
+            // fades out, so the press reads even when the tab was already
+            // active and nothing else changes.
+            .when_some(pressing, |this, pressing| {
+                this.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded_t(px(8.0))
+                        .bg(rgb(theme::accent()))
+                        .opacity(TAB_PRESS_ALPHA * pressing),
                 )
             })
             .into_any_element()
@@ -2659,7 +2816,14 @@ impl<T: PaneItem> PaneGroup<T> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{TabDrop, set_tab_tear_off, single_folder, tab_drop, tab_tear_off_active};
+    use super::{TabDrop, blend, set_tab_tear_off, single_folder, tab_drop, tab_tear_off_active};
+
+    #[test]
+    fn a_colour_blends_channel_by_channel() {
+        assert_eq!(blend(0x000000, 0xFFFFFF, 0.0), 0x000000);
+        assert_eq!(blend(0x000000, 0xFFFFFF, 1.0), 0xFFFFFF);
+        assert_eq!(blend(0x000000, 0xFFFFFF, 0.5), 0x808080);
+    }
 
     #[test]
     fn the_tear_off_target_is_only_active_while_a_drag_says_so() {
