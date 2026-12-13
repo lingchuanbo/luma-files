@@ -278,21 +278,6 @@ impl MatchFlags {
         }
     }
 
-    /// Both sets of options at once, for a search made with more than one
-    /// filter: each way of matching that either asks for.
-    pub(crate) fn union(self, other: Self) -> Self {
-        Self {
-            case_sensitive: self.case_sensitive || other.case_sensitive,
-            whole_words: self.whole_words || other.whole_words,
-            path: self.path || other.path,
-            prefix: self.prefix || other.prefix,
-            suffix: self.suffix || other.suffix,
-            ignore_punctuation: self.ignore_punctuation || other.ignore_punctuation,
-            ignore_whitespace: self.ignore_whitespace || other.ignore_whitespace,
-            regex: self.regex || other.regex,
-        }
-    }
-
     /// A character of a name or of the typed words that is looked past.
     fn skipped(self, character: char) -> bool {
         (self.ignore_punctuation && character.is_ascii_punctuation())

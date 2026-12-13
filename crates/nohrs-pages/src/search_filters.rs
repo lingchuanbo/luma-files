@@ -120,30 +120,17 @@ pub(crate) struct Applied {
     pub(crate) sort: Option<(SearchSort, bool)>,
 }
 
-/// The searches `words` makes once the filters named in `active` are added to
-/// it. A name that is not in `filters` anymore (a filter renamed or deleted
-/// while it was on) is left out.
-pub(crate) fn applied(words: &str, active: &[String], filters: &[SearchFilter]) -> Applied {
-    let mut conditions = Vec::new();
-    let mut flags = MatchFlags::default();
-    let mut sort = None;
-    for name in active {
-        let Some(filter) = filters
-            .iter()
-            .find(|filter| compact(&filter.name) == compact(name))
-        else {
-            continue;
-        };
-        flags = flags.union(MatchFlags::of(filter));
-        // In the order they were switched on: the first filter that asks for
-        // an order decides it.
-        sort = sort.or(filter.sort.map(|chosen| (chosen, filter.descending)));
-        let search = filter.search.trim();
-        if !search.is_empty() {
-            conditions.push(search);
-        }
-    }
-    let mut text = conditions.join(" ");
+/// The search `words` makes once `active` — the one filter switched on, by
+/// name — is added to it. A name that is not in `filters` anymore (a filter
+/// renamed or deleted while it was on) narrows nothing.
+pub(crate) fn applied(words: &str, active: Option<&str>, filters: &[SearchFilter]) -> Applied {
+    let filter = active
+        .and_then(|name| named_by(name, filters).first().copied())
+        .and_then(|index| filters.get(index));
+    let mut text = filter
+        .map(|filter| filter.search.trim())
+        .unwrap_or_default()
+        .to_string();
     let words = words.trim();
     if !words.is_empty() {
         if !text.is_empty() {
@@ -152,8 +139,8 @@ pub(crate) fn applied(words: &str, active: &[String], filters: &[SearchFilter]) 
         text.push_str(words);
     }
     Applied {
-        alternatives: vec![(text, flags)],
-        sort,
+        alternatives: vec![(text, filter.map(MatchFlags::of).unwrap_or_default())],
+        sort: filter.and_then(|filter| filter.sort.map(|chosen| (chosen, filter.descending))),
     }
 }
 
@@ -1896,9 +1883,9 @@ mod tests {
     }
 
     #[test]
-    fn the_filters_switched_on_go_in_front_of_the_words() {
+    fn the_filter_switched_on_goes_in_front_of_the_words() {
         let filters = vec![filter("视频", "ext:mp4;mov", Some("video"))];
-        let applied = applied("猫", &["视频".to_string()], &filters);
+        let applied = applied("猫", Some("视频"), &filters);
 
         assert_eq!(applied.alternatives.len(), 1);
         let (text, flags) = &applied.alternatives[0];
@@ -1907,33 +1894,34 @@ mod tests {
     }
 
     #[test]
-    fn several_filters_narrow_together_and_none_leaves_the_words_alone() {
+    fn one_filter_narrows_and_none_leaves_the_words_alone() {
         let filters = vec![
             filter("视频", "ext:mp4", None),
             filter("文件夹", "folder:", None),
         ];
         assert_eq!(
-            applied("猫", &["视频".to_string(), "文件夹".to_string()], &filters).alternatives,
-            vec![("ext:mp4 folder: 猫".to_string(), MatchFlags::default())]
+            applied("猫", Some("文件夹"), &filters).alternatives,
+            vec![("folder: 猫".to_string(), MatchFlags::default())],
+            "the one switched on is the one that narrows"
         );
         assert_eq!(
-            applied("猫", &[], &filters).alternatives,
+            applied("猫", None, &filters).alternatives,
             vec![("猫".to_string(), MatchFlags::default())],
             "with nothing switched on, the words are the whole search"
         );
     }
 
     #[test]
-    fn a_name_that_no_filter_has_any_more_is_left_out() {
+    fn a_name_that_no_filter_has_any_more_narrows_nothing() {
         let filters = vec![filter("视频", "ext:mp4", None)];
 
         assert_eq!(
-            applied("猫", &["不在了".to_string()], &filters).alternatives,
+            applied("猫", Some("不在了"), &filters).alternatives,
             vec![("猫".to_string(), MatchFlags::default())]
         );
         // A name is read without regard to case and to its spaces.
         assert_eq!(
-            applied("猫", &[" 视 频 ".to_string()], &filters).alternatives,
+            applied("猫", Some(" 视 频 "), &filters).alternatives,
             vec![("ext:mp4 猫".to_string(), MatchFlags::default())]
         );
     }
@@ -1943,13 +1931,13 @@ mod tests {
         let filters = vec![filter("视频", "ext:mp4", None)];
 
         assert_eq!(
-            applied("", &["视频".to_string()], &filters).alternatives,
+            applied("", Some("视频"), &filters).alternatives,
             vec![("ext:mp4".to_string(), MatchFlags::default())]
         );
         // A filter that narrows nothing adds nothing to the words.
         let all = vec![filter("所有", "", None)];
         assert_eq!(
-            applied("猫", &["所有".to_string()], &all).alternatives,
+            applied("猫", Some("所有"), &all).alternatives,
             vec![("猫".to_string(), MatchFlags::default())]
         );
     }
@@ -1969,39 +1957,26 @@ mod tests {
     }
 
     #[test]
-    fn the_first_filter_that_asks_for_an_order_decides_it() {
+    fn the_filter_switched_on_decides_the_order() {
         let mut newest = filter("新", "dm:thisweek", None);
         newest.sort = Some(SearchSort::Modified);
         newest.descending = true;
-        let mut by_name = filter("名", "file:", None);
-        by_name.sort = Some(SearchSort::Name);
-        let ordered = applied(
-            "猫",
-            &["新".to_string(), "名".to_string()],
-            &[newest, by_name.clone()],
-        );
+        let by_name = filter("名", "file:", None);
+        let ordered = applied("猫", Some("新"), &[newest, by_name.clone()]);
 
         assert_eq!(ordered.sort, Some((SearchSort::Modified, true)));
-        assert_eq!(applied("猫", &[], &[by_name]).sort, None);
+        assert_eq!(applied("猫", Some("名"), &[by_name]).sort, None);
     }
 
     #[test]
-    fn every_filter_switched_on_says_how_the_words_are_matched() {
+    fn the_filter_switched_on_says_how_the_words_are_matched() {
         let mut exact = filter("全词", "file:", None);
         exact.match_whole_words = true;
         exact.match_case = true;
-        let mut in_path = filter("路径", "folder:", None);
-        in_path.match_path = true;
-        let (_, flags) = applied(
-            "猫",
-            &["全词".to_string(), "路径".to_string()],
-            &[exact, in_path],
-        )
-        .alternatives[0]
-            .clone();
+        let (_, flags) = applied("猫", Some("全词"), &[exact]).alternatives[0].clone();
 
-        assert!(flags.whole_words && flags.case_sensitive && flags.path);
-        assert!(!flags.prefix);
+        assert!(flags.whole_words && flags.case_sensitive);
+        assert!(!flags.path && !flags.prefix);
     }
 
     #[test]

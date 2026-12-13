@@ -244,9 +244,9 @@ pub struct SearchWindow {
     /// The order a filter switched on asks the list to be in, for as long as
     /// it is on. A click on a heading ends it.
     filter_sort: Option<(SortKey, bool)>,
-    /// The filters switched on, by name: each shows as a button under the
-    /// field and narrows the search to what it names.
-    active: Vec<String>,
+    /// The filter switched on, by name: it shows as a button beside the field
+    /// and narrows the search to what it names. One at a time.
+    active: Option<String>,
 }
 
 impl crate::drawn_menu::MenuHost for SearchWindow {
@@ -423,18 +423,18 @@ fn filter_menu_rows() -> Vec<crate::drawn_menu::MenuRow> {
     ]
 }
 
-/// The rows of the menu `@` opens: every filter, the ones already on marked,
+/// The rows of the menu `@` opens: every filter, the one already on marked,
 /// and the organizer after them.
-fn at_menu_rows(filters: &[SearchFilter], active: &[String]) -> Vec<crate::drawn_menu::MenuRow> {
+fn at_menu_rows(filters: &[SearchFilter], active: Option<&str>) -> Vec<crate::drawn_menu::MenuRow> {
     use crate::drawn_menu::MenuRow;
+    let chosen: Vec<usize> = active
+        .map(|name| search_filters::named_by(name, filters))
+        .unwrap_or_default();
     let mut rows: Vec<MenuRow> = filters
         .iter()
         .enumerate()
         .map(|(index, filter)| {
-            let chosen = active
-                .iter()
-                .any(|name| search_filters::named_by(name, filters).contains(&index));
-            let label = if chosen {
+            let label = if chosen.contains(&index) {
                 format!("✓ {}", filter.name)
             } else {
                 filter.name.clone()
@@ -502,7 +502,7 @@ impl SearchWindow {
             filter_index: None,
             dialog: None,
             filter_sort: None,
-            active: Vec::new(),
+            active: None,
         }
     }
 
@@ -536,9 +536,14 @@ impl SearchWindow {
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let filters = search_filters::all(cx);
         // A filter renamed or deleted while it was on is no filter anymore.
-        self.active
-            .retain(|name| !search_filters::named_by(name, &filters).is_empty());
-        let applied = search_filters::applied(&query, &self.active, &filters);
+        if self
+            .active
+            .as_deref()
+            .is_some_and(|name| search_filters::named_by(name, &filters).is_empty())
+        {
+            self.active = None;
+        }
+        let applied = search_filters::applied(&query, self.active.as_deref(), &filters);
         self.filter_sort = applied
             .sort
             .map(|(sort, descending)| (SortKey::of(sort), !descending));
@@ -555,7 +560,7 @@ impl SearchWindow {
         }
         // A filter narrows to files and folders: programs are offered for a
         // plain search only.
-        let programs = prefs(cx).show_apps && self.active.is_empty();
+        let programs = prefs(cx).show_apps && self.active.is_none();
         self.status = "正在读取电脑索引…".to_string();
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DEBOUNCE).await;
@@ -891,74 +896,64 @@ impl SearchWindow {
     }
 
     /// Switches the filter at `index` of the list on, or every filter off
-    /// (`None`): it shows as a button under the field, and the search runs
+    /// (`None`): it shows as a button beside the field, and the search runs
     /// again over the words the field holds.
     fn switch_filter(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
         match index {
-            Some(index) => {
-                let filters = search_filters::all(cx);
-                self.add_filter(index, &filters, cx);
-            }
+            Some(index) => self.add_filter(index, cx),
             None => {
-                if !self.active.is_empty() {
-                    self.active.clear();
+                if self.active.is_some() {
+                    self.active = None;
                     self.search_again(cx);
                 }
             }
         }
     }
 
-    /// Switches the filter at `index` on, or off when it is already on.
+    /// Switches the filter at `index` on, or off when it is the one on.
     fn toggle_filter(&mut self, index: usize, cx: &mut Context<Self>) {
         let filters = search_filters::all(cx);
-        if self.is_on(index, &filters) {
-            self.remove_filter_at(index, &filters, cx);
+        let Some(filter) = filters.get(index) else {
+            return;
+        };
+        self.active = if self.is_on(index, &filters) {
+            None
         } else {
-            self.add_filter(index, &filters, cx);
+            Some(filter.name.clone())
+        };
+        self.search_again(cx);
+    }
+
+    /// Switches the filter at `index` on in place of the one that is on.
+    fn add_filter(&mut self, index: usize, cx: &mut Context<Self>) {
+        let filters = search_filters::all(cx);
+        let Some(filter) = filters.get(index) else {
+            return;
+        };
+        if self.active.as_deref() != Some(filter.name.as_str()) {
+            self.active = Some(filter.name.clone());
+            self.search_again(cx);
         }
     }
 
     /// Whether the filter at `index` is one of those switched on.
     fn is_on(&self, index: usize, filters: &[SearchFilter]) -> bool {
         self.active
-            .iter()
-            .any(|name| search_filters::named_by(name, filters).contains(&index))
-    }
-
-    /// Switches the filter at `index` on, unless it is on already.
-    fn add_filter(&mut self, index: usize, filters: &[SearchFilter], cx: &mut Context<Self>) {
-        if self.is_on(index, filters) {
-            return;
-        }
-        let Some(filter) = filters.get(index) else {
-            return;
-        };
-        self.active.push(filter.name.clone());
-        self.search_again(cx);
-    }
-
-    /// Takes the filter at `index` off, when it is on.
-    fn remove_filter_at(&mut self, index: usize, filters: &[SearchFilter], cx: &mut Context<Self>) {
-        let before = self.active.len();
-        self.active
-            .retain(|name| !search_filters::named_by(name, filters).contains(&index));
-        if self.active.len() != before {
-            self.search_again(cx);
-        }
+            .as_deref()
+            .is_some_and(|name| search_filters::named_by(name, filters).contains(&index))
     }
 
     /// Takes the filter named `name` off, as the × on its button does.
     fn remove_filter(&mut self, name: &str, cx: &mut Context<Self>) {
-        let before = self.active.len();
-        self.active.retain(|kept| kept != name);
-        if self.active.len() != before {
+        if self.active.as_deref() == Some(name) {
+            self.active = None;
             self.search_again(cx);
         }
     }
 
     /// Takes the last filter off, as Backspace in an empty field does.
     fn remove_last_filter(&mut self, cx: &mut Context<Self>) {
-        if self.active.pop().is_some() {
+        if self.active.take().is_some() {
             self.search_again(cx);
         }
     }
@@ -1464,12 +1459,6 @@ impl SearchWindow {
     /// the list (the search field's funnel brings it back).
     fn render_filters(&self, cx: &mut Context<Self>) -> AnyElement {
         let filters = search_filters::all(cx);
-        let switched_on: Vec<usize> = filters
-            .iter()
-            .enumerate()
-            .map(|(index, _)| index)
-            .filter(|index| self.is_on(*index, &filters))
-            .collect();
         let view = cx.entity().downgrade();
         let mut list = div()
             .id("search-filters-list")
@@ -1483,11 +1472,8 @@ impl SearchWindow {
             list = list.child(filter_entry(
                 index,
                 filter.name.clone(),
-                filter
-                    .color_hex()
-                    .and_then(theme::parse_color)
-                    .map(theme::type_color),
-                switched_on.contains(&index),
+                filter.color_hex().and_then(theme::parse_color),
+                self.is_on(index, &filters),
                 &view,
             ));
         }
@@ -1535,10 +1521,9 @@ impl SearchWindow {
             .into_any_element()
     }
 
-    /// The filters switched on, as coloured buttons beside the search field:
-    /// the × on one takes it off.
+    /// The filter switched on, as a coloured button beside the search field:
+    /// the × on it takes it off.
     fn render_filter_buttons(&self, cx: &mut Context<Self>) -> AnyElement {
-        let filters = search_filters::all(cx);
         let mut row = div()
             .flex()
             .flex_shrink()
@@ -1546,14 +1531,15 @@ impl SearchWindow {
             .overflow_hidden()
             .items_center()
             .gap(px(6.0));
-        for (position, name) in self.active.iter().enumerate() {
-            let Some(index) = search_filters::named_by(name, &filters).first().copied() else {
-                continue;
-            };
-            let Some(filter) = filters.get(index) else {
-                continue;
-            };
-            row = row.child(filter_button(position, filter, cx));
+        let Some(name) = self.active.as_deref() else {
+            return row.into_any_element();
+        };
+        let filters = search_filters::all(cx);
+        if let Some(filter) = search_filters::named_by(name, &filters)
+            .first()
+            .and_then(|index| filters.get(*index))
+        {
+            row = row.child(filter_button(filter, cx));
         }
         row.into_any_element()
     }
@@ -1587,14 +1573,14 @@ impl SearchWindow {
         // `@` lists the filters; the character itself never reaches the field.
         if is_at_press(&event.keystroke) {
             let filters = search_filters::all(cx);
-            let rows = at_menu_rows(&filters, &self.active);
+            let rows = at_menu_rows(&filters, self.active.as_deref());
             crate::drawn_menu::open_at(self, point(px(24.0), px(58.0)), rows, cx);
             cx.stop_propagation();
             return;
         }
         // Backspace in an empty field takes the last filter off, as it takes
         // the last letter off when there is one.
-        if key == "backspace" && self.query.is_empty() && !self.active.is_empty() {
+        if key == "backspace" && self.query.is_empty() && self.active.is_some() {
             self.remove_last_filter(cx);
             cx.stop_propagation();
             return;
@@ -2072,7 +2058,8 @@ impl Render for SearchWindow {
     }
 }
 
-/// One filter of the list beside the results.
+/// One filter of the list beside the results: a dot in its colour, then its
+/// name in the same text colour as every other row.
 fn filter_entry(
     index: usize,
     name: String,
@@ -2080,6 +2067,7 @@ fn filter_entry(
     switched_on: bool,
     view: &WeakEntity<SearchWindow>,
 ) -> impl IntoElement + use<> {
+    let dot = theme::type_color(color.unwrap_or_else(theme::accent));
     div()
         .id(("search-filter", index))
         .h(px(30.0))
@@ -2088,14 +2076,11 @@ fn filter_entry(
         .px(px(8.0))
         .flex()
         .items_center()
+        .gap(px(8.0))
         .rounded(px(6.0))
         .cursor_pointer()
         .text_sm()
-        .text_color(rgb(if switched_on {
-            theme::accent()
-        } else {
-            color.unwrap_or_else(theme::fg)
-        }))
+        .text_color(rgb(theme::fg()))
         .when(switched_on, |this| this.bg(rgb(theme::accent_subtle())))
         .hover(|style| style.bg(rgb(theme::bg_hover())))
         .on_click({
@@ -2117,6 +2102,13 @@ fn filter_entry(
         })
         .child(
             div()
+                .size(px(8.0))
+                .flex_shrink_0()
+                .rounded(px(4.0))
+                .bg(rgb(dot)),
+        )
+        .child(
+            div()
                 .min_w(px(0.0))
                 .overflow_hidden()
                 .text_ellipsis()
@@ -2125,10 +2117,9 @@ fn filter_entry(
         )
 }
 
-/// One filter switched on: its name in its own colour, and the × that takes
+/// The filter switched on: its name in its own colour, and the × that takes
 /// it off once the pointer is over it.
 fn filter_button(
-    position: usize,
     filter: &SearchFilter,
     cx: &mut Context<SearchWindow>,
 ) -> impl IntoElement + use<> {
@@ -2136,10 +2127,10 @@ fn filter_button(
         .color_hex()
         .and_then(theme::parse_color)
         .unwrap_or_else(theme::accent);
-    let group = SharedString::from(format!("search-filter-button-{position}"));
+    let group = SharedString::from("search-filter-button");
     let name = filter.name.clone();
     div()
-        .id(("search-filter-button", position))
+        .id("search-filter-button")
         .group(group.clone())
         .h(px(24.0))
         .pl(px(9.0))
@@ -2161,7 +2152,7 @@ fn filter_button(
         )
         .child(
             div()
-                .id(("search-filter-remove", position))
+                .id("search-filter-remove")
                 .size(px(16.0))
                 .flex_shrink_0()
                 .flex()
@@ -3627,7 +3618,7 @@ mod tests {
             .search
             .update(cx, |view, cx| view.switch_filter(Some(video), cx));
         harness.search.read_with(cx, |view, cx| {
-            assert_eq!(view.active, ["视频"], "it shows as a button");
+            assert_eq!(view.active.as_deref(), Some("视频"), "it shows as a button");
             assert_eq!(
                 view.field_text(cx),
                 "猫 ext:jpg",
@@ -3640,13 +3631,13 @@ mod tests {
             .search
             .update(cx, |view, cx| view.toggle_filter(video, cx));
         harness.search.read_with(cx, |view, cx| {
-            assert!(view.active.is_empty());
+            assert!(view.active.is_none());
             assert_eq!(view.field_text(cx), "猫 ext:jpg");
         });
     }
 
     #[gpui::test]
-    fn a_second_filter_joins_the_first(cx: &mut TestAppContext) {
+    fn another_filter_replaces_the_one_on(cx: &mut TestAppContext) {
         let harness = harness(cx, &[]);
         let filters = cx.update(|cx: &mut gpui::App| search_filters::all(cx));
         let index = |name: &str| {
@@ -3660,45 +3651,50 @@ mod tests {
                 .search
                 .update(cx, |view, cx| view.switch_filter(Some(index(name)), cx));
         }
-        harness
-            .search
-            .read_with(cx, |view, _| assert_eq!(view.active, ["视频", "图片"]));
-        // "所有" is the one that clears them all.
+        harness.search.read_with(cx, |view, _| {
+            assert_eq!(
+                view.active.as_deref(),
+                Some("图片"),
+                "only one filter is on at a time"
+            );
+        });
+        // "所有" is the one that clears it.
         harness
             .search
             .update(cx, |view, cx| view.switch_filter(None, cx));
         harness
             .search
-            .read_with(cx, |view, _| assert!(view.active.is_empty()));
+            .read_with(cx, |view, _| assert!(view.active.is_none()));
     }
 
     #[gpui::test]
-    fn backspace_in_an_empty_field_takes_the_last_button_off(cx: &mut TestAppContext) {
+    fn backspace_in_an_empty_field_takes_the_button_off(cx: &mut TestAppContext) {
         let harness = harness(cx, &[]);
         let filters = cx.update(|cx: &mut gpui::App| search_filters::all(cx));
-        for name in ["视频", "图片"] {
-            let index = filters
-                .iter()
-                .position(|filter| filter.name == name)
-                .expect("a built-in filter");
-            harness
-                .search
-                .update(cx, |view, cx| view.switch_filter(Some(index), cx));
-        }
+        let video = filters
+            .iter()
+            .position(|filter| filter.name == "视频")
+            .expect("a built-in filter");
+        harness
+            .search
+            .update(cx, |view, cx| view.switch_filter(Some(video), cx));
         press(&harness, cx, "backspace", Modifiers::none());
         harness
             .search
-            .read_with(cx, |view, _| assert_eq!(view.active, ["视频"]));
+            .read_with(cx, |view, _| assert!(view.active.is_none()));
 
         // With words in the field, Backspace belongs to the field.
+        harness
+            .search
+            .update(cx, |view, cx| view.switch_filter(Some(video), cx));
         harness.search.update(cx, |view, cx| {
             view.query = "猫".to_string();
             cx.notify();
         });
         press(&harness, cx, "backspace", Modifiers::none());
-        harness
-            .search
-            .read_with(cx, |view, _| assert_eq!(view.active, ["视频"]));
+        harness.search.read_with(cx, |view, _| {
+            assert_eq!(view.active.as_deref(), Some("视频"));
+        });
     }
 
     #[gpui::test]
@@ -3733,27 +3729,30 @@ mod tests {
         })
         .expect("the search window should be open");
         harness.search.read_with(cx, |view, _| {
-            assert_eq!(view.active, ["视频"]);
+            assert_eq!(view.active.as_deref(), Some("视频"));
             assert!(view.menu.is_none(), "the list closes behind the pick");
         });
     }
 
     #[gpui::test]
-    fn the_window_draws_a_button_for_every_filter_switched_on(cx: &mut TestAppContext) {
+    fn the_window_draws_the_button_of_the_filter_switched_on(cx: &mut TestAppContext) {
         let harness = harness(cx, &[("C:/notes.txt", false)]);
         harness.search.update(cx, |view, cx| {
-            view.active = vec!["视频".to_string(), "没有这个筛选器".to_string()];
+            view.active = Some("视频".to_string());
             view.start_search("note".to_string(), cx);
         });
         cx.update_window(harness.window.into(), |_, window, cx| {
             window.draw(cx).clear();
         })
         .expect("the search window should be open");
-        // The name no filter has anymore is not drawn, and is let go on the
-        // next search.
+        // A name no filter has anymore is let go on the next search.
+        harness.search.update(cx, |view, cx| {
+            view.active = Some("没有这个筛选器".to_string());
+            view.start_search("note".to_string(), cx);
+        });
         harness
             .search
-            .read_with(cx, |view, _| assert_eq!(view.active, ["视频"]));
+            .read_with(cx, |view, _| assert!(view.active.is_none()));
     }
 
     #[gpui::test]
@@ -3797,7 +3796,11 @@ mod tests {
         cx.simulate_keystrokes(harness.window.into(), "enter");
 
         harness.search.read_with(cx, |view, _| {
-            assert_eq!(view.active, ["视频"], "found through its macro");
+            assert_eq!(
+                view.active.as_deref(),
+                Some("视频"),
+                "found through its macro"
+            );
             assert!(view.dialog.is_none(), "the picker closed");
         });
     }
