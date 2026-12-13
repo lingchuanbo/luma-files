@@ -125,6 +125,85 @@ enum SortKey {
     Path,
     Size,
     Modified,
+    /// The kind of file the name's extension says it is.
+    Kind,
+}
+
+impl SortKey {
+    /// What the sort menu calls the key.
+    fn label(self) -> &'static str {
+        match self {
+            Self::Name => "名称",
+            Self::Path => "路径",
+            Self::Size => "大小",
+            Self::Modified => "修改日期",
+            Self::Kind => "类型",
+        }
+    }
+}
+
+/// Where folders sit among the files when the list is sorted by a column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FolderPlacement {
+    Top,
+    Mixed,
+    Bottom,
+}
+
+impl FolderPlacement {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Top => "置顶",
+            Self::Mixed => "混排",
+            Self::Bottom => "置底",
+        }
+    }
+}
+
+/// What the results are drawn in groups under, each group with a heading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GroupBy {
+    Match,
+    Kind,
+    Modified,
+    Folder,
+    Size,
+    None,
+}
+
+impl GroupBy {
+    /// Every choice, in the order the menu lists them.
+    const ALL: [Self; 6] = [
+        Self::Match,
+        Self::Kind,
+        Self::Modified,
+        Self::Folder,
+        Self::Size,
+        Self::None,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Match => "匹配程度",
+            Self::Kind => "类型",
+            Self::Modified => "修改日期",
+            Self::Folder => "所在文件夹",
+            Self::Size => "大小",
+            Self::None => "(无)",
+        }
+    }
+
+    /// What the menu says the grouping does.
+    fn detail(self) -> &'static str {
+        match self {
+            Self::Match => "跳转、最佳匹配、应用、文件夹、文件",
+            Self::Kind => "文件夹、文档、图片…分开列出",
+            Self::Modified => "今天、昨天、上周…",
+            Self::Folder => "同一文件夹里的结果放在一起",
+            Self::Size => "从巨大到极小",
+            Self::None => "一个列表，只按排序",
+        }
+    }
 }
 
 /// Accelerators run digits first and then letters with `q` left out: `Alt+Q`
@@ -231,6 +310,13 @@ pub struct SearchWindow {
     trash_ledger: Ledger,
     /// What the list is ordered by once a heading has been clicked.
     sort: Option<(SortKey, bool)>,
+    /// Where folders sit among the files when a sort key is picked.
+    folder_placement: FolderPlacement,
+    /// What the results are grouped under.
+    group: GroupBy,
+    /// The highlight that travels to the row the pointer is over, as the
+    /// explorer's listing draws it.
+    hover_highlight: crate::moving_highlight::Highlight,
     widths: ColumnWidths,
     resizing: Option<ColumnResize>,
     /// The menu a right click opened, if any.
@@ -294,6 +380,16 @@ impl crate::drawn_menu::MenuHost for SearchWindow {
             if let Some(index) = index {
                 self.toggle_filter(index, cx);
             }
+        } else if (SORT_RELEVANCE..=SORT_PATH).contains(&id) {
+            self.pick_sort(id, cx);
+        } else if (SORT_ASCENDING..=SORT_DESCENDING).contains(&id) {
+            self.set_sort_direction(id == SORT_ASCENDING, cx);
+        } else if (FOLDERS_TOP..=FOLDERS_BOTTOM).contains(&id) {
+            self.set_folder_placement(id, cx);
+        } else if (GROUP_MATCH..=GROUP_NONE).contains(&id) {
+            self.set_group(id, cx);
+        } else if id == APPS_FIRST {
+            self.set_apps_first(!prefs(cx).apps_first, cx);
         } else {
             match id {
                 FUNNEL_ALL => self.switch_filter(None, cx),
@@ -345,6 +441,29 @@ const FILTER_ALL: u32 = 406;
 /// it, and the organizer last.
 const AT_FIRST: u32 = 700;
 const AT_ORGANIZE: u32 = 20_000;
+
+/// The rows of the sort menu: one per order, then the direction and the
+/// folders' place.
+const SORT_RELEVANCE: u32 = 21_000;
+const SORT_NAME: u32 = 21_001;
+const SORT_MODIFIED: u32 = 21_002;
+const SORT_SIZE: u32 = 21_003;
+const SORT_KIND: u32 = 21_004;
+const SORT_PATH: u32 = 21_005;
+const SORT_ASCENDING: u32 = 21_100;
+const SORT_DESCENDING: u32 = 21_101;
+const FOLDERS_TOP: u32 = 21_200;
+const FOLDERS_MIXED: u32 = 21_201;
+const FOLDERS_BOTTOM: u32 = 21_202;
+
+/// The rows of the group menu, and the switch that puts programs first.
+const GROUP_MATCH: u32 = 22_000;
+const GROUP_KIND: u32 = 22_001;
+const GROUP_MODIFIED: u32 = 22_002;
+const GROUP_FOLDER: u32 = 22_003;
+const GROUP_SIZE: u32 = 22_004;
+const GROUP_NONE: u32 = 22_005;
+const APPS_FIRST: u32 = 22_100;
 
 /// The rows of the menu a right click opens on a result. A program can only
 /// be opened (and its shortcut located, when it is a classic one): it is no
@@ -491,6 +610,9 @@ impl SearchWindow {
             sort: remembered(cx)
                 .sort
                 .map(|saved| (saved.key, saved.ascending)),
+            folder_placement: FolderPlacement::Mixed,
+            group: GroupBy::Match,
+            hover_highlight: crate::moving_highlight::MovingHighlight::shared(true),
             widths: ColumnWidths {
                 name: DEFAULT_NAME_WIDTH,
                 size: DEFAULT_SIZE_WIDTH,
@@ -656,7 +778,7 @@ impl SearchWindow {
         for (position, result) in self.results.iter_mut().enumerate() {
             result.arrived = position;
         }
-        self.sort_results();
+        self.sort_results(cx);
         self.status = if self.results.is_empty() {
             "没有匹配的结果".to_string()
         } else if truncated {
@@ -713,39 +835,38 @@ impl SearchWindow {
     }
 
     /// The order the list is in: the one a filter asks for while one is typed,
-    /// else the one a heading picked.
+    /// else the one a heading or the sort menu picked; none is the index's own.
     fn ordering(&self) -> Option<(SortKey, bool)> {
         self.filter_sort.or(self.sort)
     }
 
-    /// Orders the list by the heading the user picked, or back into the order
-    /// the index answered in once none is, keeping the selection on the same
-    /// path.
-    fn sort_results(&mut self) {
+    /// Orders the list: under the headings the group menu picked, or flat, and
+    /// by the sort key inside them. Folders go where the folder menu says; the
+    /// groups already tell folders from files, so that is a flat-list matter.
+    fn sort_results(&mut self, cx: &App) {
+        let apps_first = prefs(cx).apps_first;
         let selected_path = self
             .selected
             .and_then(|index| self.results.get(index))
             .map(|result| result.hit.path.clone());
-        if let Some((key, ascending)) = self.ordering() {
+        let ordering = self.ordering();
+        if self.group == GroupBy::None {
+            let placement = self.folder_placement;
             self.results.sort_by(|left, right| {
-                let ordering = match key {
-                    SortKey::Name => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
-                    SortKey::Path => left
-                        .hit
-                        .path
-                        .to_lowercase()
-                        .cmp(&right.hit.path.to_lowercase()),
-                    SortKey::Size => left.hit.size.cmp(&right.hit.size),
-                    SortKey::Modified => left.hit.modified.cmp(&right.hit.modified),
+                let folders = match placement {
+                    FolderPlacement::Mixed => std::cmp::Ordering::Equal,
+                    FolderPlacement::Top => right.hit.is_dir.cmp(&left.hit.is_dir),
+                    FolderPlacement::Bottom => left.hit.is_dir.cmp(&right.hit.is_dir),
                 };
-                if ascending {
-                    ordering
-                } else {
-                    ordering.reverse()
-                }
+                folders.then_with(|| ordered(ordering, left, right))
             });
         } else {
-            self.results.sort_by_key(|result| result.arrived);
+            let group = self.group;
+            self.results.sort_by(|left, right| {
+                group_of(group, left, apps_first)
+                    .cmp(&group_of(group, right, apps_first))
+                    .then_with(|| ordered(ordering, left, right))
+            });
         }
         if let Some(path) = selected_path {
             self.selected = self
@@ -753,6 +874,44 @@ impl SearchWindow {
                 .iter()
                 .position(|result| result.hit.path == path);
         }
+    }
+
+    /// The lines the list is drawn with, in order: a heading over each group
+    /// when the group menu asks for one, and one line per result.
+    fn list_rows(&self, apps_first: bool) -> Vec<ListRow> {
+        if self.group == GroupBy::None {
+            return (0..self.results.len()).map(ListRow::Result).collect();
+        }
+        let mut rows = Vec::with_capacity(self.results.len() + 4);
+        let mut last: Option<String> = None;
+        for (index, result) in self.results.iter().enumerate() {
+            let title = group_title(self.group, result, apps_first);
+            if last.as_deref() != Some(title.as_str()) {
+                rows.push(ListRow::Heading(title.clone()));
+                last = Some(title);
+            }
+            rows.push(ListRow::Result(index));
+        }
+        rows
+    }
+
+    /// The line of the list the result at `index` is drawn on, which the
+    /// groups push down.
+    fn row_of_result(&self, index: usize, apps_first: bool) -> usize {
+        if self.group == GroupBy::None {
+            return index;
+        }
+        // The heading of the result's own group sits above it too.
+        let mut headings = 0;
+        let mut last: Option<String> = None;
+        for result in self.results.iter().take(index + 1) {
+            let title = group_title(self.group, result, apps_first);
+            if last.as_deref() != Some(title.as_str()) {
+                headings += 1;
+                last = Some(title);
+            }
+        }
+        index + headings
     }
 
     /// Sorts by `key`: up first, down on the next click, and a third one back
@@ -765,7 +924,7 @@ impl SearchWindow {
             Some((current, ascending)) if current == key => ascending.then_some((key, false)),
             _ => Some((key, true)),
         };
-        self.sort_results();
+        self.sort_results(cx);
         self.scroll_handle.scroll_to_item(0, ScrollStrategy::Top);
         self.refresh_preview(cx);
         self.keep_sort(cx);
@@ -786,6 +945,201 @@ impl SearchWindow {
         if let Err(error) = write_remembered(&path, &store.data) {
             tracing::warn!(%error, "the search window's sort was not kept");
         }
+    }
+
+    /// Takes the order the sort menu picked: relevance is the index's own.
+    fn pick_sort(&mut self, id: u32, cx: &mut Context<Self>) {
+        // The menu is the user's own order; a filter's ends.
+        self.filter_sort = None;
+        self.sort = match id {
+            SORT_RELEVANCE => None,
+            SORT_NAME => Some((SortKey::Name, true)),
+            SORT_MODIFIED => Some((SortKey::Modified, true)),
+            SORT_SIZE => Some((SortKey::Size, true)),
+            SORT_KIND => Some((SortKey::Kind, true)),
+            _ => Some((SortKey::Path, true)),
+        };
+        self.after_sort(cx);
+    }
+
+    /// Turns the order the list is in around.
+    fn set_sort_direction(&mut self, ascending: bool, cx: &mut Context<Self>) {
+        let key = self.ordering().map_or(SortKey::Name, |(key, _)| key);
+        self.filter_sort = None;
+        self.sort = Some((key, ascending));
+        self.after_sort(cx);
+    }
+
+    /// Puts the folders where the folder menu says, among the files.
+    fn set_folder_placement(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.folder_placement = match id {
+            FOLDERS_TOP => FolderPlacement::Top,
+            FOLDERS_BOTTOM => FolderPlacement::Bottom,
+            _ => FolderPlacement::Mixed,
+        };
+        self.after_sort(cx);
+    }
+
+    /// Groups the results under the headings the group menu picked.
+    fn set_group(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.group = match id {
+            GROUP_KIND => GroupBy::Kind,
+            GROUP_MODIFIED => GroupBy::Modified,
+            GROUP_FOLDER => GroupBy::Folder,
+            GROUP_SIZE => GroupBy::Size,
+            GROUP_NONE => GroupBy::None,
+            _ => GroupBy::Match,
+        };
+        self.after_sort(cx);
+    }
+
+    /// Runs after a pick in the sort or group menu: the list is ordered again,
+    /// from the top, and the sort is kept for the next opening.
+    fn after_sort(&mut self, cx: &mut Context<Self>) {
+        self.sort_results(cx);
+        self.scroll_handle.scroll_to_item(0, ScrollStrategy::Top);
+        self.refresh_preview(cx);
+        self.keep_sort(cx);
+        cx.notify();
+    }
+
+    /// The switch of the group menu: programs first, and the setting saved so
+    /// that the next search starts that way too.
+    fn set_apps_first(&mut self, first: bool, cx: &mut Context<Self>) {
+        if let Some(mut current) = cx.try_global::<Prefs>().copied() {
+            current.apps_first = first;
+            cx.set_global(current);
+            cx.refresh_windows();
+        }
+        let write = cx.background_spawn(async move {
+            nohrs_core::config::set_value_sparse(
+                &nohrs_core::config::paths::search_file(),
+                "search",
+                "apps_first",
+                if first { "true" } else { "false" },
+            )
+        });
+        cx.spawn(async move |_this, _cx| {
+            if let Err(error) = write.await {
+                tracing::warn!(%error, "whether the programs come first was not saved");
+            }
+        })
+        .detach();
+        self.rearrange_programs(first);
+        self.after_sort(cx);
+    }
+
+    /// Moves the programs already in the list to where the switch says they
+    /// are, without asking the index again.
+    fn rearrange_programs(&mut self, first: bool) {
+        let mut programs = Vec::new();
+        self.results.retain(|result| match &result.app {
+            Some(app) => {
+                programs.push(app.clone());
+                false
+            }
+            None => true,
+        });
+        if !programs.is_empty() {
+            let at = if first || self.results.is_empty() {
+                0
+            } else {
+                1
+            };
+            let arranged = programs.into_iter().map(SearchResult::program);
+            self.results.splice(at..at, arranged);
+        }
+        for (position, result) in self.results.iter_mut().enumerate() {
+            result.arrived = position;
+        }
+    }
+
+    /// The rows of the sort menu, with the order the list is in marked.
+    fn sort_menu_rows(&self) -> Vec<crate::drawn_menu::MenuRow> {
+        use crate::drawn_menu::MenuRow;
+        let current = self.ordering();
+        let is = |key: SortKey| current.is_some_and(|(chosen, _)| chosen == key);
+        let ascending = current.is_none_or(|(_, ascending)| ascending);
+        vec![
+            MenuRow::heading("排序方式", "Alt+S"),
+            MenuRow::described_choice(
+                "相关性",
+                "跳转和最佳匹配在前，其余按匹配度",
+                current.is_none(),
+                SORT_RELEVANCE,
+            ),
+            MenuRow::described_choice("名称", "按文件名的字母顺序", is(SortKey::Name), SORT_NAME),
+            MenuRow::described_choice(
+                "修改日期",
+                "按最后一次修改的时间",
+                is(SortKey::Modified),
+                SORT_MODIFIED,
+            ),
+            MenuRow::described_choice("大小", "按文件占用空间的大小", is(SortKey::Size), SORT_SIZE),
+            MenuRow::described_choice(
+                "类型",
+                "按文件种类，如 PDF、图片",
+                is(SortKey::Kind),
+                SORT_KIND,
+            ),
+            MenuRow::described_choice(
+                "路径",
+                "同一位置的文件排在一起",
+                is(SortKey::Path),
+                SORT_PATH,
+            ),
+            MenuRow::rule(),
+            MenuRow::submenu(
+                "方向",
+                vec![
+                    MenuRow::choice("升序", ascending, SORT_ASCENDING),
+                    MenuRow::choice("降序", !ascending, SORT_DESCENDING),
+                ],
+            )
+            .with_shortcut(if ascending { "升序" } else { "降序" }),
+            MenuRow::submenu(
+                "文件夹",
+                vec![
+                    MenuRow::choice(
+                        "置顶",
+                        self.folder_placement == FolderPlacement::Top,
+                        FOLDERS_TOP,
+                    ),
+                    MenuRow::choice(
+                        "混排",
+                        self.folder_placement == FolderPlacement::Mixed,
+                        FOLDERS_MIXED,
+                    ),
+                    MenuRow::choice(
+                        "置底",
+                        self.folder_placement == FolderPlacement::Bottom,
+                        FOLDERS_BOTTOM,
+                    ),
+                ],
+            )
+            .with_shortcut(self.folder_placement.label()),
+        ]
+    }
+
+    /// The rows of the group menu, with the grouping in use marked.
+    fn group_menu_rows(&self, cx: &App) -> Vec<crate::drawn_menu::MenuRow> {
+        use crate::drawn_menu::MenuRow;
+        let mut rows = vec![MenuRow::heading("分组依据", "Alt+G")];
+        rows.extend(GroupBy::ALL.into_iter().map(|group| {
+            MenuRow::described_choice(
+                group.label(),
+                group.detail(),
+                self.group == group,
+                group_menu_id(group),
+            )
+        }));
+        rows.push(MenuRow::rule());
+        rows.push(MenuRow::switch(
+            "应用排在最前",
+            prefs(cx).apps_first,
+            APPS_FIRST,
+        ));
+        rows
     }
 
     fn begin_column_resize(&mut self, column: ResizeColumn, position: Pixels) {
@@ -841,8 +1195,9 @@ impl SearchWindow {
         self.selected = Some(index);
         // Non-strict: scrolls only when the row is off screen, so an arrow
         // press does not drag the list up by one row every time.
+        let row = self.row_of_result(index, prefs(cx).apps_first);
         self.scroll_handle
-            .scroll_to_item_with_offset(index, ScrollStrategy::Top, 0);
+            .scroll_to_item_with_offset(row, ScrollStrategy::Top, 0);
         self.refresh_preview(cx);
         cx.notify();
     }
@@ -1544,6 +1899,44 @@ impl SearchWindow {
         row.into_any_element()
     }
 
+    /// The row above the columns: the order the list is in and the way it is
+    /// grouped, each opening its menu.
+    fn toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let sort_label = self.ordering().map_or_else(
+            || "相关性".to_string(),
+            |(key, ascending)| format!("{} {}", key.label(), if ascending { "↑" } else { "↓" }),
+        );
+        div()
+            .h(px(36.0))
+            .px(px(ROW_INSET))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(menu_pill(
+                "search-sort-pill",
+                "icons/arrow-up-down.svg",
+                sort_label,
+                true,
+                cx,
+                |this, position, cx| {
+                    let rows = this.sort_menu_rows();
+                    crate::drawn_menu::open_at(this, position, rows, cx);
+                },
+            ))
+            .child(menu_pill(
+                "search-group-pill",
+                "icons/list-tree.svg",
+                self.group.label().to_string(),
+                self.group != GroupBy::None,
+                cx,
+                |this, position, cx| {
+                    let rows = this.group_menu_rows(cx);
+                    crate::drawn_menu::open_at(this, position, rows, cx);
+                },
+            ))
+            .into_any_element()
+    }
+
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.to_lowercase();
         let modifiers = event.keystroke.modifiers;
@@ -1596,6 +1989,26 @@ impl SearchWindow {
             self.toggle_filter(index, cx);
             cx.stop_propagation();
             return;
+        }
+        // The two menus the toolbar carries, for a keyboard.
+        if modifiers.alt && !modifiers.control && !modifiers.platform && !modifiers.shift {
+            let opened = match key.as_str() {
+                "s" => {
+                    let rows = self.sort_menu_rows();
+                    crate::drawn_menu::open_at(self, point(px(24.0), px(92.0)), rows, cx);
+                    true
+                }
+                "g" => {
+                    let rows = self.group_menu_rows(cx);
+                    crate::drawn_menu::open_at(self, point(px(150.0), px(92.0)), rows, cx);
+                    true
+                }
+                _ => false,
+            };
+            if opened {
+                cx.stop_propagation();
+                return;
+            }
         }
         let handled =
             if modifiers.alt && !modifiers.control && !modifiers.platform && !modifiers.shift {
@@ -1741,6 +2154,190 @@ impl SortKey {
     }
 }
 
+/// A line of the result list: a group's heading, or one result by its place in
+/// the window's results.
+enum ListRow {
+    Heading(String),
+    Result(usize),
+}
+
+/// Two results in the order `ordering` asks for; without one, the order the
+/// index answered in.
+fn ordered(
+    ordering: Option<(SortKey, bool)>,
+    left: &SearchResult,
+    right: &SearchResult,
+) -> std::cmp::Ordering {
+    let Some((key, ascending)) = ordering else {
+        return left.arrived.cmp(&right.arrived);
+    };
+    let order = match key {
+        SortKey::Name => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
+        SortKey::Path => left
+            .hit
+            .path
+            .to_lowercase()
+            .cmp(&right.hit.path.to_lowercase()),
+        SortKey::Size => left.hit.size.cmp(&right.hit.size),
+        SortKey::Modified => left.hit.modified.cmp(&right.hit.modified),
+        SortKey::Kind => {
+            let (left_kind, _) = file_kind(left);
+            let (right_kind, _) = file_kind(right);
+            left_kind
+                .cmp(&right_kind)
+                .then_with(|| extension(&left.name).cmp(&extension(&right.name)))
+        }
+    };
+    if ascending { order } else { order.reverse() }
+}
+
+/// The heading `result` goes under for `group`, and where that heading sits in
+/// the list: the group's own order, then its name for the folders.
+fn group_of(group: GroupBy, result: &SearchResult, apps_first: bool) -> (usize, String) {
+    match group {
+        GroupBy::None => (0, String::new()),
+        GroupBy::Match => {
+            let (rank, title) = match_group(result, apps_first);
+            (rank, title.to_string())
+        }
+        GroupBy::Kind => {
+            let (rank, title) = file_kind(result);
+            (rank, title.to_string())
+        }
+        GroupBy::Modified => {
+            let (rank, title) = modified_group(result);
+            (rank, title.to_string())
+        }
+        GroupBy::Folder => (0, result.directory.to_lowercase()),
+        GroupBy::Size => {
+            let (rank, title) = size_group(result);
+            (rank, title.to_string())
+        }
+    }
+}
+
+/// What a group's heading says: the folder itself for the folders, so the
+/// heading keeps the spelling the path has.
+fn group_title(group: GroupBy, result: &SearchResult, apps_first: bool) -> String {
+    match group {
+        GroupBy::None => String::new(),
+        GroupBy::Folder => result.directory.clone(),
+        _ => group_of(group, result, apps_first).1,
+    }
+}
+
+/// The row of the group menu that picks `group`.
+fn group_menu_id(group: GroupBy) -> u32 {
+    match group {
+        GroupBy::Match => GROUP_MATCH,
+        GroupBy::Kind => GROUP_KIND,
+        GroupBy::Modified => GROUP_MODIFIED,
+        GroupBy::Folder => GROUP_FOLDER,
+        GroupBy::Size => GROUP_SIZE,
+        GroupBy::None => GROUP_NONE,
+    }
+}
+
+/// The classes of match a result can stand in, as the group menu names them.
+/// A folder named exactly as typed is a place to go to; the best matches are
+/// the files the words name from their start; the rest are what it is made of.
+fn match_group(result: &SearchResult, apps_first: bool) -> (usize, &'static str) {
+    let class = result.score >> 8;
+    let (jump, best, app, folder, file) = if apps_first {
+        (1, 2, 0, 3, 4)
+    } else {
+        (0, 1, 2, 3, 4)
+    };
+    if result.app.is_some() {
+        (app, "应用")
+    } else if result.hit.is_dir {
+        if class <= 1 {
+            (jump, "跳转")
+        } else {
+            (folder, "文件夹")
+        }
+    } else if class <= 1 {
+        (best, "最佳匹配")
+    } else {
+        (file, "文件")
+    }
+}
+
+/// The kinds of file the search knows, in the order the groups list them.
+fn file_kind(result: &SearchResult) -> (usize, &'static str) {
+    use nohrs_core::config::kinds;
+    if result.app.is_some() {
+        return (6, "程序");
+    }
+    if result.hit.is_dir {
+        return (0, "文件夹");
+    }
+    let extension = extension(&result.name);
+    let has = |kinds: &[&str]| kinds.iter().any(|kind| *kind == extension);
+    if has(kinds::DOCUMENTS) {
+        (1, "文档")
+    } else if has(kinds::IMAGES) {
+        (2, "图片")
+    } else if has(kinds::VIDEOS) {
+        (3, "视频")
+    } else if has(kinds::SOUNDS) {
+        (4, "音频")
+    } else if has(kinds::ARCHIVES) {
+        (5, "压缩包")
+    } else if has(kinds::PROGRAMS) {
+        (6, "程序")
+    } else {
+        (7, "其他")
+    }
+}
+
+/// The lower-cased extension of a name, without the dot.
+fn extension(name: &str) -> String {
+    name.rsplit_once('.')
+        .map(|(_, extension)| extension.to_lowercase())
+        .unwrap_or_default()
+}
+
+/// The classes of age a result can stand in, newest first.
+fn modified_group(result: &SearchResult) -> (usize, &'static str) {
+    let now = now_seconds();
+    let modified = u64::from(result.hit.modified);
+    let days = now.saturating_sub(modified) / 86_400;
+    match days {
+        0 => (0, "今天"),
+        1 => (1, "昨天"),
+        2..=7 => (2, "一周内"),
+        8..=30 => (3, "一个月内"),
+        _ => (4, "更早"),
+    }
+}
+
+/// The classes of size a result can stand in, largest first. A folder and a
+/// program have no size of their own.
+fn size_group(result: &SearchResult) -> (usize, &'static str) {
+    if result.app.is_some() || result.hit.is_dir {
+        return (5, "无大小");
+    }
+    const KIB: u64 = 1 << 10;
+    const MIB: u64 = KIB << 10;
+    const GIB: u64 = MIB << 10;
+    match result.hit.size {
+        size if size >= GIB => (0, "巨大"),
+        size if size >= 100 * MIB => (1, "大"),
+        size if size >= 10 * MIB => (2, "中"),
+        size if size >= MIB => (3, "小"),
+        _ => (4, "极小"),
+    }
+}
+
+/// Seconds since the Unix epoch, as a hit's date counts them.
+fn now_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_secs())
+        .unwrap_or_default()
+}
+
 /// Runs every alternative of one search (filters that share a macro fork into
 /// one each) and merges what they answered.
 fn search_everywhere(
@@ -1784,6 +2381,14 @@ impl MergedHits {
 
 impl Render for SearchWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The row under the pointer is highlighted the way the explorer's list
+        // highlights its own: the highlight travels when the setting says so.
+        self.hover_highlight
+            .borrow_mut()
+            .configure(prefs(cx).animations, 180.0);
+        let apps_first = prefs(cx).apps_first;
+        let rows = self.list_rows(apps_first);
+        let hover = self.hover_highlight.clone();
         let results = self.results.clone();
         let selected = self.selected;
         let view = cx.entity().downgrade();
@@ -1800,6 +2405,7 @@ impl Render for SearchWindow {
         let widths = self.widths;
         let sort = self.ordering();
         let filters_bar = prefs(cx).filters_bar;
+        let toolbar = self.toolbar(cx);
 
         let header = div()
             .h(px(30.0))
@@ -1855,34 +2461,46 @@ impl Render for SearchWindow {
                 .min_w(px(0.0))
                 .flex()
                 .flex_col()
+                .child(toolbar)
                 .child(header)
                 .child(
                     uniform_list(
                         "indexed-search-results",
-                        results.len(),
+                        rows.len(),
                         move |range: Range<usize>, _window, cx: &mut App| {
                             range
                                 .filter_map(|index| {
-                                    results.get(index).map(|result| {
-                                        let accelerator = accelerator(index).map(accelerator_label);
-                                        // Painted as the explorer's listing paints an entry: the
-                                        // user's rules first, the program's palette after them.
-                                        let kind = if result.hit.is_dir { "dir" } else { "file" };
-                                        let color = TypeStyle::name_color(
-                                            &result.name,
-                                            kind,
-                                            TypeColorRules::color_for(&result.name, cx),
-                                        );
-                                        render_row(
-                                            result,
-                                            index,
-                                            selected == Some(index),
-                                            accelerator,
-                                            widths,
-                                            &view,
-                                            color,
-                                        )
-                                    })
+                                    match rows.get(index)? {
+                                        ListRow::Heading(title) => Some(group_heading(title)),
+                                        ListRow::Result(result_index) => {
+                                            let result_index = *result_index;
+                                            let result = results.get(result_index)?;
+                                            let accelerator =
+                                                accelerator(result_index).map(accelerator_label);
+                                            // Painted as the explorer's listing paints an entry: the
+                                            // user's rules first, the program's palette after them.
+                                            let kind =
+                                                if result.hit.is_dir { "dir" } else { "file" };
+                                            let color = TypeStyle::name_color(
+                                                &result.name,
+                                                kind,
+                                                TypeColorRules::color_for(&result.name, cx),
+                                            );
+                                            Some(
+                                                render_row(
+                                                    result,
+                                                    result_index,
+                                                    selected == Some(result_index),
+                                                    accelerator,
+                                                    widths,
+                                                    &view,
+                                                    color,
+                                                    &hover,
+                                                )
+                                                .into_any_element(),
+                                            )
+                                        }
+                                    }
                                 })
                                 .collect::<Vec<_>>()
                         },
@@ -2181,6 +2799,62 @@ fn active_sort(sort: Option<(SortKey, bool)>, key: SortKey) -> Option<bool> {
     }
 }
 
+/// A pill above the columns: an icon, a word, and the menu it opens.
+fn menu_pill(
+    id: &'static str,
+    icon: &'static str,
+    label: String,
+    active: bool,
+    cx: &mut Context<SearchWindow>,
+    open: impl Fn(&mut SearchWindow, gpui::Point<Pixels>, &mut Context<SearchWindow>) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .h(px(26.0))
+        .px(px(9.0))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .rounded(px(6.0))
+        .cursor_pointer()
+        .text_sm()
+        .text_color(rgb(if active {
+            theme::fg()
+        } else {
+            theme::fg_secondary()
+        }))
+        .bg(rgb(theme::footer_bg()))
+        .border_1()
+        .border_color(rgb(if active {
+            theme::border_hover()
+        } else {
+            theme::border()
+        }))
+        .hover(|style| style.bg(rgb(theme::bg_hover())))
+        .on_click(
+            cx.listener(move |this, event: &gpui::ClickEvent, _window, cx| {
+                open(this, event.position(), cx);
+            }),
+        )
+        .child(Icon::empty().path(icon).size_3())
+        .child(label)
+}
+
+/// A group's heading, drawn on the line a result would take.
+fn group_heading(title: &str) -> AnyElement {
+    div()
+        .h(px(42.0))
+        .w_full()
+        .flex()
+        .items_center()
+        .px(px(ROW_INSET))
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::muted()))
+        .child(title.to_string())
+        .into_any_element()
+}
+
 /// A heading: clicking it sorts the list by its column, clicking it again
 /// flips the direction, and a third click goes back to the index's own order.
 fn column_header(
@@ -2258,6 +2932,7 @@ fn column_divider(column: ResizeColumn, cx: &mut Context<SearchWindow>) -> Div {
 
 /// One result, as the explorer's listing paints an entry: `type_color` is the
 /// colour its type gives the row, `None` for a folder.
+#[allow(clippy::too_many_arguments)]
 fn render_row(
     result: &SearchResult,
     index: usize,
@@ -2266,6 +2941,7 @@ fn render_row(
     widths: ColumnWidths,
     view: &WeakEntity<SearchWindow>,
     type_color: Option<u32>,
+    hover: &crate::moving_highlight::Highlight,
 ) -> impl IntoElement + use<> {
     let path = result.directory.clone();
     let name = result.name.clone();
@@ -2290,8 +2966,16 @@ fn render_row(
     };
     let rest_color = type_color.unwrap_or_else(theme::fg_secondary);
     let menu_rows = result_menu_rows(result);
+    let hover_key = SharedString::from(if result.hit.path.is_empty() {
+        result.name.clone()
+    } else {
+        result.hit.path.clone()
+    });
+    let highlight = hover.clone();
+    let row_key: SharedString = hover_key.clone();
     div()
         .id(("indexed-search-row", index))
+        .relative()
         .h(px(42.0))
         .w_full()
         .flex()
@@ -2300,7 +2984,22 @@ fn render_row(
         .rounded(px(6.0))
         .cursor_pointer()
         .when(selected, |this| this.bg(rgb(theme::bg_hover())))
-        .hover(|style| style.bg(rgb(theme::bg_hover())))
+        .on_hover(move |hovered: &bool, window, _cx| {
+            crate::moving_highlight::set_hover(&highlight, &row_key, *hovered);
+            window.refresh();
+        })
+        .child(crate::moving_highlight::surface(
+            hover,
+            hover_key,
+            (
+                if selected {
+                    theme::accent_subtle()
+                } else {
+                    theme::bg_hover()
+                },
+                None,
+            ),
+        ))
         .on_click({
             let view = view.clone();
             move |event: &gpui::ClickEvent, _window, cx| {
@@ -2633,6 +3332,9 @@ pub(crate) struct Prefs {
     pub(crate) remember_visits: bool,
     /// The list of filters is drawn beside the results.
     pub(crate) filters_bar: bool,
+    /// The interface animates: the highlight of the row under the pointer
+    /// travels to it.
+    pub(crate) animations: bool,
 }
 
 impl gpui::Global for Prefs {}
@@ -2646,6 +3348,7 @@ const PREFS_OFF: Prefs = Prefs {
     apps_first: false,
     remember_visits: false,
     filters_bar: false,
+    animations: false,
 };
 
 fn prefs(cx: &App) -> Prefs {
@@ -2655,7 +3358,7 @@ fn prefs(cx: &App) -> Prefs {
 /// Takes the `[search]` section: what the window shows, the filters it
 /// searches with, and whether two presses of Ctrl open it. Called when the
 /// program starts and whenever the configuration changes.
-pub fn apply_config(search: &Search, cx: &mut App) {
+pub fn apply_config(search: &Search, animations: bool, cx: &mut App) {
     let interval = Duration::from_millis(u64::from(search.double_ctrl_interval));
     cx.set_global(Prefs {
         double_ctrl: search.double_ctrl,
@@ -2664,6 +3367,7 @@ pub fn apply_config(search: &Search, cx: &mut App) {
         apps_first: search.apps_first,
         remember_visits: search.remember_visits,
         filters_bar: search.filters_bar,
+        animations,
     });
     search_filters::set(search.filters.clone(), cx);
     keep_visits(search.remember_visits, cx);
@@ -3488,7 +4192,9 @@ mod tests {
     }
 
     #[gpui::test]
-    fn programs_the_words_named_are_listed_after_the_best_match(cx: &mut TestAppContext) {
+    fn programs_the_words_named_are_listed_after_the_best_match_and_before_plain_files(
+        cx: &mut TestAppContext,
+    ) {
         let harness = harness(cx, &[]);
         let files = || hits(&[("C:/best.txt", 3 << 8), ("C:/rest.txt", 2 << 8)]);
         let named = || Some(Arc::new(vec![program("One Note")]));
@@ -3505,14 +4211,16 @@ mod tests {
             view.query = "note".to_string();
             view.apply_hits(files(), named(), cx);
         });
+        // Neither file is a best match (their names only hold the word), so
+        // the grouped list puts the program's class first.
         assert_eq!(
             result_names(&harness, cx),
-            ["best.txt", "One Note", "rest.txt"]
+            ["One Note", "best.txt", "rest.txt"]
         );
         assert!(
             harness
                 .search
-                .read_with(cx, |view, _| view.results[1].app.is_some())
+                .read_with(cx, |view, _| view.results[0].app.is_some())
         );
 
         // `[search] apps_first` has them before everything, the best match too.
@@ -3940,5 +4648,140 @@ mod tests {
             super::load_preview(binary).kind,
             super::PreviewKind::Other { .. }
         ));
+    }
+
+    #[gpui::test]
+    fn the_sort_menu_marks_the_order_the_list_is_in(cx: &mut TestAppContext) {
+        let harness = harness(cx, &[]);
+        harness
+            .search
+            .update(cx, |view, cx| view.pick_sort(super::SORT_NAME, cx));
+        harness.search.read_with(cx, |view, _| {
+            let rows = view.sort_menu_rows();
+            assert_eq!(rows[0].label, "排序方式");
+            let chosen: Vec<&str> = rows
+                .iter()
+                .filter(|row| matches!(row.marker, crate::drawn_menu::Marker::Chosen(true)))
+                .map(|row| row.label.as_ref())
+                .collect();
+            assert_eq!(chosen, ["名称"]);
+            assert!(
+                rows.iter().any(|row| row.label == "方向"
+                    && row
+                        .shortcut
+                        .as_ref()
+                        .is_some_and(|shortcut| shortcut == "升序")),
+                "the direction is written beside its submenu"
+            );
+        });
+
+        // Relevance is the index's own order, and marks itself.
+        harness
+            .search
+            .update(cx, |view, cx| view.pick_sort(super::SORT_RELEVANCE, cx));
+        harness.search.read_with(cx, |view, _| {
+            assert!(view.sort.is_none());
+            let rows = view.sort_menu_rows();
+            let chosen: Vec<&str> = rows
+                .iter()
+                .filter(|row| matches!(row.marker, crate::drawn_menu::Marker::Chosen(true)))
+                .map(|row| row.label.as_ref())
+                .collect();
+            assert_eq!(chosen, ["相关性"]);
+        });
+    }
+
+    #[gpui::test]
+    fn the_group_menu_groups_by_kind_under_headings(cx: &mut TestAppContext) {
+        let harness = harness(
+            cx,
+            &[
+                ("C:/a/report.docx", false),
+                ("C:/a/pic.png", false),
+                ("C:/a/folder", true),
+            ],
+        );
+        harness
+            .search
+            .update(cx, |view, cx| view.set_group(super::GROUP_KIND, cx));
+        harness.search.read_with(cx, |view, _| {
+            let rows = view.list_rows(false);
+            let shape: Vec<String> = rows
+                .iter()
+                .map(|row| match row {
+                    super::ListRow::Heading(title) => format!("[{title}]"),
+                    super::ListRow::Result(index) => view.results[*index].name.clone(),
+                })
+                .collect();
+            assert_eq!(
+                shape,
+                [
+                    "[文件夹]",
+                    "folder",
+                    "[文档]",
+                    "report.docx",
+                    "[图片]",
+                    "pic.png"
+                ]
+            );
+            // A group's heading is one line of the list, and the row of a
+            // result is pushed down by the headings before it.
+            assert_eq!(view.row_of_result(0, false), 1);
+            assert_eq!(view.row_of_result(1, false), 3);
+        });
+    }
+
+    #[gpui::test]
+    fn folders_are_placed_where_the_sort_menu_says(cx: &mut TestAppContext) {
+        let harness = harness(
+            cx,
+            &[
+                ("C:/a/alpha.txt", false),
+                ("C:/a/zulu", true),
+                ("C:/a/bravo.txt", false),
+                ("C:/a/yankee", true),
+            ],
+        );
+        harness.search.update(cx, |view, cx| {
+            view.set_group(super::GROUP_NONE, cx);
+            view.pick_sort(super::SORT_NAME, cx);
+        });
+        for (placement, expected) in [
+            (
+                super::FOLDERS_TOP,
+                ["yankee", "zulu", "alpha.txt", "bravo.txt"],
+            ),
+            (
+                super::FOLDERS_BOTTOM,
+                ["alpha.txt", "bravo.txt", "yankee", "zulu"],
+            ),
+            (
+                super::FOLDERS_MIXED,
+                ["alpha.txt", "bravo.txt", "yankee", "zulu"],
+            ),
+        ] {
+            harness
+                .search
+                .update(cx, |view, cx| view.set_folder_placement(placement, cx));
+            assert_eq!(result_names(&harness, cx), expected);
+        }
+    }
+
+    #[gpui::test]
+    fn the_programs_can_be_spoken_for_first_by_the_switch(cx: &mut TestAppContext) {
+        let harness = harness(cx, &[("C:/notes.txt", false)]);
+        harness.search.update(cx, |view, cx| {
+            view.query = "note".to_string();
+            view.apply_hits(
+                hits(&[("C:/notes.txt", 3 << 8)]),
+                Some(Arc::new(vec![program("One Note")])),
+                cx,
+            );
+        });
+        assert_eq!(result_names(&harness, cx), ["One Note", "notes.txt"]);
+        harness
+            .search
+            .update(cx, |view, _| view.rearrange_programs(false));
+        assert_eq!(result_names(&harness, cx), ["notes.txt", "One Note"]);
     }
 }

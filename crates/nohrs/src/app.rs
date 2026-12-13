@@ -202,7 +202,7 @@ impl NohrsApp {
             // files of their own, and two presses of Ctrl call it from any
             // program: both are said here, once, before anything reads them.
             nohrs_pages::search_window::install(app);
-            nohrs_pages::search_window::apply_config(&config.search, app);
+            nohrs_pages::search_window::apply_config(&config.search, config.animations.enabled, app);
             install_quick_launch_action(app);
             // The QuickMain category menu: its own chord, and the explorer
             // selection it acts on, wired here because `nohrs-quickmain` may not

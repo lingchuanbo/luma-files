@@ -484,7 +484,7 @@ impl RootView {
         );
         // The search window reads `[search]`: how it is called, what it lists
         // among its results, and the filters it searches with.
-        crate::search_window::apply_config(&config.search, cx);
+        crate::search_window::apply_config(&config.search, config.animations.enabled, cx);
         // The jump bar's prepared view of the index holds the filters of the
         // search that made it: prepare it again with the new ones.
         self.dialog_search = None;

@@ -9,7 +9,7 @@
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, Point, Render,
+    AnyElement, ClickEvent, Context, Div, MouseButton, MouseDownEvent, Pixels, Point, Render,
     SharedString, Window, div, px, rgb,
 };
 use gpui_component::{Icon, IconName};
@@ -18,6 +18,8 @@ use nohrs_ui::theme::theme;
 /// Height of one row, of the rule between groups of rows, the panel's padding,
 /// and the gap kept from the window's edges.
 const ROW: f32 = 30.0;
+/// The height of a row that says what it does under its label.
+const ROW_WITH_DETAIL: f32 = 46.0;
 const RULE: f32 = 9.0;
 const PADDING: f32 = 4.0;
 const MARGIN: f32 = 6.0;
@@ -28,6 +30,10 @@ const MAX_WIDTH: f32 = 380.0;
 #[derive(Clone)]
 pub(crate) struct MenuRow {
     pub(crate) label: SharedString,
+    /// A second line under the label, saying what the row does.
+    pub(crate) detail: Option<SharedString>,
+    /// A small text at the right of the row: a shortcut, or the value chosen.
+    pub(crate) shortcut: Option<SharedString>,
     pub(crate) disabled: bool,
     /// A rule above this row, separating it from the entries before it.
     pub(crate) rule: bool,
@@ -35,6 +41,19 @@ pub(crate) struct MenuRow {
     pub(crate) children: Vec<MenuRow>,
     /// What an entry runs when clicked; `None` for a row that opens a submenu.
     pub(crate) id: Option<u32>,
+    /// The mark the row carries: none, one of a group of choices, or a switch.
+    pub(crate) marker: Marker,
+}
+
+/// What a row shows before (or after) its label.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Marker {
+    /// Nothing.
+    None,
+    /// A dot when this is the chosen row of a group of choices.
+    Chosen(bool),
+    /// A switch, drawn turned on or off.
+    Switch(bool),
 }
 
 impl MenuRow {
@@ -43,21 +62,84 @@ impl MenuRow {
     pub(crate) fn entry(label: impl Into<SharedString>, enabled: bool, id: u32) -> Self {
         Self {
             label: label.into(),
+            detail: None,
+            shortcut: None,
             disabled: !enabled,
             rule: false,
             children: Vec::new(),
             id: Some(id),
+            marker: Marker::None,
         }
+    }
+
+    /// An entry with a line under its label saying what it does.
+    pub(crate) fn described(
+        label: impl Into<SharedString>,
+        detail: impl Into<SharedString>,
+        id: u32,
+    ) -> Self {
+        Self {
+            detail: Some(detail.into()),
+            ..Self::entry(label, true, id)
+        }
+    }
+
+    /// An entry of a group of choices, drawn as the chosen one when `chosen`.
+    pub(crate) fn choice(label: impl Into<SharedString>, chosen: bool, id: u32) -> Self {
+        Self {
+            marker: Marker::Chosen(chosen),
+            ..Self::entry(label, true, id)
+        }
+    }
+
+    /// An entry with a line under its label, one of a group of choices.
+    pub(crate) fn described_choice(
+        label: impl Into<SharedString>,
+        detail: impl Into<SharedString>,
+        chosen: bool,
+        id: u32,
+    ) -> Self {
+        Self {
+            marker: Marker::Chosen(chosen),
+            ..Self::described(label, detail, id)
+        }
+    }
+
+    /// An entry that is a switch, drawn turned on or off.
+    pub(crate) fn switch(label: impl Into<SharedString>, on: bool, id: u32) -> Self {
+        Self {
+            marker: Marker::Switch(on),
+            ..Self::entry(label, true, id)
+        }
+    }
+
+    /// A row that names the menu: not an entry, and saying its shortcut at the
+    /// right.
+    pub(crate) fn heading(label: impl Into<SharedString>, shortcut: &str) -> Self {
+        Self {
+            shortcut: Some(SharedString::from(shortcut.to_string())),
+            ..Self::entry(label, false, 0)
+        }
+    }
+
+    /// The row with `shortcut` written at its right, as the chosen value of a
+    /// submenu is.
+    pub(crate) fn with_shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
+        self.shortcut = Some(shortcut.into());
+        self
     }
 
     /// A row that opens `children` beside itself.
     pub(crate) fn submenu(label: impl Into<SharedString>, children: Vec<MenuRow>) -> Self {
         Self {
             label: label.into(),
+            detail: None,
+            shortcut: None,
             disabled: false,
             rule: false,
             children,
             id: None,
+            marker: Marker::None,
         }
     }
 
@@ -65,10 +147,13 @@ impl MenuRow {
     pub(crate) fn rule() -> Self {
         Self {
             label: SharedString::default(),
+            detail: None,
+            shortcut: None,
             disabled: true,
             rule: true,
             children: Vec::new(),
             id: None,
+            marker: Marker::None,
         }
     }
 }
@@ -275,7 +360,7 @@ fn row_element<V: MenuHost>(
     };
     let mut element = div()
         .id(("drawn-menu-row", level * 1000 + index))
-        .h(px(ROW))
+        .h(px(row_height(row)))
         .flex_shrink_0()
         .px(px(8.0))
         .flex()
@@ -300,7 +385,47 @@ fn row_element<V: MenuHost>(
                     cx.notify();
                 }));
         }
-        element.child(row.label.clone()).into_any_element()
+        if matches!(row.marker, Marker::Chosen(_)) {
+            element = element.child(marker_dot(row.marker));
+        }
+        element = element.child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .child(row.label.clone()),
+                )
+                .when_some(row.detail.clone(), |this, detail| {
+                    this.child(
+                        div()
+                            .text_xs()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .text_color(rgb(theme::muted()))
+                            .child(detail),
+                    )
+                }),
+        );
+        if let Some(shortcut) = &row.shortcut {
+            element = element.child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .text_color(rgb(theme::muted()))
+                    .child(shortcut.clone()),
+            );
+        }
+        if matches!(row.marker, Marker::Switch(_)) {
+            element = element.child(switch_control(row.marker));
+        }
+        element.into_any_element()
     } else {
         element
             .when(open, |this| this.bg(rgb(theme::bg_hover())))
@@ -317,9 +442,67 @@ fn row_element<V: MenuHost>(
                     .text_ellipsis()
                     .child(row.label.clone()),
             )
+            .when_some(row.shortcut.clone(), |this, shortcut| {
+                this.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .text_color(rgb(theme::muted()))
+                        .child(shortcut),
+                )
+            })
             .child(Icon::new(IconName::ChevronRight).size_3())
             .into_any_element()
     }
+}
+
+/// The dot that marks the chosen entry of a group of choices.
+fn marker_dot(marker: Marker) -> Div {
+    let chosen = matches!(marker, Marker::Chosen(true));
+    div()
+        .w(px(12.0))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(chosen, |this| {
+            this.child(
+                div()
+                    .size(px(6.0))
+                    .rounded(px(3.0))
+                    .bg(rgb(theme::accent())),
+            )
+        })
+}
+
+/// The little switch an entry carries, drawn on or off.
+fn switch_control(marker: Marker) -> Div {
+    let on = matches!(marker, Marker::Switch(true));
+    div()
+        .flex_shrink_0()
+        .w(px(28.0))
+        .h(px(16.0))
+        .rounded(px(8.0))
+        .bg(rgb(if on {
+            theme::accent()
+        } else {
+            theme::border_hover()
+        }))
+        .flex()
+        .items_center()
+        .justify_end()
+        .when(!on, |this| this.justify_start())
+        .child(
+            div()
+                .size(px(12.0))
+                .m(px(2.0))
+                .rounded(px(6.0))
+                .bg(rgb(if on {
+                    theme::accent_fg()
+                } else {
+                    theme::muted()
+                })),
+        )
 }
 
 /// Opens the submenu of the row at `level`/`index`, closing any level that was
@@ -355,12 +538,26 @@ fn close_submenus<V: MenuHost>(view: &mut V, level: usize, cx: &mut Context<V>) 
 fn width_for(rows: &[MenuRow]) -> f32 {
     let mut widest = 0.0_f32;
     for row in rows.iter().filter(|row| !row.rule) {
-        let mut width = 0.0_f32;
-        for character in row.label.chars() {
-            width += if character.is_ascii() { 7.5 } else { 13.5 };
+        let text_width = |text: &str| {
+            text.chars()
+                .map(|character| if character.is_ascii() { 7.5 } else { 13.5 })
+                .sum::<f32>()
+        };
+        let mut width = text_width(&row.label);
+        if let Some(detail) = &row.detail {
+            width = width.max(text_width(detail));
+        }
+        if let Some(shortcut) = &row.shortcut {
+            width += text_width(shortcut) + 16.0;
         }
         if !row.children.is_empty() {
             width += 20.0;
+        }
+        if matches!(row.marker, Marker::Switch(_)) {
+            width += 34.0;
+        }
+        if matches!(row.marker, Marker::Chosen(_)) {
+            width += 18.0;
         }
         widest = widest.max(width);
     }
@@ -368,19 +565,23 @@ fn width_for(rows: &[MenuRow]) -> f32 {
 }
 
 fn height_for(rows: &[MenuRow]) -> f32 {
-    PADDING * 2.0
-        + rows
-            .iter()
-            .map(|row| if row.rule { RULE } else { ROW })
-            .sum::<f32>()
+    PADDING * 2.0 + rows.iter().map(row_height).sum::<f32>()
 }
 
 /// How far down a level the row at `index` starts.
 fn offset_of(rows: &[MenuRow], index: usize) -> f32 {
-    rows.iter()
-        .take(index)
-        .map(|row| if row.rule { RULE } else { ROW })
-        .sum()
+    rows.iter().take(index).map(row_height).sum()
+}
+
+/// How tall a row is: a rule, a line of text, or two.
+fn row_height(row: &MenuRow) -> f32 {
+    if row.rule {
+        RULE
+    } else if row.detail.is_some() {
+        ROW_WITH_DETAIL
+    } else {
+        ROW
+    }
 }
 
 #[cfg(test)]
