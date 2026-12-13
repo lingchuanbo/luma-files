@@ -37,10 +37,11 @@ pub enum PopupPosition {
 #[serde(rename_all = "snake_case")]
 pub enum HotkeyScope {
     /// Registered with the operating system, so the chord works anywhere.
-    #[default]
     Global,
     /// Only while a LumaFiles window has focus; nothing is registered with
-    /// the operating system.
+    /// the operating system. The default: a chord held by the whole desktop is
+    /// the surprising one, and it is also the one other programs can take.
+    #[default]
     App,
 }
 
@@ -253,7 +254,7 @@ impl Default for QuickMainConfig {
         Self {
             version: CURRENT_VERSION,
             global_hotkey: default_hotkey(),
-            hotkey_scope: HotkeyScope::Global,
+            hotkey_scope: HotkeyScope::App,
             blocked_programs: Vec::new(),
             popup_position: PopupPosition::Cursor,
             menu: Vec::new(),
@@ -679,9 +680,10 @@ pub fn read_import(path: &Path) -> Result<QuickMainConfig, ConfigError> {
 pub const STARTER_MENU: &str = r#"version = 1
 global_hotkey = "Alt+G"
 # 热键作用范围: "global" = 任何程序在前台都响应; "app" = 只有 LumaFiles 在前台时响应
-hotkey_scope = "global"
-# 仅全局作用时生效: 这些程序在前台时热键不响应 (进程名, 可省略 .exe; 也可写完整路径)
-blocked_programs = ["game.exe"]
+hotkey_scope = "app"
+# 切到 "global" 后,这个列表才生效: 这些程序在前台时热键不响应
+# (进程名, 可省略 .exe; 也可写完整路径)
+# blocked_programs = ["game.exe"]
 popup_position = "cursor"
 
 # QuickMain 快捷菜单:每次按下热键都会重新读取本文件,改完再按一次即可生效。
@@ -1237,9 +1239,9 @@ hotkey = "Alt+H"
     }
 
     #[test]
-    fn the_default_scope_is_global_with_no_blocked_programs() {
+    fn the_default_scope_is_in_app_with_no_blocked_programs() {
         let config = QuickMainConfig::default();
-        assert_eq!(config.hotkey_scope, HotkeyScope::Global);
+        assert_eq!(config.hotkey_scope, HotkeyScope::App);
         assert!(config.blocked_programs.is_empty());
     }
 
@@ -1317,6 +1319,7 @@ blocked_programs = ["game.exe", " C:\\Games\\steam.exe ", ""]
             validate(&app)
         );
         let global = QuickMainConfig {
+            hotkey_scope: HotkeyScope::Global,
             blocked_programs: vec!["game.exe".to_string()],
             ..QuickMainConfig::default()
         };

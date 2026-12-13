@@ -2464,7 +2464,7 @@ impl Config {
              # Optional features, switched in Settings › Advanced.\n\
              [advanced]\n\
              autorun_enabled = false   # run autorun.toml once after the window is ready\n\
-             quickmenu_enabled = true  # the QuickMain category menu and its global hotkeys\n\
+             quickmenu_enabled = true  # the QuickMain category menu and its hotkeys\n\
              \n\
              \n\
              # Draft sections; defaults are built-in, so these stay empty until\n\

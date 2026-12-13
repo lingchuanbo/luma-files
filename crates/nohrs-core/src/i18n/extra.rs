@@ -3176,14 +3176,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Desliga os atalhos globais do menu e a própria janela; o editor continua disponível.",
+        "Desliga os atalhos do menu e a própria janela; o editor continua disponível.",
         [
-            "Désactive les raccourcis globaux du menu et la fenêtre elle-même ; l'éditeur reste disponible.",
-            "Schaltet die globalen Tastenkürzel des Menüs und das Menüfenster selbst ab; der Editor bleibt verfügbar.",
-            "Disattiva le scorciatoie globali del menu e la finestra stessa; l'editor resta disponibile.",
-            "Отключает глобальные сочетания клавиш меню и само окно меню; редактор остаётся доступен.",
-            "メニューのグローバルホットキーとメニューウィンドウ自体を無効にします。エディターは引き続き利用できます。",
-            "关闭菜单的全局热键和菜单窗口本身;编辑器仍然可用。",
+            "Désactive les raccourcis du menu et sa fenêtre ; l'éditeur reste disponible.",
+            "Schaltet die Kürzel des Menüs und das Menüfenster selbst ab; der Editor bleibt verfügbar.",
+            "Disattiva le scorciatoie del menu e la finestra stessa; l'editor resta disponibile.",
+            "Отключает сочетания клавиш меню и само окно меню; редактор остаётся доступен.",
+            "メニューのショートカットとメニューウィンドウを無効にします。エディターは利用できます。",
+            "关闭菜单的快捷键和菜单窗口本身；编辑器仍然可用。",
         ],
     ),
     (
@@ -9927,14 +9927,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
+        "Um menu por teclado (Alt+G por omissão, só dentro do LumaFiles por padrão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
         [
-            "Un menu ouvert par un raccourci global (Alt+G par défaut). Chaque catégorie peut avoir son propre raccourci, comme Alt+H ; l'éditeur s'ouvre dans sa propre fenêtre.",
-            "Ein Menü auf einer globalen Tastenkombination (standardmäßig Alt+G). Jede Kategorie kann ein eigenes Kürzel haben, etwa Alt+H; der Editor öffnet in einem eigenen Fenster.",
-            "Un menu aperto con una scorciatoia globale (Alt+G per impostazione predefinita). Ogni categoria può avere la propria scorciatoia, come Alt+H; l'editor si apre in una finestra separata.",
-            "Меню, открываемое глобальным сочетанием клавиш (по умолчанию Alt+G). У каждой категории может быть своё сочетание, например Alt+H; редактор открывается в отдельном окне.",
-            "グローバルホットキー (既定は Alt+G) で開くメニューです。カテゴリごとに Alt+H などの独自のショートカットを設定でき、エディターは別ウィンドウで開きます。",
-            "由全局热键 (默认 Alt+G) 打开的菜单。每个分类都可以有自己的快捷键,例如 Alt+H;编辑器在独立窗口中打开。",
+            "Un menu par clavier (Alt+G par défaut, dans LumaFiles seulement). Chaque catégorie peut avoir son propre raccourci, comme Alt+H ; l'éditeur s'ouvre dans sa propre fenêtre.",
+            "Ein Menü per Tastenkürzel (standardmäßig Alt+G, nur innerhalb von LumaFiles). Jede Kategorie kann ihr eigenes Kürzel haben, etwa Alt+H; der Editor öffnet sich in einem eigenen Fenster.",
+            "Un menu da tastiera (Alt+G per impostazione predefinita, solo dentro LumaFiles). Ogni categoria può avere la propria scorciatoia, come Alt+H; l'editor si apre in una finestra propria.",
+            "Меню по сочетанию клавиш (по умолчанию Alt+G, только внутри LumaFiles). У каждой категории может быть своё сочетание, например Alt+H; редактор открывается в отдельном окне.",
+            "キーボードで呼び出すメニュー（既定は Alt+G、LumaFiles 内のみ）。カテゴリごとに独自のショートカット（Alt+H など）を設定でき、エディターは独立したウィンドウで開きます。",
+            "由键盘快捷键（默认 Alt+G，默认只在 LumaFiles 内响应）打开的菜单。每个分类都可以有自己的快捷键，例如 Alt+H；编辑器在独立窗口中打开。",
         ],
     ),
     (

@@ -220,7 +220,7 @@ fn quick_main_rows(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec<R
     vec![
         Row::hint(
             t!("Menu QuickMain ativo"),
-            t!("Desliga os atalhos globais do menu e a própria janela; o editor continua disponível."),
+            t!("Desliga os atalhos do menu e a própria janela; o editor continua disponível."),
             page.switch(
                 "advanced-quickmain-enabled",
                 enabled,
@@ -231,7 +231,7 @@ fn quick_main_rows(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec<R
         .reset(("advanced", "quickmenu_enabled"), !enabled, "true"),
         Row::hint(
             t!("Menu de atalhos"),
-            t!("Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria."),
+            t!("Um menu por teclado (Alt+G por omissão, só dentro do LumaFiles por padrão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria."),
             div(),
         )
         .wide(),

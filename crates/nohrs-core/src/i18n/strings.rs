@@ -1024,9 +1024,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Deshecho: {action}",
     ),
     (
-        "Desliga os atalhos globais do menu e a própria janela; o editor continua disponível.",
-        "Turns off the menu's global hotkeys and the menu window itself; the editor stays available.",
-        "Desactiva los atajos globales del menú y la propia ventana; el editor sigue disponible.",
+        "Desliga os atalhos do menu e a própria janela; o editor continua disponível.",
+        "Turns off the menu's shortcuts and the menu window itself; the editor stays available.",
+        "Desactiva los atajos del menú y la propia ventana; el editor sigue disponible.",
     ),
     ("Desligada", "Off", "Desactivada"),
     ("Desligado", "Off", "Desactivado"),
@@ -3217,9 +3217,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Un filtro restringe la búsqueda a lo que acepta. En la ventana de búsqueda, @ en el campo lista los filtros; en la barra junto a los resultados, un clic activa y desactiva un filtro y el botón derecho permite editarlo, copiarlo y borrarlo.",
     ),
     (
-        "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
-        "A menu summoned by a global hotkey (Alt+G by default). Each category can have its own shortcut, such as Alt+H; the editor opens in its own window.",
-        "Un menú abierto con una tecla global (Alt+G por omisión). Cada categoría puede tener su propio atajo, como Alt+H; el editor se abre en su propia ventana.",
+        "Um menu por teclado (Alt+G por omissão, só dentro do LumaFiles por padrão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
+        "A menu summoned by a keyboard shortcut (Alt+G by default, inside LumaFiles only). Each category can have its own shortcut, such as Alt+H; the editor opens in its own window.",
+        "Un menú por teclado (Alt+G por defecto, solo dentro de LumaFiles). Cada categoría puede tener su propio atajo, como Alt+H; el editor se abre en su propia ventana.",
     ),
     (
         "Um nome de arquivo ou de pasta; a pasta sai com tudo o que há dentro. Vários separados por ponto e vírgula, como .git; .svn; temp; *.tmp.",

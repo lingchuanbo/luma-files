@@ -385,7 +385,11 @@ fn install_in_app_hotkeys(cx: &mut App) {
             return;
         };
         cx.stop_propagation();
-        toggle_at(cx, trail);
+        // The interceptor runs inside the focused window's key dispatch, where
+        // reading that window again — `cursor_point` does — panics with
+        // "attempted to read a window that is already on the stack". The menu
+        // is opened once the dispatch is over instead.
+        cx.defer(move |cx| toggle_at(cx, trail));
     });
     cx.global_mut::<InAppHotkeys>().0 = Some(subscription);
 }
@@ -814,6 +818,7 @@ hotkey = "alt+g"
             started(cx, true);
             let global = QuickMainConfig {
                 global_hotkey: spare_chord(),
+                hotkey_scope: HotkeyScope::Global,
                 ..QuickMainConfig::default()
             };
             let problems = sync_hotkeys(cx, &global);

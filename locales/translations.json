@@ -3299,16 +3299,16 @@
     "ru": "Отменено: {action}",
     "zh": "已撤销：{action}"
   },
-  "Desliga os atalhos globais do menu e a própria janela; o editor continua disponível.": {
-    "de": "Schaltet die globalen Tastenkürzel des Menüs und das Menüfenster selbst ab; der Editor bleibt verfügbar.",
-    "en": "Turns off the menu's global hotkeys and the menu window itself; the editor stays available.",
-    "es": "Desactiva los atajos globales del menú y la propia ventana; el editor sigue disponible.",
-    "fr": "Désactive les raccourcis globaux du menu et la fenêtre elle-même ; l'éditeur reste disponible.",
-    "it": "Disattiva le scorciatoie globali del menu e la finestra stessa; l'editor resta disponibile.",
-    "ja": "メニューのグローバルホットキーとメニューウィンドウ自体を無効にします。エディターは引き続き利用できます。",
-    "pt": "Desliga os atalhos globais do menu e a própria janela; o editor continua disponível.",
-    "ru": "Отключает глобальные сочетания клавиш меню и само окно меню; редактор остаётся доступен.",
-    "zh": "关闭菜单的全局热键和菜单窗口本身;编辑器仍然可用。"
+  "Desliga os atalhos do menu e a própria janela; o editor continua disponível.": {
+    "de": "Schaltet die Kürzel des Menüs und das Menüfenster selbst ab; der Editor bleibt verfügbar.",
+    "en": "Turns off the menu's shortcuts and the menu window itself; the editor stays available.",
+    "es": "Desactiva los atajos del menú y la propia ventana; el editor sigue disponible.",
+    "fr": "Désactive les raccourcis du menu et sa fenêtre ; l'éditeur reste disponible.",
+    "it": "Disattiva le scorciatoie del menu e la finestra stessa; l'editor resta disponibile.",
+    "ja": "メニューのショートカットとメニューウィンドウを無効にします。エディターは利用できます。",
+    "pt": "Desliga os atalhos do menu e a própria janela; o editor continua disponível.",
+    "ru": "Отключает сочетания клавиш меню и само окно меню; редактор остаётся доступен.",
+    "zh": "关闭菜单的快捷键和菜单窗口本身；编辑器仍然可用。"
   },
   "Desligada": {
     "de": "Aus",
@@ -10570,16 +10570,16 @@
     "ru": "Фильтр сужает поиск до того, что он принимает. В окне поиска @ в поле перечисляет фильтры; в панели рядом с результатами щелчок включает и выключает фильтр, а правая кнопка предлагает изменить, скопировать и удалить.",
     "zh": "筛选器把搜索缩小到它接受的范围。在搜索窗口里，输入 @ 列出筛选器；结果旁的筛选器栏里，单击开/关一个筛选器，右键可编辑、复制和删除。"
   },
-  "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.": {
-    "de": "Ein Menü auf einer globalen Tastenkombination (standardmäßig Alt+G). Jede Kategorie kann ein eigenes Kürzel haben, etwa Alt+H; der Editor öffnet in einem eigenen Fenster.",
-    "en": "A menu summoned by a global hotkey (Alt+G by default). Each category can have its own shortcut, such as Alt+H; the editor opens in its own window.",
-    "es": "Un menú abierto con una tecla global (Alt+G por omisión). Cada categoría puede tener su propio atajo, como Alt+H; el editor se abre en su propia ventana.",
-    "fr": "Un menu ouvert par un raccourci global (Alt+G par défaut). Chaque catégorie peut avoir son propre raccourci, comme Alt+H ; l'éditeur s'ouvre dans sa propre fenêtre.",
-    "it": "Un menu aperto con una scorciatoia globale (Alt+G per impostazione predefinita). Ogni categoria può avere la propria scorciatoia, come Alt+H; l'editor si apre in una finestra separata.",
-    "ja": "グローバルホットキー (既定は Alt+G) で開くメニューです。カテゴリごとに Alt+H などの独自のショートカットを設定でき、エディターは別ウィンドウで開きます。",
-    "pt": "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
-    "ru": "Меню, открываемое глобальным сочетанием клавиш (по умолчанию Alt+G). У каждой категории может быть своё сочетание, например Alt+H; редактор открывается в отдельном окне.",
-    "zh": "由全局热键 (默认 Alt+G) 打开的菜单。每个分类都可以有自己的快捷键,例如 Alt+H;编辑器在独立窗口中打开。"
+  "Um menu por teclado (Alt+G por omissão, só dentro do LumaFiles por padrão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.": {
+    "de": "Ein Menü per Tastenkürzel (standardmäßig Alt+G, nur innerhalb von LumaFiles). Jede Kategorie kann ihr eigenes Kürzel haben, etwa Alt+H; der Editor öffnet sich in einem eigenen Fenster.",
+    "en": "A menu summoned by a keyboard shortcut (Alt+G by default, inside LumaFiles only). Each category can have its own shortcut, such as Alt+H; the editor opens in its own window.",
+    "es": "Un menú por teclado (Alt+G por defecto, solo dentro de LumaFiles). Cada categoría puede tener su propio atajo, como Alt+H; el editor se abre en su propia ventana.",
+    "fr": "Un menu par clavier (Alt+G par défaut, dans LumaFiles seulement). Chaque catégorie peut avoir son propre raccourci, comme Alt+H ; l'éditeur s'ouvre dans sa propre fenêtre.",
+    "it": "Un menu da tastiera (Alt+G per impostazione predefinita, solo dentro LumaFiles). Ogni categoria può avere la propria scorciatoia, come Alt+H; l'editor si apre in una finestra propria.",
+    "ja": "キーボードで呼び出すメニュー（既定は Alt+G、LumaFiles 内のみ）。カテゴリごとに独自のショートカット（Alt+H など）を設定でき、エディターは独立したウィンドウで開きます。",
+    "pt": "Um menu por teclado (Alt+G por omissão, só dentro do LumaFiles por padrão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
+    "ru": "Меню по сочетанию клавиш (по умолчанию Alt+G, только внутри LumaFiles). У каждой категории может быть своё сочетание, например Alt+H; редактор открывается в отдельном окне.",
+    "zh": "由键盘快捷键（默认 Alt+G，默认只在 LumaFiles 内响应）打开的菜单。每个分类都可以有自己的快捷键，例如 Alt+H；编辑器在独立窗口中打开。"
   },
   "Um nome de arquivo ou de pasta; a pasta sai com tudo o que há dentro. Vários separados por ponto e vírgula, como .git; .svn; temp; *.tmp.": {
     "de": "Ein Datei- oder Ordnername; ein Ordner verschwindet mitsamt seinem Inhalt. Mehrere mit Semikolons trennen, etwa .git; .svn; temp; *.tmp.",

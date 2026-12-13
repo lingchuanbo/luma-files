@@ -20,7 +20,7 @@
 
 ### 1.2 目标
 
-1. 提供一个**全局热键**(如 `Alt+G`)唤起的弹出式分类菜单,无需切换到其他工具。
+1. 提供一个**热键**(默认 `Alt+G`,默认只在 LumaFiles 内响应)唤起的弹出式分类菜单,无需切换到其他工具。
 2. 菜单项**支持无限层级分类**,用户可自由组织(如 "格式转换 → mov转mp4")。
 3. 菜单项可绑定**任意可执行程序或脚本**,命令行参数支持类似 Total Commander 的 **`%P`/`%S`** 等占位符,自动替换为当前选中的文件/目录路径。
 4. 路径(无论是程序路径还是参数中的路径片段)同时支持**系统环境变量**与 LumaFiles **内置路径变量 `%LumaFiles%`**。
@@ -76,7 +76,7 @@ LumaFiles 已有一个独立且已完成验收的功能 **QuickLaunch**(全局�
 
 #### 3.1.1 热键作用范围(global/app)与屏蔽程序
 
-- `hotkey_scope` 决定热键注册给谁:
+- `hotkey_scope` 决定热键注册给谁,默认 `"app"`(软件内):
   - `"global"`(默认):与之前一致,通过进程级热键注册表向操作系统注册,任何程序在前台时按下都能唤起菜单。
   - `"app"`:不向操作系统注册,改为在应用内拦截键盘事件(`App::intercept_keystrokes`,在动作分发之前);只有 LumaFiles 的窗口在前台时按下才唤起,因此不会和其他程序抢同一个组合键。拦截命中后 `stop_propagation`,不会顺带触发菜单命令或输入框。
 - `blocked_programs` 只对 `"global"` 生效:这些程序在前台时,全局热键按下不响应,适合游戏、全屏播放器等独占键盘的程序。
@@ -294,7 +294,7 @@ QuickMain 使用**自己独立的配置文件**(`quickmain.toml`),**不与主程
 QuickMainConfig
 ├── version: number                 # 配置文件版本号,用于向下兼容迁移
 ├── global_hotkey: string           # 唤起菜单的全局热键,如 "Alt+G"
-├── hotkey_scope: "global"|"app"    # 热键注册给系统(global)还是仅本程序内响应(app)
+├── hotkey_scope: "global"|"app"    # 热键注册给系统(global)还是仅本程序内响应(app);默认 app
 ├── blocked_programs: string[]      # 仅 global 生效:这些进程在前台时热键不响应
 ├── popup_position: enum            # "cursor" | "fixed"
 ├── category: MenuNode[]            # 顶层分类/命令列表(树形)
@@ -328,7 +328,7 @@ MenuNode
 version = 1
 global_hotkey = "Alt+G"
 # "global" = 任何程序在前台都响应;"app" = 只有 LumaFiles 在前台时响应
-hotkey_scope = "global"
+hotkey_scope = "app"
 # 仅 global 生效:这些程序在前台时热键不响应(进程名,可省略 .exe,也可写完整路径)
 blocked_programs = ["game.exe"]
 popup_position = "cursor"
@@ -791,7 +791,7 @@ M3 与 M4 的落地内容见 §18;M2 本身按 §11 已无未实现的主干功�
 ```toml
 global_hotkey = "Alt+G"
 # "global" = 任何程序在前台都响应;"app" = 只有 LumaFiles 在前台时响应
-hotkey_scope = "global"
+hotkey_scope = "app"
 # 仅 global 生效:这些程序在前台时热键不响应
 blocked_programs = ["game.exe"]
 
