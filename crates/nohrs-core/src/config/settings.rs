@@ -1458,8 +1458,8 @@ pub struct Search {
     pub remember_visits: bool,
     /// Show the list of filters at the left of the search window.
     pub filters_bar: bool,
-    /// The filters the search box takes between two `#` (`#视频#`), in the
-    /// order the filter bar lists them.
+    /// The filters the search window's search box takes (`@`, then one of
+    /// them), in the order its filter bar lists them.
     pub filters: Vec<SearchFilter>,
 }
 
@@ -1521,12 +1521,13 @@ pub mod kinds {
 }
 
 /// One filter of the whole-computer search, as Everything's filters are:
-/// typed in the search box between two `#` (`#视频#`) or picked in the search
-/// window's filter bar, it narrows the search to what `search` matches.
+/// picked from `@` in the search box or in the search window's filter bar, it
+/// shows as a coloured button under the field and narrows the search to what
+/// `search` matches.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct SearchFilter {
-    /// What the filter bar shows and what is typed between the `#`.
+    /// What the filter bar and the button under the search box show.
     pub name: String,
     /// What the filter adds to the search, in the search box's own syntax
     /// (`ext:mp4;mov`, `folder:`, `D:\Downloads`). Empty narrows nothing.
@@ -1536,6 +1537,10 @@ pub struct SearchFilter {
     /// are switched on together, each as an alternative of the others.
     #[serde(rename = "macro", skip_serializing_if = "Option::is_none")]
     pub macro_name: Option<String>,
+    /// The colour of the filter's button in the search window, `#rrggbb`; a
+    /// filter without one is painted in the accent colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// The keys that switch the filter on in the search window, in the
     /// `config.toml` spelling (`ctrl-alt-v`); empty for none.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -1581,9 +1586,10 @@ impl SearchFilter {
     /// The filters a new configuration starts with: one for each kind of file
     /// the search knows, named the way the people who use it write them.
     pub fn builtins() -> Vec<Self> {
-        let of_kind = |name: &str, macro_name: &str, extensions: &[&str]| Self {
+        let of_kind = |name: &str, macro_name: &str, color: &str, extensions: &[&str]| Self {
             search: format!("ext:{}", extensions.join(";")),
             macro_name: Some(macro_name.to_string()),
+            color: Some(color.to_string()),
             name: name.to_string(),
             ..Self::default()
         };
@@ -1596,21 +1602,37 @@ impl SearchFilter {
                 name: "文件夹".to_string(),
                 search: "folder:".to_string(),
                 macro_name: Some("folder".to_string()),
+                color: Some("#f59e0b".to_string()),
                 ..Self::default()
             },
             Self {
                 name: "文件".to_string(),
                 search: "file:".to_string(),
                 macro_name: Some("file".to_string()),
+                color: Some("#64748b".to_string()),
                 ..Self::default()
             },
-            of_kind("视频", "video", kinds::VIDEOS),
-            of_kind("图片", "picture", kinds::IMAGES),
-            of_kind("音频", "audio", kinds::SOUNDS),
-            of_kind("文档", "document", kinds::DOCUMENTS),
-            of_kind("压缩包", "archive", kinds::ARCHIVES),
-            of_kind("程序", "program", kinds::PROGRAMS),
+            of_kind("视频", "video", "#8b5cf6", kinds::VIDEOS),
+            of_kind("图片", "picture", "#ec4899", kinds::IMAGES),
+            of_kind("音频", "audio", "#06b6d4", kinds::SOUNDS),
+            of_kind("文档", "document", "#3b82f6", kinds::DOCUMENTS),
+            of_kind("压缩包", "archive", "#ef4444", kinds::ARCHIVES),
+            of_kind("程序", "program", "#22c55e", kinds::PROGRAMS),
         ]
+    }
+
+    /// The colour the filter's button is painted in, as `#rrggbb`, when it has
+    /// one that reads; `None` takes the palette's accent.
+    pub fn color_hex(&self) -> Option<&str> {
+        self.color
+            .as_deref()
+            .map(str::trim)
+            .filter(|color| is_hex_colour(color))
+    }
+
+    /// Whether `text` is the `#rrggbb` form a filter's colour takes.
+    pub fn is_color(text: &str) -> bool {
+        is_hex_colour(text.trim())
     }
 
     /// The filters as TOML, one filter a line under `filters = [`, the way
@@ -1643,6 +1665,7 @@ impl SearchFilter {
                 .into_iter()
                 .chain(text(&self.key, "key")),
         );
+        fields.extend(self.color_hex().map(|color| ("color", toml_string(color))));
         let switches = [
             ("match_case", self.match_case),
             ("match_whole_words", self.match_whole_words),
@@ -2376,7 +2399,7 @@ impl Config {
              apps_first = false            # those programs before every file, not after the best match\n\
              remember_visits = true        # results in the folders visited most come first\n\
              filters_bar = true            # the list of filters at the left of the search window\n\
-             filters = {filters} # typed as #name# in the search box; one {{ name = \"视频\", search = \"ext:mp4;mov\" }} each\n\
+             filters = {filters} # picked with @ under the search box; one {{ name = \"视频\", search = \"ext:mp4;mov\", color = \"#8b5cf6\" }} each\n\
              \n\
              [launcher]\n\
              hotkey = \"Cmd+Shift+Space\"\n\
@@ -4626,6 +4649,11 @@ mod tests {
                 "程序"
             ]
         );
+        // Every kind of file has a colour of its own for its button; the one
+        // that narrows nothing takes the palette's accent.
+        assert_eq!(config.search.filters[0].color_hex(), None);
+        assert_eq!(config.search.filters[3].color_hex(), Some("#8b5cf6"));
+        assert_eq!(config.search.filters[8].color_hex(), Some("#22c55e"));
         // Off, like the hidden and system attributes beside it: nothing a
         // search answered with yesterday is left out after an update.
         assert!(!config.indexing.exclude.system_folders);
@@ -4643,7 +4671,7 @@ mod tests {
             remember_visits = false
             filters_bar = false
             filters = [
-                { name = " 我的视频 ", search = "ext:mp4;mkv", macro = "myvideo", key = "ctrl-alt-v", match_case = true, ignore_whitespace = true, sort = "size", descending = true },
+                { name = " 我的视频 ", search = "ext:mp4;mkv", macro = "myvideo", color = " #10b981 ", key = "ctrl-alt-v", match_case = true, ignore_whitespace = true, sort = "size", descending = true },
                 { name = "不过滤", search = "", macro = "  " },
             ]
             [indexing.exclude]
@@ -4661,10 +4689,11 @@ mod tests {
 
         let filters = &config.search.filters;
         assert_eq!(filters.len(), 2);
-        // Trimmed on the way in: the name is what is typed between the `#`.
+        // Trimmed on the way in: the name is what the button shows.
         assert_eq!(filters[0].name, "我的视频");
         assert_eq!(filters[0].search, "ext:mp4;mkv");
         assert_eq!(filters[0].macro_name.as_deref(), Some("myvideo"));
+        assert_eq!(filters[0].color_hex(), Some("#10b981"));
         assert_eq!(filters[0].key, "ctrl-alt-v");
         assert!(filters[0].match_case);
         assert!(!filters[0].match_whole_words);
@@ -4674,6 +4703,8 @@ mod tests {
         assert!(filters[0].descending);
         // A blank macro is no macro.
         assert_eq!(filters[1].macro_name, None);
+        // A filter without a colour of its own takes the accent.
+        assert_eq!(filters[1].color_hex(), None);
         assert_eq!(filters[1].sort, None);
 
         assert!(config.indexing.exclude.system_folders);
@@ -4725,7 +4756,9 @@ mod tests {
         assert_eq!(SearchFilter::list_to_toml(&[]), "[]");
         // Only what is set is written, so a filter at its defaults is short.
         assert!(
-            line.contains(r#"{ name = "文件夹", search = "folder:", macro = "folder" }"#),
+            line.contains(
+                r##"{ name = "文件夹", search = "folder:", macro = "folder", color = "#f59e0b" }"##
+            ),
             "{line}"
         );
         assert!(!line.contains("match_"));

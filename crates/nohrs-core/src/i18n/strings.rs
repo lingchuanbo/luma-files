@@ -1053,9 +1053,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Consejos: Espacio muestra el archivo en grande, los botones laterales del ratón van atrás y adelante, Ctrl+Shift+F busca en todo el equipo desde cualquier programa, y Configuración › Atajos cambia cualquier tecla.",
     ),
     (
-        "Digite #nome# no campo de busca — #vídeo#, #pasta# — para procurar só o que o filtro aceita. Os filtros da aba Filtros podem ser mudados, criados e apagados.",
-        "Type #name# in the search field — #video#, #folder# — to search only for what the filter accepts. The filters in the Filters tab can be changed, created and deleted.",
-        "Escribe #nombre# en el campo de búsqueda — #vídeo#, #carpeta# — para buscar solo lo que acepta el filtro. Los filtros de la pestaña Filtros se pueden cambiar, crear y borrar.",
+        "Digite @ no campo de busca para escolher um filtro: ele aparece como um botão colorido, o × ao passar o mouse o tira e Backspace num campo vazio tira o último. Os filtros da aba Filtros podem ser mudados, criados e apagados.",
+        "Type @ in the search field to pick a filter: it shows as a coloured button, the × on hover takes it off, and Backspace in an empty field takes the last one off. The filters in the Filters tab can be changed, created and deleted.",
+        "Escribe @ en el campo de búsqueda para elegir un filtro: aparece como un botón de color, la × al pasar el ratón lo quita y Retroceso en un campo vacío quita el último. Los filtros de la pestaña Filtros se pueden cambiar, crear y borrar.",
     ),
     (
         "Digite o nome da nova pasta.",
@@ -3212,9 +3212,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Un explorador de archivos rápido para Windows. Vamos a dejarlo a tu gusto en menos de un minuto.",
     ),
     (
-        "Um filtro estreita a busca ao que ele aceita. Na janela de busca, um clique com o botão direito num filtro da barra ao lado dos resultados oferece editar, copiar e apagar.",
-        "A filter narrows the search to what it accepts. In the search window, a right click on a filter of the bar beside the results offers editing, copying and deleting.",
-        "Un filtro restringe la búsqueda a lo que acepta. En la ventana de búsqueda, un clic con el botón derecho en un filtro de la barra junto a los resultados permite editarlo, copiarlo y borrarlo.",
+        "Um filtro estreita a busca ao que ele aceita. Na janela de busca, @ no campo lista os filtros; na barra ao lado dos resultados, um clique liga e desliga um filtro e o botão direito oferece editar, copiar e apagar.",
+        "A filter narrows the search to what it accepts. In the search window, @ in the field lists the filters; in the bar beside the results, a click switches a filter on and off, and a right click offers editing, copying and deleting.",
+        "Un filtro restringe la búsqueda a lo que acepta. En la ventana de búsqueda, @ en el campo lista los filtros; en la barra junto a los resultados, un clic activa y desactiva un filtro y el botón derecho permite editarlo, copiarlo y borrarlo.",
     ),
     (
         "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",

@@ -348,7 +348,7 @@ impl Section {
                 Row::hint(
                     t!("Filtros da busca"),
                     t!(
-                        "Digite #nome# no campo de busca — #vídeo#, #pasta# — para procurar só o que o filtro aceita. Os filtros da aba Filtros podem ser mudados, criados e apagados."
+                        "Digite @ no campo de busca para escolher um filtro: ele aparece como um botão colorido, o × ao passar o mouse o tira e Backspace num campo vazio tira o último. Os filtros da aba Filtros podem ser mudados, criados e apagados."
                     ),
                     div(),
                 ),
@@ -368,8 +368,8 @@ impl Section {
     // -----------------------------------------------------------------
     // Filtros
 
-    /// The filters the search box takes: one row each, saying what its
-    /// `#name#` searches with, and opening it for writing.
+    /// The filters the search box takes: one row each, saying what it searches
+    /// with, and opening it for writing.
     fn filters(&self, _page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec<Group> {
         let filters = search_filters::all(cx);
         let mut rows = vec![Row::new(
@@ -393,7 +393,7 @@ impl Section {
         }
         for (position, filter) in filters.into_iter().enumerate() {
             rows.push(Row::hint(
-                SharedString::from(format!("#{}#", filter.name)),
+                SharedString::from(filter.name.clone()),
                 SharedString::from(described(&filter)),
                 button(
                     ElementId::Name(SharedString::from(format!("search-filter-edit-{position}"))),
@@ -409,7 +409,7 @@ impl Section {
             Group::new(vec![Row::hint(
                 t!("Como se usa um filtro"),
                 t!(
-                    "Um filtro estreita a busca ao que ele aceita. Na janela de busca, um clique com o botão direito num filtro da barra ao lado dos resultados oferece editar, copiar e apagar."
+                    "Um filtro estreita a busca ao que ele aceita. Na janela de busca, @ no campo lista os filtros; na barra ao lado dos resultados, um clique liga e desliga um filtro e o botão direito oferece editar, copiar e apagar."
                 ),
                 div(),
             )]),
@@ -905,7 +905,7 @@ fn described(filter: &nohrs_core::config::SearchFilter) -> String {
         filter.search.clone()
     }];
     if let Some(macro_name) = &filter.macro_name {
-        parts.push(format!("#{macro_name}#"));
+        parts.push(format!("({macro_name})"));
     }
     if let Some(chord) = Chord::parse(&filter.key) {
         parts.push(chord.display());
@@ -1095,9 +1095,9 @@ mod tests {
             macro_name: Some("video".to_string()),
             ..nohrs_core::config::SearchFilter::default()
         };
-        assert_eq!(described(&filter), "ext:mp4 · #video#");
+        assert_eq!(described(&filter), "ext:mp4 · (video)");
         filter.key = "ctrl-alt-v".to_string();
-        assert_eq!(described(&filter), "ext:mp4 · #video# · Ctrl+Alt+V");
+        assert_eq!(described(&filter), "ext:mp4 · (video) · Ctrl+Alt+V");
         filter.search = String::new();
         assert!(described(&filter).ends_with("Ctrl+Alt+V"));
     }

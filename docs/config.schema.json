@@ -1003,47 +1003,55 @@
               "search": ""
             },
             {
+              "color": "#f59e0b",
               "macro": "folder",
               "name": "文件夹",
               "search": "folder:"
             },
             {
+              "color": "#64748b",
               "macro": "file",
               "name": "文件",
               "search": "file:"
             },
             {
+              "color": "#8b5cf6",
               "macro": "video",
               "name": "视频",
               "search": "ext:mp4;mov;mkv;avi;webm;wmv;m4v;flv;mpg;mpeg;ts;mts;m2ts;3gp;mxf"
             },
             {
+              "color": "#ec4899",
               "macro": "picture",
               "name": "图片",
               "search": "ext:jpg;jpeg;png;gif;webp;bmp;tif;tiff;heic;heif;avif;svg;ico;psd;raw;cr2;cr3;nef;arw;dng;exr;tga"
             },
             {
+              "color": "#06b6d4",
               "macro": "audio",
               "name": "音频",
               "search": "ext:mp3;wav;flac;aac;ogg;opus;m4a;wma;aif;aiff;mid;midi"
             },
             {
+              "color": "#3b82f6",
               "macro": "document",
               "name": "文档",
               "search": "ext:pdf;doc;docx;xls;xlsx;ppt;pptx;odt;ods;odp;rtf;txt;md;csv;epub"
             },
             {
+              "color": "#ef4444",
               "macro": "archive",
               "name": "压缩包",
               "search": "ext:zip;rar;7z;tar;gz;bz2;xz;zst;iso;cab;zxp"
             },
             {
+              "color": "#22c55e",
               "macro": "program",
               "name": "程序",
               "search": "ext:exe;msi;bat;cmd;lnk;appx;msix"
             }
           ],
-          "description": "The filters the search box takes between two `#` (`#视频#`), in the\norder the filter bar lists them.",
+          "description": "The filters the search window's search box takes (`@`, then one of\nthem), in the order its filter bar lists them.",
           "items": {
             "$ref": "#/$defs/SearchFilter"
           },
@@ -1088,8 +1096,15 @@
       ]
     },
     "SearchFilter": {
-      "description": "One filter of the whole-computer search, as Everything's filters are:\ntyped in the search box between two `#` (`#视频#`) or picked in the search\nwindow's filter bar, it narrows the search to what `search` matches.",
+      "description": "One filter of the whole-computer search, as Everything's filters are:\npicked from `@` in the search box or in the search window's filter bar, it\nshows as a coloured button under the field and narrows the search to what\n`search` matches.",
       "properties": {
+        "color": {
+          "description": "The colour of the filter's button in the search window, `#rrggbb`; a\nfilter without one is painted in the accent colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "descending": {
           "description": "`sort` runs from the largest to the smallest.",
           "type": "boolean"
@@ -1135,7 +1150,7 @@
         },
         "name": {
           "default": "",
-          "description": "What the filter bar shows and what is typed between the `#`.",
+          "description": "What the filter bar and the button under the search box show.",
           "type": "string"
         },
         "regex": {
@@ -1842,41 +1857,49 @@
             "search": ""
           },
           {
+            "color": "#f59e0b",
             "macro": "folder",
             "name": "文件夹",
             "search": "folder:"
           },
           {
+            "color": "#64748b",
             "macro": "file",
             "name": "文件",
             "search": "file:"
           },
           {
+            "color": "#8b5cf6",
             "macro": "video",
             "name": "视频",
             "search": "ext:mp4;mov;mkv;avi;webm;wmv;m4v;flv;mpg;mpeg;ts;mts;m2ts;3gp;mxf"
           },
           {
+            "color": "#ec4899",
             "macro": "picture",
             "name": "图片",
             "search": "ext:jpg;jpeg;png;gif;webp;bmp;tif;tiff;heic;heif;avif;svg;ico;psd;raw;cr2;cr3;nef;arw;dng;exr;tga"
           },
           {
+            "color": "#06b6d4",
             "macro": "audio",
             "name": "音频",
             "search": "ext:mp3;wav;flac;aac;ogg;opus;m4a;wma;aif;aiff;mid;midi"
           },
           {
+            "color": "#3b82f6",
             "macro": "document",
             "name": "文档",
             "search": "ext:pdf;doc;docx;xls;xlsx;ppt;pptx;odt;ods;odp;rtf;txt;md;csv;epub"
           },
           {
+            "color": "#ef4444",
             "macro": "archive",
             "name": "压缩包",
             "search": "ext:zip;rar;7z;tar;gz;bz2;xz;zst;iso;cab;zxp"
           },
           {
+            "color": "#22c55e",
             "macro": "program",
             "name": "程序",
             "search": "ext:exe;msi;bat;cmd;lnk;appx;msix"

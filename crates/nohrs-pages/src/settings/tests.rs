@@ -258,8 +258,8 @@ fn the_search_section_shows_its_five_tabs(cx: &mut TestAppContext) {
 
         page.search_section.tab = Tab::Filters;
         assert!(
-            labels(page, cx).iter().any(|label| label == "#视频#"),
-            "the filters tab lists the filters as they are typed"
+            labels(page, cx).iter().any(|label| label == "视频"),
+            "the filters tab lists the filters by name"
         );
 
         page.search_section.tab = Tab::Volumes;

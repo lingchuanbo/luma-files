@@ -160,6 +160,7 @@ expression: parsed
                     name: "所有",
                     search: "",
                     macro_name: None,
+                    color: None,
                     key: "",
                     match_case: false,
                     match_whole_words: false,
@@ -177,6 +178,9 @@ expression: parsed
                     search: "folder:",
                     macro_name: Some(
                         "folder",
+                    ),
+                    color: Some(
+                        "#f59e0b",
                     ),
                     key: "",
                     match_case: false,
@@ -196,6 +200,9 @@ expression: parsed
                     macro_name: Some(
                         "file",
                     ),
+                    color: Some(
+                        "#64748b",
+                    ),
                     key: "",
                     match_case: false,
                     match_whole_words: false,
@@ -213,6 +220,9 @@ expression: parsed
                     search: "ext:mp4;mov;mkv;avi;webm;wmv;m4v;flv;mpg;mpeg;ts;mts;m2ts;3gp;mxf",
                     macro_name: Some(
                         "video",
+                    ),
+                    color: Some(
+                        "#8b5cf6",
                     ),
                     key: "",
                     match_case: false,
@@ -232,6 +242,9 @@ expression: parsed
                     macro_name: Some(
                         "picture",
                     ),
+                    color: Some(
+                        "#ec4899",
+                    ),
                     key: "",
                     match_case: false,
                     match_whole_words: false,
@@ -249,6 +262,9 @@ expression: parsed
                     search: "ext:mp3;wav;flac;aac;ogg;opus;m4a;wma;aif;aiff;mid;midi",
                     macro_name: Some(
                         "audio",
+                    ),
+                    color: Some(
+                        "#06b6d4",
                     ),
                     key: "",
                     match_case: false,
@@ -268,6 +284,9 @@ expression: parsed
                     macro_name: Some(
                         "document",
                     ),
+                    color: Some(
+                        "#3b82f6",
+                    ),
                     key: "",
                     match_case: false,
                     match_whole_words: false,
@@ -286,6 +305,9 @@ expression: parsed
                     macro_name: Some(
                         "archive",
                     ),
+                    color: Some(
+                        "#ef4444",
+                    ),
                     key: "",
                     match_case: false,
                     match_whole_words: false,
@@ -303,6 +325,9 @@ expression: parsed
                     search: "ext:exe;msi;bat;cmd;lnk;appx;msix",
                     macro_name: Some(
                         "program",
+                    ),
+                    color: Some(
+                        "#22c55e",
                     ),
                     key: "",
                     match_case: false,

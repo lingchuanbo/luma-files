@@ -3268,14 +3268,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Digite #nome# no campo de busca — #vídeo#, #pasta# — para procurar só o que o filtro aceita. Os filtros da aba Filtros podem ser mudados, criados e apagados.",
+        "Digite @ no campo de busca para escolher um filtro: ele aparece como um botão colorido, o × ao passar o mouse o tira e Backspace num campo vazio tira o último. Os filtros da aba Filtros podem ser mudados, criados e apagados.",
         [
-            "Tapez #nom# dans le champ de recherche — #vidéo#, #dossier# — pour ne chercher que ce que le filtre accepte. Les filtres de l'onglet Filtres peuvent être modifiés, créés et supprimés.",
-            "Geben Sie #Name# im Suchfeld ein — #Video#, #Ordner# — um nur nach dem zu suchen, was der Filter zulässt. Die Filter im Register „Filter“ lassen sich ändern, erstellen und löschen.",
-            "Digita #nome# nel campo di ricerca — #video#, #cartella# — per cercare solo ciò che il filtro accetta. I filtri della scheda Filtri si possono modificare, creare ed eliminare.",
-            "Введите #имя# в поле поиска — #видео#, #папка# — чтобы искать только то, что принимает фильтр. Фильтры на вкладке «Фильтры» можно изменять, создавать и удалять.",
-            "検索欄に #名前#（#ビデオ#、#フォルダー# など）と入力すると、フィルターが受け付けるものだけを検索します。[フィルター] タブでフィルターの変更・作成・削除ができます。",
-            "在搜索框里输入 #名称#（如 #视频#、#文件夹#），只搜索该筛选器接受的内容。“筛选器”标签页里可以修改、新建和删除筛选器。",
+            "Tapez @ dans le champ de recherche pour choisir un filtre : il s'affiche comme un bouton coloré, la × au survol le retire et Retour arrière dans un champ vide retire le dernier. Les filtres de l'onglet Filtres peuvent être modifiés, créés et supprimés.",
+            "Geben Sie @ im Suchfeld ein, um einen Filter zu wählen: Er erscheint als farbige Schaltfläche, das × beim Überfahren entfernt ihn, und die Rücktaste in einem leeren Feld entfernt den letzten. Die Filter im Register „Filter“ lassen sich ändern, erstellen und löschen.",
+            "Digita @ nel campo di ricerca per scegliere un filtro: appare come un pulsante colorato, la × al passaggio del mouse lo toglie e Backspace in un campo vuoto toglie l'ultimo. I filtri della scheda Filtri si possono modificare, creare ed eliminare.",
+            "Введите @ в поле поиска, чтобы выбрать фильтр: он показывается цветной кнопкой, × при наведении убирает его, а Backspace в пустом поле убирает последний. Фильтры на вкладке «Фильтры» можно изменять, создавать и удалять.",
+            "検索欄で @ を入力するとフィルターを選べます。選んだフィルターは色付きのボタンで表示され、マウスを乗せると出る × で取り除けます。空の欄で Backspace を押すと最後のフィルターが外れます。[フィルター] タブでフィルターの変更・作成・削除ができます。",
+            "在搜索框里输入 @ 弹出筛选器列表：选中的筛选器显示为彩色按钮，鼠标移上去出现 × 可移除，输入框为空时按 Backspace 移除最后一个。“筛选器”标签页里可以修改、新建和删除筛选器。",
         ],
     ),
     (
@@ -9916,14 +9916,14 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Um filtro estreita a busca ao que ele aceita. Na janela de busca, um clique com o botão direito num filtro da barra ao lado dos resultados oferece editar, copiar e apagar.",
+        "Um filtro estreita a busca ao que ele aceita. Na janela de busca, @ no campo lista os filtros; na barra ao lado dos resultados, um clique liga e desliga um filtro e o botão direito oferece editar, copiar e apagar.",
         [
-            "Un filtre restreint la recherche à ce qu'il accepte. Dans la fenêtre de recherche, un clic droit sur un filtre de la barre à côté des résultats permet de le modifier, le copier et le supprimer.",
-            "Ein Filter schränkt die Suche auf das ein, was er zulässt. Im Suchfenster bietet ein Rechtsklick auf einen Filter der Leiste neben den Ergebnissen Bearbeiten, Kopieren und Löschen an.",
-            "Un filtro restringe la ricerca a ciò che accetta. Nella finestra di ricerca, un clic destro su un filtro della barra accanto ai risultati permette di modificarlo, copiarlo ed eliminarlo.",
-            "Фильтр сужает поиск до того, что он принимает. В окне поиска щелчок правой кнопкой по фильтру в панели рядом с результатами предлагает изменить, скопировать и удалить.",
-            "フィルターは、検索を受け付ける内容だけに絞り込みます。検索ウィンドウで、結果の横のバーにあるフィルターを右クリックすると、編集・コピー・削除ができます。",
-            "筛选器把搜索缩小到它接受的范围。在搜索窗口里，右键点击结果旁的筛选器可编辑、复制和删除。",
+            "Un filtre restreint la recherche à ce qu'il accepte. Dans la fenêtre de recherche, @ dans le champ liste les filtres ; dans la barre à côté des résultats, un clic active ou désactive un filtre et un clic droit permet de le modifier, le copier et le supprimer.",
+            "Ein Filter schränkt die Suche auf das ein, was er zulässt. Im Suchfenster listet @ im Feld die Filter; in der Leiste neben den Ergebnissen schaltet ein Klick einen Filter ein und aus, und ein Rechtsklick bietet Bearbeiten, Kopieren und Löschen an.",
+            "Un filtro restringe la ricerca a ciò che accetta. Nella finestra di ricerca, @ nel campo elenca i filtri; nella barra accanto ai risultati, un clic attiva e disattiva un filtro e il clic destro permette di modificarlo, copiarlo ed eliminarlo.",
+            "Фильтр сужает поиск до того, что он принимает. В окне поиска @ в поле перечисляет фильтры; в панели рядом с результатами щелчок включает и выключает фильтр, а правая кнопка предлагает изменить, скопировать и удалить.",
+            "フィルターは、検索が受け付ける内容だけに絞り込みます。検索ウィンドウでは、欄で @ を押すとフィルターの一覧が出ます。結果の横のバーでは、クリックでフィルターをオン・オフでき、右クリックで編集・コピー・削除ができます。",
+            "筛选器把搜索缩小到它接受的范围。在搜索窗口里，输入 @ 列出筛选器；结果旁的筛选器栏里，单击开/关一个筛选器，右键可编辑、复制和删除。",
         ],
     ),
     (

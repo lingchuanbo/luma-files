@@ -82,6 +82,14 @@ pub(crate) struct Menu {
     open: Vec<usize>,
 }
 
+impl Menu {
+    /// What the rows say, for the tests that check what a menu lists.
+    #[cfg(test)]
+    pub(crate) fn row_labels(&self) -> Vec<String> {
+        self.rows.iter().map(|row| row.label.to_string()).collect()
+    }
+}
+
 /// A view that shows a drawn menu.
 pub(crate) trait MenuHost: Render + Sized + 'static {
     fn menu(&self) -> Option<&Menu>;

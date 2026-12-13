@@ -1,7 +1,7 @@
 //! The filters of the whole-computer search, as Everything's filters are: a
-//! named search that narrows what the search box finds — typed there between
-//! two `#` (`#视频# 猫`) or picked in the search window's filter bar — and,
-//! with it, how the words typed beside it are matched.
+//! named search that narrows what the search box finds — picked with `@` in
+//! the field or in the search window's filter bar, then shown as a coloured
+//! button under it — and, with it, how the words typed beside it are matched.
 //!
 //! The list is `[search] filters` in `search.toml`, kept in a global so that
 //! the search window, its dialogs and the settings page all read the same
@@ -9,7 +9,6 @@
 //! list being arranged, one being picked — are a view of their own, drawn over
 //! the search window (see [`FilterDialog`]).
 
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -58,6 +57,14 @@ pub(crate) fn set(filters: Vec<SearchFilter>, cx: &mut App) {
     cx.refresh_windows();
 }
 
+/// The colours a filter's button can be given, in the order the filter editor
+/// lays them out. They are the built-in filters' own, so a filter written
+/// beside them can match the colour it is next to.
+pub(crate) const COLORS: [&str; 9] = [
+    "#ef4444", "#f97316", "#f59e0b", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6", "#ec4899",
+    "#64748b",
+];
+
 /// Where the list is kept, as soon as a configuration has said so (see
 /// [`keep_in`]). Until then, as in the tests, the list lives in memory only.
 #[derive(Clone)]
@@ -99,123 +106,60 @@ fn write_filters(path: &Path, filters: &[SearchFilter]) -> std::io::Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// `#name#`
+// What the search searches for
 
-/// How many searches one text may fork into: filters that share a macro are
-/// alternatives of each other.
-const MOST_ALTERNATIVES: usize = 16;
-
-/// What a text with its `#name#` tokens worked out is.
+/// What the search window searches for: the words in its field, narrowed by
+/// the filters switched on beneath it.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Expansion {
-    /// One search per alternative: the text with every token replaced by what
-    /// its filter searches with, and how the filters have the typed words
-    /// matched.
+pub(crate) struct Applied {
+    /// The searches to run: here one, the filters' conditions in front of the
+    /// words, with how the words are matched.
     pub(crate) alternatives: Vec<(String, MatchFlags)>,
     /// The column a filter asks the list to be ordered by, and whether from
     /// the largest down; the first filter that asks decides.
     pub(crate) sort: Option<(SearchSort, bool)>,
-    /// The filters the text names, in the order it names them.
-    pub(crate) named: Vec<usize>,
-    /// The tokens that name no filter, as typed. They stay in the text, where
-    /// they find nothing.
-    pub(crate) unknown: Vec<String>,
 }
 
-/// The `#name#` tokens of `text`: where each is, and the name it holds.
-fn tokens(text: &str) -> Vec<(Range<usize>, &str)> {
-    let mut found = Vec::new();
-    let mut searched = 0;
-    while let Some(opened) = text.get(searched..).and_then(|rest| rest.find('#')) {
-        let open = searched + opened;
-        let Some(closed) = text.get(open + 1..).and_then(|rest| rest.find('#')) else {
-            break;
-        };
-        let close = open + 1 + closed;
-        let name = text.get(open + 1..close).unwrap_or_default().trim();
-        if !name.is_empty() {
-            found.push((open..close + 1, name));
-        }
-        searched = close + 1;
-    }
-    found
-}
-
-/// What `text` searches for once its `#name#` tokens are read: each is
-/// replaced by what its filter searches with.
-pub(crate) fn expand(text: &str, filters: &[SearchFilter]) -> Expansion {
-    let tokens = tokens(text);
-    let mut expansion = Expansion {
-        alternatives: vec![(text.to_string(), MatchFlags::default())],
-        ..Expansion::default()
-    };
-    // In the order typed: the first filter that asks for an order decides.
-    for (_, name) in &tokens {
-        let named = named_by(name, filters);
-        if named.is_empty() {
-            expansion.unknown.push((*name).to_string());
-        }
-        for (index, filter) in named
-            .into_iter()
-            .filter_map(|index| Some((index, filters.get(index)?)))
-        {
-            if !expansion.named.contains(&index) {
-                expansion.named.push(index);
-            }
-            expansion
-                .alternatives
-                .iter_mut()
-                .for_each(|(_, flags)| *flags = flags.union(MatchFlags::of(filter)));
-            expansion.sort = expansion
-                .sort
-                .or(filter.sort.map(|sort| (sort, filter.descending)));
-        }
-    }
-    // From the end: the range of a token before the one being replaced stays
-    // where it is.
-    for (range, name) in tokens.into_iter().rev() {
-        let range = &range;
-        let searches: Vec<&str> = named_by(name, filters)
-            .into_iter()
-            .filter_map(|index| filters.get(index))
-            .map(|filter| filter.search.trim())
-            .collect();
-        if searches.is_empty() {
-            continue;
-        }
-        expansion.alternatives = expansion
-            .alternatives
+/// The searches `words` makes once the filters named in `active` are added to
+/// it. A name that is not in `filters` anymore (a filter renamed or deleted
+/// while it was on) is left out.
+pub(crate) fn applied(words: &str, active: &[String], filters: &[SearchFilter]) -> Applied {
+    let mut conditions = Vec::new();
+    let mut flags = MatchFlags::default();
+    let mut sort = None;
+    for name in active {
+        let Some(filter) = filters
             .iter()
-            .flat_map(|(text, flags)| {
-                searches
-                    .iter()
-                    .map(move |search| (replaced(text, range, search), *flags))
-            })
-            .take(MOST_ALTERNATIVES)
-            .collect();
+            .find(|filter| compact(&filter.name) == compact(name))
+        else {
+            continue;
+        };
+        flags = flags.union(MatchFlags::of(filter));
+        // In the order they were switched on: the first filter that asks for
+        // an order decides it.
+        sort = sort.or(filter.sort.map(|chosen| (chosen, filter.descending)));
+        let search = filter.search.trim();
+        if !search.is_empty() {
+            conditions.push(search);
+        }
     }
-    expansion
+    let mut text = conditions.join(" ");
+    let words = words.trim();
+    if !words.is_empty() {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(words);
+    }
+    Applied {
+        alternatives: vec![(text, flags)],
+        sort,
+    }
 }
 
-/// `text` with the token at `range` replaced by `search`, and a space between
-/// it and what follows, so that the two are not glued together.
-fn replaced(text: &str, range: &Range<usize>, search: &str) -> String {
-    let mut out = String::with_capacity(text.len() + search.len() + 1);
-    if let Some(before) = text.get(..range.start) {
-        out.push_str(before);
-    }
-    out.push_str(search);
-    let after = text.get(range.end..).unwrap_or_default();
-    if !after.is_empty() && !after.starts_with(char::is_whitespace) {
-        out.push(' ');
-    }
-    out.push_str(after);
-    out
-}
-
-/// The filters a `#…#` names: the one with that name, or, failing that,
-/// every one whose macro it is. A name is read without regard to case and to
-/// the spaces in it, which a token cannot hold.
+/// The filters a name or a macro names: the ones with that name, or, failing
+/// that, every one whose macro it is. A name is read without regard to case
+/// and to the spaces in it.
 pub(crate) fn named_by(token: &str, filters: &[SearchFilter]) -> Vec<usize> {
     let by_name: Vec<usize> = filters
         .iter()
@@ -245,32 +189,6 @@ fn compact(text: &str) -> String {
         .filter(|character| !character.is_whitespace())
         .flat_map(char::to_lowercase)
         .collect()
-}
-
-/// `text` without its filter tokens, in single spaces.
-pub(crate) fn without_filters(text: &str) -> String {
-    let mut kept = text.to_string();
-    for (range, _) in tokens(text).into_iter().rev() {
-        if kept.get(range.clone()).is_some() {
-            kept.replace_range(range, " ");
-        }
-    }
-    kept.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// `text` with its filter tokens replaced by `filter`'s: `#视频# 猫`. A filter
-/// that narrows nothing only takes the others out.
-pub(crate) fn with_filter(text: &str, filter: &SearchFilter) -> String {
-    let words = without_filters(text);
-    if filter.search.trim().is_empty() {
-        return words;
-    }
-    let token = format!("#{}#", compact(&filter.name));
-    if words.is_empty() {
-        token
-    } else {
-        format!("{token} {words}")
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -459,18 +377,23 @@ fn checked(
         name: name.trim().to_string(),
         search: search.trim().to_string(),
         macro_name: (!macro_name.trim().is_empty()).then(|| macro_name.trim().to_string()),
+        color: written
+            .color
+            .as_deref()
+            .map(str::trim)
+            .filter(|color| !color.is_empty())
+            .map(str::to_string),
         ..written.clone()
     };
     if filter.name.is_empty() {
         return Err("筛选器需要一个名字".into());
     }
-    if filter.name.contains('#')
-        || filter
-            .macro_name
-            .as_deref()
-            .is_some_and(|name| name.contains('#'))
+    if filter
+        .color
+        .as_deref()
+        .is_some_and(|color| !SearchFilter::is_color(color))
     {
-        return Err("名字和别名里不能有 #".into());
+        return Err("颜色要写成 #rrggbb".into());
     }
     if others
         .iter()
@@ -593,7 +516,7 @@ impl Editor {
         );
         let macro_name = text_field(
             current.macro_name.as_deref().unwrap_or_default(),
-            "别名，如 video（可选）",
+            "别名，如 video（可选，“查找筛选器”里也能用）",
             window,
             cx,
         );
@@ -1144,6 +1067,7 @@ impl FilterDialog {
                 })),
         )
         .child(line("搜索", field(&editor.search)))
+        .child(line("颜色", color_choices(written, cx)))
         .child(line(
             "排序",
             div()
@@ -1614,6 +1538,65 @@ fn chip(
         .child(label)
 }
 
+/// The colours a filter's button can be given, the accent for "no colour of
+/// its own" first.
+fn color_choices(written: &SearchFilter, cx: &mut Context<FilterDialog>) -> Div {
+    let chosen = written.color_hex();
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .child(color_swatch(None, chosen.is_none(), cx, |dialog| {
+            if let Some(editor) = dialog.editor.as_mut() {
+                editor.filter.color = None;
+            }
+        }))
+        .children(COLORS.into_iter().map(|color| {
+            let selected = chosen == Some(color);
+            color_swatch(Some(color), selected, cx, move |dialog| {
+                if let Some(editor) = dialog.editor.as_mut() {
+                    editor.filter.color = Some(color.to_string());
+                }
+            })
+        }))
+}
+
+/// One colour of [`color_choices`]: `None` is the accent, drawn hollow.
+fn color_swatch(
+    color: Option<&'static str>,
+    selected: bool,
+    cx: &mut Context<FilterDialog>,
+    choose: impl Fn(&mut FilterDialog) + 'static,
+) -> Stateful<Div> {
+    let fill = color
+        .and_then(theme::parse_color)
+        .map_or_else(theme::accent, theme::type_color);
+    div()
+        .id(ElementId::Name(SharedString::from(format!(
+            "filter-color-{}",
+            color.unwrap_or("accent")
+        ))))
+        .size(px(20.0))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(10.0))
+        .cursor_pointer()
+        .bg(rgb(fill))
+        .when(selected, |this| {
+            this.border_2().border_color(rgb(theme::fg()))
+        })
+        .when(color.is_none(), |this| {
+            this.child(div().size(px(7.0)).rounded(px(3.5)).bg(rgb(theme::bg())))
+        })
+        .on_click(cx.listener(move |dialog, _, _, cx| {
+            choose(dialog);
+            cx.notify();
+        }))
+}
+
 /// A dialog's button. One that cannot run is drawn greyed, and does nothing.
 fn action(
     id: &'static str,
@@ -1913,15 +1896,62 @@ mod tests {
     }
 
     #[test]
-    fn a_token_is_replaced_by_what_its_filter_searches_with() {
+    fn the_filters_switched_on_go_in_front_of_the_words() {
         let filters = vec![filter("视频", "ext:mp4;mov", Some("video"))];
-        let expansion = expand("#视频# 猫", &filters);
+        let applied = applied("猫", &["视频".to_string()], &filters);
 
-        assert_eq!(expansion.alternatives.len(), 1);
-        let (text, flags) = &expansion.alternatives[0];
+        assert_eq!(applied.alternatives.len(), 1);
+        let (text, flags) = &applied.alternatives[0];
         assert_eq!(text, "ext:mp4;mov 猫");
         assert_eq!(*flags, MatchFlags::default());
-        assert!(expansion.unknown.is_empty());
+    }
+
+    #[test]
+    fn several_filters_narrow_together_and_none_leaves_the_words_alone() {
+        let filters = vec![
+            filter("视频", "ext:mp4", None),
+            filter("文件夹", "folder:", None),
+        ];
+        assert_eq!(
+            applied("猫", &["视频".to_string(), "文件夹".to_string()], &filters).alternatives,
+            vec![("ext:mp4 folder: 猫".to_string(), MatchFlags::default())]
+        );
+        assert_eq!(
+            applied("猫", &[], &filters).alternatives,
+            vec![("猫".to_string(), MatchFlags::default())],
+            "with nothing switched on, the words are the whole search"
+        );
+    }
+
+    #[test]
+    fn a_name_that_no_filter_has_any_more_is_left_out() {
+        let filters = vec![filter("视频", "ext:mp4", None)];
+
+        assert_eq!(
+            applied("猫", &["不在了".to_string()], &filters).alternatives,
+            vec![("猫".to_string(), MatchFlags::default())]
+        );
+        // A name is read without regard to case and to its spaces.
+        assert_eq!(
+            applied("猫", &[" 视 频 ".to_string()], &filters).alternatives,
+            vec![("ext:mp4 猫".to_string(), MatchFlags::default())]
+        );
+    }
+
+    #[test]
+    fn a_filter_on_its_own_lists_everything_it_accepts() {
+        let filters = vec![filter("视频", "ext:mp4", None)];
+
+        assert_eq!(
+            applied("", &["视频".to_string()], &filters).alternatives,
+            vec![("ext:mp4".to_string(), MatchFlags::default())]
+        );
+        // A filter that narrows nothing adds nothing to the words.
+        let all = vec![filter("所有", "", None)];
+        assert_eq!(
+            applied("猫", &["所有".to_string()], &all).alternatives,
+            vec![("猫".to_string(), MatchFlags::default())]
+        );
     }
 
     #[test]
@@ -1930,61 +1960,12 @@ mod tests {
             filter("视频", "ext:mp4", Some("video")),
             filter("My Videos", "ext:mkv", None),
         ];
-        assert!(
-            expand("#video#", &filters).alternatives[0]
-                .0
-                .starts_with("ext:mp4")
-        );
-        assert!(
-            expand("#Video#", &filters).alternatives[0]
-                .0
-                .starts_with("ext:mp4")
-        );
-        assert!(
-            expand("#myvideos#", &filters).alternatives[0]
-                .0
-                .starts_with("ext:mkv")
-        );
-        assert_eq!(
-            expand("## 猫", &filters).alternatives,
-            vec![("## 猫".to_string(), MatchFlags::default())],
-            "an empty name is no token"
-        );
-    }
 
-    #[test]
-    fn filters_sharing_a_macro_are_searched_as_alternatives() {
-        let filters = vec![
-            filter("视频", "ext:mp4", Some("media")),
-            filter("音频", "ext:mp3", Some("media")),
-            filter("图片", "ext:jpg", Some("media")),
-        ];
-        let expansion = expand("#media# 猫", &filters);
-
-        assert_eq!(
-            expansion
-                .alternatives
-                .iter()
-                .map(|(text, _)| text.as_str())
-                .collect::<Vec<_>>(),
-            ["ext:mp4 猫", "ext:mp3 猫", "ext:jpg 猫"]
-        );
-        assert_eq!(
-            expand("#视频# #音频#", &filters).alternatives,
-            vec![("ext:mp4 ext:mp3".to_string(), MatchFlags::default())],
-            "two filters typed one after the other narrow together"
-        );
-    }
-
-    #[test]
-    fn a_token_naming_no_filter_is_left_as_typed() {
-        let expansion = expand("#nothing# 猫", &SearchFilter::builtins());
-
-        assert_eq!(
-            expansion.alternatives,
-            vec![("#nothing# 猫".to_string(), MatchFlags::default())]
-        );
-        assert_eq!(expansion.unknown, ["nothing".to_string()]);
+        assert_eq!(named_by("video", &filters), [0]);
+        assert_eq!(named_by("Video", &filters), [0]);
+        assert_eq!(named_by("myvideos", &filters), [1]);
+        assert!(named_by("nothing", &filters).is_empty());
+        assert!(named_by("", &filters).is_empty());
     }
 
     #[test]
@@ -1994,48 +1975,33 @@ mod tests {
         newest.descending = true;
         let mut by_name = filter("名", "file:", None);
         by_name.sort = Some(SearchSort::Name);
-        let expansion = expand("#新# #名#", &[newest, by_name]);
+        let ordered = applied(
+            "猫",
+            &["新".to_string(), "名".to_string()],
+            &[newest, by_name.clone()],
+        );
 
-        assert_eq!(expansion.sort, Some((SearchSort::Modified, true)));
-        assert_eq!(expand("#视频#", &SearchFilter::builtins()).sort, None);
+        assert_eq!(ordered.sort, Some((SearchSort::Modified, true)));
+        assert_eq!(applied("猫", &[], &[by_name]).sort, None);
     }
 
     #[test]
-    fn every_filter_named_says_how_the_words_are_matched() {
+    fn every_filter_switched_on_says_how_the_words_are_matched() {
         let mut exact = filter("全词", "file:", None);
         exact.match_whole_words = true;
         exact.match_case = true;
         let mut in_path = filter("路径", "folder:", None);
         in_path.match_path = true;
-        let (_, flags) = expand("#全词# #路径# 猫", &[exact, in_path]).alternatives[0].clone();
+        let (_, flags) = applied(
+            "猫",
+            &["全词".to_string(), "路径".to_string()],
+            &[exact, in_path],
+        )
+        .alternatives[0]
+            .clone();
 
         assert!(flags.whole_words && flags.case_sensitive && flags.path);
         assert!(!flags.prefix);
-    }
-
-    #[test]
-    fn the_filters_are_taken_out_of_the_text_and_one_is_put_in_front() {
-        let filters = SearchFilter::builtins();
-        let video = filters
-            .iter()
-            .find(|filter| filter.name == "视频")
-            .cloned()
-            .unwrap();
-        let all = filters
-            .iter()
-            .find(|filter| filter.search.is_empty())
-            .cloned()
-            .unwrap();
-
-        assert_eq!(without_filters("#视频# 猫 #图片#"), "猫");
-        assert_eq!(without_filters("#视频#"), "");
-        assert_eq!(with_filter("#图片# 猫", &video), "#视频# 猫");
-        assert_eq!(with_filter("猫", &video), "#视频# 猫");
-        assert_eq!(
-            with_filter("#视频# 猫", &all),
-            "猫",
-            "a filter that narrows nothing only takes the others out"
-        );
     }
 
     #[test]
@@ -2115,9 +2081,22 @@ mod tests {
         assert_eq!(blank.unwrap_err(), "筛选器需要一个名字");
         let same = checked(&SearchFilter::default(), "视 频", "", "", &others);
         assert_eq!(same.unwrap_err(), "已有同名的筛选器");
-        let hashed = checked(&SearchFilter::default(), "视#频", "", "", &others);
-        assert_eq!(hashed.unwrap_err(), "名字和别名里不能有 #");
         let cleared = checked(&SearchFilter::default(), "音乐", "", "", &others).unwrap();
         assert_eq!(cleared.macro_name, None, "a blank macro is no macro");
+        // A colour is `#rrggbb` or nothing; the blank of the field is nothing.
+        let unlucky = SearchFilter {
+            color: Some("red".to_string()),
+            ..SearchFilter::default()
+        };
+        let wrong = checked(&unlucky, "音乐", "", "", &others);
+        assert_eq!(wrong.unwrap_err(), "颜色要写成 #rrggbb");
+        let colored = SearchFilter {
+            color: Some(" #10b981 ".to_string()),
+            ..SearchFilter::default()
+        };
+        let kept = checked(&colored, "音乐", "", "", &others).unwrap();
+        assert_eq!(kept.color.as_deref(), Some("#10b981"));
+        let blank_color = checked(&SearchFilter::default(), "音乐", "", "", &others).unwrap();
+        assert_eq!(blank_color.color, None, "no colour of its own");
     }
 }
