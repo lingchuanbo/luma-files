@@ -246,10 +246,10 @@ pub fn render(
                 .border_1()
                 // The active pane of a split is marked by this border rather
                 // than by a line above the tab row.
-                .border_color(rgb(if page.pane_active {
+                .border_color(rgb(if page.pane_active && page.multi_pane {
                     theme::accent()
                 } else {
-                    theme::border()
+                    theme::border_hover()
                 }))
                 .flex()
                 .items_center()
@@ -702,7 +702,7 @@ fn columns_mode_button(
         .px(px(8.0))
         .py(px(4.0))
         .rounded(px(6.0))
-        .when(is_active, |this| this.bg(rgb(theme::bg())).shadow_sm())
+        .when(is_active, |this| this.bg(rgb(theme::accent_subtle())))
         .on_click(cx.listener(|this, _, _, cx| this.enter_columns_view(cx)))
         .child(
             div()
@@ -750,7 +750,7 @@ fn view_mode_button(
         .px(px(8.0))
         .py(px(4.0))
         .rounded(px(6.0))
-        .when(is_active, |this| this.bg(rgb(theme::bg())).shadow_sm())
+        .when(is_active, |this| this.bg(rgb(theme::accent_subtle())))
         .on_click(cx.listener(move |this, _, _, cx| this.set_view_mode(mode, cx)))
         .child(
             div()

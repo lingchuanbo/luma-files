@@ -24,7 +24,7 @@ pub(super) fn render(
             .gap(px(20.0))
             .child(
                 div()
-                    .text_size(px(26.0))
+                    .text_size(px(25.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::fg()))
                     .child(title),
@@ -89,9 +89,18 @@ fn recent_card(
             cx.listener(move |pane, _, window, cx| pane.change_dir(opened.clone(), window, cx)),
         )
         .child(
-            Icon::new(IconName::Folder)
-                .size_5()
-                .text_color(rgb(theme::accent())),
+            div()
+                .size(px(32.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8.0))
+                .bg(rgb(theme::accent_subtle()))
+                .child(
+                    Icon::new(IconName::Folder)
+                        .size_5()
+                        .text_color(rgb(theme::accent())),
+                ),
         )
         .child(
             div()

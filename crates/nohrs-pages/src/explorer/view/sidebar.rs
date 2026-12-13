@@ -242,6 +242,7 @@ pub fn render(
 fn section_label(label: String) -> impl IntoElement {
     div()
         .px(px(8.0))
+        .pt(px(4.0))
         .pb(px(6.0))
         .text_xs()
         .font_weight(FontWeight::MEDIUM)
@@ -674,7 +675,7 @@ fn simple_row(
         .gap(px(6.0))
         .pl(px(2.0 + CHEVRON_WIDTH + depth as f32 * CHEVRON_WIDTH))
         .pr(px(8.0))
-        .rounded(px(4.0))
+        .rounded(px(6.0))
         .cursor_pointer()
         .when(active, |this| this.bg(rgb(theme::accent_subtle())))
         .when(!active, |this| {
@@ -689,7 +690,11 @@ fn simple_row(
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
-                .text_color(rgb(theme::fg()))
+                .when(active, |this| {
+                    this.font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(theme::accent()))
+                })
+                .when(!active, |this| this.text_color(rgb(theme::fg())))
                 .child(name),
         )
 }
@@ -794,7 +799,7 @@ fn row(
         .gap(px(6.0))
         .pl(px(2.0 + depth as f32 * CHEVRON_WIDTH))
         .pr(px(8.0))
-        .rounded(px(4.0))
+        .rounded(px(6.0))
         .cursor_pointer()
         .when(active, |this| this.bg(rgb(theme::accent_subtle())))
         .when(!active, |this| {
@@ -1074,7 +1079,7 @@ fn favorite_inside_zone(id: u32, cx: &mut Context<ExplorerPane>) -> Stateful<Div
         .bottom(px(6.0))
         .left_0()
         .right_0()
-        .rounded(px(4.0))
+        .rounded(px(6.0))
         .drag_over::<FavoriteDrag>(|style, _, _, _| {
             style
                 .bg(rgb(theme::accent_subtle()))
@@ -1215,7 +1220,7 @@ fn favorite_submenu_row(
         .gap(px(6.0))
         .pl(px(2.0 + depth as f32 * CHEVRON_WIDTH))
         .pr(px(8.0))
-        .rounded(px(4.0))
+        .rounded(px(6.0))
         .cursor_pointer()
         .hover(|this| this.bg(rgb(theme::bg_hover())))
         .drag_over::<ExternalPaths>(|style, _, _, _| style.bg(rgb(theme::accent_subtle())))

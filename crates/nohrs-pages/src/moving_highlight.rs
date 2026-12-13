@@ -13,6 +13,17 @@ struct Frame {
     opacity: f32,
 }
 
+impl Frame {
+    fn is_far_from(self, target: Bounds<Pixels>) -> bool {
+        // 允许相邻项目之间的留白，但不让悬停底色扫过中间的项目。
+        const NEIGHBOR_SPAN: f32 = 1.5;
+        let delta = target.origin - self.bounds.origin;
+        let size = self.bounds.size;
+        delta.x.abs() > size.width.max(target.size.width) * NEIGHBOR_SPAN
+            || delta.y.abs() > size.height.max(target.size.height) * NEIGHBOR_SPAN
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Transition {
     from: Frame,
@@ -56,6 +67,10 @@ impl MovingHighlight {
         self.target.as_ref() == Some(key)
     }
 
+    pub(crate) fn animations_enabled(&self) -> bool {
+        self.enabled
+    }
+
     pub(crate) fn configure(&mut self, enabled: bool, duration_ms: f32) {
         if !enabled && let Some(transition) = self.transition.as_mut() {
             transition.from = transition.to;
@@ -97,8 +112,9 @@ impl MovingHighlight {
                 bounds,
                 opacity: if self.fade_in { 0.0 } else { 1.0 },
             });
-            if from.opacity <= f32::EPSILON {
+            if from.opacity <= f32::EPSILON || (self.fade_in && from.is_far_from(bounds)) {
                 from.bounds = bounds;
+                from.opacity = 0.0;
             }
             self.transition = Some(Transition {
                 from,

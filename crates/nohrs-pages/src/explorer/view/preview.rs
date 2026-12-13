@@ -490,7 +490,7 @@ fn header_button(id: &'static str, glyph: &'static str) -> Stateful<Div> {
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.0))
+        .rounded(px(6.0))
         .cursor_pointer()
         .hover(|style| style.bg(rgb(theme::bg_hover())))
         .font_family("Segoe Fluent Icons")

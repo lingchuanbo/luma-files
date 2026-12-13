@@ -37,6 +37,34 @@ fn retargeting_starts_at_the_visible_position() {
 }
 
 #[test]
+fn hover_slides_to_a_neighbor_but_fades_in_after_a_jump() {
+    let highlight = MovingHighlight::shared(true);
+    let mut highlight = highlight.borrow_mut();
+    let start = Instant::now();
+    let duration = Duration::from_millis(180);
+    aim(&mut highlight, ("first", bounds(0.0, 0.0, 400.0)), start);
+    let settled = start + duration;
+    aim(&mut highlight, ("next", bounds(0.0, 32.0, 400.0)), settled);
+    let sliding = highlight.sample(settled + duration / 2).expect("sliding");
+    assert!(sliding.bounds.origin.y > px(0.0) && sliding.bounds.origin.y < px(32.0));
+    assert_eq!(1.0, sliding.opacity);
+
+    let jump = settled + duration;
+    let destination = bounds(0.0, 320.0, 400.0);
+    aim(&mut highlight, ("last", destination), jump);
+    let entering = highlight.sample(jump).expect("entering");
+    assert_eq!(destination, entering.bounds);
+    assert_eq!(0.0, entering.opacity);
+    let fading = highlight.sample(jump + duration / 2).expect("fading");
+    assert_eq!(destination, fading.bounds);
+    assert!(fading.opacity > 0.0 && fading.opacity < 1.0);
+    assert_eq!(
+        1.0,
+        highlight.sample(jump + duration).expect("settled").opacity
+    );
+}
+
+#[test]
 fn leaving_fades_and_disabled_animation_snaps() {
     let highlight = MovingHighlight::shared(true);
     let mut highlight = highlight.borrow_mut();

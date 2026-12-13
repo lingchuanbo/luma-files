@@ -683,8 +683,9 @@ pub(crate) fn render(
 
 /// Amber, for a pull that would open nothing yet.
 const TOO_NEAR: u32 = 0xF59E0B;
-/// Half a chosen bubble's size: its place is its centre.
-const GROWN_HALF: f32 = 29.0;
+const BUBBLE_REST: f32 = 46.0;
+const BUBBLE_GROWN: f32 = 58.0;
+const BUBBLE_POP: Duration = Duration::from_millis(170);
 
 /// The bubbles of an edge pulled out, after PrimeSFX's: the room the new
 /// thing would take, tinted, with a glowing line under the pointer, and in the
@@ -761,13 +762,20 @@ fn chooser(page: &ExplorerPane, drag: &DockDrag, bounds: Bounds<Pixels>) -> AnyE
     let inward = (depth / 2.0).min(depth - 40.0).max(40.0);
     let count = options.len().max(1);
     let mut layers: Vec<AnyElement> = vec![zone.into_any_element(), line.into_any_element()];
+    let animate = page.hover_highlight.borrow().animations_enabled();
     for (index, opening) in options.iter().enumerate() {
-        let picked = Some(*opening) == chosen && !too_near;
+        let state = if too_near {
+            BubbleState::Dimmed
+        } else if Some(*opening) == chosen {
+            BubbleState::Picked { index, animate }
+        } else {
+            BubbleState::Idle
+        };
         let (x, y) = at(inward, (index as f32 + 0.5) / count as f32 * length);
         layers.push(
-            bubble(*opening, picked, index, drag.choice, too_near)
+            bubble(*opening, state)
                 .left(px(x - 60.0))
-                .top(px(y - GROWN_HALF))
+                .top(px(y - BUBBLE_GROWN / 2.0))
                 .into_any_element(),
         );
     }
@@ -843,14 +851,20 @@ fn chooser(page: &ExplorerPane, drag: &DockDrag, bounds: Bounds<Pixels>) -> AnyE
 // One bubble: a disc with the thing's icon and its name under it. The chosen
 // one pops (a short ease-out swell, started again whenever the choice moves)
 // into the accent, with a halo; the others sit back, muted.
-fn bubble(opening: Opening, picked: bool, index: usize, choice: usize, too_near: bool) -> Div {
-    const REST: f32 = 46.0;
-    const GROWN: f32 = 58.0;
+#[derive(Clone, Copy)]
+enum BubbleState {
+    Dimmed,
+    Idle,
+    Picked { index: usize, animate: bool },
+}
+
+fn bubble_disc(opening: Opening, state: BubbleState) -> AnyElement {
+    let picked = matches!(state, BubbleState::Picked { .. });
     let icon = Icon::new(Icon::empty())
         .path(opening.icon())
         .size(px(if picked { 24.0 } else { 20.0 }))
         .text_color(rgb(if picked {
-            0xFFFFFF
+            theme::accent_fg()
         } else {
             theme::fg_secondary()
         }));
@@ -860,8 +874,9 @@ fn bubble(opening: Opening, picked: bool, index: usize, choice: usize, too_near:
         .justify_center()
         .rounded_full()
         .child(icon);
-    let disc: AnyElement = if picked {
-        disc.bg(rgb(theme::accent()))
+    if let BubbleState::Picked { index, animate } = state {
+        let disc = disc
+            .bg(rgb(theme::accent()))
             .border_2()
             .border_color(rgb(theme::accent_hover()))
             .shadow(vec![
@@ -881,15 +896,18 @@ fn bubble(opening: Opening, picked: bool, index: usize, choice: usize, too_near:
                     blur_radius: px(18.0),
                     spread_radius: px(0.0),
                 },
-            ])
-            .with_animation(
-                ("bubble-pop", index * 16 + choice),
-                Animation::new(Duration::from_millis(170)).with_easing(ease_out_quint()),
-                |disc, delta| disc.size(px(REST + (GROWN - REST) * delta)),
-            )
-            .into_any_element()
+            ]);
+        if !animate {
+            return disc.size(px(BUBBLE_GROWN)).into_any_element();
+        }
+        disc.with_animation(
+            ("bubble-pop", index),
+            Animation::new(BUBBLE_POP).with_easing(ease_out_quint()),
+            |disc, delta| disc.size(px(BUBBLE_REST + (BUBBLE_GROWN - BUBBLE_REST) * delta)),
+        )
+        .into_any_element()
     } else {
-        disc.size(px(REST))
+        disc.size(px(BUBBLE_REST))
             .bg(rgb(theme::toolbar_bg()))
             .border_1()
             .border_color(rgb(theme::border()))
@@ -900,7 +918,11 @@ fn bubble(opening: Opening, picked: bool, index: usize, choice: usize, too_near:
                 spread_radius: px(0.0),
             }])
             .into_any_element()
-    };
+    }
+}
+
+fn bubble(opening: Opening, state: BubbleState) -> Div {
+    let picked = matches!(state, BubbleState::Picked { .. });
     let label = div()
         .px(px(9.0))
         .py(px(2.0))
@@ -911,7 +933,7 @@ fn bubble(opening: Opening, picked: bool, index: usize, choice: usize, too_near:
         .when(picked, |label| {
             label
                 .bg(rgba((theme::accent() << 8) | 0xE0))
-                .text_color(rgb(0xFFFFFF))
+                .text_color(rgb(theme::accent_fg()))
         })
         .when(!picked, |label| {
             label
@@ -928,14 +950,16 @@ fn bubble(opening: Opening, picked: bool, index: usize, choice: usize, too_near:
         .flex_col()
         .items_center()
         .gap(px(6.0))
-        .when(too_near, |this| this.opacity(0.45))
+        .when(matches!(state, BubbleState::Dimmed), |this| {
+            this.opacity(0.45)
+        })
         .child(
             div()
-                .size(px(GROWN))
+                .size(px(BUBBLE_GROWN))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(disc),
+                .child(bubble_disc(opening, state)),
         )
         .child(label)
 }
