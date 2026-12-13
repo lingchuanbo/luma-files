@@ -211,16 +211,19 @@ fn with_value(text: &str, section: &str, key: &str, value: &str) -> String {
     });
     match found {
         Some(ix) => {
+            // An array written over several lines goes as a whole: replacing
+            // its first line alone would leave the rest of the old one behind.
+            let last = ix + value_lines(&lines, ix) - 1;
             // Keep the trailing comment, which documents the allowed values,
             // with the spacing that aligns it.
-            let comment = comment_start(&lines[ix])
-                .map(|at| lines[ix][at..].to_string())
+            let comment = comment_start(&lines[last])
+                .map(|at| lines[last][at..].to_string())
                 .unwrap_or_default();
             let indent: String = lines[ix]
                 .chars()
                 .take_while(|c| c.is_whitespace())
                 .collect();
-            lines[ix] = format!("{indent}{key} = {value}{comment}");
+            lines.splice(ix..=last, [format!("{indent}{key} = {value}{comment}")]);
         }
         None => {
             // After the section's last non-blank line, not after the blank
@@ -237,6 +240,36 @@ fn with_value(text: &str, section: &str, key: &str, value: &str) -> String {
 ",
     ) + "
 "
+}
+
+/// How many lines the value that begins on `lines[at]` takes: one, unless an
+/// array or a table is left open on it. One that is ends where its last
+/// bracket closes, or at the next section header should it never close.
+fn value_lines(lines: &[String], at: usize) -> usize {
+    let mut open = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (offset, line) in lines.iter().enumerate().skip(at) {
+        if offset > at && line.trim_start().starts_with('[') {
+            return offset - at;
+        }
+        for character in line.chars() {
+            match character {
+                _ if escaped => escaped = false,
+                '\\' if in_string => escaped = true,
+                '"' => in_string = !in_string,
+                // A comment is no part of the value, whatever it holds.
+                '#' if !in_string => break,
+                '[' | '{' if !in_string => open += 1,
+                ']' | '}' if !in_string => open = open.saturating_sub(1),
+                _ => {}
+            }
+        }
+        if open == 0 {
+            return offset - at + 1;
+        }
+    }
+    lines.len() - at
 }
 
 /// Where the trailing comment of a `key = value` line begins, counting the
@@ -356,6 +389,33 @@ show_hidden_x = 1
 show_hidden_x = 1
 show_hidden = true
 "
+        );
+    }
+
+    #[test]
+    fn with_value_replaces_an_array_written_over_several_lines_as_a_whole() {
+        let text = "[search]
+backend = \"auto\"
+filters = [
+  { name = \"视频\", search = \"ext:mp4\" }, # one on each line
+  { name = \"图片\", search = \"ext:jpg\" },
+]
+double_ctrl = true
+";
+        let out = with_value(text, "search", "filters", "[]");
+        assert_eq!(
+            out,
+            "[search]
+backend = \"auto\"
+filters = []
+double_ctrl = true
+"
+        );
+        // A bracket in a trailing comment does not hold the value open.
+        let text = "[indexing]\nvolumes = [] # as in [C:, D:\nnext = 1\n";
+        assert_eq!(
+            with_value(text, "indexing", "volumes", "[]"),
+            "[indexing]\nvolumes = [] # as in [C:, D:\nnext = 1\n"
         );
     }
 

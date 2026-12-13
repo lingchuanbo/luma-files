@@ -40,6 +40,7 @@ use gpui::{
     App, AppContext as _, BorrowAppContext as _, Context, Global, Subscription, Task, WeakEntity,
 };
 use nohrs_core::config::IndexSource;
+use nohrs_core::config::SystemFolderSet;
 use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
 use nohrs_services::fs::listing::FileEntryDto;
@@ -247,6 +248,147 @@ impl Segment {
     }
 }
 
+/// How the words typed into a search are matched, as the filter the search is
+/// made with asks (Everything's filter options). All off is the search box's
+/// own way: any part of a name, in any case.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct MatchFlags {
+    pub(crate) case_sensitive: bool,
+    pub(crate) whole_words: bool,
+    pub(crate) path: bool,
+    pub(crate) prefix: bool,
+    pub(crate) suffix: bool,
+    pub(crate) ignore_punctuation: bool,
+    pub(crate) ignore_whitespace: bool,
+    pub(crate) regex: bool,
+}
+
+impl MatchFlags {
+    /// How `filter` has the typed words matched.
+    pub(crate) fn of(filter: &nohrs_core::config::SearchFilter) -> Self {
+        Self {
+            case_sensitive: filter.match_case,
+            whole_words: filter.match_whole_words,
+            path: filter.match_path,
+            prefix: filter.match_prefix,
+            suffix: filter.match_suffix,
+            ignore_punctuation: filter.ignore_punctuation,
+            ignore_whitespace: filter.ignore_whitespace,
+            regex: filter.regex,
+        }
+    }
+
+    /// Both sets of options at once, for a search made with more than one
+    /// filter: each way of matching that either asks for.
+    pub(crate) fn union(self, other: Self) -> Self {
+        Self {
+            case_sensitive: self.case_sensitive || other.case_sensitive,
+            whole_words: self.whole_words || other.whole_words,
+            path: self.path || other.path,
+            prefix: self.prefix || other.prefix,
+            suffix: self.suffix || other.suffix,
+            ignore_punctuation: self.ignore_punctuation || other.ignore_punctuation,
+            ignore_whitespace: self.ignore_whitespace || other.ignore_whitespace,
+            regex: self.regex || other.regex,
+        }
+    }
+
+    /// A character of a name or of the typed words that is looked past.
+    fn skipped(self, character: char) -> bool {
+        (self.ignore_punctuation && character.is_ascii_punctuation())
+            || (self.ignore_whitespace && character.is_whitespace())
+    }
+
+    /// The runs of `text` between the characters looked past.
+    fn runs(self, text: &str) -> impl Iterator<Item = &str> {
+        text.split(move |character: char| self.skipped(character))
+            .filter(|run| !run.is_empty())
+    }
+
+    /// Whether `name` holds the typed `part` the way the flags ask: part of it
+    /// by default; a whole word, its beginning or its end when they say so;
+    /// and looking past punctuation and white space when they say so too.
+    pub(crate) fn holds(self, name: &str, part: &str) -> bool {
+        if self == Self::default() {
+            return name.contains(part);
+        }
+        let looks_past = self.ignore_punctuation || self.ignore_whitespace;
+        if !looks_past {
+            if !self.whole_words && !self.prefix && !self.suffix {
+                return name.contains(part);
+            }
+            return name
+                .match_indices(part)
+                .any(|(start, matched)| self.fits(name, start, start + matched.len()));
+        }
+        // Read character by character, over the ones looked past in both.
+        let mut from = 0;
+        while let Some(start) = self.next_kept(name, from) {
+            if let Some(end) = self.read(name, start, part)
+                && self.fits(name, start, end)
+            {
+                return true;
+            }
+            from = start + name[start..].chars().next().map_or(1, char::len_utf8);
+        }
+        false
+    }
+
+    /// Whether the match of `name` from `start` to `end` is where the flags
+    /// want it: at the beginning, at the end, between word boundaries.
+    fn fits(self, name: &str, start: usize, end: usize) -> bool {
+        if self.prefix && self.first_kept(name) != Some(start) {
+            return false;
+        }
+        if self.suffix && self.next_kept(name, end).is_some() {
+            return false;
+        }
+        if self.whole_words {
+            let word_character = |character: char| character.is_alphanumeric();
+            let opens = name[..start]
+                .chars()
+                .next_back()
+                .is_none_or(|before| !word_character(before));
+            let closes = name[end..]
+                .chars()
+                .next()
+                .is_none_or(|after| !word_character(after));
+            if !opens || !closes {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The first character of `name` from `from` on that is not looked past.
+    fn next_kept(self, name: &str, from: usize) -> Option<usize> {
+        name[from..]
+            .char_indices()
+            .find(|(_, character)| !self.skipped(*character))
+            .map(|(at, _)| from + at)
+    }
+
+    fn first_kept(self, name: &str) -> Option<usize> {
+        self.next_kept(name, 0)
+    }
+
+    /// Reads `part` out of `name` from `start`, looking past the skipped
+    /// characters of both: where the last character read ends, or `None` when
+    /// they part ways first.
+    fn read(self, name: &str, start: usize, part: &str) -> Option<usize> {
+        let mut at = start;
+        for wanted in part.chars().filter(|character| !self.skipped(*character)) {
+            at = self.next_kept(name, at)?;
+            let found = name[at..].chars().next()?;
+            if found != wanted {
+                return None;
+            }
+            at += found.len_utf8();
+        }
+        Some(at)
+    }
+}
+
 /// What was typed: terms that must all match, terms that must not, and the
 /// filters (`ext:`, `tipo:`, `tamanho:`, `data:`, `em:`, `pasta:`) that
 /// narrow by what the table knows of each entry. The grammar follows
@@ -283,6 +425,9 @@ struct Query {
     fuzzy: Option<String>,
     /// The filters recognised, as typed, for the bar to show.
     filters: Vec<String>,
+    /// How the typed words are matched: the options of the filter the search
+    /// is made with.
+    flags: MatchFlags,
 }
 
 #[derive(Debug, Clone)]
@@ -408,35 +553,11 @@ const MB: u64 = 1024 * KB;
 const GB: u64 = 1024 * MB;
 const DAY: i64 = 86_400;
 
-const IMAGES: &[&str] = &[
-    "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif", "avif", "svg",
-    "ico", "psd", "raw", "cr2", "cr3", "nef", "arw", "dng", "exr", "tga",
-];
-const VIDEOS: &[&str] = &[
-    "mp4", "mov", "mkv", "avi", "webm", "wmv", "m4v", "flv", "mpg", "mpeg", "ts", "mts", "m2ts",
-    "3gp", "mxf",
-];
-const SOUNDS: &[&str] = &[
-    "mp3", "wav", "flac", "aac", "ogg", "opus", "m4a", "wma", "aif", "aiff", "mid", "midi",
-];
-const DOCUMENTS: &[&str] = &[
-    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "txt", "md",
-    "csv", "epub",
-];
-const ARCHIVES: &[&str] = &[
-    "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst", "iso", "cab", "zxp",
-];
-const CODE: &[&str] = &[
-    "rs", "js", "mjs", "ts", "tsx", "jsx", "py", "c", "h", "cpp", "hpp", "cs", "java", "go", "rb",
-    "php", "html", "css", "json", "toml", "yaml", "yml", "xml", "sh", "ps1", "bat", "lua", "sql",
-    "kt", "swift",
-];
-const PROGRAMS: &[&str] = &["exe", "msi", "bat", "cmd", "lnk", "appx", "msix"];
-// The projects of the programs this app's people edit with.
-const PROJECTS: &[&str] = &[
-    "prproj", "aep", "aepx", "mogrt", "psd", "ai", "blend", "fbx", "c4d", "drp", "veg", "kdenlive",
-    "fla", "indd",
-];
+// The kinds a `type:` filter names; the same lists the filters the search
+// ships with are spelled with.
+use nohrs_core::config::kinds::{
+    ARCHIVES, CODE, DOCUMENTS, IMAGES, PROGRAMS, PROJECTS, SOUNDS, VIDEOS,
+};
 
 fn category(value: &str) -> Parsed {
     let exts = match value {
@@ -797,10 +918,21 @@ fn local_now() -> time::OffsetDateTime {
 
 impl Query {
     fn parse(text: &str, cwd: &str) -> Option<Query> {
-        Self::parse_at(text, cwd, local_now())
+        Self::parse_at(text, cwd, local_now(), MatchFlags::default())
     }
 
-    fn parse_at(text: &str, cwd: &str, now: time::OffsetDateTime) -> Option<Query> {
+    /// The query made with the options of the filters it names (see
+    /// [`MatchFlags`]).
+    fn parse_with(text: &str, cwd: &str, flags: MatchFlags) -> Option<Query> {
+        Self::parse_at(text, cwd, local_now(), flags)
+    }
+
+    fn parse_at(
+        text: &str,
+        cwd: &str,
+        now: time::OffsetDateTime,
+        flags: MatchFlags,
+    ) -> Option<Query> {
         let mut query = Query {
             terms: Vec::new(),
             excluded: Vec::new(),
@@ -818,6 +950,7 @@ impl Query {
             now: clamp_seconds(now.unix_timestamp()),
             fuzzy: None,
             filters: Vec::new(),
+            flags,
         };
         let mut any = false;
         for token in tokenize(text) {
@@ -858,20 +991,37 @@ impl Query {
                 }
             }
             any = true;
+            // With "match case" on, a word keeps the case it was typed in and
+            // the name it is read in keeps its own.
+            let typed = || {
+                if flags.case_sensitive {
+                    token.text.as_str()
+                } else {
+                    lower.as_str()
+                }
+            };
             // A quoted term keeps its text; a path is one whether quoted or
             // not, so `"D:\My Files"` and `D:\Downloads\139` both cover paths.
-            let term = if !token.literal && (lower.contains('*') || lower.contains('?')) {
-                Term::Pattern(lower.chars().collect())
+            let term = if flags.regex
+                && let Some(regex) = RegexTerm::new(&token.text)
+            {
+                Term::Regex(regex)
+            } else if !token.literal && (lower.contains('*') || lower.contains('?')) {
+                Term::Pattern(typed().chars().collect())
             } else if lower.contains('\\') || lower.contains('/') {
                 let path = lower.replace('/', "\\");
                 let path = path.trim_end_matches('\\');
                 if path.is_empty() {
-                    Term::Name(lower)
+                    Term::Name(typed().to_string())
                 } else {
                     Term::Path(path.to_string())
                 }
+            } else if flags.path {
+                // "Match path": a plain word is looked for in the whole path,
+                // which is what a word with a separator in it already meant.
+                Term::Path(lower.clone())
             } else {
-                Term::Name(lower)
+                Term::Name(typed().to_string())
             };
             if token.negated {
                 query.excluded.push(term);
@@ -892,7 +1042,11 @@ impl Query {
             .collect();
         query.whole = names.join(" ");
         query.first = names.first().map(|first| (*first).to_string());
-        query.mask = names.iter().fold(0, |mask, name| mask | letter_mask(name));
+        // The mask is read off the lowered words: it says which letters a
+        // name cannot lack, whatever case either is written in.
+        query.mask = names
+            .iter()
+            .fold(0, |mask, name| mask | letter_mask(&name.to_lowercase()));
         // Typed in Latin letters, a name written in Han characters may be
         // meant by its pinyin initials; typed in Han characters, its own text
         // already covers it and the extra pass would be wasted.
@@ -920,14 +1074,31 @@ impl Query {
     /// the rest of the query — extensions, sizes, dates, paths, wildcards,
     /// regexes — needs the whole path and metadata, and is applied here to its
     /// hits.
+    ///
+    /// A name that holds a word over its punctuation holds each run between
+    /// the punctuation too, so with "ignore punctuation" or "ignore white
+    /// space" on, every run is asked for: the scan's answer stays a superset.
     fn name_terms(&self) -> Vec<String> {
+        let looks_past = self.flags.ignore_punctuation || self.flags.ignore_whitespace;
         self.terms
             .iter()
             .filter_map(|term| match term {
-                Term::Name(name) => Some(name.clone()),
+                Term::Name(name) if looks_past => Some(
+                    self.flags
+                        .runs(name)
+                        .map(str::to_string)
+                        .collect::<Vec<_>>(),
+                ),
+                Term::Name(name) => Some(vec![name.to_lowercase()]),
                 _ => None,
             })
+            .flatten()
             .collect()
+    }
+
+    /// Whether `name` holds the typed `part` the way the query asks.
+    fn holds(&self, name: &str, part: &str) -> bool {
+        self.flags.holds(name, part)
     }
 
     /// The one plain text the service's name scan can look for when there is no
@@ -1001,7 +1172,13 @@ impl Query {
     /// (match class, then system folders after the person's own, then
     /// recency), so the two ways of searching order their hits alike.
     fn score(&self, name: &str, path: &str, dir: bool, size: u64, modified: u32) -> Option<u32> {
-        let name = name.to_lowercase();
+        let lower = name.to_lowercase();
+        // With "match case" on the name is read as it is spelled.
+        let name = if self.flags.case_sensitive {
+            name
+        } else {
+            &lower
+        };
         if self.kind.is_some_and(|want| want != dir) {
             return None;
         }
@@ -1019,7 +1196,7 @@ impl Query {
             let ext = if dir {
                 None
             } else {
-                name.rsplit_once('.').map(|(_, ext)| ext)
+                lower.rsplit_once('.').map(|(_, ext)| ext)
             };
             if !self.exts.is_empty()
                 && !ext.is_some_and(|ext| self.exts.iter().any(|want| want == ext))
@@ -1033,14 +1210,14 @@ impl Query {
         // Service and Everything results need both pinyin forms checked
         // here, just as the local index checks initials and full pinyin.
         let initials = (self.pinyin && !name.is_ascii())
-            .then(|| pinyin_initials(&name))
+            .then(|| pinyin_initials(&lower))
             .flatten();
         let full_pinyin = (self.pinyin && !name.is_ascii())
-            .then(|| super::pinyin::full(&name))
+            .then(|| super::pinyin::full(&lower))
             .flatten();
         let names_match = self.terms.iter().all(|term| match term {
             Term::Name(part) => {
-                name.contains(part.as_str())
+                self.holds(name, part)
                     || initials
                         .as_deref()
                         .is_some_and(|initials| initials.contains(part.as_str()))
@@ -1048,20 +1225,20 @@ impl Query {
                         .as_deref()
                         .is_some_and(|full| full.contains(part.as_str()))
             }
-            Term::Pattern(pattern) => wildcard(pattern, &name),
+            Term::Pattern(pattern) => wildcard(pattern, name),
             Term::Path(_) => true,
             // An expression over the whole path is judged once the path is
             // built, further down.
-            Term::Regex(regex) => regex.path || regex.is_match(&name, None),
+            Term::Regex(regex) => regex.path || regex.is_match(name, None),
         });
         if !names_match {
             return None;
         }
         if self.excluded.iter().any(|term| match term {
             Term::Name(part) => name.contains(part.as_str()),
-            Term::Pattern(pattern) => wildcard(pattern, &name),
+            Term::Pattern(pattern) => wildcard(pattern, name),
             Term::Path(_) => false,
-            Term::Regex(regex) => !regex.path && regex.is_match(&name, None),
+            Term::Regex(regex) => !regex.path && regex.is_match(name, None),
         }) {
             return None;
         }
@@ -1077,14 +1254,14 @@ impl Query {
             }
             if !self.terms.iter().all(|term| match term {
                 Term::Path(part) => lowered.contains(part.as_str()),
-                Term::Regex(regex) => !regex.path || regex.is_match(&name, Some(&lowered)),
+                Term::Regex(regex) => !regex.path || regex.is_match(name, Some(&lowered)),
                 _ => true,
             }) {
                 return None;
             }
             if self.excluded.iter().any(|term| match term {
                 Term::Path(part) => lowered.contains(part.as_str()),
-                Term::Regex(regex) => regex.path && regex.is_match(&name, Some(&lowered)),
+                Term::Regex(regex) => regex.path && regex.is_match(name, Some(&lowered)),
                 _ => false,
             }) {
                 return None;
@@ -1097,7 +1274,7 @@ impl Query {
         } else if self
             .first
             .as_deref()
-            .is_some_and(|first| starts_a_word(&name, first))
+            .is_some_and(|first| starts_a_word(name, first))
         {
             2
         } else {
@@ -1114,6 +1291,11 @@ impl Query {
         if entry.mask & self.mask != self.mask {
             return None;
         }
+        // Near misses are the plain search's second pass: a filter that says
+        // how the words must match has said what a miss is.
+        if fuzzy && self.flags != MatchFlags::default() {
+            return None;
+        }
         let dir = entry.flags & DIR != 0;
         if self.kind.is_some_and(|want| want != dir) {
             return None;
@@ -1128,12 +1310,18 @@ impl Query {
         {
             return None;
         }
-        let name = segment.lower(entry);
+        let lower = segment.lower(entry);
+        // With "match case" on the name is read as it is spelled.
+        let name = if self.flags.case_sensitive {
+            segment.name(entry)
+        } else {
+            lower
+        };
         if !self.exts.is_empty() || !self.excluded_exts.is_empty() {
             let ext = if dir {
                 None
             } else {
-                name.rsplit_once('.').map(|(_, ext)| ext)
+                lower.rsplit_once('.').map(|(_, ext)| ext)
             };
             if !self.exts.is_empty()
                 && !ext.is_some_and(|ext| self.exts.iter().any(|want| want == ext))
@@ -1149,7 +1337,7 @@ impl Query {
         // written in Han characters also matches by its pinyin initials,
         // which is how it is typed on a keyboard without an IME.
         let initials = (self.pinyin && !name.is_ascii())
-            .then(|| pinyin_initials(name))
+            .then(|| pinyin_initials(lower))
             .flatten();
         let full_pinyin = (self.pinyin && !name.is_ascii()).then(|| segment.pinyin(entry));
         let names_match = self.terms.iter().all(|term| match term {
@@ -1162,7 +1350,7 @@ impl Query {
                         || full_pinyin.is_some_and(|full| subsequence(part, full)))
             }
             Term::Name(part) => {
-                name.contains(part.as_str())
+                self.holds(name, part)
                     || initials
                         .as_deref()
                         .is_some_and(|initials| initials.contains(part.as_str()))
@@ -1245,6 +1433,33 @@ pub(crate) fn highlight_term(query: &str) -> String {
         })
         .max_by_key(String::len)
         .unwrap_or_default()
+}
+
+/// The plain words typed in `text`: its name terms, without the paths, the
+/// wildcards and the filters. For matching by name things the index does not
+/// hold, as the Start Menu's programs.
+pub(crate) fn typed_words(text: &str) -> Vec<String> {
+    Query::parse(text, "")
+        .map(|query| {
+            query
+                .terms
+                .iter()
+                .filter_map(|term| match term {
+                    Term::Name(part) => Some(part.clone()),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Whether the lowered `name` holds `word` the way the whole-computer search
+/// reads names: as part of its text, or of the pinyin of the Han characters
+/// in it (see [`typed_words`]).
+pub(crate) fn name_holds(name: &str, word: &str) -> bool {
+    name.contains(word)
+        || super::pinyin::initials(name).is_some_and(|initials| initials.contains(word))
+        || super::pinyin::full(name).is_some_and(|full| full.contains(word))
 }
 
 // `*` any run, `?` one character, over the whole name.
@@ -2344,47 +2559,79 @@ pub(crate) mod remote {
     /// `regex:` one. `modifier`, when given, is put in front of each name term
     /// so it matches pinyin initials too. `None` when nothing in the query can
     /// be sent — only exclusions, or an expression over whole paths.
+    ///
+    /// A filter on its own (`folder:`, `ext:mp4;mov`) is sent in Everything's
+    /// own spelling, so it answers with the folders or the videos; it used to
+    /// send nothing, and the bar stayed empty.
     #[cfg(windows)]
     pub(super) fn search_text(query: &super::Query, modifier: Option<&str>) -> Option<Vec<u16>> {
-        let mut text = String::new();
-        for term in &query.terms {
-            let part = match term {
-                super::Term::Name(name) => {
-                    let mut part = String::new();
-                    if let Some(modifier) = modifier {
-                        part.push_str(modifier);
-                    }
-                    part.push('"');
-                    part.extend(name.chars().filter(|character| *character != '"'));
-                    part.push('"');
-                    part
-                }
-                super::Term::Pattern(pattern) => pattern.iter().collect(),
-                super::Term::Path(path) => format!(
-                    "path:\"{}\"",
-                    path.chars()
-                        .filter(|character| *character != '"')
-                        .collect::<String>()
-                ),
-                super::Term::Regex(regex) if !regex.path => format!(
-                    "regex:\"{}\"",
-                    regex
-                        .raw
-                        .chars()
-                        .filter(|character| *character != '"')
-                        .collect::<String>()
-                ),
-                // Everything has no expression over the whole path; the local
-                // filter still applies this one to its hits.
-                super::Term::Regex(_) => continue,
-            };
-            if part.is_empty() {
-                continue;
-            }
+        // One term of the query, separated from the next by a space.
+        fn add(text: &mut String, part: &str) {
             if !text.is_empty() {
                 text.push(' ');
             }
-            text.push_str(&part);
+            text.push_str(part);
+        }
+        let mut text = String::new();
+        let quoted = |words: &str| {
+            let mut part = String::new();
+            if let Some(modifier) = modifier {
+                part.push_str(modifier);
+            }
+            part.push('"');
+            part.extend(words.chars().filter(|character| *character != '"'));
+            part.push('"');
+            part
+        };
+        for term in &query.terms {
+            match term {
+                super::Term::Name(name) => {
+                    // Over punctuation, each run of the name goes on its own:
+                    // Everything has to hold all of them, which is what a name
+                    // holding the term over its punctuation does.
+                    if query.flags.ignore_punctuation || query.flags.ignore_whitespace {
+                        for run in query.flags.runs(name) {
+                            add(&mut text, &quoted(run));
+                        }
+                    } else {
+                        add(&mut text, &quoted(name));
+                    }
+                }
+                super::Term::Pattern(pattern) => {
+                    add(&mut text, &pattern.iter().collect::<String>())
+                }
+                super::Term::Path(path) => add(
+                    &mut text,
+                    &format!(
+                        "path:\"{}\"",
+                        path.chars()
+                            .filter(|character| *character != '"')
+                            .collect::<String>()
+                    ),
+                ),
+                super::Term::Regex(regex) if !regex.path => add(
+                    &mut text,
+                    &format!(
+                        "regex:\"{}\"",
+                        regex
+                            .raw
+                            .chars()
+                            .filter(|character| *character != '"')
+                            .collect::<String>()
+                    ),
+                ),
+                // Everything has no expression over the whole path; the local
+                // filter still applies this one to its hits.
+                super::Term::Regex(_) => {}
+            };
+        }
+        if text.is_empty() {
+            if let Some(dir) = query.kind {
+                add(&mut text, if dir { "folder:" } else { "file:" });
+            }
+            if !query.exts.is_empty() {
+                add(&mut text, &format!("ext:{}", query.exts.join(";")));
+            }
         }
         if text.is_empty() {
             return None;
@@ -3471,6 +3718,33 @@ pub(crate) mod remote {
         }
 
         #[test]
+        fn a_filter_on_its_own_is_sent_in_everythings_spelling() {
+            // Nothing typed: the filter alone still has something to ask for.
+            assert_eq!(text("folder:", None), "folder:");
+            assert_eq!(text("ext:mp4;mov", None), "ext:mp4;mov");
+            assert_eq!(text("file: ext:mp4;mkv", None), "file: ext:mp4;mkv");
+            // With a word typed, the word is what narrows Everything's scan.
+            assert_eq!(text("cat ext:mp4", None), "\"cat\"");
+        }
+
+        #[test]
+        fn a_word_is_sent_in_runs_when_punctuation_is_looked_past() {
+            let flags = crate::explorer::everything::MatchFlags {
+                ignore_punctuation: true,
+                ..crate::explorer::everything::MatchFlags::default()
+            };
+            let query = super::super::Query::parse_with("Report.PDF", "", flags).expect("a query");
+            let units = super::search_text(&query, None).expect("a query to send");
+            // Each run on its own, lowered as the scan reads names: Everything
+            // has to hold both, which is what a name holding the word over a
+            // dot does.
+            assert_eq!(
+                String::from_utf16_lossy(&units[..units.len() - 1]),
+                "\"report\" \"pdf\""
+            );
+        }
+
+        #[test]
         fn a_pinyin_modifier_goes_before_each_quoted_term() {
             assert_eq!(
                 text("wjj bg", Some("pinyin-jian:")),
@@ -4073,6 +4347,140 @@ pub(crate) struct IndexFilters {
     exclude_globs: Vec<GlobPattern>,
     include_only: Vec<Vec<char>>,
     exclude_masks: Vec<Vec<char>>,
+    /// Windows' own folders left out by kind, while `exclude_system_folders`
+    /// is on: paths at the root of any drive (`\windows`), paths of this
+    /// machine (`c:\program files\windowsapps`) and folder names that sit
+    /// anywhere on a path (`node_modules`).
+    exclude_system_folders: bool,
+    system_roots: Vec<String>,
+    system_paths: Vec<String>,
+    system_names: Vec<String>,
+}
+
+/// One folder of a kind Windows has, as [`system_folders`] lists them.
+enum SystemFolder {
+    /// At the root of every drive: `\windows`.
+    Root(&'static str),
+    /// Somewhere on this machine, spelled with an environment variable:
+    /// `%SystemRoot%\Temp`. Left out when the variable names nothing.
+    Here(&'static str),
+    /// A folder of this name anywhere on a path: `node_modules`.
+    Named(&'static str),
+}
+
+use SystemFolder::{Here, Named, Root};
+
+/// The folders each kind of Windows' own folders is (docs/search-index-settings.md).
+fn system_folders(set: SystemFolderSet) -> &'static [SystemFolder] {
+    match set {
+        SystemFolderSet::Windows => &[
+            Root("\\windows"),
+            Root("\\$winreagent"),
+            Root("\\msocache"),
+            Root("\\config.msi"),
+            Here("%ProgramFiles%\\WindowsApps"),
+            Here("%ProgramData%\\Microsoft\\Windows"),
+        ],
+        SystemFolderSet::Temp => &[
+            Root("\\temp"),
+            Root("\\tmp"),
+            Here("%TEMP%"),
+            Here("%TMP%"),
+            // `%TEMP%` is often spelled with a short name the index never
+            // lists, so the long way round is asked for as well.
+            Here("%LOCALAPPDATA%\\Temp"),
+            Here("%SystemRoot%\\Temp"),
+            Here("%SystemRoot%\\Prefetch"),
+            Here("%ProgramData%\\Microsoft\\Windows\\WER"),
+            Here("%LOCALAPPDATA%\\CrashDumps"),
+            Here("%LOCALAPPDATA%\\D3DSCache"),
+            Here("%LOCALAPPDATA%\\NVIDIA\\DXCache"),
+            Here("%LOCALAPPDATA%\\NVIDIA\\GLCache"),
+            Here("%LOCALAPPDATA%\\Microsoft\\Windows\\INetCache"),
+            Here("%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer"),
+            Here("%LOCALAPPDATA%\\Microsoft\\Windows\\WebCache"),
+            Here("%LOCALAPPDATA%\\Microsoft\\Windows\\Caches"),
+        ],
+        SystemFolderSet::OldWindows => &[
+            Root("\\windows.old"),
+            Root("\\$windows.~bt"),
+            Root("\\$windows.~ws"),
+            Root("\\$windows.~q"),
+            Root("\\$getcurrent"),
+            Root("\\windows10upgrade"),
+            Root("\\esd"),
+        ],
+        SystemFolderSet::Development => &[
+            Named("node_modules"),
+            Named("bower_components"),
+            Named("jspm_packages"),
+            Named(".git"),
+            Named(".svn"),
+            Named(".hg"),
+            Named("__pycache__"),
+            Named("__pypackages__"),
+            Named(".pytest_cache"),
+            Named(".mypy_cache"),
+            Named(".ruff_cache"),
+            Named(".tox"),
+            Named(".nox"),
+            Named(".venv"),
+            Named("venv"),
+            Named(".gradle"),
+            Named(".idea"),
+            Named(".vs"),
+            Named(".terraform"),
+            Named(".parcel-cache"),
+            Named(".yarn"),
+        ],
+        SystemFolderSet::Restore => &[
+            Root("\\$recycle.bin"),
+            Root("\\system volume information"),
+            Root("\\recycler"),
+            Root("\\recycled"),
+            Root("\\recovery"),
+        ],
+        SystemFolderSet::ComponentStore => &[
+            Here("%SystemRoot%\\WinSxS"),
+            Here("%SystemRoot%\\Installer"),
+            Here("%SystemRoot%\\servicing"),
+            Here("%SystemRoot%\\SoftwareDistribution"),
+            Here("%SystemRoot%\\assembly"),
+            Here("%SystemRoot%\\Microsoft.NET"),
+            Here("%ProgramData%\\Microsoft\\Windows\\Installer"),
+            Here("%ProgramData%\\Package Cache"),
+        ],
+    }
+}
+
+/// A `Here` folder with its variable filled in from this machine, lowered the
+/// way paths are compared; `None` when the variable names nothing.
+fn system_folder_here(pattern: &str) -> Option<String> {
+    let (name, rest) = pattern.split_once('\\')?;
+    let value = std::env::var_os(name.trim_matches('%'))?;
+    Some(normalized_path(
+        &Path::new(&value).join(rest).to_string_lossy(),
+    ))
+}
+
+/// What `pick` makes of the folders of the kinds in `sets`: nothing of a kind
+/// that is not among them.
+fn system_folders_of(
+    sets: &[SystemFolderSet],
+    pick: impl Fn(&SystemFolder) -> Option<String>,
+) -> Vec<String> {
+    sets.iter()
+        .flat_map(|set| system_folders(*set))
+        .filter_map(pick)
+        .collect()
+}
+
+/// Whether `path` is `folder` itself or something inside it.
+fn within(path: &str, folder: &str) -> bool {
+    path == folder
+        || path
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.starts_with('\\'))
 }
 
 /// One `[indexing.exclude] globs` entry, split by what it is matched against.
@@ -4122,6 +4530,19 @@ impl IndexFilters {
                 .map(|mask| mask_chars(mask))
                 .filter(|mask| !mask.is_empty())
                 .collect(),
+            exclude_system_folders: exclude.system_folders,
+            system_roots: system_folders_of(&exclude.system_sets, |folder| match folder {
+                Root(path) => Some((*path).to_string()),
+                _ => None,
+            }),
+            system_paths: system_folders_of(&exclude.system_sets, |folder| match folder {
+                Here(pattern) => system_folder_here(pattern),
+                _ => None,
+            }),
+            system_names: system_folders_of(&exclude.system_sets, |folder| match folder {
+                Named(name) => Some((*name).to_string()),
+                _ => None,
+            }),
         }
     }
 
@@ -4135,6 +4556,26 @@ impl IndexFilters {
                     && self.exclude_globs.is_empty()
                     && self.include_only.is_empty()
                     && self.exclude_masks.is_empty()))
+            && (!self.exclude_system_folders
+                || (self.system_roots.is_empty()
+                    && self.system_paths.is_empty()
+                    && self.system_names.is_empty()))
+    }
+
+    /// Whether the lowered `path` is inside one of Windows' own folders.
+    fn system_excluded(&self, lowered: &str) -> bool {
+        // A root folder is the same on every drive: `\windows` is looked for
+        // once the drive letter is taken off.
+        let without_drive = drive_component(lowered).map_or(lowered, |drive| {
+            lowered.get(drive.len()..).unwrap_or(lowered)
+        });
+        self.system_roots
+            .iter()
+            .any(|root| within(without_drive, root))
+            || self.system_paths.iter().any(|path| within(lowered, path))
+            || lowered
+                .split('\\')
+                .any(|component| self.system_names.iter().any(|name| name == component))
     }
 
     /// Whether the search answers from the drive `root` is on, spelled `"C:"`
@@ -4218,6 +4659,9 @@ impl<'a> FilterPass<'a> {
         if let Some(drive) = drive_component(&lowered)
             && !self.filters.volume_allowed(drive)
         {
+            return false;
+        }
+        if self.filters.exclude_system_folders && self.filters.system_excluded(&lowered) {
             return false;
         }
         if self.filters.exclude_enabled {
@@ -4839,6 +5283,20 @@ fn filtered_hits(
     cancel: &AtomicBool,
     hits: impl IntoIterator<Item = HitRow>,
 ) -> Vec<HitRow> {
+    scored_hits(query, cancel, hits)
+        .into_iter()
+        .map(|(_, hit)| hit)
+        .collect()
+}
+
+/// The same hits, each with the key it was ordered by — the `class << 8 |
+/// noise << 4 | recency` the local scan ranks by — for a caller that orders
+/// them further.
+fn scored_hits(
+    query: &Query,
+    cancel: &AtomicBool,
+    hits: impl IntoIterator<Item = HitRow>,
+) -> Vec<(u32, HitRow)> {
     let mut scored: Vec<(u32, usize, String, String, bool, u64, u32)> = hits
         .into_iter()
         .filter(|_| !cancel.load(Ordering::Relaxed))
@@ -4857,10 +5315,10 @@ fn filtered_hits(
     let mut shown = std::collections::HashSet::new();
     scored
         .into_iter()
-        .filter_map(|(_, _, _, path, dir, size, modified)| {
+        .filter_map(|(score, _, _, path, dir, size, modified)| {
             shown
                 .insert(path.to_lowercase())
-                .then_some((path, dir, size, modified))
+                .then_some((score, (path, dir, size, modified)))
         })
         .collect()
 }
@@ -4966,6 +5424,10 @@ pub(crate) struct WholeComputerHit {
     pub is_dir: bool,
     pub size: u64,
     pub modified: u32,
+    /// The key the index ordered the hit by, `class << 8 | noise << 4 |
+    /// recency`: for a caller that keeps hits of one match class together
+    /// while ordering them by something of its own.
+    pub score: u32,
 }
 
 /// Why a whole-computer search could not answer.
@@ -5014,7 +5476,18 @@ impl WholeComputerSearch {
         text: &str,
         limit: usize,
     ) -> Result<Vec<WholeComputerHit>, WholeComputerError> {
-        let Some(query) = Query::parse(text, "") else {
+        self.search_with(text, MatchFlags::default(), limit)
+    }
+
+    /// [`Self::search`] made with the options of the filters `text` names
+    /// (see [`MatchFlags`]).
+    pub(crate) fn search_with(
+        self,
+        text: &str,
+        flags: MatchFlags,
+        limit: usize,
+    ) -> Result<Vec<WholeComputerHit>, WholeComputerError> {
+        let Some(query) = Query::parse_with(text, "", flags) else {
             return Ok(Vec::new());
         };
         let limit = limit.min(MAX_RESULTS);
@@ -5075,15 +5548,16 @@ impl WholeComputerSearch {
     ) -> Vec<WholeComputerHit> {
         let cancel = Arc::new(AtomicBool::new(false));
         let mut pass = self.filters.pass();
-        filtered_hits(query, &cancel, hits)
+        scored_hits(query, &cancel, hits)
             .into_iter()
-            .filter(|(path, is_dir, _, _)| pass.accepts(path, *is_dir))
+            .filter(|(_, (path, is_dir, _, _))| pass.accepts(path, *is_dir))
             .take(limit)
-            .map(|(path, is_dir, size, modified)| WholeComputerHit {
+            .map(|(score, (path, is_dir, size, modified))| WholeComputerHit {
                 path,
                 is_dir,
                 size,
                 modified,
+                score,
             })
             .collect()
     }
@@ -5135,7 +5609,7 @@ impl WholeComputerSearch {
             let count = remaining.len().min(limit - targets.len());
             scan::best_prefix(remaining, count);
             let (best, rest) = remaining.split_at_mut(count);
-            for &mut (_, _, source, position) in best {
+            for &(rank, _, source, position) in best.iter() {
                 let Some((_, segment)) = sources.iter().find(|(id, _)| *id == source) else {
                     continue;
                 };
@@ -5155,6 +5629,7 @@ impl WholeComputerSearch {
                         is_dir,
                         size: entry.size,
                         modified: entry.modified,
+                        score: rank,
                     });
                 }
             }
@@ -6225,7 +6700,7 @@ mod tests {
     }
 
     fn search(index: &Index, query: &str) -> Vec<String> {
-        let query = Query::parse_at(query, "C:\\Users\\SFX", now()).unwrap();
+        let query = Query::parse_at(query, "C:\\Users\\SFX", now(), MatchFlags::default()).unwrap();
         gather(
             Some(index),
             None,
@@ -6290,7 +6765,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_hit_from_another_program_is_kept_by_its_pinyin_initials() {
-        let query = Query::parse_at("wjj", "", now()).unwrap();
+        let query = Query::parse_at("wjj", "", now(), MatchFlags::default()).unwrap();
         assert!(
             query
                 .score("文件夹", "C:\\文件夹", true, 0, clamp_seconds(NOW))
@@ -6318,7 +6793,7 @@ mod tests {
 
     #[test]
     fn a_hit_from_the_indexer_is_kept_by_full_pinyin() {
-        let query = Query::parse_at("shuangyou", "", now()).unwrap();
+        let query = Query::parse_at("shuangyou", "", now(), MatchFlags::default()).unwrap();
         assert!(
             query
                 .score("双游", "C:\\双游", true, 0, clamp_seconds(NOW))
@@ -6366,7 +6841,7 @@ mod tests {
             search(&index, "notes tamanho:"),
             ["C:\\Users\\SFX\\bonk notes.md"]
         );
-        assert!(Query::parse_at("tamanho:", "", now()).is_none());
+        assert!(Query::parse_at("tamanho:", "", now(), MatchFlags::default()).is_none());
         assert!(search(&index, "foo:bonk").is_empty());
     }
 
@@ -6447,7 +6922,7 @@ mod tests {
         let fresh = Mutex::new(Fresh::default());
         lock(&fresh).record("C:\\Users\\SFX\\Bonk Remix.wav".into(), found(false, KB, 0));
         lock(&fresh).record("C:\\Users\\SFX\\Bonk.wav".into(), found(false, KB, 0));
-        let query = Query::parse_at("bonk remix", "", now()).unwrap();
+        let query = Query::parse_at("bonk remix", "", now(), MatchFlags::default()).unwrap();
         let hits = gather(
             Some(&index),
             None,
@@ -6457,7 +6932,7 @@ mod tests {
         );
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].1, "C:\\Users\\SFX\\Bonk Remix.wav");
-        let query = Query::parse_at("bonk ext:wav", "", now()).unwrap();
+        let query = Query::parse_at("bonk ext:wav", "", now(), MatchFlags::default()).unwrap();
         let hits = gather(
             Some(&index),
             None,
@@ -6505,7 +6980,7 @@ mod tests {
             built: SystemTime::now(),
         };
         for text in ["zq", "bonk render", "xyz"] {
-            let mut query = Query::parse_at(text, "", now()).unwrap();
+            let mut query = Query::parse_at(text, "", now(), MatchFlags::default()).unwrap();
             query.fuzzy = None;
             let started = Instant::now();
             let with = gather(

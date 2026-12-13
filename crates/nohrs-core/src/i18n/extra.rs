@@ -195,6 +195,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "A janela de busca",
+        [
+            "La fenêtre de recherche",
+            "Das Suchfenster",
+            "La finestra di ricerca",
+            "Окно поиска",
+            "検索ウィンドウ",
+            "搜索窗口",
+        ],
+    ),
+    (
         "A largura de cada aba horizontal, em pixels. Vale com a largura fixa.",
         [
             "La largeur de chaque onglet horizontal, en pixels. S'applique avec la largeur fixe.",
@@ -214,6 +225,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Строка с «Имя», «Тип», «Размер» и «Изменён» остаётся вверху при прокрутке списка.",
             "「名前・種類・サイズ・更新日時」の行が、リストをスクロールしても上部に残ります。",
             "滚动列表时，「名称、类型、大小、修改时间」这一行始终留在顶部。",
+        ],
+    ),
+    (
+        "A lista de filtros ao lado dos resultados. O funil ao lado do campo de busca traz a lista de volta quando ela está escondida.",
+        [
+            "La liste des filtres à côté des résultats. L'entonnoir à côté du champ de recherche ramène la liste quand elle est masquée.",
+            "Die Liste der Filter neben den Ergebnissen. Der Trichter neben dem Suchfeld holt die Liste zurück, wenn sie ausgeblendet ist.",
+            "L'elenco dei filtri accanto ai risultati. L'imbuto accanto al campo di ricerca riporta l'elenco quando è nascosto.",
+            "Список фильтров рядом с результатами. Воронка рядом с полем поиска возвращает список, когда он скрыт.",
+            "結果の横にフィルターの一覧を表示します。非表示のときは、検索欄の横じるしマークから戻せます。",
+            "结果旁边的筛选器列表。隐藏后，可通过搜索框旁的漏斗按钮重新显示。",
         ],
     ),
     (
@@ -247,6 +269,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Порядок нажатий — это порядок запуска.",
             "クリックした順に起動します。",
             "点击顺序即启动顺序。",
+        ],
+    ),
+    (
+        "A pausa mais longa entre uma pressão e a outra.",
+        [
+            "La pause la plus longue entre deux appuis.",
+            "Die längste Pause zwischen zwei Tastendrücken.",
+            "La pausa più lunga tra una pressione e l'altra.",
+            "Самая длинная пауза между двумя нажатиями.",
+            "2 回の押下の間に許される最長の間隔。",
+            "两次按下之间允许的最长停顿。",
         ],
     ),
     (
@@ -1164,6 +1197,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Aplicativos primeiro",
+        [
+            "Programmes en premier",
+            "Programme zuerst",
+            "Programmi per primi",
+            "Программы в начале",
+            "アプリを先に",
+            "应用排在最前",
+        ],
+    ),
+    (
         "Argumentos",
         [
             "Arguments",
@@ -1315,6 +1359,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Arquivos temporários e cache",
+        [
+            "Fichiers temporaires et cache",
+            "Temporäre Dateien und Cache",
+            "File temporanei e cache",
+            "Временные файлы и кэш",
+            "一時ファイルとキャッシュ",
+            "临时文件与缓存",
+        ],
+    ),
+    (
         "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.",
         [
             "Glisser avec la souris copie les fichiers au lieu de les déplacer ; Maj continue de déplacer et Ctrl de copier.",
@@ -1425,6 +1480,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "As pastas em que você mais entra vêm primeiro nos resultados. Fica só neste computador.",
+        [
+            "Les dossiers où vous allez le plus viennent en premier dans les résultats. Cela reste uniquement sur cet ordinateur.",
+            "Die Ordner, die Sie am häufigsten öffnen, stehen in den Ergebnissen vorn. Bleibt nur auf diesem Computer.",
+            "Le cartelle in cui entri più spesso vengono per prime nei risultati. Resta solo su questo computer.",
+            "Папки, в которые вы заходите чаще всего, идут в результатах первыми. Хранится только на этом компьютере.",
+            "よく開くフォルダーが結果の先頭に来ます。このコンピューターだけに保存されます。",
+            "把常去的文件夹排前面；只保存在本机。",
+        ],
+    ),
+    (
         "As pastas ficam na ordem do nome mesmo quando a lista está ordenada por data ou tamanho.",
         [
             "Les dossiers restent dans l’ordre du nom même quand la liste est triée par date ou taille.",
@@ -1466,6 +1532,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Диски, папки и имена, которые поиск исключает, находятся в разделе «Индекс поиска».",
             "検索から除外するドライブ、フォルダー、名前は「検索インデックス」にあります。",
             "搜索会排除的驱动器、文件夹和名称位于“搜索索引”中。",
+        ],
+    ),
+    (
+        "As unidades, as pastas e os nomes que a busca deixa de fora ficam nas abas Unidades, Exclusões e Avançado.",
+        [
+            "Les disques, dossiers et noms que la recherche laisse de côté se trouvent dans les onglets Disques, Exclusions et Avancé.",
+            "Die Laufwerke, Ordner und Namen, die die Suche auslässt, stehen in den Registerkarten Laufwerke, Ausschlüsse und Erweitert.",
+            "Le unità, le cartelle e i nomi che la ricerca tralascia si trovano nelle schede Unità, Esclusioni e Avanzate.",
+            "Диски, папки и имена, которые поиск пропускает, находятся на вкладках «Диски», «Исключения» и «Дополнительно».",
+            "検索から除外するドライブ・フォルダー・名前は、[ドライブ]、[除外]、[詳細] タブにあります。",
+            "搜索要排除的磁盘、文件夹和名称在“驱动器”“排除项”“高级”标签页里。",
         ],
     ),
     (
@@ -2029,6 +2106,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Chamar com dois Ctrl",
+        [
+            "Appeler avec deux Ctrl",
+            "Mit zweimal Strg aufrufen",
+            "Chiama con due Ctrl",
+            "Вызов по двойному Ctrl",
+            "Ctrl を 2 回押して呼び出す",
+            "连按两次 Ctrl 呼出",
+        ],
+    ),
+    (
         "Claro",
         ["Clair", "Hell", "Chiaro", "Светлая", "ライト", "浅色"],
     ),
@@ -2243,6 +2331,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Как сравниваются имена: по кодам символов (нижний или верхний регистр) или в порядке языка системы; с числами 2 идёт раньше 10.",
             "名前の比較方法：文字コード（小文字または大文字）順、またはシステム言語の順。数字ありでは 2 が 10 より前に来ます。",
             "名称的比较方式：按字符编码（小写或大写），或按系统语言的顺序；启用数字时 2 排在 10 前面。",
+        ],
+    ),
+    (
+        "Como se usa um filtro",
+        [
+            "Comment utiliser un filtre",
+            "So wird ein Filter benutzt",
+            "Come si usa un filtro",
+            "Как пользоваться фильтром",
+            "フィルターの使い方",
+            "如何使用筛选器",
         ],
     ),
     (
@@ -2967,6 +3066,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Dependências de desenvolvimento",
+        [
+            "Dépendances de développement",
+            "Entwicklungsabhängigkeiten",
+            "Dipendenze di sviluppo",
+            "Зависимости разработки",
+            "開発用依存関係",
+            "开发依赖目录",
+        ],
+    ),
+    (
         "Depois de fechar a janela principal, o processo continua rodando para o atalho continuar funcionando.",
         [
             "Après la fermeture de la fenêtre principale, le processus continue de tourner pour que le raccourci fonctionne toujours.",
@@ -3155,6 +3265,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Подсказки: Пробел показывает файл крупно, боковые кнопки мыши переходят назад и вперёд, Ctrl+Shift+F ищет по всему компьютеру из любой программы, а Настройки › Сочетания клавиш меняют любую клавишу.",
             "ヒント: スペースでファイルを大きく表示、マウスのサイドボタンで戻る・進む、どのプログラムからでも Ctrl+Shift+F でコンピューター全体を検索、設定 › ショートカットでどのキーも変更できます。",
             "提示：空格键放大显示文件，鼠标侧键后退和前进，Ctrl+Shift+F 可在任意程序中搜索整台电脑，设置 › 快捷键可更改任意按键。",
+        ],
+    ),
+    (
+        "Digite #nome# no campo de busca — #vídeo#, #pasta# — para procurar só o que o filtro aceita. Os filtros da aba Filtros podem ser mudados, criados e apagados.",
+        [
+            "Tapez #nom# dans le champ de recherche — #vidéo#, #dossier# — pour ne chercher que ce que le filtre accepte. Les filtres de l'onglet Filtres peuvent être modifiés, créés et supprimés.",
+            "Geben Sie #Name# im Suchfeld ein — #Video#, #Ordner# — um nur nach dem zu suchen, was der Filter zulässt. Die Filter im Register „Filter“ lassen sich ändern, erstellen und löschen.",
+            "Digita #nome# nel campo di ricerca — #video#, #cartella# — per cercare solo ciò che il filtro accetta. I filtri della scheda Filtri si possono modificare, creare ed eliminare.",
+            "Введите #имя# в поле поиска — #видео#, #папка# — чтобы искать только то, что принимает фильтр. Фильтры на вкладке «Фильтры» можно изменять, создавать и удалять.",
+            "検索欄に #名前#（#ビデオ#、#フォルダー# など）と入力すると、フィルターが受け付けるものだけを検索します。[フィルター] タブでフィルターの変更・作成・削除ができます。",
+            "在搜索框里输入 #名称#（如 #视频#、#文件夹#），只搜索该筛选器接受的内容。“筛选器”标签页里可以修改、新建和删除筛选器。",
         ],
     ),
     (
@@ -3408,6 +3529,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Editar…",
+        [
+            "Modifier…",
+            "Bearbeiten…",
+            "Modifica…",
+            "Изменить…",
+            "編集…",
+            "编辑…",
+        ],
+    ),
+    (
         "Editor do QuickMain aberto.",
         [
             "Éditeur QuickMain ouvert.",
@@ -3468,6 +3600,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Найти любой файл на компьютере по имени.",
             "コンピューター内のあらゆるファイルを名前で探します。",
             "按名称查找电脑上的任何文件。",
+        ],
+    ),
+    (
+        "Encontrar qualquer arquivo do computador pelo nome: a janela de busca, seus filtros e o índice.",
+        [
+            "Retrouver n'importe quel fichier de l'ordinateur par son nom : la fenêtre de recherche, ses filtres et l'index.",
+            "Jede Datei des Computers über den Namen finden: das Suchfenster, seine Filter und der Index.",
+            "Trovare qualsiasi file del computer per nome: la finestra di ricerca, i suoi filtri e l'indice.",
+            "Поиск любого файла на компьютере по имени: окно поиска, его фильтры и индекс.",
+            "コンピューター内のファイルを名前で見つけます。検索ウィンドウ・フィルター・索引の設定です。",
+            "按名称查找电脑上的任何文件：搜索窗口、筛选器和索引。",
         ],
     ),
     (
@@ -4299,6 +4442,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Filtros",
+        [
+            "Filtres",
+            "Filter",
+            "Filtri",
+            "Фильтры",
+            "フィルター",
+            "筛选器",
+        ],
+    ),
+    (
+        "Filtros da busca",
+        [
+            "Filtres de la recherche",
+            "Suchfilter",
+            "Filtri di ricerca",
+            "Фильтры поиска",
+            "検索フィルター",
+            "搜索筛选器",
+        ],
+    ),
+    (
         "Fina",
         ["Fine", "Schmal", "Sottile", "Тонкая", "細い", "细"],
     ),
@@ -4663,6 +4828,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Intervalo entre os dois Ctrl",
+        [
+            "Intervalle entre les deux Ctrl",
+            "Abstand zwischen den beiden Strg-Tastendrücken",
+            "Intervallo tra i due Ctrl",
+            "Интервал между двумя Ctrl",
+            "2 回の Ctrl の間隔",
+            "连按间隔",
+        ],
+    ),
+    (
         "Inverter a seleção",
         [
             "Inverser la sélection",
@@ -4953,6 +5129,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Lembrar dos lugares frequentes",
+        [
+            "Mémoriser les lieux fréquents",
+            "Häufige Orte merken",
+            "Ricorda i luoghi frequenti",
+            "Запоминать частые места",
+            "よく行く場所を記憶する",
+            "记住常去的位置",
+        ],
+    ),
+    (
         "Lendo o índice…",
         [
             "Lecture de l'index…",
@@ -5031,6 +5218,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Limpar histórico",
+        [
+            "Effacer l'historique",
+            "Verlauf löschen",
+            "Cancella cronologia",
+            "Очистить историю",
+            "履歴を消去",
+            "清除记录",
+        ],
+    ),
+    (
         "Linhas",
         ["Lignes", "Zeilen", "Righe", "Строки", "行", "行"],
     ),
@@ -5105,6 +5303,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Lixeira e Restauração do Sistema",
+        [
+            "Corbeille et Restauration du système",
+            "Papierkorb und Systemwiederherstellung",
+            "Cestino e Ripristino configurazione",
+            "Корзина и восстановление системы",
+            "ごみ箱とシステムの復元",
+            "回收站与系统还原",
+        ],
+    ),
+    (
         "Lixeira esvaziada.",
         [
             "Corbeille vidée.",
@@ -5135,6 +5344,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Журналы работы",
             "実行ログ",
             "运行日志",
+        ],
+    ),
+    (
+        "Loja de componentes do sistema",
+        [
+            "Magasin de composants",
+            "Komponentenspeicher",
+            "Archivio componenti",
+            "Хранилище компонентов",
+            "コンポーネント ストア",
+            "系统组件存储",
         ],
     ),
     (
@@ -5495,6 +5715,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Показывать букву диска на вкладках",
             "タブにドライブ文字を表示",
             "在标签上显示驱动器号",
+        ],
+    ),
+    (
+        "Mostrar aplicativos nos resultados",
+        [
+            "Afficher les programmes dans les résultats",
+            "Programme in den Ergebnissen anzeigen",
+            "Mostra i programmi nei risultati",
+            "Показывать программы в результатах",
+            "結果にアプリを表示する",
+            "结果里显示应用",
         ],
     ),
     (
@@ -5863,6 +6094,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Nenhum filtro na lista.",
+        [
+            "Aucun filtre dans la liste.",
+            "Kein Filter in der Liste.",
+            "Nessun filtro nell'elenco.",
+            "В списке нет фильтров.",
+            "リストにフィルターがありません。",
+            "列表中没有筛选器。",
+        ],
+    ),
+    (
         "Nenhum item na Lixeira.",
         [
             "La corbeille est vide.",
@@ -6214,6 +6456,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Novo…",
+        ["Nouveau…", "Neu…", "Nuovo…", "Создать…", "新規…", "新建…"],
+    ),
+    (
         "Não confiável",
         [
             "Non fiable",
@@ -6266,6 +6512,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось отправить в корзину: {error}",
             "ごみ箱へ移動できません: {error}",
             "无法移到回收站：{error}",
+        ],
+    ),
+    (
+        "Não estreita nada",
+        [
+            "Ne restreint rien",
+            "Schränkt nichts ein",
+            "Non restringe nulla",
+            "Ничего не сужает",
+            "何も絞り込みません",
+            "不缩小范围",
         ],
     ),
     (
@@ -6922,6 +7179,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "O Windows, os arquivos temporários, o Windows antigo e outras pastas do sistema ficam fora da busca em todo o computador.",
+        [
+            "Windows, les fichiers temporaires, l'ancien Windows et d'autres dossiers système sont laissés de côté par la recherche sur tout l'ordinateur.",
+            "Windows, die temporären Dateien, das alte Windows und andere Systemordner bleiben von der Suche auf dem ganzen Computer ausgespart.",
+            "Windows, i file temporanei, il vecchio Windows e altre cartelle di sistema restano fuori dalla ricerca su tutto il computer.",
+            "Windows, временные файлы, старый Windows и другие системные папки не попадают в поиск по всему компьютеру.",
+            "Windows、一時ファイル、以前の Windows などのシステム フォルダーは、コンピューター全体の検索から除外されます。",
+            "Windows 系统目录、临时文件、旧版 Windows 等不进入全盘索引。",
+        ],
+    ),
+    (
         "O arquivo não pôde ser lido",
         [
             "Le fichier n'a pas pu être lu",
@@ -7018,6 +7286,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Группа и её элементы будут удалены.",
             "グループとその項目は削除されます。",
             "分组及其条目将被删除。",
+        ],
+    ),
+    (
+        "O histórico de lugares frequentes foi apagado.",
+        [
+            "L'historique des lieux fréquents a été effacé.",
+            "Der Verlauf der häufigen Orte wurde gelöscht.",
+            "La cronologia dei luoghi frequenti è stata cancellata.",
+            "История частых мест очищена.",
+            "よく行く場所の履歴を消去しました。",
+            "已清除常去位置的记录。",
         ],
     ),
     (
@@ -7400,6 +7679,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Organizar…",
+        [
+            "Organiser…",
+            "Verwalten…",
+            "Organizza…",
+            "Упорядочить…",
+            "整理…",
+            "整理筛选器…",
+        ],
+    ),
+    (
+        "Os filtros da busca foram salvos.",
+        [
+            "Les filtres de recherche ont été enregistrés.",
+            "Die Suchfilter wurden gespeichert.",
+            "I filtri di ricerca sono stati salvati.",
+            "Фильтры поиска сохранены.",
+            "検索フィルターを保存しました。",
+            "搜索筛选器已保存。",
+        ],
+    ),
+    (
         "Os itens selecionados ganham uma borda na cor de destaque, além do fundo.",
         [
             "Les éléments sélectionnés reçoivent une bordure de la couleur d'accent, en plus du fond.",
@@ -7452,6 +7753,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; индекс перечитывается в фоне, когда ему больше 6 часов (30 минут с мгновенной индексацией). Ничего не покидает компьютер.",
             "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐに反映されます。インデックスは 6 時間（インスタントインデックスでは 30 分）を過ぎるとバックグラウンドで読み直されます。データがコンピューターの外に出ることはありません。",
             "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；索引超过 6 小时（即时索引为 30 分钟）后会在后台重新读取。任何内容都不会离开电脑。",
+        ],
+    ),
+    (
+        "Os programas do menu Iniciar aparecem logo depois do melhor resultado.",
+        [
+            "Les programmes du menu Démarrer apparaissent juste après le meilleur résultat.",
+            "Die Programme des Startmenüs erscheinen direkt nach dem besten Treffer.",
+            "I programmi del menu Start appaiono subito dopo il risultato migliore.",
+            "Программы из меню «Пуск» показываются сразу после лучшего совпадения.",
+            "スタート メニューのアプリを、最良の一致の直後に表示します。",
+            "开始菜单里的程序，排在最佳匹配之后。",
+        ],
+    ),
+    (
+        "Os programas vêm antes dos saltos e do melhor resultado.",
+        [
+            "Les programmes passent avant les sauts et le meilleur résultat.",
+            "Die Programme stehen vor den Sprüngen und dem besten Treffer.",
+            "I programmi vengono prima dei salti e del risultato migliore.",
+            "Программы идут перед переходами и лучшим совпадением.",
+            "アプリを、ジャンプと最良の一致よりも前に表示します。",
+            "应用放在跳转和最佳匹配之前。",
         ],
     ),
     (
@@ -7668,6 +7991,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pastas do Windows",
+        [
+            "Dossiers Windows",
+            "Windows-Ordner",
+            "Cartelle di Windows",
+            "Папки Windows",
+            "Windows のフォルダー",
+            "Windows 系统目录",
+        ],
+    ),
+    (
+        "Pastas do sistema",
+        [
+            "Dossiers système",
+            "Systemordner",
+            "Cartelle di sistema",
+            "Системные папки",
+            "システム フォルダー",
+            "排除系统文件夹",
+        ],
+    ),
+    (
         "Pastas e arquivos misturados",
         [
             "Dossiers et fichiers mélangés",
@@ -7881,6 +8226,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Personalizadas ▾",
+        [
+            "Personnalisées ▾",
+            "Eigene ▾",
+            "Personalizzate ▾",
+            "Свои ▾",
+            "カスタム ▾",
+            "自定义 ▾",
+        ],
+    ),
+    (
         "Personalizado",
         [
             "Personnalisé",
@@ -8018,6 +8374,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Premiere («Показать в Проводнике»), Chrome, Edge и Firefox («Показать в папке» после загрузки) и меню «Пуск» («Расположение файла») открывают папку в LumaFiles, с выделенным и мигающим файлом.",
             "Premiere (エクスプローラーで表示)、Chrome・Edge・Firefox (ダウンロード後の「フォルダーに表示」)、スタートメニュー (ファイルの場所を開く) が LumaFiles でフォルダーを開き、ファイルを選択して点滅で強調表示します。",
             "Premiere(在资源管理器中显示)、Chrome、Edge 和 Firefox(下载后的“在文件夹中显示”)以及开始菜单(打开文件所在的位置)会在 轻寻文件 中打开文件夹，并选中该文件、闪烁突出显示。",
+        ],
+    ),
+    (
+        "Pressione Ctrl duas vezes, rápido, em qualquer programa. Em jogos e apresentações em tela cheia, não responde.",
+        [
+            "Appuyez deux fois sur Ctrl, rapidement, dans n'importe quel programme. Ne répond pas dans les jeux et les présentations en plein écran.",
+            "Drücken Sie in einem beliebigen Programm zweimal schnell Strg. In Spielen und Präsentationen im Vollbild reagiert es nicht.",
+            "Premi Ctrl due volte, velocemente, in qualsiasi programma. Non risponde nei giochi e nelle presentazioni a schermo intero.",
+            "Быстро нажмите Ctrl дважды в любой программе. В играх и презентациях в полный экран не срабатывает.",
+            "どのプログラムでも Ctrl をすばやく 2 回押します。全画面のゲームやプレゼンテーション中は反応しません。",
+            "在任何程序里快速按两下 Ctrl；全屏游戏和演示时不响应。",
         ],
     ),
     (
@@ -8264,6 +8631,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Доска",
             "ボード",
             "看板",
+        ],
+    ),
+    (
+        "Quais pastas",
+        [
+            "Quels dossiers",
+            "Welche Ordner",
+            "Quali cartelle",
+            "Какие папки",
+            "対象のフォルダー",
+            "排除哪些文件夹",
         ],
     ),
     (
@@ -9159,6 +9537,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Só as marcadas. Personalizadas abre a lista das pastas e dos filtros de sua escolha, que tem o seu próprio interruptor acima.",
+        [
+            "Seulement celles cochées. Personnalisées déplie la liste des dossiers et filtres de votre choix, qui a son propre interrupteur plus haut.",
+            "Nur die markierten. „Eigene“ klappt die Liste der selbst gewählten Ordner und Filter auf, die oben ihren eigenen Schalter hat.",
+            "Solo quelle selezionate. Personalizzate apre l'elenco delle cartelle e dei filtri scelti da te, che ha il suo interruttore qui sopra.",
+            "Только отмеченные. «Свои» раскрывает список выбранных вами папок и фильтров — у него выше свой переключатель.",
+            "オンにしたものだけが対象です。[カスタム] で、自分で選んだフォルダーとフィルターの一覧を開きます（上に専用のスイッチがあります）。",
+            "只排除勾选的类别。“自定义”展开你自己选择的文件夹和筛选器列表，它由上面的独立开关控制。",
+        ],
+    ),
+    (
         "Só em segundo plano",
         [
             "Seulement en arrière-plan",
@@ -9524,6 +9913,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Быстрый проводник для Windows. Настроим его под вас меньше чем за минуту.",
             "Windows 向けの高速なファイルエクスプローラー。1 分もかからずに自分好みにしましょう。",
             "一款适用于 Windows 的快速文件管理器。一分钟内按你的习惯设置好。",
+        ],
+    ),
+    (
+        "Um filtro estreita a busca ao que ele aceita. Na janela de busca, um clique com o botão direito num filtro da barra ao lado dos resultados oferece editar, copiar e apagar.",
+        [
+            "Un filtre restreint la recherche à ce qu'il accepte. Dans la fenêtre de recherche, un clic droit sur un filtre de la barre à côté des résultats permet de le modifier, le copier et le supprimer.",
+            "Ein Filter schränkt die Suche auf das ein, was er zulässt. Im Suchfenster bietet ein Rechtsklick auf einen Filter der Leiste neben den Ergebnissen Bearbeiten, Kopieren und Löschen an.",
+            "Un filtro restringe la ricerca a ciò che accetta. Nella finestra di ricerca, un clic destro su un filtro della barra accanto ai risultati permette di modificarlo, copiarlo ed eliminarlo.",
+            "Фильтр сужает поиск до того, что он принимает. В окне поиска щелчок правой кнопкой по фильтру в панели рядом с результатами предлагает изменить, скопировать и удалить.",
+            "フィルターは、検索を受け付ける内容だけに絞り込みます。検索ウィンドウで、結果の横のバーにあるフィルターを右クリックすると、編集・コピー・削除ができます。",
+            "筛选器把搜索缩小到它接受的范围。在搜索窗口里，右键点击结果旁的筛选器可编辑、复制和删除。",
         ],
     ),
     (
@@ -9993,6 +10393,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Видео и звуки начинают играть, как только предпросмотр их открывает.",
             "プレビューで開くとすぐにビデオやサウンドを再生します。",
             "预览一打开视频和声音就开始播放。",
+        ],
+    ),
+    (
+        "Windows antigo",
+        [
+            "Ancien Windows",
+            "Altes Windows",
+            "Vecchio Windows",
+            "Старый Windows",
+            "以前の Windows",
+            "旧版 Windows",
         ],
     ),
     (

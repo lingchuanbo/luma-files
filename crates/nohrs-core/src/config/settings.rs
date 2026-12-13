@@ -1358,6 +1358,10 @@ pub struct IndexingExclude {
     pub include_only: Vec<String>,
     /// File masks left out (`*.tmp`, `*.log`).
     pub masks: Vec<String>,
+    /// Leave out Windows' own folders, the kinds listed in `system_sets`.
+    pub system_folders: bool,
+    /// Which kinds of system folders `system_folders` leaves out.
+    pub system_sets: Vec<SystemFolderSet>,
 }
 
 impl Default for IndexingExclude {
@@ -1370,16 +1374,367 @@ impl Default for IndexingExclude {
             globs: Vec::new(),
             include_only: Vec::new(),
             masks: Vec::new(),
+            system_folders: false,
+            system_sets: SystemFolderSet::ALL.to_vec(),
         }
     }
 }
 
-/// Search backend selection.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// A kind of Windows' own folder the whole-computer search can leave out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum SystemFolderSet {
+    /// `Windows` on every drive, the store's `WindowsApps` and the system's
+    /// own `ProgramData`.
+    Windows,
+    /// Temporary files, and the caches programs keep beside them.
+    Temp,
+    /// What a Windows upgrade leaves behind: `Windows.old` and its like.
+    OldWindows,
+    /// What a development tool downloads into a project: `node_modules`,
+    /// `.git`, `__pycache__`.
+    Development,
+    /// The recycle bin of each drive, and System Restore's folders.
+    Restore,
+    /// The component store and the installers Windows keeps: `WinSxS`,
+    /// `Installer`, the update downloads.
+    ComponentStore,
+}
+
+impl SystemFolderSet {
+    /// Every kind, in the order the settings page lists them.
+    pub const ALL: [Self; 6] = [
+        Self::Windows,
+        Self::Temp,
+        Self::OldWindows,
+        Self::Development,
+        Self::Restore,
+        Self::ComponentStore,
+    ];
+
+    /// Reads the `config.toml` spelling (`windows`, `temp`, `old-windows`,
+    /// `development`, `restore`, `component-store`).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "windows" => Some(Self::Windows),
+            "temp" => Some(Self::Temp),
+            "old-windows" => Some(Self::OldWindows),
+            "development" => Some(Self::Development),
+            "restore" => Some(Self::Restore),
+            "component-store" => Some(Self::ComponentStore),
+            _ => None,
+        }
+    }
+
+    /// The `config.toml` spelling.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Windows => "windows",
+            Self::Temp => "temp",
+            Self::OldWindows => "old-windows",
+            Self::Development => "development",
+            Self::Restore => "restore",
+            Self::ComponentStore => "component-store",
+        }
+    }
+}
+
+/// Search: which engine answers content searches, how the standalone search
+/// window behaves, and the filters its search box takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Search {
     /// Which engine answers content searches.
     pub backend: SearchBackend,
+    /// Summon the standalone search window with two taps of Ctrl, in any program.
+    pub double_ctrl: bool,
+    /// The longest pause between those two taps, in milliseconds.
+    pub double_ctrl_interval: u32,
+    /// List the Start Menu's programs among the window's results.
+    pub show_apps: bool,
+    /// Put those programs before every file, not after the best match.
+    pub apps_first: bool,
+    /// Rank the results that sit in the folders visited most first.
+    pub remember_visits: bool,
+    /// Show the list of filters at the left of the search window.
+    pub filters_bar: bool,
+    /// The filters the search box takes between two `#` (`#视频#`), in the
+    /// order the filter bar lists them.
+    pub filters: Vec<SearchFilter>,
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Self {
+            backend: SearchBackend::default(),
+            double_ctrl: true,
+            double_ctrl_interval: 300,
+            show_apps: true,
+            apps_first: false,
+            remember_visits: true,
+            filters_bar: true,
+            filters: SearchFilter::builtins(),
+        }
+    }
+}
+
+/// The extensions of each kind of file the whole-computer search knows: what
+/// its `type:` filter names, and what the filters it ships with are spelled
+/// with (docs/search-index-settings.md).
+pub mod kinds {
+    /// Photographs and other still images.
+    pub const IMAGES: &[&str] = &[
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif", "avif", "svg",
+        "ico", "psd", "raw", "cr2", "cr3", "nef", "arw", "dng", "exr", "tga",
+    ];
+    /// Films and clips.
+    pub const VIDEOS: &[&str] = &[
+        "mp4", "mov", "mkv", "avi", "webm", "wmv", "m4v", "flv", "mpg", "mpeg", "ts", "mts",
+        "m2ts", "3gp", "mxf",
+    ];
+    /// Music and recordings.
+    pub const SOUNDS: &[&str] = &[
+        "mp3", "wav", "flac", "aac", "ogg", "opus", "m4a", "wma", "aif", "aiff", "mid", "midi",
+    ];
+    /// Text a person reads: office files, pages, sheets.
+    pub const DOCUMENTS: &[&str] = &[
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "txt",
+        "md", "csv", "epub",
+    ];
+    /// Packed files.
+    pub const ARCHIVES: &[&str] = &[
+        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst", "iso", "cab", "zxp",
+    ];
+    /// Source code and configuration.
+    pub const CODE: &[&str] = &[
+        "rs", "js", "mjs", "ts", "tsx", "jsx", "py", "c", "h", "cpp", "hpp", "cs", "java", "go",
+        "rb", "php", "html", "css", "json", "toml", "yaml", "yml", "xml", "sh", "ps1", "bat",
+        "lua", "sql", "kt", "swift",
+    ];
+    /// Programs and their installers.
+    pub const PROGRAMS: &[&str] = &["exe", "msi", "bat", "cmd", "lnk", "appx", "msix"];
+    /// The projects of the programs this app's people edit with.
+    pub const PROJECTS: &[&str] = &[
+        "prproj", "aep", "aepx", "mogrt", "psd", "ai", "blend", "fbx", "c4d", "drp", "veg",
+        "kdenlive", "fla", "indd",
+    ];
+}
+
+/// One filter of the whole-computer search, as Everything's filters are:
+/// typed in the search box between two `#` (`#视频#`) or picked in the search
+/// window's filter bar, it narrows the search to what `search` matches.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct SearchFilter {
+    /// What the filter bar shows and what is typed between the `#`.
+    pub name: String,
+    /// What the filter adds to the search, in the search box's own syntax
+    /// (`ext:mp4;mov`, `folder:`, `D:\Downloads`). Empty narrows nothing.
+    pub search: String,
+    /// A second, shorter name the filter is typed as too, so one called 视频
+    /// is reached as `#video#` from a Latin keyboard. Filters that share one
+    /// are switched on together, each as an alternative of the others.
+    #[serde(rename = "macro", skip_serializing_if = "Option::is_none")]
+    pub macro_name: Option<String>,
+    /// The keys that switch the filter on in the search window, in the
+    /// `config.toml` spelling (`ctrl-alt-v`); empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    /// Upper and lower case have to match.
+    #[serde(skip_serializing_if = "is_off")]
+    pub match_case: bool,
+    /// What is typed has to be whole words of a name.
+    #[serde(skip_serializing_if = "is_off")]
+    pub match_whole_words: bool,
+    /// What is typed is looked for in the whole path, not only the name.
+    #[serde(skip_serializing_if = "is_off")]
+    pub match_path: bool,
+    /// What is typed has to begin the name.
+    #[serde(skip_serializing_if = "is_off")]
+    pub match_prefix: bool,
+    /// What is typed has to end the name.
+    #[serde(skip_serializing_if = "is_off")]
+    pub match_suffix: bool,
+    /// Punctuation in a name does not have to be typed.
+    #[serde(skip_serializing_if = "is_off")]
+    pub ignore_punctuation: bool,
+    /// White space in a name does not have to be typed.
+    #[serde(skip_serializing_if = "is_off")]
+    pub ignore_whitespace: bool,
+    /// What is typed is a regular expression.
+    #[serde(skip_serializing_if = "is_off")]
+    pub regex: bool,
+    /// The column the list is ordered by while the filter is on; `None` leaves
+    /// the sort as it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort: Option<SearchSort>,
+    /// `sort` runs from the largest to the smallest.
+    #[serde(skip_serializing_if = "is_off")]
+    pub descending: bool,
+}
+
+fn is_off(value: &bool) -> bool {
+    !*value
+}
+
+impl SearchFilter {
+    /// The filters a new configuration starts with: one for each kind of file
+    /// the search knows, named the way the people who use it write them.
+    pub fn builtins() -> Vec<Self> {
+        let of_kind = |name: &str, macro_name: &str, extensions: &[&str]| Self {
+            search: format!("ext:{}", extensions.join(";")),
+            macro_name: Some(macro_name.to_string()),
+            name: name.to_string(),
+            ..Self::default()
+        };
+        vec![
+            Self {
+                name: "所有".to_string(),
+                ..Self::default()
+            },
+            Self {
+                name: "文件夹".to_string(),
+                search: "folder:".to_string(),
+                macro_name: Some("folder".to_string()),
+                ..Self::default()
+            },
+            Self {
+                name: "文件".to_string(),
+                search: "file:".to_string(),
+                macro_name: Some("file".to_string()),
+                ..Self::default()
+            },
+            of_kind("视频", "video", kinds::VIDEOS),
+            of_kind("图片", "picture", kinds::IMAGES),
+            of_kind("音频", "audio", kinds::SOUNDS),
+            of_kind("文档", "document", kinds::DOCUMENTS),
+            of_kind("压缩包", "archive", kinds::ARCHIVES),
+            of_kind("程序", "program", kinds::PROGRAMS),
+        ]
+    }
+
+    /// The filters as TOML, one filter a line under `filters = [`, the way
+    /// `[search] filters` keeps them. The nine that come with the program
+    /// would not fit on one line.
+    pub fn list_to_toml(filters: &[Self]) -> String {
+        if filters.is_empty() {
+            return "[]".to_string();
+        }
+        let entries: Vec<String> = filters
+            .iter()
+            .map(|filter| format!("    {},", Self::to_inline_toml(filter)))
+            .collect();
+        format!("[\n{}\n]", entries.join("\n"))
+    }
+
+    /// One filter as a TOML inline table (see [`Self::list_to_toml`]).
+    pub fn to_inline_toml(&self) -> String {
+        let mut fields = vec![
+            ("name", toml_string(&self.name)),
+            ("search", toml_string(&self.search)),
+        ];
+        let text = |value: &str, name: &'static str| {
+            (!value.trim().is_empty()).then(|| (name, toml_string(value)))
+        };
+        // The name is the field's spelling in the file; `macro` is a keyword
+        // in Rust and so cannot be one here.
+        fields.extend(
+            text(self.macro_name.as_deref().unwrap_or_default(), "macro")
+                .into_iter()
+                .chain(text(&self.key, "key")),
+        );
+        let switches = [
+            ("match_case", self.match_case),
+            ("match_whole_words", self.match_whole_words),
+            ("match_path", self.match_path),
+            ("match_prefix", self.match_prefix),
+            ("match_suffix", self.match_suffix),
+            ("ignore_punctuation", self.ignore_punctuation),
+            ("ignore_whitespace", self.ignore_whitespace),
+            ("regex", self.regex),
+        ];
+        fields.extend(
+            switches
+                .iter()
+                .filter(|(_, on)| *on)
+                .map(|(name, _)| (*name, "true".to_string())),
+        );
+        fields.extend(self.sort.map(|sort| ("sort", toml_string(sort.as_str()))));
+        if self.descending {
+            fields.push(("descending", "true".to_string()));
+        }
+        let fields: Vec<String> = fields
+            .iter()
+            .map(|(name, value)| format!("{name} = {value}"))
+            .collect();
+        format!("{{ {} }}", fields.join(", "))
+    }
+
+    /// The filters as the file that shares them with another computer holds
+    /// them: one `[[filter]]` table each, written out over several lines the
+    /// way a person reads them (see [`Self::import_toml`]).
+    pub fn export_toml(filters: &[Self]) -> Result<String, toml::ser::Error> {
+        #[derive(Serialize)]
+        struct Export<'a> {
+            filter: &'a [SearchFilter],
+        }
+        toml::to_string_pretty(&Export { filter: filters })
+    }
+
+    /// The filters of a file [`Self::export_toml`] wrote, or why it holds none.
+    /// A filter that cannot be read is the error: a file is something someone
+    /// chose on purpose, not the configuration of a running program.
+    pub fn import_toml(text: &str) -> Result<Vec<Self>, String> {
+        let table: toml::Table = text
+            .parse()
+            .map_err(|error: <toml::Table as std::str::FromStr>::Err| error.to_string())?;
+        let items = table
+            .get("filter")
+            .ok_or_else(|| "the file holds no [[filter]]".to_string())?;
+        let items = items
+            .as_array()
+            .ok_or_else(|| "`filter` is not a list of tables".to_string())?;
+        items
+            .iter()
+            .map(|item| {
+                item.clone()
+                    .try_into::<Self>()
+                    .map_err(|error| error.to_string())
+            })
+            .collect()
+    }
+}
+
+// A TOML basic string. JSON's escaping is part of TOML's, so no escape has to
+// be worked out here a second time.
+fn toml_string(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string())
+}
+
+/// The column a filter orders the search window's list by while it is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchSort {
+    /// The name.
+    Name,
+    /// The whole path.
+    Path,
+    /// The size.
+    Size,
+    /// The last write.
+    Modified,
+}
+
+impl SearchSort {
+    /// The `config.toml` spelling (`name`/`path`/`size`/`modified`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Path => "path",
+            Self::Size => "size",
+            Self::Modified => "modified",
+        }
+    }
 }
 
 /// The engine used to answer content searches.
@@ -2007,13 +2362,21 @@ impl Config {
              globs = []         # name or path patterns, like \"*.tmp\" or \"*/node_modules/*\"; a folder name takes what is inside it\n\
              include_only = []  # file masks kept, like \"*.pdf\"; empty = every file\n\
              masks = []         # file masks left out\n\
+             system_folders = false # Windows' own folders, the kinds in system_sets\n\
+             system_sets = [\"windows\", \"temp\", \"old-windows\", \"development\", \"restore\", \"component-store\"]\n\
              \n\
-             # Parsed and validated, but not yet applied at runtime 鈥?it takes\n\
-             # effect when its subsystem is wired in a later phase\n\
-             # (docs/config.md 搂5). It is here so files and editor completion can\n\
-             # adopt the shape early.\n\
+             # The search window (Ctrl+Shift+F, or two taps of Ctrl) and its\n\
+             # filters; docs/search-index-settings.md. `[indexing]` and `[search]`\n\
+             # may be split into a search.toml of their own.\n\
              [search]\n\
              backend = \"auto\"   # \"tantivy\" | \"ripgrep\" | \"auto\"\n\
+             double_ctrl = true            # two taps of Ctrl in any program open the search window\n\
+             double_ctrl_interval = 300    # longest pause between the two taps, in milliseconds\n\
+             show_apps = true              # the Start Menu's programs among the results\n\
+             apps_first = false            # those programs before every file, not after the best match\n\
+             remember_visits = true        # results in the folders visited most come first\n\
+             filters_bar = true            # the list of filters at the left of the search window\n\
+             filters = {filters} # typed as #name# in the search box; one {{ name = \"视频\", search = \"ext:mp4;mov\" }} each\n\
              \n\
              [launcher]\n\
              hotkey = \"Cmd+Shift+Space\"\n\
@@ -2088,7 +2451,8 @@ impl Config {
              \n\
              [plugins]\n\
              # core = [\"git\"]\n\
-             # community = [\"user/repo\"]\n"
+             # community = [\"user/repo\"]\n",
+            filters = SearchFilter::list_to_toml(&SearchFilter::builtins())
         )
     }
 }
@@ -3168,6 +3532,7 @@ fn read_indexing_exclude(
         ("enabled", &mut exclude.enabled),
         ("hidden", &mut exclude.hidden),
         ("system", &mut exclude.system),
+        ("system_folders", &mut exclude.system_folders),
     ] {
         let Some(value) = table.get(key) else {
             continue;
@@ -3195,6 +3560,25 @@ fn read_indexing_exclude(
             *field = entries;
         }
     }
+    if let Some(value) = table.get("system_sets") {
+        match value.as_array() {
+            Some(items) => {
+                let mut sets = Vec::with_capacity(items.len());
+                for item in items {
+                    match item.as_str().and_then(SystemFolderSet::parse) {
+                        Some(set) => sets.push(set),
+                        None => diagnostics.push(Diagnostic::warn(format!(
+                            "ignoring unknown system folder kind {item} in indexing.exclude.system_sets"
+                        ))),
+                    }
+                }
+                exclude.system_sets = sets;
+            }
+            None => diagnostics.push(Diagnostic::warn(
+                "indexing.exclude.system_sets is not an array; ignoring",
+            )),
+        }
+    }
     warn_unknown_keys(
         table,
         &[
@@ -3205,6 +3589,8 @@ fn read_indexing_exclude(
             "globs",
             "include_only",
             "masks",
+            "system_folders",
+            "system_sets",
         ],
         "indexing.exclude.",
         diagnostics,
@@ -3221,7 +3607,90 @@ fn read_search(table: &toml::Table, search: &mut Search, diagnostics: &mut Vec<D
             ))),
         }
     }
-    warn_unknown_keys(table, &["backend"], "search.", diagnostics);
+    for (key, field) in [
+        ("double_ctrl", &mut search.double_ctrl),
+        ("show_apps", &mut search.show_apps),
+        ("apps_first", &mut search.apps_first),
+        ("remember_visits", &mut search.remember_visits),
+        ("filters_bar", &mut search.filters_bar),
+    ] {
+        let Some(value) = table.get(key) else {
+            continue;
+        };
+        match value.as_bool() {
+            Some(flag) => *field = flag,
+            None => {
+                let current = *field;
+                diagnostics.push(Diagnostic::warn(format!(
+                    "invalid search.{key} {value}; using {current}"
+                )));
+            }
+        }
+    }
+    if let Some(value) = table.get("double_ctrl_interval") {
+        match value
+            .as_integer()
+            .and_then(|millis| u32::try_from(millis).ok())
+        {
+            Some(millis) => search.double_ctrl_interval = millis,
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid search.double_ctrl_interval {value}; using {}",
+                search.double_ctrl_interval
+            ))),
+        }
+    }
+    if let Some(value) = table.get("filters") {
+        match value.as_array() {
+            Some(items) => {
+                let mut filters = Vec::with_capacity(items.len());
+                for (index, item) in items.iter().enumerate() {
+                    // A filter that cannot be read is left out with a warning
+                    // rather than taking the whole section with it.
+                    let read = match item.clone().try_into::<SearchFilter>() {
+                        Ok(mut filter) => {
+                            filter.name = filter.name.trim().to_string();
+                            filter.macro_name = filter
+                                .macro_name
+                                .take()
+                                .map(|macro_name| macro_name.trim().to_string())
+                                .filter(|macro_name| !macro_name.is_empty());
+                            if filter.name.is_empty() {
+                                Err("a filter needs a name".to_string())
+                            } else {
+                                Ok(filter)
+                            }
+                        }
+                        Err(error) => Err(error.to_string()),
+                    };
+                    match read {
+                        Ok(filter) => filters.push(filter),
+                        Err(message) => diagnostics.push(Diagnostic::warn(format!(
+                            "invalid search.filters[{index}]: {message}"
+                        ))),
+                    }
+                }
+                search.filters = filters;
+            }
+            None => {
+                diagnostics.push(Diagnostic::warn("search.filters is not an array; ignoring"));
+            }
+        }
+    }
+    warn_unknown_keys(
+        table,
+        &[
+            "backend",
+            "double_ctrl",
+            "double_ctrl_interval",
+            "show_apps",
+            "apps_first",
+            "remember_visits",
+            "filters_bar",
+            "filters",
+        ],
+        "search.",
+        diagnostics,
+    );
 }
 
 fn read_launcher(table: &toml::Table, launcher: &mut Launcher, diagnostics: &mut Vec<Diagnostic>) {
@@ -4126,6 +4595,179 @@ mod tests {
         // mode, source, paths(not array), globs(one bad entry), backend,
         // hotkey, position_remember, plugins.core(not array), keybindings.quit.
         assert_eq!(diagnostics.len(), 9);
+    }
+
+    #[test]
+    fn the_search_window_and_the_system_folders_have_their_defaults() {
+        let config = Config::default();
+        assert!(config.search.double_ctrl);
+        assert_eq!(config.search.double_ctrl_interval, 300);
+        assert!(config.search.show_apps);
+        assert!(!config.search.apps_first, "programs follow the best match");
+        assert!(config.search.remember_visits);
+        assert!(config.search.filters_bar);
+        let names: Vec<&str> = config
+            .search
+            .filters
+            .iter()
+            .map(|filter| filter.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "所有",
+                "文件夹",
+                "文件",
+                "视频",
+                "图片",
+                "音频",
+                "文档",
+                "压缩包",
+                "程序"
+            ]
+        );
+        // Off, like the hidden and system attributes beside it: nothing a
+        // search answered with yesterday is left out after an update.
+        assert!(!config.indexing.exclude.system_folders);
+        assert_eq!(config.indexing.exclude.system_sets, SystemFolderSet::ALL);
+    }
+
+    #[test]
+    fn the_search_window_settings_and_the_filters_parse() {
+        let toml = r#"
+            [search]
+            double_ctrl = false
+            double_ctrl_interval = 400
+            show_apps = false
+            apps_first = true
+            remember_visits = false
+            filters_bar = false
+            filters = [
+                { name = " 我的视频 ", search = "ext:mp4;mkv", macro = "myvideo", key = "ctrl-alt-v", match_case = true, ignore_whitespace = true, sort = "size", descending = true },
+                { name = "不过滤", search = "", macro = "  " },
+            ]
+            [indexing.exclude]
+            system_folders = true
+            system_sets = ["temp", "old-windows"]
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(!config.search.double_ctrl);
+        assert_eq!(config.search.double_ctrl_interval, 400);
+        assert!(!config.search.show_apps);
+        assert!(config.search.apps_first);
+        assert!(!config.search.remember_visits);
+        assert!(!config.search.filters_bar);
+
+        let filters = &config.search.filters;
+        assert_eq!(filters.len(), 2);
+        // Trimmed on the way in: the name is what is typed between the `#`.
+        assert_eq!(filters[0].name, "我的视频");
+        assert_eq!(filters[0].search, "ext:mp4;mkv");
+        assert_eq!(filters[0].macro_name.as_deref(), Some("myvideo"));
+        assert_eq!(filters[0].key, "ctrl-alt-v");
+        assert!(filters[0].match_case);
+        assert!(!filters[0].match_whole_words);
+        assert!(filters[0].ignore_whitespace);
+        assert!(!filters[0].ignore_punctuation);
+        assert_eq!(filters[0].sort, Some(SearchSort::Size));
+        assert!(filters[0].descending);
+        // A blank macro is no macro.
+        assert_eq!(filters[1].macro_name, None);
+        assert_eq!(filters[1].sort, None);
+
+        assert!(config.indexing.exclude.system_folders);
+        assert_eq!(
+            config.indexing.exclude.system_sets,
+            [SystemFolderSet::Temp, SystemFolderSet::OldWindows]
+        );
+    }
+
+    #[test]
+    fn filters_that_cannot_be_read_are_left_out_with_a_warning() {
+        let toml = r#"
+            [search]
+            double_ctrl = "yes"
+            double_ctrl_interval = "fast"
+            filters = [{ name = " " }, "mp4", { name = "ok", search = 3 }]
+            [indexing.exclude]
+            system_folders = "on"
+            system_sets = ["temp", "recycle"]
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(errors(&diagnostics).is_empty());
+        // double_ctrl, its interval, one per unreadable filter, system_folders
+        // and the unknown kind.
+        assert_eq!(diagnostics.len(), 7);
+        // The switches keep the defaults they started from.
+        assert!(config.search.double_ctrl);
+        assert_eq!(config.search.double_ctrl_interval, 300);
+        assert!(
+            config.search.filters.is_empty(),
+            "a kept list is what the file says"
+        );
+        assert!(!config.indexing.exclude.system_folders);
+        assert_eq!(config.indexing.exclude.system_sets, [SystemFolderSet::Temp]);
+    }
+
+    #[test]
+    fn filters_round_trip_through_their_toml_line() {
+        let read = |line: &str| -> Vec<SearchFilter> {
+            let table: toml::Table = format!("filters = {line}").parse().expect("a line of TOML");
+            table["filters"]
+                .clone()
+                .try_into()
+                .expect("the line holds filters")
+        };
+        let builtins = SearchFilter::builtins();
+        let line = SearchFilter::list_to_toml(&builtins);
+        assert_eq!(read(&line), builtins);
+        assert_eq!(SearchFilter::list_to_toml(&[]), "[]");
+        // Only what is set is written, so a filter at its defaults is short.
+        assert!(
+            line.contains(r#"{ name = "文件夹", search = "folder:", macro = "folder" }"#),
+            "{line}"
+        );
+        assert!(!line.contains("match_"));
+        // One filter a line: the array reads top to bottom.
+        assert!(
+            line.starts_with(
+                "[\n    { name = \"所有\", search = \"\" },\n    { name = \"文件夹\","
+            ) && line.ends_with("},\n]"),
+            "{line}"
+        );
+        assert!(line.lines().count() > builtins.len());
+
+        let one = SearchFilter {
+            name: "a \"quoted\" 视频".to_string(),
+            search: "x".to_string(),
+            match_case: true,
+            sort: Some(SearchSort::Modified),
+            descending: true,
+            ..SearchFilter::default()
+        };
+        assert_eq!(
+            one.to_inline_toml(),
+            r#"{ name = "a \"quoted\" 视频", search = "x", match_case = true, sort = "modified", descending = true }"#
+        );
+        assert_eq!(
+            read(&SearchFilter::list_to_toml(std::slice::from_ref(&one))),
+            std::slice::from_ref(&one)
+        );
+
+        // The file that shares them with another computer: one table each, and
+        // only what is set in it.
+        let exported = SearchFilter::export_toml(std::slice::from_ref(&one)).expect("a file");
+        assert!(exported.starts_with("[[filter]]\nname = "), "{exported}");
+        assert!(!exported.contains("match_path"));
+        assert_eq!(SearchFilter::import_toml(&exported), Ok(vec![one]));
+        assert_eq!(
+            SearchFilter::export_toml(&[]).expect("no filters"),
+            "filter = []\n"
+        );
+        assert_eq!(SearchFilter::import_toml("filter = []\n"), Ok(Vec::new()));
+        assert!(SearchFilter::import_toml("filters = 1").is_err());
+        assert!(SearchFilter::import_toml("[[filter]]\nname = 3\n").is_err());
     }
 
     #[test]

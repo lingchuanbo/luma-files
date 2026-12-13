@@ -198,6 +198,11 @@ impl NohrsApp {
             launcher.install_global_hotkey(app);
             install_in_app_launcher_key(launcher.clone(), app);
             install_standalone_search_key(app);
+            // The search window keeps its filters and the places gone to often in
+            // files of their own, and two presses of Ctrl call it from any
+            // program: both are said here, once, before anything reads them.
+            nohrs_pages::search_window::install(app);
+            nohrs_pages::search_window::apply_config(&config.search, app);
             install_quick_launch_action(app);
             // The QuickMain category menu: its own chord, and the explorer
             // selection it acts on, wired here because `nohrs-quickmain` may not

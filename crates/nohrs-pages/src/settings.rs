@@ -54,10 +54,8 @@ pub enum SettingsSection {
     Files,
     /// Sounds and videos: hover playback, preview, waveforms.
     Media,
-    /// The whole-computer search.
+    /// The whole-computer search: its window, its filters and its index.
     Search,
-    /// The search index: which drives and names it answers with.
-    Index,
     /// Opening folders from Windows and other programs here.
     Integrations,
     /// The quick-launch window: its chord, layout and groups.
@@ -75,7 +73,7 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 15] = [
         Self::General,
         Self::Tabs,
         Self::Appearance,
@@ -84,7 +82,6 @@ impl SettingsSection {
         Self::Files,
         Self::Media,
         Self::Search,
-        Self::Index,
         Self::Integrations,
         Self::QuickLaunch,
         Self::Shortcuts,
@@ -104,7 +101,6 @@ impl SettingsSection {
             Self::Files => t!("Arquivos e pastas"),
             Self::Media => t!("Mídia"),
             Self::Search => t!("Busca"),
-            Self::Index => t!("Índice de busca"),
             Self::Integrations => t!("Integração com o Windows"),
             Self::QuickLaunch => t!("Inicialização rápida"),
             Self::Shortcuts => t!("Atalhos"),
@@ -128,10 +124,9 @@ impl SettingsSection {
             Self::Media => t!(
                 "Áudio e vídeo: ouvir passando o mouse, tocar no visualizador e ver a forma de onda."
             ),
-            Self::Search => t!("Encontrar qualquer arquivo do computador pelo nome."),
-            Self::Index => {
-                t!("Quais unidades, pastas e nomes a busca em todo o computador encontra.")
-            }
+            Self::Search => t!(
+                "Encontrar qualquer arquivo do computador pelo nome: a janela de busca, seus filtros e o índice."
+            ),
             Self::Integrations => {
                 t!("Abrir no LumaFiles as pastas do Windows e de outros programas.")
             }
@@ -164,7 +159,6 @@ impl SettingsSection {
             Self::Files => "icons/folder-open.svg",
             Self::Media => "icons/music.svg",
             Self::Search => "icons/search.svg",
-            Self::Index => "icons/database.svg",
             Self::Integrations => "icons/app-window.svg",
             Self::QuickLaunch => "icons/pin.svg",
             Self::Shortcuts => "icons/case-sensitive.svg",
@@ -233,6 +227,11 @@ enum Pick {
     Advanced(advanced::Action),
     // A click inside the "Abrir com" section's rule editor.
     OpenWith(open_with::Action),
+    // Folds or unfolds the folders and filters of the user's own choice in the
+    // search section's exclusions.
+    SearchCustomFolders,
+    // Forgets the places the search window went to often.
+    ClearSearchVisits,
 }
 
 // One setting: its name, what it does, and the control that changes it.
@@ -411,8 +410,10 @@ pub struct SettingsPage {
     recording: Option<Action>,
     // The quick-launch section: its form, the recorded chord and the group list.
     quick_launch: quick_launch::Section,
-    /// The search index section: its tabs and the fields being edited.
-    index: index::Section,
+    /// The search section: its tabs and the fields being edited.
+    search_section: search::Section,
+    /// A dialog about the search filters, while one is open over the page.
+    filter_dialog: Option<Entity<crate::search_filters::FilterDialog>>,
     /// The "Avançado" section: the autorun task list and its editing form.
     advanced: advanced::Section,
     /// The "Abrir com" section: the `[explorer.open_with]` rules.
@@ -490,7 +491,8 @@ impl SettingsPage {
             focus_handle: cx.focus_handle(),
             recording: None,
             quick_launch: quick_launch::Section::default(),
-            index: index::Section::default(),
+            search_section: search::Section::default(),
+            filter_dialog: None,
             advanced: advanced::Section::default(),
             open_with: open_with::Section::default(),
             menu_surface: MenuSurface::File,
@@ -721,6 +723,22 @@ impl SettingsPage {
             Pick::ResetMenu => self.reset_menu(cx),
             Pick::Advanced(action) => advanced::apply(self, action, cx),
             Pick::OpenWith(action) => open_with::apply(self, action, cx),
+            Pick::SearchCustomFolders => {
+                // Folded by default while the list is empty, unfolded once it is not.
+                let exclude = &self.config.indexing.exclude;
+                let has_custom = !exclude.paths.is_empty() || !exclude.globs.is_empty();
+                self.search_section.custom =
+                    Some(!self.search_section.custom.unwrap_or(has_custom));
+                cx.notify();
+            }
+            Pick::ClearSearchVisits => {
+                crate::search_window::clear_visits(cx);
+                self.status = Some((
+                    t!("O histórico de lugares frequentes foi apagado.").to_string(),
+                    false,
+                ));
+                cx.notify();
+            }
             Pick::ResetAllShortcuts => {
                 self.recording = None;
                 let edits = shortcuts::ACTIONS
@@ -844,9 +862,8 @@ impl SettingsPage {
         self.section = section;
         self.confirm_reset = false;
         // The search page says what Everything answers, and `auto` must hear
-        // from it before it can show which index is in use. The index page
-        // shows the same facts.
-        if matches!(section, SettingsSection::Search | SettingsSection::Index) {
+        // from it before it can show which index is in use.
+        if section == SettingsSection::Search {
             let status = everything::status(cx);
             if status.external.is_none() && status.source != Source::Own {
                 everything::probe(cx);
@@ -875,8 +892,8 @@ impl SettingsPage {
         if self.config.indexing.exclude != config.indexing.exclude {
             // The mask fields show the lists; a change made elsewhere (by hand,
             // or by the defaults button) is shown again.
-            self.index.include_only = None;
-            self.index.masks = None;
+            self.search_section.include_only = None;
+            self.search_section.masks = None;
         }
         self.config = config;
         cx.notify();
@@ -1531,8 +1548,7 @@ impl SettingsPage {
             SettingsSection::Compact => self.compact(cx),
             SettingsSection::Files => self.files(cx),
             SettingsSection::Media => self.media(cx),
-            SettingsSection::Search => self.search_section(cx),
-            SettingsSection::Index => self.index.groups(self, cx),
+            SettingsSection::Search => search::groups(self, cx),
             SettingsSection::Integrations => self.integrations(cx),
             SettingsSection::QuickLaunch => self.quick_launch(cx),
             SettingsSection::Shortcuts => self.shortcuts(cx),
@@ -3026,45 +3042,56 @@ impl SettingsPage {
         ]
     }
 
-    fn search_section(&self, _cx: &mut Context<Self>) -> Vec<Group> {
-        vec![
-            Group::new(vec![
-                Row::hint(
-                    t!("Buscar em todo o computador"),
-                    t!(
-                        "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, um termo com \\ procura no caminho e regex:expressão usa uma expressão regular."
-                    ),
-                    div(),
-                ),
-                Row::hint(
-                    t!("O índice"),
-                    t!(
-                        "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca."
-                    ),
-                    div(),
-                ),
-            ]),
-            Group::titled(
-                t!("Outras buscas"),
-                vec![
-                    Row::hint(
-                        t!("Filtrar a pasta"),
-                        t!(
-                            "Comece a digitar na lista: só os nomes da pasta aberta que combinam ficam."
-                        ),
-                        key_cap(t!("Qualquer letra")),
-                    ),
-                    Row::hint(
-                        t!("Buscar nas subpastas"),
-                        t!("Procura a partir da pasta aberta, lendo o disco na hora."),
-                        key_cap_owned(
-                            shortcuts::display(Action::SearchSubfolders)
-                                .unwrap_or_else(|| t!("Nenhum").to_string()),
-                        ),
-                    ),
-                ],
-            ),
-        ]
+    /// Opens the search filter at `index` of the list for writing — or a new
+    /// one when `index` is `None` — in a dialog over the page.
+    pub(crate) fn edit_filter(
+        &mut self,
+        index: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let filters = crate::search_filters::all(cx);
+        self.open_filter_dialog(
+            |window, cx| {
+                crate::search_filters::FilterDialog::editor(&filters, index, None, window, cx)
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Opens the dialog that arranges the whole list of search filters.
+    pub(crate) fn organize_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_filter_dialog(crate::search_filters::FilterDialog::organizer, window, cx);
+    }
+
+    fn open_filter_dialog(
+        &mut self,
+        make: impl FnOnce(
+            &mut Window,
+            &mut Context<crate::search_filters::FilterDialog>,
+        ) -> crate::search_filters::FilterDialog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Keys go to the dialog while it is open: none is a new shortcut.
+        self.recording = None;
+        let page = cx.entity().downgrade();
+        let dialog = cx.new(|cx| {
+            make(window, cx).when_done(Box::new(move |outcome, _window, cx| {
+                page.update(cx, |page, cx| {
+                    page.filter_dialog = None;
+                    if matches!(outcome, Some(crate::search_filters::Outcome::ListChanged)) {
+                        page.status =
+                            Some((t!("Os filtros da busca foram salvos.").to_string(), false));
+                    }
+                    cx.notify();
+                })
+                .ok();
+            }))
+        });
+        self.filter_dialog = Some(dialog);
+        cx.notify();
     }
 
     fn integrations(&self, cx: &mut Context<Self>) -> Vec<Group> {
@@ -4431,8 +4458,8 @@ impl SettingsPage {
                             ),
                     ),
             )
-            .when(section == SettingsSection::Index, |this| {
-                this.child(self.index.tabs(cx))
+            .when(section == SettingsSection::Search, |this| {
+                this.child(self.search_section.tabs(cx))
             })
             .child(body)
     }
@@ -4447,8 +4474,17 @@ impl SettingsPage {
         for section in SettingsSection::ALL {
             let section_matches = fold(section.label()).contains(needle)
                 || fold(section.description()).contains(needle);
-            let rows: Vec<Row> = self
-                .groups(section, cx)
+            // The search section's rows are split over its tabs: a search
+            // reads them all.
+            let groups = if section == SettingsSection::Search {
+                search::Tab::ALL
+                    .iter()
+                    .flat_map(|tab| self.search_section.groups_of(*tab, self, cx))
+                    .collect()
+            } else {
+                self.groups(section, cx)
+            };
+            let rows: Vec<Row> = groups
                 .into_iter()
                 .flat_map(|group| {
                     let group_matches = group
@@ -4766,9 +4802,9 @@ impl Render for SettingsPage {
         if searching || self.section == SettingsSection::QuickLaunch {
             quick_launch::ensure_inputs(self, window, cx);
         }
-        // The index section's fields also need the window.
-        if searching || self.section == SettingsSection::Index {
-            index::ensure_inputs(self, window, cx);
+        // The search section's fields also need the window.
+        if searching || self.section == SettingsSection::Search {
+            search::ensure_inputs(self, window, cx);
         }
         // The "Avançado" section's autorun load and its form also need the window.
         if searching || self.section == SettingsSection::Advanced {
@@ -4846,6 +4882,7 @@ impl Render for SettingsPage {
         };
 
         div()
+            .relative()
             .size_full()
             .flex()
             .map(|this| {
@@ -4863,7 +4900,22 @@ impl Render for SettingsPage {
             .child(nav)
             .child(
                 div()
-                    .id("settings-content")
+                    // The search section opens at its top whatever another
+                    // section was scrolled to, and so does each of its tabs:
+                    // the offset lives with the element's id.
+                    .map(|this| {
+                        if self.section == SettingsSection::Search {
+                            this.id((
+                                "settings-content-search",
+                                search::Tab::ALL
+                                    .iter()
+                                    .position(|tab| *tab == self.search_section.tab)
+                                    .unwrap_or(0) as u64,
+                            ))
+                        } else {
+                            this.id("settings-content")
+                        }
+                    })
                     .flex_1()
                     .min_w(px(0.0))
                     .min_h(px(0.0))
@@ -4880,6 +4932,8 @@ impl Render for SettingsPage {
                             .child(body),
                     ),
             )
+            // A filter dialog goes over the page.
+            .children(self.filter_dialog.iter().cloned())
     }
 }
 
@@ -4946,9 +5000,9 @@ fn pointer_events(page: Entity<SettingsPage>, part: WheelPart) -> AnyElement {
 }
 
 mod advanced;
-mod index;
 mod open_with;
 mod quick_launch;
+mod search;
 mod speed_test;
 
 #[cfg(test)]

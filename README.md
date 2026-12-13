@@ -180,12 +180,14 @@ LumaFiles 是一个 Windows 文件管理器：标题栏里的标签页、可左�
 名字从哪来，取决于"索引来源"：
 
 - **本程序自建索引**：启动时（或在需要时）遍历固定盘，把名字放进内存索引；无服务时超过 6 小时重建一次。
-- **NTFS 即时索引服务**（`luma-files-indexer.exe`）：读 NTFS 的 **MFT**（主文件表）拿全盘名字，再用 USN 变更日志维护增量，和 Everything 的做法一致。首次扫描以秒计（冷启动整盘遍历要几分钟），之后每 30 分钟重读一次；装在系统里，需要管理员权限，安装与开关都在设置 › 搜索索引里。
+- **NTFS 即时索引服务**（`luma-files-indexer.exe`）：读 NTFS 的 **MFT**（主文件表）拿全盘名字，再用 USN 变更日志维护增量，和 Everything 的做法一致。首次扫描以秒计（冷启动整盘遍历要几分钟），之后每 30 分钟重读一次；装在系统里，需要管理员权限，安装与开关都在设置 › 搜索的“高级”标签页里。
 - **复用 Everything 的索引**：装了 Everything 时可以通过它的 SDK（`dll` 目录里的 `Everything*.dll`）直接读它的索引，自己不建。
 
 **拼音首字母**：`wjj` 能找到"文件夹"，`gz` 能找到"工作"——只匹配首字母，不匹配整音节（与 Total Commander 的习惯一致）。
 
-**排除规则**（设置 › 搜索索引，写入 `search.toml`）：按盘开关参与搜索、排除隐藏项/系统项、排除文件夹、排除模式（`*.tmp`、`*/node_modules/*`）、"只保留这些文件"与"排除这些文件"两组掩码。所有规则都是**查询时过滤**：改完下一次按键就生效，不重建索引、不重启服务。
+**排除规则**（设置 › 搜索的“磁盘”与“排除项”标签页，写入 `search.toml`）：按盘开关参与搜索、排除隐藏项/系统项、排除系统文件夹（Windows 目录、临时文件、旧版 Windows 等六类）、排除文件夹、排除模式（`*.tmp`、`*/node_modules/*`）、"只保留这些文件"与"排除这些文件"两组掩码。所有规则都是**查询时过滤**：改完下一次按键就生效，不重建索引、不重启服务。
+
+**独立搜索窗口**：`Ctrl+Shift+F` 打开，也可以在任何程序里连按两次 Ctrl 呼出（设置 › 搜索，可关）。结果旁的筛选器栏照 Everything 的筛选器做：搜索框里写 `#视频# 猫` 就只在视频里找，`#文件夹#`、`#图片#` 等同理；筛选器可以在设置里增删改，各有自己的匹配方式、排序和快捷键。开始菜单里的程序列在最佳匹配之后（输入程序名或拼音），常去的文件夹排在前面。详见 [`docs/search-index-settings.md`](docs/search-index-settings.md)。
 
 ### 位置、侧边栏与工作空间
 
@@ -321,7 +323,7 @@ LumaFiles 是一个 Windows 文件管理器：标题栏里的标签页、可左�
 | `Alt+=` | 选择相同扩展名的文件 |
 | `Ctrl+F` | 搜索子文件夹 |
 | `Ctrl+Alt+E` | 搜索整台电脑 |
-| `Ctrl+Shift+F` | 搜索索引（独立搜索窗口） |
+| `Ctrl+Shift+F` | 搜索（独立搜索窗口；连按两次 Ctrl 也能呼出） |
 | `Ctrl+Alt+F` | 在此文件夹中搜索 |
 | `Ctrl+Shift+L` | 筛选栏 |
 | `Ctrl+0` | 选择显示文件类型 |
@@ -728,7 +730,7 @@ python scripts/i18n_index.py --check  # 索引过期则失败
 这几类需要 7-Zip（安装时可以勾选）。ZIP 与 tar 家族由随包的 HatchZip 处理，不需要 7-Zip。
 
 **整机搜索搜不到东西？**
-依次检查：设置 › 搜索索引 里磁盘是否参与搜索 → 排除规则是否把它筛掉了 → 索引来源（本程序 / Everything / 自动）→ 如果选了索引服务，服务是否已安装并在运行。也可以在设置里点"立即重建"。
+依次检查：设置 › 搜索的“磁盘”与“排除项”标签页里，磁盘是否参与搜索 → 排除规则是否把它筛掉了 → 索引来源（本程序 / Everything / 自动）→ 如果选了索引服务，服务是否已安装并在运行。也可以在设置里点"立即重建"。
 
 **便携版为什么从不提示更新？**
 自动更新只对安装版生效，避免覆盖你自己编译的版本；便携版请下载新包替换。
@@ -749,7 +751,7 @@ python scripts/i18n_index.py --check  # 索引过期则失败
 | [`docs/config.md`](docs/config.md) | 配置文件的完整参考、加载顺序、热加载、迁移 |
 | [`docs/cli.md`](docs/cli.md) | `noh` 各命令的细节与回收站台账设计 |
 | [`docs/explorer-essentials.md`](docs/explorer-essentials.md) | 文件操作、拖放、拆分视图、标签页的约定 |
-| [`docs/search-index-settings.md`](docs/search-index-settings.md) | 搜索索引设置页、查询语法、排除规则 |
+| [`docs/search-index-settings.md`](docs/search-index-settings.md) | 搜索设置页（窗口、筛选器、索引）、查询语法、排除规则 |
 | [`docs/search.md`](docs/search.md) | 搜索后端（Tantivy / ripgrep / Spotlight）与资源策略 |
 | [`docs/QuickDock-技术实现方案与边界约定.md`](docs/QuickDock-技术实现方案与边界约定.md) | 快速启动面板的技术方案与边界 |
 | [`docs/QuickMain-设计文档.md`](docs/QuickMain-设计文档.md) | QuickMain 菜单的完整设计 |

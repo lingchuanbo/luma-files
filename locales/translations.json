@@ -186,6 +186,17 @@
     "ru": "Шрифт всей программы. По умолчанию — системный.",
     "zh": "整个程序的字体。默认使用系统字体。"
   },
+  "A janela de busca": {
+    "de": "Das Suchfenster",
+    "en": "The search window",
+    "es": "La ventana de búsqueda",
+    "fr": "La fenêtre de recherche",
+    "it": "La finestra di ricerca",
+    "ja": "検索ウィンドウ",
+    "pt": "A janela de busca",
+    "ru": "Окно поиска",
+    "zh": "搜索窗口"
+  },
   "A largura de cada aba horizontal, em pixels. Vale com a largura fixa.": {
     "de": "Die Breite jeder horizontalen Registerkarte in Pixeln. Gilt bei fester Breite.",
     "en": "The width of each horizontal tab, in pixels. Applies with fixed width.",
@@ -207,6 +218,17 @@
     "pt": "A linha com Nome, Tipo, Tamanho e Modificado fica no topo enquanto a lista rola.",
     "ru": "Строка с «Имя», «Тип», «Размер» и «Изменён» остаётся вверху при прокрутке списка.",
     "zh": "滚动列表时，「名称、类型、大小、修改时间」这一行始终留在顶部。"
+  },
+  "A lista de filtros ao lado dos resultados. O funil ao lado do campo de busca traz a lista de volta quando ela está escondida.": {
+    "de": "Die Liste der Filter neben den Ergebnissen. Der Trichter neben dem Suchfeld holt die Liste zurück, wenn sie ausgeblendet ist.",
+    "en": "The list of filters beside the results. The funnel next to the search field brings the list back when it is hidden.",
+    "es": "La lista de filtros junto a los resultados. El embudo junto al campo de búsqueda vuelve a mostrar la lista cuando está oculta.",
+    "fr": "La liste des filtres à côté des résultats. L'entonnoir à côté du champ de recherche ramène la liste quand elle est masquée.",
+    "it": "L'elenco dei filtri accanto ai risultati. L'imbuto accanto al campo di ricerca riporta l'elenco quando è nascosto.",
+    "ja": "結果の横にフィルターの一覧を表示します。非表示のときは、検索欄の横じるしマークから戻せます。",
+    "pt": "A lista de filtros ao lado dos resultados. O funil ao lado do campo de busca traz a lista de volta quando ela está escondida.",
+    "ru": "Список фильтров рядом с результатами. Воронка рядом с полем поиска возвращает список, когда он скрыт.",
+    "zh": "结果旁边的筛选器列表。隐藏后，可通过搜索框旁的漏斗按钮重新显示。"
   },
   "A lista de tarefas ainda não carregou; tente novamente.": {
     "de": "Die Aufgabenliste wurde noch nicht geladen; versuchen Sie es erneut.",
@@ -240,6 +262,17 @@
     "pt": "A ordem dos cliques é a ordem de início.",
     "ru": "Порядок нажатий — это порядок запуска.",
     "zh": "点击顺序即启动顺序。"
+  },
+  "A pausa mais longa entre uma pressão e a outra.": {
+    "de": "Die längste Pause zwischen zwei Tastendrücken.",
+    "en": "The longest pause between one press and the other.",
+    "es": "La pausa más larga entre una pulsación y la otra.",
+    "fr": "La pause la plus longue entre deux appuis.",
+    "it": "La pausa più lunga tra una pressione e l'altra.",
+    "ja": "2 回の押下の間に許される最長の間隔。",
+    "pt": "A pausa mais longa entre uma pressão e a outra.",
+    "ru": "Самая длинная пауза между двумя нажатиями.",
+    "zh": "两次按下之间允许的最长停顿。"
   },
   "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.": {
     "de": "Die Ablage speichert Pfade, keine Kopien: Die Dateien bleiben, wo sie sind.",
@@ -1176,6 +1209,17 @@
     "ru": "Приложение UWP",
     "zh": "UWP 应用"
   },
+  "Aplicativos primeiro": {
+    "de": "Programme zuerst",
+    "en": "Programs first",
+    "es": "Programas primero",
+    "fr": "Programmes en premier",
+    "it": "Programmi per primi",
+    "ja": "アプリを先に",
+    "pt": "Aplicativos primeiro",
+    "ru": "Программы в начале",
+    "zh": "应用排在最前"
+  },
   "Argumentos": {
     "de": "Argumente",
     "en": "Arguments",
@@ -1341,6 +1385,17 @@
     "ru": "Сначала файлы, потом папки",
     "zh": "先文件，后文件夹"
   },
+  "Arquivos temporários e cache": {
+    "de": "Temporäre Dateien und Cache",
+    "en": "Temporary files and cache",
+    "es": "Archivos temporales y caché",
+    "fr": "Fichiers temporaires et cache",
+    "it": "File temporanei e cache",
+    "ja": "一時ファイルとキャッシュ",
+    "pt": "Arquivos temporários e cache",
+    "ru": "Временные файлы и кэш",
+    "zh": "临时文件与缓存"
+  },
   "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.": {
     "de": "Ziehen mit der Maus kopiert die Dateien, statt sie zu verschieben; Umschalt verschiebt weiterhin und Strg kopiert.",
     "en": "Dragging with the mouse copies the files instead of moving them; Shift still moves and Ctrl still copies.",
@@ -1451,6 +1506,17 @@
     "ru": "Строки каждого меню: показаны, скрыты и в нужном порядке.",
     "zh": "每种右键菜单的行：显示、隐藏和排序。"
   },
+  "As pastas em que você mais entra vêm primeiro nos resultados. Fica só neste computador.": {
+    "de": "Die Ordner, die Sie am häufigsten öffnen, stehen in den Ergebnissen vorn. Bleibt nur auf diesem Computer.",
+    "en": "The folders you go to most come first in the results. It stays on this computer only.",
+    "es": "Las carpetas en las que más entras aparecen primero en los resultados. Solo se guarda en este equipo.",
+    "fr": "Les dossiers où vous allez le plus viennent en premier dans les résultats. Cela reste uniquement sur cet ordinateur.",
+    "it": "Le cartelle in cui entri più spesso vengono per prime nei risultati. Resta solo su questo computer.",
+    "ja": "よく開くフォルダーが結果の先頭に来ます。このコンピューターだけに保存されます。",
+    "pt": "As pastas em que você mais entra vêm primeiro nos resultados. Fica só neste computador.",
+    "ru": "Папки, в которые вы заходите чаще всего, идут в результатах первыми. Хранится только на этом компьютере.",
+    "zh": "把常去的文件夹排前面；只保存在本机。"
+  },
   "As pastas ficam na ordem do nome mesmo quando a lista está ordenada por data ou tamanho.": {
     "de": "Ordner behalten die Namensreihenfolge, auch wenn die Liste nach Datum oder Größe sortiert ist.",
     "en": "Folders keep name order even when the listing is sorted by date or size.",
@@ -1494,6 +1560,17 @@
     "pt": "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
     "ru": "Диски, папки и имена, которые поиск исключает, находятся в разделе «Индекс поиска».",
     "zh": "搜索会排除的驱动器、文件夹和名称位于“搜索索引”中。"
+  },
+  "As unidades, as pastas e os nomes que a busca deixa de fora ficam nas abas Unidades, Exclusões e Avançado.": {
+    "de": "Die Laufwerke, Ordner und Namen, die die Suche auslässt, stehen in den Registerkarten Laufwerke, Ausschlüsse und Erweitert.",
+    "en": "The drives, folders and names the search leaves out are in the Drives, Exclusions and Advanced tabs.",
+    "es": "Las unidades, las carpetas y los nombres que la busca deja fuera están en las pestañas Unidades, Exclusiones y Avanzado.",
+    "fr": "Les disques, dossiers et noms que la recherche laisse de côté se trouvent dans les onglets Disques, Exclusions et Avancé.",
+    "it": "Le unità, le cartelle e i nomi che la ricerca tralascia si trovano nelle schede Unità, Esclusioni e Avanzate.",
+    "ja": "検索から除外するドライブ・フォルダー・名前は、[ドライブ]、[除外]、[詳細] タブにあります。",
+    "pt": "As unidades, as pastas e os nomes que a busca deixa de fora ficam nas abas Unidades, Exclusões e Avançado.",
+    "ru": "Диски, папки и имена, которые поиск пропускает, находятся на вкладках «Диски», «Исключения» и «Дополнительно».",
+    "zh": "搜索要排除的磁盘、文件夹和名称在“驱动器”“排除项”“高级”标签页里。"
   },
   "As áreas de conteúdo. Qualquer cor em #rrggbb no config.toml vale; o texto se ajusta ao fundo.": {
     "de": "Die Inhaltsflächen. Jede #rrggbb-Farbe in der config.toml ist möglich; der Text passt sich dem Hintergrund an.",
@@ -2100,6 +2177,17 @@
     "ru": "Загрузка…",
     "zh": "正在加载…"
   },
+  "Chamar com dois Ctrl": {
+    "de": "Mit zweimal Strg aufrufen",
+    "en": "Call with double Ctrl",
+    "es": "Llamar con dos Ctrl",
+    "fr": "Appeler avec deux Ctrl",
+    "it": "Chiama con due Ctrl",
+    "ja": "Ctrl を 2 回押して呼び出す",
+    "pt": "Chamar com dois Ctrl",
+    "ru": "Вызов по двойному Ctrl",
+    "zh": "连按两次 Ctrl 呼出"
+  },
   "Claro": {
     "de": "Hell",
     "en": "Light",
@@ -2330,6 +2418,17 @@
     "pt": "Como os nomes são comparados: pelos códigos dos caracteres (minúsculos ou maiúsculos) ou pela ordem do idioma do sistema; com números, 2 vem antes de 10.",
     "ru": "Как сравниваются имена: по кодам символов (нижний или верхний регистр) или в порядке языка системы; с числами 2 идёт раньше 10.",
     "zh": "名称的比较方式：按字符编码（小写或大写），或按系统语言的顺序；启用数字时 2 排在 10 前面。"
+  },
+  "Como se usa um filtro": {
+    "de": "So wird ein Filter benutzt",
+    "en": "How to use a filter",
+    "es": "Cómo se usa un filtro",
+    "fr": "Comment utiliser un filtre",
+    "it": "Come si usa un filtro",
+    "ja": "フィルターの使い方",
+    "pt": "Como se usa um filtro",
+    "ru": "Как пользоваться фильтром",
+    "zh": "如何使用筛选器"
   },
   "Como você vê os arquivos": {
     "de": "Wie Sie Ihre Dateien sehen",
@@ -3090,6 +3189,17 @@
     "ru": "Задержите мышь на звуковом файле в списке, чтобы послушать; уведите — звук остановится. Один звук за раз, с громкостью предпросмотра.",
     "zh": "将鼠标停在列表中的音频文件上即可试听；移开即停止。同一时间只播放一个声音，音量与预览相同。"
   },
+  "Dependências de desenvolvimento": {
+    "de": "Entwicklungsabhängigkeiten",
+    "en": "Development dependencies",
+    "es": "Dependencias de desarrollo",
+    "fr": "Dépendances de développement",
+    "it": "Dipendenze di sviluppo",
+    "ja": "開発用依存関係",
+    "pt": "Dependências de desenvolvimento",
+    "ru": "Зависимости разработки",
+    "zh": "开发依赖目录"
+  },
   "Depois de fechar a janela principal, o processo continua rodando para o atalho continuar funcionando.": {
     "de": "Nach dem Schließen des Hauptfensters läuft der Prozess weiter, damit der Kurzbefehl weiter funktioniert.",
     "en": "After the main window closes, the process keeps running so the shortcut still works.",
@@ -3287,6 +3397,17 @@
     "pt": "Dicas: Espaço mostra o arquivo grande, os botões laterais do mouse voltam e avançam, Ctrl+Shift+F busca no computador inteiro em qualquer programa, e Configurações › Atalhos muda qualquer tecla.",
     "ru": "Подсказки: Пробел показывает файл крупно, боковые кнопки мыши переходят назад и вперёд, Ctrl+Shift+F ищет по всему компьютеру из любой программы, а Настройки › Сочетания клавиш меняют любую клавишу.",
     "zh": "提示：空格键放大显示文件，鼠标侧键后退和前进，Ctrl+Shift+F 可在任意程序中搜索整台电脑，设置 › 快捷键可更改任意按键。"
+  },
+  "Digite #nome# no campo de busca — #vídeo#, #pasta# — para procurar só o que o filtro aceita. Os filtros da aba Filtros podem ser mudados, criados e apagados.": {
+    "de": "Geben Sie #Name# im Suchfeld ein — #Video#, #Ordner# — um nur nach dem zu suchen, was der Filter zulässt. Die Filter im Register „Filter“ lassen sich ändern, erstellen und löschen.",
+    "en": "Type #name# in the search field — #video#, #folder# — to search only for what the filter accepts. The filters in the Filters tab can be changed, created and deleted.",
+    "es": "Escribe #nombre# en el campo de búsqueda — #vídeo#, #carpeta# — para buscar solo lo que acepta el filtro. Los filtros de la pestaña Filtros se pueden cambiar, crear y borrar.",
+    "fr": "Tapez #nom# dans le champ de recherche — #vidéo#, #dossier# — pour ne chercher que ce que le filtre accepte. Les filtres de l'onglet Filtres peuvent être modifiés, créés et supprimés.",
+    "it": "Digita #nome# nel campo di ricerca — #video#, #cartella# — per cercare solo ciò che il filtro accetta. I filtri della scheda Filtri si possono modificare, creare ed eliminare.",
+    "ja": "検索欄に #名前#（#ビデオ#、#フォルダー# など）と入力すると、フィルターが受け付けるものだけを検索します。[フィルター] タブでフィルターの変更・作成・削除ができます。",
+    "pt": "Digite #nome# no campo de busca — #vídeo#, #pasta# — para procurar só o que o filtro aceita. Os filtros da aba Filtros podem ser mudados, criados e apagados.",
+    "ru": "Введите #имя# в поле поиска — #видео#, #папка# — чтобы искать только то, что принимает фильтр. Фильтры на вкладке «Фильтры» можно изменять, создавать и удалять.",
+    "zh": "在搜索框里输入 #名称#（如 #视频#、#文件夹#），只搜索该筛选器接受的内容。“筛选器”标签页里可以修改、新建和删除筛选器。"
   },
   "Digite o nome da nova pasta.": {
     "de": "Geben Sie den Namen des neuen Ordners ein.",
@@ -3552,6 +3673,17 @@
     "ru": "Изменить задачу",
     "zh": "编辑任务"
   },
+  "Editar…": {
+    "de": "Bearbeiten…",
+    "en": "Edit…",
+    "es": "Editar…",
+    "fr": "Modifier…",
+    "it": "Modifica…",
+    "ja": "編集…",
+    "pt": "Editar…",
+    "ru": "Изменить…",
+    "zh": "编辑…"
+  },
   "Editor do QuickMain aberto.": {
     "de": "QuickMain-Editor geöffnet.",
     "en": "QuickMain editor opened.",
@@ -3628,6 +3760,17 @@
     "pt": "Encontrar qualquer arquivo do computador pelo nome.",
     "ru": "Найти любой файл на компьютере по имени.",
     "zh": "按名称查找电脑上的任何文件。"
+  },
+  "Encontrar qualquer arquivo do computador pelo nome: a janela de busca, seus filtros e o índice.": {
+    "de": "Jede Datei des Computers über den Namen finden: das Suchfenster, seine Filter und der Index.",
+    "en": "Find any file on the computer by name: the search window, its filters and the index.",
+    "es": "Encontrar cualquier archivo del equipo por el nombre: la ventana de búsqueda, sus filtros y el índice.",
+    "fr": "Retrouver n'importe quel fichier de l'ordinateur par son nom : la fenêtre de recherche, ses filtres et l'index.",
+    "it": "Trovare qualsiasi file del computer per nome: la finestra di ricerca, i suoi filtri e l'indice.",
+    "ja": "コンピューター内のファイルを名前で見つけます。検索ウィンドウ・フィルター・索引の設定です。",
+    "pt": "Encontrar qualquer arquivo do computador pelo nome: a janela de busca, seus filtros e o índice.",
+    "ru": "Поиск любого файла на компьютере по имени: окно поиска, его фильтры и индекс.",
+    "zh": "按名称查找电脑上的任何文件：搜索窗口、筛选器和索引。"
   },
   "Enormes (1 a 4 GB)": {
     "de": "Riesig (1 bis 4 GB)",
@@ -4520,6 +4663,28 @@
     "ru": "Фильтр по {files} файлам…",
     "zh": "筛选 {files} 个文件…"
   },
+  "Filtros": {
+    "de": "Filter",
+    "en": "Filters",
+    "es": "Filtros",
+    "fr": "Filtres",
+    "it": "Filtri",
+    "ja": "フィルター",
+    "pt": "Filtros",
+    "ru": "Фильтры",
+    "zh": "筛选器"
+  },
+  "Filtros da busca": {
+    "de": "Suchfilter",
+    "en": "Search filters",
+    "es": "Filtros de la búsqueda",
+    "fr": "Filtres de la recherche",
+    "it": "Filtri di ricerca",
+    "ja": "検索フィルター",
+    "pt": "Filtros da busca",
+    "ru": "Фильтры поиска",
+    "zh": "搜索筛选器"
+  },
   "Fina": {
     "de": "Schmal",
     "en": "Thin",
@@ -4960,6 +5125,17 @@
     "ru": "Интеграция с Windows",
     "zh": "Windows 集成"
   },
+  "Intervalo entre os dois Ctrl": {
+    "de": "Abstand zwischen den beiden Strg-Tastendrücken",
+    "en": "Interval between the two Ctrl presses",
+    "es": "Intervalo entre los dos Ctrl",
+    "fr": "Intervalle entre les deux Ctrl",
+    "it": "Intervallo tra i due Ctrl",
+    "ja": "2 回の Ctrl の間隔",
+    "pt": "Intervalo entre os dois Ctrl",
+    "ru": "Интервал между двумя Ctrl",
+    "zh": "连按间隔"
+  },
   "Inverter a seleção": {
     "de": "Auswahl umkehren",
     "en": "Invert the selection",
@@ -5257,6 +5433,17 @@
     "ru": "Расположение",
     "zh": "布局"
   },
+  "Lembrar dos lugares frequentes": {
+    "de": "Häufige Orte merken",
+    "en": "Remember frequent places",
+    "es": "Recordar los lugares frecuentes",
+    "fr": "Mémoriser les lieux fréquents",
+    "it": "Ricorda i luoghi frequenti",
+    "ja": "よく行く場所を記憶する",
+    "pt": "Lembrar dos lugares frequentes",
+    "ru": "Запоминать частые места",
+    "zh": "记住常去的位置"
+  },
   "Lendo o índice…": {
     "de": "Index wird gelesen…",
     "en": "Reading the index…",
@@ -5356,6 +5543,17 @@
     "ru": "Снять выделение или фильтр",
     "zh": "清除选择或筛选"
   },
+  "Limpar histórico": {
+    "de": "Verlauf löschen",
+    "en": "Clear history",
+    "es": "Borrar historial",
+    "fr": "Effacer l'historique",
+    "it": "Cancella cronologia",
+    "ja": "履歴を消去",
+    "pt": "Limpar histórico",
+    "ru": "Очистить историю",
+    "zh": "清除记录"
+  },
   "Linhas": {
     "de": "Zeilen",
     "en": "Rows",
@@ -5444,6 +5642,17 @@
     "ru": "Корзина",
     "zh": "回收站"
   },
+  "Lixeira e Restauração do Sistema": {
+    "de": "Papierkorb und Systemwiederherstellung",
+    "en": "Recycle Bin and System Restore",
+    "es": "Papelera de reciclaje y Restaurar Sistema",
+    "fr": "Corbeille et Restauration du système",
+    "it": "Cestino e Ripristino configurazione",
+    "ja": "ごみ箱とシステムの復元",
+    "pt": "Lixeira e Restauração do Sistema",
+    "ru": "Корзина и восстановление системы",
+    "zh": "回收站与系统还原"
+  },
   "Lixeira esvaziada.": {
     "de": "Papierkorb geleert.",
     "en": "Recycle Bin emptied.",
@@ -5476,6 +5685,17 @@
     "pt": "Logs de execução",
     "ru": "Журналы работы",
     "zh": "运行日志"
+  },
+  "Loja de componentes do sistema": {
+    "de": "Komponentenspeicher",
+    "en": "Component store",
+    "es": "Almacén de componentes",
+    "fr": "Magasin de composants",
+    "it": "Archivio componenti",
+    "ja": "コンポーネント ストア",
+    "pt": "Loja de componentes do sistema",
+    "ru": "Хранилище компонентов",
+    "zh": "系统组件存储"
   },
   "Longa": {
     "de": "Lang",
@@ -5850,6 +6070,17 @@
     "pt": "Mostrar a letra da unidade nas abas",
     "ru": "Показывать букву диска на вкладках",
     "zh": "在标签上显示驱动器号"
+  },
+  "Mostrar aplicativos nos resultados": {
+    "de": "Programme in den Ergebnissen anzeigen",
+    "en": "Show programs in the results",
+    "es": "Mostrar programas en los resultados",
+    "fr": "Afficher les programmes dans les résultats",
+    "it": "Mostra i programmi nei risultati",
+    "ja": "結果にアプリを表示する",
+    "pt": "Mostrar aplicativos nos resultados",
+    "ru": "Показывать программы в результатах",
+    "zh": "结果里显示应用"
   },
   "Mostrar células": {
     "de": "Zellen anzeigen",
@@ -6247,6 +6478,17 @@
     "ru": "Команда не найдена.",
     "zh": "没有找到命令。"
   },
+  "Nenhum filtro na lista.": {
+    "de": "Kein Filter in der Liste.",
+    "en": "No filter in the list.",
+    "es": "Ningún filtro en la lista.",
+    "fr": "Aucun filtre dans la liste.",
+    "it": "Nessun filtro nell'elenco.",
+    "ja": "リストにフィルターがありません。",
+    "pt": "Nenhum filtro na lista.",
+    "ru": "В списке нет фильтров.",
+    "zh": "列表中没有筛选器。"
+  },
   "Nenhum item na Lixeira.": {
     "de": "Der Papierkorb ist leer.",
     "en": "The Recycle Bin is empty.",
@@ -6632,6 +6874,17 @@
     "ru": "Новый элемент папки",
     "zh": "新建文件夹条目"
   },
+  "Novo…": {
+    "de": "Neu…",
+    "en": "New…",
+    "es": "Nuevo…",
+    "fr": "Nouveau…",
+    "it": "Nuovo…",
+    "ja": "新規…",
+    "pt": "Novo…",
+    "ru": "Создать…",
+    "zh": "新建…"
+  },
   "Não confiável": {
     "de": "Nicht vertrauenswürdig",
     "en": "Not trusted",
@@ -6686,6 +6939,17 @@
     "pt": "Não dá para mandar para a Lixeira: {error}",
     "ru": "Не удалось отправить в корзину: {error}",
     "zh": "无法移到回收站：{error}"
+  },
+  "Não estreita nada": {
+    "de": "Schränkt nichts ein",
+    "en": "Narrows nothing",
+    "es": "No restringe nada",
+    "fr": "Ne restreint rien",
+    "it": "Non restringe nulla",
+    "ja": "何も絞り込みません",
+    "pt": "Não estreita nada",
+    "ru": "Ничего не сужает",
+    "zh": "不缩小范围"
   },
   "Não está mais na Lixeira: {name}": {
     "de": "Nicht mehr im Papierkorb: {name}",
@@ -7347,6 +7611,17 @@
     "ru": "LumaFiles отвечает программам, которые просят показать файл, и подсвечивает файл, когда он появляется.",
     "zh": "轻寻文件 会响应请求显示文件的程序，并在文件到来时将其突出显示。"
   },
+  "O Windows, os arquivos temporários, o Windows antigo e outras pastas do sistema ficam fora da busca em todo o computador.": {
+    "de": "Windows, die temporären Dateien, das alte Windows und andere Systemordner bleiben von der Suche auf dem ganzen Computer ausgespart.",
+    "en": "Windows, the temporary files, the old Windows and other system folders are left out of the whole-computer search.",
+    "es": "Windows, los archivos temporales, el Windows antiguo y otras carpetas del sistema quedan fuera de la búsqueda en todo el equipo.",
+    "fr": "Windows, les fichiers temporaires, l'ancien Windows et d'autres dossiers système sont laissés de côté par la recherche sur tout l'ordinateur.",
+    "it": "Windows, i file temporanei, il vecchio Windows e altre cartelle di sistema restano fuori dalla ricerca su tutto il computer.",
+    "ja": "Windows、一時ファイル、以前の Windows などのシステム フォルダーは、コンピューター全体の検索から除外されます。",
+    "pt": "O Windows, os arquivos temporários, o Windows antigo e outras pastas do sistema ficam fora da busca em todo o computador.",
+    "ru": "Windows, временные файлы, старый Windows и другие системные папки не попадают в поиск по всему компьютеру.",
+    "zh": "Windows 系统目录、临时文件、旧版 Windows 等不进入全盘索引。"
+  },
   "O arquivo não pôde ser lido": {
     "de": "Die Datei konnte nicht gelesen werden",
     "en": "The file could not be read",
@@ -7445,6 +7720,17 @@
     "pt": "O grupo e os itens dele serão excluídos.",
     "ru": "Группа и её элементы будут удалены.",
     "zh": "分组及其条目将被删除。"
+  },
+  "O histórico de lugares frequentes foi apagado.": {
+    "de": "Der Verlauf der häufigen Orte wurde gelöscht.",
+    "en": "The history of frequent places was cleared.",
+    "es": "Se borró el historial de lugares frecuentes.",
+    "fr": "L'historique des lieux fréquents a été effacé.",
+    "it": "La cronologia dei luoghi frequenti è stata cancellata.",
+    "ja": "よく行く場所の履歴を消去しました。",
+    "pt": "O histórico de lugares frequentes foi apagado.",
+    "ru": "История частых мест очищена.",
+    "zh": "已清除常去位置的记录。"
   },
   "O id só pode ter letras, números, \"_\" ou \"-\", até 64 caracteres.": {
     "de": "Die Id darf nur Buchstaben, Zahlen, „_“ oder „-“ enthalten, bis zu 64 Zeichen.",
@@ -7842,6 +8128,28 @@
     "ru": "Упорядочить папку",
     "zh": "整理文件夹"
   },
+  "Organizar…": {
+    "de": "Verwalten…",
+    "en": "Organize…",
+    "es": "Organizar…",
+    "fr": "Organiser…",
+    "it": "Organizza…",
+    "ja": "整理…",
+    "pt": "Organizar…",
+    "ru": "Упорядочить…",
+    "zh": "整理筛选器…"
+  },
+  "Os filtros da busca foram salvos.": {
+    "de": "Die Suchfilter wurden gespeichert.",
+    "en": "The search filters were saved.",
+    "es": "Los filtros de búsqueda se guardaron.",
+    "fr": "Les filtres de recherche ont été enregistrés.",
+    "it": "I filtri di ricerca sono stati salvati.",
+    "ja": "検索フィルターを保存しました。",
+    "pt": "Os filtros da busca foram salvos.",
+    "ru": "Фильтры поиска сохранены.",
+    "zh": "搜索筛选器已保存。"
+  },
   "Os itens selecionados ganham uma borda na cor de destaque, além do fundo.": {
     "de": "Die ausgewählten Elemente erhalten zusätzlich zum Hintergrund einen Rahmen in der Akzentfarbe.",
     "en": "The selected items get a border in the accent colour, in addition to the background.",
@@ -7896,6 +8204,28 @@
     "pt": "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; o índice é relido em segundo plano quando passa de 6 horas (30 minutos com a indexação instantânea). Nada sai do computador.",
     "ru": "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; индекс перечитывается в фоне, когда ему больше 6 часов (30 минут с мгновенной индексацией). Ничего не покидает компьютер.",
     "zh": "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；索引超过 6 小时（即时索引为 30 分钟）后会在后台重新读取。任何内容都不会离开电脑。"
+  },
+  "Os programas do menu Iniciar aparecem logo depois do melhor resultado.": {
+    "de": "Die Programme des Startmenüs erscheinen direkt nach dem besten Treffer.",
+    "en": "The Start Menu's programs appear right after the best match.",
+    "es": "Los programas del menú Inicio aparecen justo después del mejor resultado.",
+    "fr": "Les programmes du menu Démarrer apparaissent juste après le meilleur résultat.",
+    "it": "I programmi del menu Start appaiono subito dopo il risultato migliore.",
+    "ja": "スタート メニューのアプリを、最良の一致の直後に表示します。",
+    "pt": "Os programas do menu Iniciar aparecem logo depois do melhor resultado.",
+    "ru": "Программы из меню «Пуск» показываются сразу после лучшего совпадения.",
+    "zh": "开始菜单里的程序，排在最佳匹配之后。"
+  },
+  "Os programas vêm antes dos saltos e do melhor resultado.": {
+    "de": "Die Programme stehen vor den Sprüngen und dem besten Treffer.",
+    "en": "The programs come before the jumps and the best match.",
+    "es": "Los programas van antes de los saltos y del mejor resultado.",
+    "fr": "Les programmes passent avant les sauts et le meilleur résultat.",
+    "it": "I programmi vengono prima dei salti e del risultato migliore.",
+    "ja": "アプリを、ジャンプと最良の一致よりも前に表示します。",
+    "pt": "Os programas vêm antes dos saltos e do melhor resultado.",
+    "ru": "Программы идут перед переходами и лучшим совпадением.",
+    "zh": "应用放在跳转和最佳匹配之前。"
   },
   "Os quatro passos do primeiro uso: idioma, tema, explorador padrão e integrações.": {
     "de": "Die vier Schritte beim ersten Start: Sprache, Design, Standard-Dateimanager und Integrationen.",
@@ -8117,6 +8447,28 @@
     "ru": "Папки, открытые из Listary, открываются в LumaFiles. При изменении Listary перезапускается.",
     "zh": "从 Listary 打开的文件夹会在 轻寻文件 中打开。更改时会重启 Listary。"
   },
+  "Pastas do Windows": {
+    "de": "Windows-Ordner",
+    "en": "Windows folders",
+    "es": "Carpetas de Windows",
+    "fr": "Dossiers Windows",
+    "it": "Cartelle di Windows",
+    "ja": "Windows のフォルダー",
+    "pt": "Pastas do Windows",
+    "ru": "Папки Windows",
+    "zh": "Windows 系统目录"
+  },
+  "Pastas do sistema": {
+    "de": "Systemordner",
+    "en": "System folders",
+    "es": "Carpetas del sistema",
+    "fr": "Dossiers système",
+    "it": "Cartelle di sistema",
+    "ja": "システム フォルダー",
+    "pt": "Pastas do sistema",
+    "ru": "Системные папки",
+    "zh": "排除系统文件夹"
+  },
   "Pastas e arquivos misturados": {
     "de": "Ordner und Dateien gemischt",
     "en": "Folders and files mixed",
@@ -8337,6 +8689,17 @@
     "ru": "Свой цвет",
     "zh": "自定义"
   },
+  "Personalizadas ▾": {
+    "de": "Eigene ▾",
+    "en": "Custom ▾",
+    "es": "Personalizadas ▾",
+    "fr": "Personnalisées ▾",
+    "it": "Personalizzate ▾",
+    "ja": "カスタム ▾",
+    "pt": "Personalizadas ▾",
+    "ru": "Свои ▾",
+    "zh": "自定义 ▾"
+  },
   "Personalizado": {
     "de": "Benutzerdefiniert",
     "en": "Custom",
@@ -8490,6 +8853,17 @@
     "pt": "Premiere (Revelar no Explorador), Chrome, Edge e Firefox (Mostrar na pasta, depois de baixar) e o menu Iniciar (Abrir local do arquivo) abrem a pasta no LumaFiles, com o arquivo selecionado e piscando em destaque.",
     "ru": "Premiere («Показать в Проводнике»), Chrome, Edge и Firefox («Показать в папке» после загрузки) и меню «Пуск» («Расположение файла») открывают папку в LumaFiles, с выделенным и мигающим файлом.",
     "zh": "Premiere(在资源管理器中显示)、Chrome、Edge 和 Firefox(下载后的“在文件夹中显示”)以及开始菜单(打开文件所在的位置)会在 轻寻文件 中打开文件夹，并选中该文件、闪烁突出显示。"
+  },
+  "Pressione Ctrl duas vezes, rápido, em qualquer programa. Em jogos e apresentações em tela cheia, não responde.": {
+    "de": "Drücken Sie in einem beliebigen Programm zweimal schnell Strg. In Spielen und Präsentationen im Vollbild reagiert es nicht.",
+    "en": "Press Ctrl twice, quickly, in any program. It does not answer in games and presentations in full screen.",
+    "es": "Pulsa Ctrl dos veces, rápido, en cualquier programa. No responde en juegos y presentaciones a pantalla completa.",
+    "fr": "Appuyez deux fois sur Ctrl, rapidement, dans n'importe quel programme. Ne répond pas dans les jeux et les présentations en plein écran.",
+    "it": "Premi Ctrl due volte, velocemente, in qualsiasi programma. Non risponde nei giochi e nelle presentazioni a schermo intero.",
+    "ja": "どのプログラムでも Ctrl をすばやく 2 回押します。全画面のゲームやプレゼンテーション中は反応しません。",
+    "pt": "Pressione Ctrl duas vezes, rápido, em qualquer programa. Em jogos e apresentações em tela cheia, não responde.",
+    "ru": "Быстро нажмите Ctrl дважды в любой программе. В играх и презентациях в полный экран не срабатывает.",
+    "zh": "在任何程序里快速按两下 Ctrl；全屏游戏和演示时不响应。"
   },
   "Primeiras 40 de {total} páginas": {
     "de": "Erste 40 von {total} Seiten",
@@ -8743,6 +9117,17 @@
     "pt": "Quadro",
     "ru": "Доска",
     "zh": "看板"
+  },
+  "Quais pastas": {
+    "de": "Welche Ordner",
+    "en": "Which folders",
+    "es": "Qué carpetas",
+    "fr": "Quels dossiers",
+    "it": "Quali cartelle",
+    "ja": "対象のフォルダー",
+    "pt": "Quais pastas",
+    "ru": "Какие папки",
+    "zh": "排除哪些文件夹"
   },
   "Quais unidades, pastas e nomes a busca em todo o computador encontra.": {
     "de": "Welche Laufwerke, Ordner und Namen die Suche im ganzen Computer findet.",
@@ -9723,6 +10108,17 @@
     "ru": "Поддерживается только двоичный FBX (этот похож на текстовый FBX)",
     "zh": "仅支持二进制 FBX(此文件似乎是文本 FBX)"
   },
+  "Só as marcadas. Personalizadas abre a lista das pastas e dos filtros de sua escolha, que tem o seu próprio interruptor acima.": {
+    "de": "Nur die markierten. „Eigene“ klappt die Liste der selbst gewählten Ordner und Filter auf, die oben ihren eigenen Schalter hat.",
+    "en": "Only the checked ones. Custom unfolds the list of the folders and filters of your own, which has its own switch above.",
+    "es": "Solo las marcadas. Personalizadas despliega la lista de las carpetas y filtros de tu elección, que tiene su propio interruptor arriba.",
+    "fr": "Seulement celles cochées. Personnalisées déplie la liste des dossiers et filtres de votre choix, qui a son propre interrupteur plus haut.",
+    "it": "Solo quelle selezionate. Personalizzate apre l'elenco delle cartelle e dei filtri scelti da te, che ha il suo interruttore qui sopra.",
+    "ja": "オンにしたものだけが対象です。[カスタム] で、自分で選んだフォルダーとフィルターの一覧を開きます（上に専用のスイッチがあります）。",
+    "pt": "Só as marcadas. Personalizadas abre a lista das pastas e dos filtros de sua escolha, que tem o seu próprio interruptor acima.",
+    "ru": "Только отмеченные. «Свои» раскрывает список выбранных вами папок и фильтров — у него выше свой переключатель.",
+    "zh": "只排除勾选的类别。“自定义”展开你自己选择的文件夹和筛选器列表，它由上面的独立开关控制。"
+  },
   "Só em segundo plano": {
     "de": "Nur im Hintergrund",
     "en": "Only in background",
@@ -10162,6 +10558,17 @@
     "pt": "Um explorador de arquivos rápido para o Windows. Vamos deixá-lo do seu jeito em menos de um minuto.",
     "ru": "Быстрый проводник для Windows. Настроим его под вас меньше чем за минуту.",
     "zh": "一款适用于 Windows 的快速文件管理器。一分钟内按你的习惯设置好。"
+  },
+  "Um filtro estreita a busca ao que ele aceita. Na janela de busca, um clique com o botão direito num filtro da barra ao lado dos resultados oferece editar, copiar e apagar.": {
+    "de": "Ein Filter schränkt die Suche auf das ein, was er zulässt. Im Suchfenster bietet ein Rechtsklick auf einen Filter der Leiste neben den Ergebnissen Bearbeiten, Kopieren und Löschen an.",
+    "en": "A filter narrows the search to what it accepts. In the search window, a right click on a filter of the bar beside the results offers editing, copying and deleting.",
+    "es": "Un filtro restringe la búsqueda a lo que acepta. En la ventana de búsqueda, un clic con el botón derecho en un filtro de la barra junto a los resultados permite editarlo, copiarlo y borrarlo.",
+    "fr": "Un filtre restreint la recherche à ce qu'il accepte. Dans la fenêtre de recherche, un clic droit sur un filtre de la barre à côté des résultats permet de le modifier, le copier et le supprimer.",
+    "it": "Un filtro restringe la ricerca a ciò che accetta. Nella finestra di ricerca, un clic destro su un filtro della barra accanto ai risultati permette di modificarlo, copiarlo ed eliminarlo.",
+    "ja": "フィルターは、検索を受け付ける内容だけに絞り込みます。検索ウィンドウで、結果の横のバーにあるフィルターを右クリックすると、編集・コピー・削除ができます。",
+    "pt": "Um filtro estreita a busca ao que ele aceita. Na janela de busca, um clique com o botão direito num filtro da barra ao lado dos resultados oferece editar, copiar e apagar.",
+    "ru": "Фильтр сужает поиск до того, что он принимает. В окне поиска щелчок правой кнопкой по фильтру в панели рядом с результатами предлагает изменить, скопировать и удалить.",
+    "zh": "筛选器把搜索缩小到它接受的范围。在搜索窗口里，右键点击结果旁的筛选器可编辑、复制和删除。"
   },
   "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.": {
     "de": "Ein Menü auf einer globalen Tastenkombination (standardmäßig Alt+G). Jede Kategorie kann ein eigenes Kürzel haben, etwa Alt+H; der Editor öffnet in einem eigenen Fenster.",
@@ -10679,6 +11086,17 @@
     "pt": "Vídeos e sons começam a tocar assim que o visualizador os abre.",
     "ru": "Видео и звуки начинают играть, как только предпросмотр их открывает.",
     "zh": "预览一打开视频和声音就开始播放。"
+  },
+  "Windows antigo": {
+    "de": "Altes Windows",
+    "en": "Old Windows",
+    "es": "Windows antiguo",
+    "fr": "Ancien Windows",
+    "it": "Vecchio Windows",
+    "ja": "以前の Windows",
+    "pt": "Windows antigo",
+    "ru": "Старый Windows",
+    "zh": "旧版 Windows"
   },
   "Windows não consegue reproduzir este arquivo": {
     "de": "Windows kann diese Datei nicht abspielen",

@@ -74,7 +74,7 @@
       "properties": {
         "args": {
           "default": null,
-          "description": "The command line template with `%P`/`%N`/`%S`/`%E`; empty means `%S`.",
+          "description": "The command line template with `%P`/`%N`/`%S`/`%E`; empty means `%S`.\n`%P%S` is the whole selection's full paths (a double click opens one\nfile, so there it is that file's path).",
           "type": [
             "string",
             "null"
@@ -548,7 +548,16 @@
             "include_only": [],
             "masks": [],
             "paths": [],
-            "system": false
+            "system": false,
+            "system_folders": false,
+            "system_sets": [
+              "windows",
+              "temp",
+              "old-windows",
+              "development",
+              "restore",
+              "component-store"
+            ]
           },
           "description": "Paths, globs and file masks kept out of the index."
         },
@@ -622,6 +631,26 @@
           "default": false,
           "description": "Leave out system files and folders.",
           "type": "boolean"
+        },
+        "system_folders": {
+          "default": false,
+          "description": "Leave out Windows' own folders, the kinds listed in `system_sets`.",
+          "type": "boolean"
+        },
+        "system_sets": {
+          "default": [
+            "windows",
+            "temp",
+            "old-windows",
+            "development",
+            "restore",
+            "component-store"
+          ],
+          "description": "Which kinds of system folders `system_folders` leaves out.",
+          "items": {
+            "$ref": "#/$defs/SystemFolderSet"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -944,12 +973,96 @@
       "type": "object"
     },
     "Search": {
-      "description": "Search backend selection.",
+      "description": "Search: which engine answers content searches, how the standalone search\nwindow behaves, and the filters its search box takes.",
       "properties": {
+        "apps_first": {
+          "default": false,
+          "description": "Put those programs before every file, not after the best match.",
+          "type": "boolean"
+        },
         "backend": {
           "$ref": "#/$defs/SearchBackend",
           "default": "auto",
           "description": "Which engine answers content searches."
+        },
+        "double_ctrl": {
+          "default": true,
+          "description": "Summon the standalone search window with two taps of Ctrl, in any program.",
+          "type": "boolean"
+        },
+        "double_ctrl_interval": {
+          "default": 300,
+          "description": "The longest pause between those two taps, in milliseconds.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filters": {
+          "default": [
+            {
+              "name": "所有",
+              "search": ""
+            },
+            {
+              "macro": "folder",
+              "name": "文件夹",
+              "search": "folder:"
+            },
+            {
+              "macro": "file",
+              "name": "文件",
+              "search": "file:"
+            },
+            {
+              "macro": "video",
+              "name": "视频",
+              "search": "ext:mp4;mov;mkv;avi;webm;wmv;m4v;flv;mpg;mpeg;ts;mts;m2ts;3gp;mxf"
+            },
+            {
+              "macro": "picture",
+              "name": "图片",
+              "search": "ext:jpg;jpeg;png;gif;webp;bmp;tif;tiff;heic;heif;avif;svg;ico;psd;raw;cr2;cr3;nef;arw;dng;exr;tga"
+            },
+            {
+              "macro": "audio",
+              "name": "音频",
+              "search": "ext:mp3;wav;flac;aac;ogg;opus;m4a;wma;aif;aiff;mid;midi"
+            },
+            {
+              "macro": "document",
+              "name": "文档",
+              "search": "ext:pdf;doc;docx;xls;xlsx;ppt;pptx;odt;ods;odp;rtf;txt;md;csv;epub"
+            },
+            {
+              "macro": "archive",
+              "name": "压缩包",
+              "search": "ext:zip;rar;7z;tar;gz;bz2;xz;zst;iso;cab;zxp"
+            },
+            {
+              "macro": "program",
+              "name": "程序",
+              "search": "ext:exe;msi;bat;cmd;lnk;appx;msix"
+            }
+          ],
+          "description": "The filters the search box takes between two `#` (`#视频#`), in the\norder the filter bar lists them.",
+          "items": {
+            "$ref": "#/$defs/SearchFilter"
+          },
+          "type": "array"
+        },
+        "filters_bar": {
+          "default": true,
+          "description": "Show the list of filters at the left of the search window.",
+          "type": "boolean"
+        },
+        "remember_visits": {
+          "default": true,
+          "description": "Rank the results that sit in the folders visited most first.",
+          "type": "boolean"
+        },
+        "show_apps": {
+          "default": true,
+          "description": "List the Start Menu's programs among the window's results.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -970,6 +1083,105 @@
         {
           "const": "ripgrep",
           "description": "External `ripgrep`.",
+          "type": "string"
+        }
+      ]
+    },
+    "SearchFilter": {
+      "description": "One filter of the whole-computer search, as Everything's filters are:\ntyped in the search box between two `#` (`#视频#`) or picked in the search\nwindow's filter bar, it narrows the search to what `search` matches.",
+      "properties": {
+        "descending": {
+          "description": "`sort` runs from the largest to the smallest.",
+          "type": "boolean"
+        },
+        "ignore_punctuation": {
+          "description": "Punctuation in a name does not have to be typed.",
+          "type": "boolean"
+        },
+        "ignore_whitespace": {
+          "description": "White space in a name does not have to be typed.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "The keys that switch the filter on in the search window, in the\n`config.toml` spelling (`ctrl-alt-v`); empty for none.",
+          "type": "string"
+        },
+        "macro": {
+          "description": "A second, shorter name the filter is typed as too, so one called 视频\nis reached as `#video#` from a Latin keyboard. Filters that share one\nare switched on together, each as an alternative of the others.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "match_case": {
+          "description": "Upper and lower case have to match.",
+          "type": "boolean"
+        },
+        "match_path": {
+          "description": "What is typed is looked for in the whole path, not only the name.",
+          "type": "boolean"
+        },
+        "match_prefix": {
+          "description": "What is typed has to begin the name.",
+          "type": "boolean"
+        },
+        "match_suffix": {
+          "description": "What is typed has to end the name.",
+          "type": "boolean"
+        },
+        "match_whole_words": {
+          "description": "What is typed has to be whole words of a name.",
+          "type": "boolean"
+        },
+        "name": {
+          "default": "",
+          "description": "What the filter bar shows and what is typed between the `#`.",
+          "type": "string"
+        },
+        "regex": {
+          "description": "What is typed is a regular expression.",
+          "type": "boolean"
+        },
+        "search": {
+          "default": "",
+          "description": "What the filter adds to the search, in the search box's own syntax\n(`ext:mp4;mov`, `folder:`, `D:\\Downloads`). Empty narrows nothing.",
+          "type": "string"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SearchSort"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The column the list is ordered by while the filter is on; `None` leaves\nthe sort as it is."
+        }
+      },
+      "type": "object"
+    },
+    "SearchSort": {
+      "description": "The column a filter orders the search window's list by while it is on.",
+      "oneOf": [
+        {
+          "const": "name",
+          "description": "The name.",
+          "type": "string"
+        },
+        {
+          "const": "path",
+          "description": "The whole path.",
+          "type": "string"
+        },
+        {
+          "const": "size",
+          "description": "The size.",
+          "type": "string"
+        },
+        {
+          "const": "modified",
+          "description": "The last write.",
           "type": "string"
         }
       ]
@@ -1110,6 +1322,41 @@
         }
       },
       "type": "object"
+    },
+    "SystemFolderSet": {
+      "description": "A kind of Windows' own folder the whole-computer search can leave out.",
+      "oneOf": [
+        {
+          "const": "windows",
+          "description": "`Windows` on every drive, the store's `WindowsApps` and the system's\nown `ProgramData`.",
+          "type": "string"
+        },
+        {
+          "const": "temp",
+          "description": "Temporary files, and the caches programs keep beside them.",
+          "type": "string"
+        },
+        {
+          "const": "old-windows",
+          "description": "What a Windows upgrade leaves behind: `Windows.old` and its like.",
+          "type": "string"
+        },
+        {
+          "const": "development",
+          "description": "What a development tool downloads into a project: `node_modules`,\n`.git`, `__pycache__`.",
+          "type": "string"
+        },
+        {
+          "const": "restore",
+          "description": "The recycle bin of each drive, and System Restore's folders.",
+          "type": "string"
+        },
+        {
+          "const": "component-store",
+          "description": "The component store and the installers Windows keeps: `WinSxS`,\n`Installer`, the update downloads.",
+          "type": "string"
+        }
+      ]
     },
     "TabWidthMode": {
       "description": "Width policy used by the horizontal tab strip.",
@@ -1506,7 +1753,16 @@
           "include_only": [],
           "masks": [],
           "paths": [],
-          "system": false
+          "system": false,
+          "system_folders": false,
+          "system_sets": [
+            "windows",
+            "temp",
+            "old-windows",
+            "development",
+            "restore",
+            "component-store"
+          ]
         },
         "mode": "auto",
         "source": "auto",
@@ -1576,7 +1832,59 @@
     "search": {
       "$ref": "#/$defs/Search",
       "default": {
-        "backend": "auto"
+        "apps_first": false,
+        "backend": "auto",
+        "double_ctrl": true,
+        "double_ctrl_interval": 300,
+        "filters": [
+          {
+            "name": "所有",
+            "search": ""
+          },
+          {
+            "macro": "folder",
+            "name": "文件夹",
+            "search": "folder:"
+          },
+          {
+            "macro": "file",
+            "name": "文件",
+            "search": "file:"
+          },
+          {
+            "macro": "video",
+            "name": "视频",
+            "search": "ext:mp4;mov;mkv;avi;webm;wmv;m4v;flv;mpg;mpeg;ts;mts;m2ts;3gp;mxf"
+          },
+          {
+            "macro": "picture",
+            "name": "图片",
+            "search": "ext:jpg;jpeg;png;gif;webp;bmp;tif;tiff;heic;heif;avif;svg;ico;psd;raw;cr2;cr3;nef;arw;dng;exr;tga"
+          },
+          {
+            "macro": "audio",
+            "name": "音频",
+            "search": "ext:mp3;wav;flac;aac;ogg;opus;m4a;wma;aif;aiff;mid;midi"
+          },
+          {
+            "macro": "document",
+            "name": "文档",
+            "search": "ext:pdf;doc;docx;xls;xlsx;ppt;pptx;odt;ods;odp;rtf;txt;md;csv;epub"
+          },
+          {
+            "macro": "archive",
+            "name": "压缩包",
+            "search": "ext:zip;rar;7z;tar;gz;bz2;xz;zst;iso;cab;zxp"
+          },
+          {
+            "macro": "program",
+            "name": "程序",
+            "search": "ext:exe;msi;bat;cmd;lnk;appx;msix"
+          }
+        ],
+        "filters_bar": true,
+        "remember_visits": true,
+        "show_apps": true
       },
       "description": "Search backend selection."
     },
