@@ -113,13 +113,9 @@ impl MenuRow {
         }
     }
 
-    /// A row that names the menu: not an entry, and saying its shortcut at the
-    /// right.
-    pub(crate) fn heading(label: impl Into<SharedString>, shortcut: &str) -> Self {
-        Self {
-            shortcut: Some(SharedString::from(shortcut.to_string())),
-            ..Self::entry(label, false, 0)
-        }
+    /// A row that names the menu: not an entry.
+    pub(crate) fn heading(label: impl Into<SharedString>) -> Self {
+        Self::entry(label, false, 0)
     }
 
     /// The row with `shortcut` written at its right, as the chosen value of a

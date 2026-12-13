@@ -1061,7 +1061,7 @@ impl SearchWindow {
         let is = |key: SortKey| current.is_some_and(|(chosen, _)| chosen == key);
         let ascending = current.is_none_or(|(_, ascending)| ascending);
         vec![
-            MenuRow::heading("排序方式", "Alt+S"),
+            MenuRow::heading("排序方式"),
             MenuRow::described_choice(
                 "相关性",
                 "跳转和最佳匹配在前，其余按匹配度",
@@ -1124,7 +1124,7 @@ impl SearchWindow {
     /// The rows of the group menu, with the grouping in use marked.
     fn group_menu_rows(&self, cx: &App) -> Vec<crate::drawn_menu::MenuRow> {
         use crate::drawn_menu::MenuRow;
-        let mut rows = vec![MenuRow::heading("分组依据", "Alt+G")];
+        let mut rows = vec![MenuRow::heading("分组依据")];
         rows.extend(GroupBy::ALL.into_iter().map(|group| {
             MenuRow::described_choice(
                 group.label(),
@@ -1990,26 +1990,9 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
-        // The two menus the toolbar carries, for a keyboard.
-        if modifiers.alt && !modifiers.control && !modifiers.platform && !modifiers.shift {
-            let opened = match key.as_str() {
-                "s" => {
-                    let rows = self.sort_menu_rows();
-                    crate::drawn_menu::open_at(self, point(px(24.0), px(92.0)), rows, cx);
-                    true
-                }
-                "g" => {
-                    let rows = self.group_menu_rows(cx);
-                    crate::drawn_menu::open_at(self, point(px(150.0), px(92.0)), rows, cx);
-                    true
-                }
-                _ => false,
-            };
-            if opened {
-                cx.stop_propagation();
-                return;
-            }
-        }
+        // The toolbar's two menus are opened by their buttons, not by a chord:
+        // `Alt+G` is QuickMain's global hotkey, and a chord taken here would
+        // summon that menu as well.
         let handled =
             if modifiers.alt && !modifiers.control && !modifiers.platform && !modifiers.shift {
                 if key == "q" {
@@ -4648,6 +4631,26 @@ mod tests {
             super::load_preview(binary).kind,
             super::PreviewKind::Other { .. }
         ));
+    }
+
+    #[gpui::test]
+    fn alt_g_is_left_to_quickmain(cx: &mut TestAppContext) {
+        let harness = harness(cx, &[]);
+        press(
+            &harness,
+            cx,
+            "g",
+            Modifiers {
+                alt: true,
+                ..Modifiers::none()
+            },
+        );
+        harness.search.read_with(cx, |view, _| {
+            assert!(
+                view.menu.is_none(),
+                "Alt+G is QuickMain's chord; the search window must not take it"
+            );
+        });
     }
 
     #[gpui::test]
