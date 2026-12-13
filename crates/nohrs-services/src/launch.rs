@@ -27,7 +27,7 @@ use nohrs_core::config::quick_launch::{Item, OnRunning};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{ComApartment, installed_apps};
+pub use windows::{ComApartment, installed_apps, start_menu_app, start_menu_apps};
 
 /// `type` of an application item.
 pub const KIND_APP: &str = "app";
@@ -66,6 +66,75 @@ pub struct InstalledApp {
 #[cfg(not(windows))]
 pub fn installed_apps() -> Result<Vec<InstalledApp>, LaunchError> {
     Err(LaunchError::Unsupported(KIND_UWP.to_string()))
+}
+
+/// One program the Start Menu lists: a classic one, named by the shortcut or
+/// the program the shell starts, or a packaged one, named by its AppUserModelID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartMenuApp {
+    /// The name the Start Menu shows.
+    pub name: String,
+    /// The shortcut or program a classic entry is; `None` for a packaged
+    /// application, which is no file on disk.
+    pub path: Option<PathBuf>,
+    /// How a packaged application is started; `None` for a classic program
+    /// that set no ID of its own.
+    pub aumid: Option<String>,
+}
+
+/// The programs the Start Menu lists, classic and packaged alike, each name
+/// once.
+///
+/// Only Windows has a Start Menu; elsewhere the list is simply empty, there
+/// being nothing that went wrong.
+#[cfg(not(windows))]
+pub fn start_menu_apps() -> Result<Vec<StartMenuApp>, LaunchError> {
+    Ok(Vec::new())
+}
+
+/// Starts one program of the Start Menu.
+///
+/// Only Windows has a Start Menu; elsewhere there is nothing to start.
+#[cfg(not(windows))]
+pub fn start_menu_app(_app: &StartMenuApp) -> Result<LaunchOutcome, LaunchError> {
+    Err(LaunchError::Unsupported(KIND_APP.to_string()))
+}
+
+/// Runs a Shell call on a thread of its own and waits for its answer, for a
+/// caller on a thread that is in no COM apartment or in one of another kind
+/// (`CoInitializeEx` refuses the second, and an executor's thread may be
+/// either). Blocking: call it from a background task.
+#[cfg(windows)]
+pub fn on_shell_thread<T: Send + 'static>(
+    name: &str,
+    call: impl FnOnce() -> Result<T, LaunchError> + Send + 'static,
+) -> Result<T, LaunchError> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let started = std::thread::Builder::new()
+        .name(name.to_string())
+        .spawn(move || {
+            // The apartment lives and dies on this thread, as it must.
+            let outcome = ComApartment::enter().and_then(|_apartment| call());
+            if let Err(error) = sender.send(outcome) {
+                tracing::debug!("a Shell call's answer was not waited for: {error}");
+            }
+        });
+    if let Err(error) = started {
+        return Err(LaunchError::Internal(format!(
+            "the thread could not be started: {error}"
+        )));
+    }
+    receiver.recv().map_err(|error| {
+        LaunchError::Internal(format!("the thread ended before it answered: {error}"))
+    })?
+}
+
+#[cfg(not(windows))]
+pub fn on_shell_thread<T: Send + 'static>(
+    _name: &str,
+    call: impl FnOnce() -> Result<T, LaunchError> + Send + 'static,
+) -> Result<T, LaunchError> {
+    call()
 }
 
 /// Why a stored path could not be turned into a real one.

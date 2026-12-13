@@ -541,6 +541,8 @@ impl ExplorerPane {
         self.cwd = path;
         // What the header's recent button offers back.
         super::recent::RecentFolders::push(&self.cwd, cx);
+        // And a place gone to is what has it come first in the search window.
+        crate::search_window::remember_visit(std::path::Path::new(&self.cwd), true, cx);
         self.reload(cx);
         cx.emit(PaneEvent::Navigated(self.cwd.clone()));
         cx.notify();

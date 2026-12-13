@@ -77,6 +77,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La fuente de todo el programa. El valor predeterminado es la del sistema.",
     ),
     (
+        "A janela de busca",
+        "The search window",
+        "La ventana de búsqueda",
+    ),
+    (
         "A largura de cada aba horizontal, em pixels. Vale com a largura fixa.",
         "The width of each horizontal tab, in pixels. Applies with fixed width.",
         "El ancho de cada pestaña horizontal, en píxeles. Se aplica con ancho fijo.",
@@ -85,6 +90,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "A linha com Nome, Tipo, Tamanho e Modificado fica no topo enquanto a lista rola.",
         "The row with Name, Type, Size and Modified stays at the top while the list scrolls.",
         "La fila con Nombre, Tipo, Tamaño y Modificado permanece arriba mientras la lista se desplaza.",
+    ),
+    (
+        "A lista de filtros ao lado dos resultados. O funil ao lado do campo de busca traz a lista de volta quando ela está escondida.",
+        "The list of filters beside the results. The funnel next to the search field brings the list back when it is hidden.",
+        "La lista de filtros junto a los resultados. El embudo junto al campo de búsqueda vuelve a mostrar la lista cuando está oculta.",
     ),
     (
         "A lista de tarefas ainda não carregou; tente novamente.",
@@ -100,6 +110,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "A ordem dos cliques é a ordem de início.",
         "The order of the clicks is the order they start in.",
         "El orden de los clics es el orden de inicio.",
+    ),
+    (
+        "A pausa mais longa entre uma pressão e a outra.",
+        "The longest pause between one press and the other.",
+        "La pausa más larga entre una pulsación y la otra.",
     ),
     (
         "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
@@ -390,6 +405,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Aplicativo", "Application", "Aplicación"),
     ("Aplicativo UWP", "UWP app", "Aplicación UWP"),
+    (
+        "Aplicativos primeiro",
+        "Programs first",
+        "Programas primero",
+    ),
     ("Argumentos", "Arguments", "Argumentos"),
     ("Armazenamento", "Storage", "Almacenamiento"),
     ("Arquivo", "File", "Archivo"),
@@ -450,6 +470,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Primero archivos, después carpetas",
     ),
     (
+        "Arquivos temporários e cache",
+        "Temporary files and cache",
+        "Archivos temporales y caché",
+    ),
+    (
         "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.",
         "Dragging with the mouse copies the files instead of moving them; Shift still moves and Ctrl still copies.",
         "Arrastrar con el ratón copia los archivos en lugar de moverlos; Shift sigue moviendo y Ctrl sigue copiando.",
@@ -500,6 +525,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Las filas de cada menú: mostradas, ocultas y en el orden que quieras.",
     ),
     (
+        "As pastas em que você mais entra vêm primeiro nos resultados. Fica só neste computador.",
+        "The folders you go to most come first in the results. It stays on this computer only.",
+        "Las carpetas en las que más entras aparecen primero en los resultados. Solo se guarda en este equipo.",
+    ),
+    (
         "As pastas ficam na ordem do nome mesmo quando a lista está ordenada por data ou tamanho.",
         "Folders keep name order even when the listing is sorted by date or size.",
         "Las carpetas mantienen el orden por nombre aunque la lista esté ordenada por fecha o tamaño.",
@@ -518,6 +548,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
         "The drives, folders and names the search leaves out are in Search index.",
         "Las unidades, las carpetas y los nombres que la búsqueda deja fuera están en Índice de búsqueda.",
+    ),
+    (
+        "As unidades, as pastas e os nomes que a busca deixa de fora ficam nas abas Unidades, Exclusões e Avançado.",
+        "The drives, folders and names the search leaves out are in the Drives, Exclusions and Advanced tabs.",
+        "Las unidades, las carpetas y los nombres que la busca deja fuera están en las pestañas Unidades, Exclusiones y Avanzado.",
     ),
     (
         "As áreas de conteúdo. Qualquer cor em #rrggbb no config.toml vale; o texto se ajusta ao fundo.",
@@ -658,6 +693,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Cancelar", "Cancel", "Cancelar"),
     ("Canto da lista", "List corner", "Esquina de la lista"),
     ("Carregando…", "Loading…", "Cargando…"),
+    (
+        "Chamar com dois Ctrl",
+        "Call with double Ctrl",
+        "Llamar con dos Ctrl",
+    ),
     ("Claro", "Light", "Claro"),
     ("Classificar por", "Sort by", "Ordenar por"),
     (
@@ -730,6 +770,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Como os nomes são comparados: pelos códigos dos caracteres (minúsculos ou maiúsculos) ou pela ordem do idioma do sistema; com números, 2 vem antes de 10.",
         "How names are compared: by character codes (lowercase or uppercase) or in the order of the system's language; with numbers, 2 comes before 10.",
         "Cómo se comparan los nombres: por los códigos de los caracteres (minúsculas o mayúsculas) o por el orden del idioma del sistema; con números, 2 va antes que 10.",
+    ),
+    (
+        "Como se usa um filtro",
+        "How to use a filter",
+        "Cómo se usa un filtro",
     ),
     (
         "Como você vê os arquivos",
@@ -945,6 +990,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Deja el ratón quieto sobre un archivo de sonido en la lista para oírlo; al apartarlo se detiene. Un sonido a la vez, con el volumen de la vista previa.",
     ),
     (
+        "Dependências de desenvolvimento",
+        "Development dependencies",
+        "Dependencias de desarrollo",
+    ),
+    (
         "Depois de fechar a janela principal, o processo continua rodando para o atalho continuar funcionando.",
         "After the main window closes, the process keeps running so the shortcut still works.",
         "Al cerrar la ventana principal, el proceso sigue en marcha para que el atajo siga funcionando.",
@@ -1001,6 +1051,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Dicas: Espaço mostra o arquivo grande, os botões laterais do mouse voltam e avançam, Ctrl+Shift+F busca no computador inteiro em qualquer programa, e Configurações › Atalhos muda qualquer tecla.",
         "Tips: Space shows the file large, the mouse's side buttons go back and forward, Ctrl+Shift+F searches the whole computer from any program, and Settings › Shortcuts changes any key.",
         "Consejos: Espacio muestra el archivo en grande, los botones laterales del ratón van atrás y adelante, Ctrl+Shift+F busca en todo el equipo desde cualquier programa, y Configuración › Atajos cambia cualquier tecla.",
+    ),
+    (
+        "Digite @ no campo de busca para escolher um filtro: ele aparece como um botão colorido, o × ao passar o mouse o tira e Backspace num campo vazio tira o último. Os filtros da aba Filtros podem ser mudados, criados e apagados.",
+        "Type @ in the search field to pick a filter: it shows as a coloured button, the × on hover takes it off, and Backspace in an empty field takes the last one off. The filters in the Filters tab can be changed, created and deleted.",
+        "Escribe @ en el campo de búsqueda para elegir un filtro: aparece como un botón de color, la × al pasar el ratón lo quita y Retroceso en un campo vacío quita el último. Los filtros de la pestaña Filtros se pueden cambiar, crear y borrar.",
     ),
     (
         "Digite o nome da nova pasta.",
@@ -1074,6 +1129,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Editar regra", "Edit rule", "Editar regla"),
     ("Editar tarefa", "Edit task", "Editar tarea"),
+    ("Editar…", "Edit…", "Editar…"),
     (
         "Editor do QuickMain aberto.",
         "QuickMain editor opened.",
@@ -1088,6 +1144,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Encontrar qualquer arquivo do computador pelo nome.",
         "Find any file on the computer by name.",
         "Encontrar cualquier archivo del equipo por su nombre.",
+    ),
+    (
+        "Encontrar qualquer arquivo do computador pelo nome: a janela de busca, seus filtros e o índice.",
+        "Find any file on the computer by name: the search window, its filters and the index.",
+        "Encontrar cualquier archivo del equipo por el nombre: la ventana de búsqueda, sus filtros y el índice.",
     ),
     (
         "Enormes (1 a 4 GB)",
@@ -1366,6 +1427,12 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Filter {files} files…",
         "Filtrar {files} archivos…",
     ),
+    ("Filtros", "Filters", "Filtros"),
+    (
+        "Filtros da busca",
+        "Search filters",
+        "Filtros de la búsqueda",
+    ),
     ("Fina", "Thin", "Fina"),
     (
         "Fixado neste dispositivo",
@@ -1487,6 +1554,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Integración con Windows",
     ),
     (
+        "Intervalo entre os dois Ctrl",
+        "Interval between the two Ctrl presses",
+        "Intervalo entre los dos Ctrl",
+    ),
+    (
         "Inverter a seleção",
         "Invert the selection",
         "Invertir la selección",
@@ -1566,6 +1638,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Layout", "Layout", "Diseño"),
     (
+        "Lembrar dos lugares frequentes",
+        "Remember frequent places",
+        "Recordar los lugares frecuentes",
+    ),
+    (
         "Lendo o índice…",
         "Reading the index…",
         "Leyendo el índice…",
@@ -1598,6 +1675,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Clear the selection or the filter",
         "Borrar la selección o el filtro",
     ),
+    ("Limpar histórico", "Clear history", "Borrar historial"),
     ("Linhas", "Rows", "Filas"),
     (
         "Linhas do nome nos ícones",
@@ -1611,12 +1689,22 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Listar a pasta", "List the folder", "Listar la carpeta"),
     ("Lixeira", "Recycle Bin", "Papelera de reciclaje"),
     (
+        "Lixeira e Restauração do Sistema",
+        "Recycle Bin and System Restore",
+        "Papelera de reciclaje y Restaurar Sistema",
+    ),
+    (
         "Lixeira esvaziada.",
         "Recycle Bin emptied.",
         "Papelera vaciada.",
     ),
     ("Local original", "Original location", "Ubicación original"),
     ("Logs de execução", "Runtime logs", "Registros de ejecución"),
+    (
+        "Loja de componentes do sistema",
+        "Component store",
+        "Almacén de componentes",
+    ),
     ("Longa", "Long", "Larga"),
     (
         "Lê a tabela dos discos NTFS como o Everything: o índice do computador fica pronto em segundos, também depois de reiniciar. Instala um serviço do Windows, com permissão de administrador uma vez.",
@@ -1706,6 +1794,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Mostrar a letra da unidade nas abas",
         "Show the drive letter on tabs",
         "Mostrar la letra de la unidad en las pestañas",
+    ),
+    (
+        "Mostrar aplicativos nos resultados",
+        "Show programs in the results",
+        "Mostrar programas en los resultados",
     ),
     ("Mostrar células", "Show cells", "Mostrar celdas"),
     (
@@ -1836,6 +1929,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Ningún comando encontrado.",
     ),
     (
+        "Nenhum filtro na lista.",
+        "No filter in the list.",
+        "Ningún filtro en la lista.",
+    ),
+    (
         "Nenhum item na Lixeira.",
         "The Recycle Bin is empty.",
         "La Papelera está vacía.",
@@ -1954,6 +2052,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "New folder item",
         "Nuevo elemento de carpeta",
     ),
+    ("Novo…", "New…", "Nuevo…"),
     ("Não confiável", "Not trusted", "No es de confianza"),
     (
         "Não deu certo: {error}",
@@ -1975,6 +2074,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Can't move to the Recycle Bin: {error}",
         "No se puede enviar a la Papelera: {error}",
     ),
+    ("Não estreita nada", "Narrows nothing", "No restringe nada"),
     (
         "Não está mais na Lixeira: {name}",
         "No longer in the Recycle Bin: {name}",
@@ -2264,6 +2364,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "LumaFiles atiende a los programas que piden mostrar un archivo, y resalta el archivo cuando llega.",
     ),
     (
+        "O Windows, os arquivos temporários, o Windows antigo e outras pastas do sistema ficam fora da busca em todo o computador.",
+        "Windows, the temporary files, the old Windows and other system folders are left out of the whole-computer search.",
+        "Windows, los archivos temporales, el Windows antiguo y otras carpetas del sistema quedan fuera de la búsqueda en todo el equipo.",
+    ),
+    (
         "O arquivo não pôde ser lido",
         "The file could not be read",
         "No se pudo leer el archivo",
@@ -2307,6 +2412,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "O grupo e os itens dele serão excluídos.",
         "The group and its items will be deleted.",
         "Se eliminarán el grupo y sus elementos.",
+    ),
+    (
+        "O histórico de lugares frequentes foi apagado.",
+        "The history of frequent places was cleared.",
+        "Se borró el historial de lugares frecuentes.",
     ),
     (
         "O id só pode ter letras, números, \"_\" ou \"-\", até 64 caracteres.",
@@ -2444,6 +2554,12 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Organize the folder",
         "Organizar la carpeta",
     ),
+    ("Organizar…", "Organize…", "Organizar…"),
+    (
+        "Os filtros da busca foram salvos.",
+        "The search filters were saved.",
+        "Los filtros de búsqueda se guardaron.",
+    ),
     (
         "Os itens selecionados ganham uma borda na cor de destaque, além do fundo.",
         "The selected items get a border in the accent colour, in addition to the background.",
@@ -2468,6 +2584,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; o índice é relido em segundo plano quando passa de 6 horas (30 minutos com a indexação instantânea). Nada sai do computador.",
         "The names on every fixed drive are kept on this computer. While the program is open, whatever is created or renamed goes in at once; the index is read again in the background once it is over 6 hours old (30 minutes with instant indexing). Nothing leaves the computer.",
         "Los nombres de todas las unidades fijas se guardan en este equipo. Con el programa abierto, lo que se crea o renombra entra al instante; el índice se vuelve a leer en segundo plano cuando pasa de 6 horas (30 minutos con la indexación instantánea). Nada sale del equipo.",
+    ),
+    (
+        "Os programas do menu Iniciar aparecem logo depois do melhor resultado.",
+        "The Start Menu's programs appear right after the best match.",
+        "Los programas del menú Inicio aparecen justo después del mejor resultado.",
+    ),
+    (
+        "Os programas vêm antes dos saltos e do melhor resultado.",
+        "The programs come before the jumps and the best match.",
+        "Los programas van antes de los saltos y del mejor resultado.",
     ),
     (
         "Os quatro passos do primeiro uso: idioma, tema, explorador padrão e integrações.",
@@ -2532,6 +2658,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Pastas abertas pelo Listary abrem no LumaFiles. O Listary é reiniciado ao mudar.",
         "Folders opened from Listary open in LumaFiles. Listary restarts when this changes.",
         "Las carpetas abiertas desde Listary se abren en LumaFiles. Listary se reinicia al cambiarlo.",
+    ),
+    (
+        "Pastas do Windows",
+        "Windows folders",
+        "Carpetas de Windows",
+    ),
+    (
+        "Pastas do sistema",
+        "System folders",
+        "Carpetas del sistema",
     ),
     (
         "Pastas e arquivos misturados",
@@ -2601,6 +2737,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Perguntar sempre", "Always ask", "Preguntar siempre"),
     ("Personalizada", "Custom", "Personalizado"),
+    ("Personalizadas ▾", "Custom ▾", "Personalizadas ▾"),
     ("Personalizado", "Custom", "Personalizado"),
     (
         "Pesquisar no computador",
@@ -2638,6 +2775,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Premiere (Revelar no Explorador), Chrome, Edge e Firefox (Mostrar na pasta, depois de baixar) e o menu Iniciar (Abrir local do arquivo) abrem a pasta no LumaFiles, com o arquivo selecionado e piscando em destaque.",
         "Premiere (Reveal in Explorer), Chrome, Edge and Firefox (Show in folder, after a download) and the Start menu (Open file location) open the folder in LumaFiles, with the file selected and flashing in the accent colour.",
         "Premiere (Mostrar en el Explorador), Chrome, Edge y Firefox (Mostrar en la carpeta, tras descargar) y el menú Inicio (Abrir ubicación del archivo) abren la carpeta en LumaFiles, con el archivo seleccionado y parpadeando resaltado.",
+    ),
+    (
+        "Pressione Ctrl duas vezes, rápido, em qualquer programa. Em jogos e apresentações em tela cheia, não responde.",
+        "Press Ctrl twice, quickly, in any program. It does not answer in games and presentations in full screen.",
+        "Pulsa Ctrl dos veces, rápido, en cualquier programa. No responde en juegos y presentaciones a pantalla completa.",
     ),
     (
         "Primeiras 40 de {total} páginas",
@@ -2698,6 +2840,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Próximo painel", "Next pane", "Panel siguiente"),
     ("Pular", "Skip", "Omitir"),
     ("Quadro", "Kanban board", "Tablero"),
+    ("Quais pastas", "Which folders", "Qué carpetas"),
     (
         "Quais unidades, pastas e nomes a busca em todo o computador encontra.",
         "Which drives, folders and names the whole-computer search finds.",
@@ -2940,6 +3083,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Solo se admite FBX binario (este parece ser FBX de texto)",
     ),
     (
+        "Só as marcadas. Personalizadas abre a lista das pastas e dos filtros de sua escolha, que tem o seu próprio interruptor acima.",
+        "Only the checked ones. Custom unfolds the list of the folders and filters of your own, which has its own switch above.",
+        "Solo las marcadas. Personalizadas despliega la lista de las carpetas y filtros de tu elección, que tiene su propio interruptor arriba.",
+    ),
+    (
         "Só em segundo plano",
         "Only in background",
         "Solo en segundo plano",
@@ -3062,6 +3210,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Um explorador de arquivos rápido para o Windows. Vamos deixá-lo do seu jeito em menos de um minuto.",
         "A fast file manager for Windows. Let's make it yours in under a minute.",
         "Un explorador de archivos rápido para Windows. Vamos a dejarlo a tu gusto en menos de un minuto.",
+    ),
+    (
+        "Um filtro estreita a busca ao que ele aceita. Na janela de busca, @ no campo lista os filtros; na barra ao lado dos resultados, um clique liga e desliga um filtro e o botão direito oferece editar, copiar e apagar.",
+        "A filter narrows the search to what it accepts. In the search window, @ in the field lists the filters; in the bar beside the results, a click switches a filter on and off, and a right click offers editing, copying and deleting.",
+        "Un filtro restringe la búsqueda a lo que acepta. En la ventana de búsqueda, @ en el campo lista los filtros; en la barra junto a los resultados, un clic activa y desactiva un filtro y el botón derecho permite editarlo, copiarlo y borrarlo.",
     ),
     (
         "Um menu por teclado global (Alt+G por omissão). Cada categoria pode ter o seu próprio atalho, como Alt+H; o editor abre numa janela própria.",
@@ -3234,6 +3387,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Videos and sounds start playing as soon as the preview opens them.",
         "Los vídeos y sonidos empiezan a reproducirse en cuanto la vista previa los abre.",
     ),
+    ("Windows antigo", "Old Windows", "Windows antiguo"),
     (
         "Windows não consegue reproduzir este arquivo",
         "Windows can't play this file",

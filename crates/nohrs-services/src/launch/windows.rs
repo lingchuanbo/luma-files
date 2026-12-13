@@ -41,7 +41,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::Shell::{
     AO_NONE, BHID_EnumItems, FOLDERID_AppsFolder, IApplicationActivationManager, IEnumShellItems,
     IShellItem, IShellItem2, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOCLOSEPROCESS,
-    SHELLEXECUTEINFOW, SHGetKnownFolderItem, SIGDN_NORMALDISPLAY, ShellExecuteExW,
+    SHELLEXECUTEINFOW, SHGetKnownFolderItem, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY,
+    ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, DI_NORMAL, DestroyIcon, DrawIconEx, EnumWindows, GW_OWNER, GetIconInfo,
@@ -53,8 +54,8 @@ use windows::core::{BOOL, Error as WindowsError, Interface, PCWSTR, PWSTR};
 
 use crate::launch::{
     ExpandContext, Health, InstalledApp, KIND_APP, KIND_COMMAND, KIND_FILE, KIND_URL, KIND_UWP,
-    LaunchAction, LaunchError, LaunchMode, LaunchOutcome, LaunchRequest, command_health, expand,
-    item_path, validate_url,
+    LaunchAction, LaunchError, LaunchMode, LaunchOutcome, LaunchRequest, StartMenuApp,
+    command_health, expand, item_path, validate_url,
 };
 
 /// A document (`file`): the Shell picks the program and the verb is left to it
@@ -556,6 +557,92 @@ pub fn installed_apps() -> Result<Vec<InstalledApp>, LaunchError> {
         apps.push(InstalledApp { name, aumid });
     }
     Ok(apps)
+}
+
+/// The programs the Start Menu lists, classic and packaged alike, each name once.
+///
+/// As slow as [`installed_apps`]: the same enumeration, asking one property
+/// more of every item — the file a classic entry is started by. The caller
+/// must have entered a COM apartment on the calling thread.
+#[allow(unsafe_code)]
+pub fn start_menu_apps() -> Result<Vec<StartMenuApp>, LaunchError> {
+    // SAFETY: `FOLDERID_AppsFolder` is a constant GUID and the call returns an
+    // owned shell item.
+    let folder: IShellItem =
+        unsafe { SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) }
+            .map_err(|error| os_error(&error))?;
+    // SAFETY: the enumeration handler is requested with no bind context, and
+    // the enumerator is owned by this call.
+    let enumerator: IEnumShellItems =
+        unsafe { folder.BindToHandler(None, &BHID_EnumItems) }.map_err(|error| os_error(&error))?;
+    let mut apps = Vec::new();
+    loop {
+        let mut batch = [None];
+        let mut fetched = 0u32;
+        // SAFETY: the batch is writable for its whole length, which is the
+        // count the call is told, and the fetched count is its own out
+        // parameter.
+        unsafe { enumerator.Next(&mut batch, Some(&mut fetched)) }
+            .map_err(|error| os_error(&error))?;
+        if fetched == 0 {
+            break;
+        }
+        let Some(item) = batch[0].take() else {
+            break;
+        };
+        let Ok(item) = item.cast::<IShellItem2>() else {
+            continue;
+        };
+        let name = display_name(&item).unwrap_or_default();
+        if name.is_empty() {
+            continue;
+        }
+        let path = shell_path(&item).filter(|path| !path.is_empty());
+        let aumid = shell_string(&item, &PKEY_AppUserModel_ID).filter(|aumid| !aumid.is_empty());
+        // One that is neither a file nor an application cannot be started.
+        if path.is_none() && aumid.is_none() {
+            continue;
+        }
+        apps.push(StartMenuApp {
+            name,
+            path: path.map(PathBuf::from),
+            aumid,
+        });
+    }
+    // The same program sits in the Start Menu of the user and of the computer:
+    // one entry for a name, whichever came first.
+    apps.sort_by_key(|app| app.name.to_lowercase());
+    apps.dedup_by(|kept, same| kept.name.to_lowercase() == same.name.to_lowercase());
+    Ok(apps)
+}
+
+/// Starts one program of the Start Menu: by its file when it is one, else by
+/// its AppUserModelID. The caller must have entered a COM apartment on the
+/// calling thread.
+pub fn start_menu_app(app: &StartMenuApp) -> Result<LaunchOutcome, LaunchError> {
+    // A classic program that set an ID of its own is still started by its
+    // file: the activation manager only knows packaged applications.
+    if let Some(path) = &app.path {
+        return start(&path.to_string_lossy(), None, None, false);
+    }
+    match app.aumid.as_deref() {
+        Some(aumid) => activate_application(aumid, None),
+        None => Err(LaunchError::Blocked(format!(
+            "{:?} is neither a file nor an application",
+            app.name
+        ))),
+    }
+}
+
+/// The file a shell item is, copied out of the shell's allocator.
+#[allow(unsafe_code)]
+fn shell_path(item: &IShellItem2) -> Option<String> {
+    // SAFETY: the call returns a string the shell allocated; `taken_string`
+    // copies it and releases it exactly once.
+    let pointer = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }.log_err()?;
+    // SAFETY: the pointer came from the call above, so it is NUL-terminated and
+    // owned by this process.
+    unsafe { taken_string(pointer) }
 }
 
 /// One property of a shell item, copied out of the shell's allocator.

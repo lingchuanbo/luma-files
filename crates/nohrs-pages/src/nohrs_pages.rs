@@ -55,6 +55,8 @@ pub mod reveal;
 pub mod root;
 /// The S3 page.
 pub mod s3;
+/// The filters of the whole-computer search and the dialogs that edit them.
+pub(crate) mod search_filters;
 /// The standalone, indexed full-computer search window.
 pub mod search_window;
 /// The folder windows other programs see through `IShellWindows`, so their

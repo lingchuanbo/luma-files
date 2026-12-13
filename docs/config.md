@@ -87,7 +87,7 @@ rules = [
 
 `[keybindings]` と `[plugins]` は型として定義済みだが、値はまだ挙動に反映されない (hot reload は再起動扱い、§5)。スキーマには予約済みで、P3/P4 で形を拡張しても古いファイルは壊れない。
 
-> **ランタイム反映状況**: `theme` / `ui` / `diagnostics` / `indexing.source` / `indexing.volumes` / `indexing.exclude` (`enabled` / `hidden` / `system` / `paths` / `globs` / `include_only` / `masks`) はランタイムに反映される。`[indexing]` の `source` と `volumes`、`[indexing.exclude]` は**検索時にヒットを絞り込む**形で適用され、インデックス自体は作り直さない (設定を変えると次の検索からすぐ効く)。`ui.file_type_colors` の `pattern` はセミコロンで区切った複数の、大文字と小文字を区別しないファイル名 glob に対応する (例: `*.webp;*.svg`)。上から最初に一致した色を一覧・グリッド・コンパクト表示のファイル名に適用する。`indexing.mode` / `search` / `launcher` / `keybindings` / `plugins` は **parse + validate されるが、まだ挙動には反映されない** (各サブシステムが配線される後続フェーズで有効化)。schema / template に先行して載せているのは、ファイルとエディタ補完が形を先取りできるようにするため。編集しても今は効果がない点に注意。
+> **ランタイム反映状況**: `theme` / `ui` / `diagnostics` / `indexing.source` / `indexing.volumes` / `indexing.exclude` (`enabled` / `hidden` / `system` / `paths` / `globs` / `include_only` / `masks` / `system_folders` / `system_sets`) はランタイムに反映される。`[indexing]` の `source` と `volumes`、`[indexing.exclude]` は**検索時にヒットを絞り込む**形で適用され、インデックス自体は作り直さない (設定を変えると次の検索からすぐ効く)。`ui.file_type_colors` の `pattern` はセミコロンで区切った複数の、大文字と小文字を区別しないファイル名 glob に対応する (例: `*.webp;*.svg`)。上から最初に一致した色を一覧・グリッド・コンパクト表示のファイル名に適用する。`indexing.mode` / `search.backend` / `launcher` / `keybindings` / `plugins` は **parse + validate されるが、まだ挙動には反映されない** (各サブシステムが配線される後続フェーズで有効化)。schema / template に先行して載せているのは、ファイルとエディタ補完が形を先取りできるようにするため。編集しても今は効果がない点に注意。
 >
 > **`required` なし**: 全フィールドが `#[serde(default)]`。ローダは `Config::default()` から開始して存在するキーだけ上書きするため、どのセクションを省略しても (空の `config.toml` でも) 受理される。生成スキーマも `required` を持たず、エディタ検証とローダ挙動が一致する。
 
@@ -112,9 +112,19 @@ paths = []         # 中身ごと外すフォルダー (例 "C:\\Temp")
 globs = []         # 名前またはパスのパターン (例 "*.tmp", "*/node_modules/*")。フォルダー名なら中身ごと外れる
 include_only = []  # 残すファイル マスク (例 "*.pdf")。空 = すべてのファイル
 masks = []         # 外すファイル マスク (例 "*.tmp")
+system_folders = false  # Windows 自身のフォルダーを検索から外す (system_sets で選んだ種類)
+system_sets = ["windows", "temp", "old-windows", "development", "restore", "component-store"]
 
+# 独立検索ウィンドウ (docs/search-index-settings.md)。`[indexing]` と `[search]` は search.toml に分けて書ける。
 [search]
 backend = "auto"  # "tantivy" | "ripgrep" | "auto"
+double_ctrl = true          # どのプログラムでも Ctrl を 2 回押せば呼び出す
+double_ctrl_interval = 300  # 2 回の押下の間に許す間隔 (ms): 200 / 300 / 400
+show_apps = true            # スタート メニューのアプリを結果に並べる (最良の一致の後)
+apps_first = false          # アプリを最良の一致より前に置く
+remember_visits = true      # よく行くフォルダーを結果の先頭に並べる (このコンピューターだけに保存)
+filters_bar = true          # 結果の横にフィルターの一覧を表示する
+filters = [{ name = "ビデオ", search = "ext:mp4;mov", macro = "video", color = "#8b5cf6" }]  # 検索ボックスの @ で選ぶボタン
 
 [launcher]
 hotkey = "Cmd+Shift+Space"

@@ -892,6 +892,8 @@ mod tests {
     #[test]
     fn the_two_placeholder_kinds_parse() {
         let text = r#"
+            schema_version = 1
+
             [[task]]
             id = "preload"
             kind = "load_plugin"

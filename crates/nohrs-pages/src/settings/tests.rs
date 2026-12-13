@@ -234,21 +234,35 @@ fn search_ignores_case_and_accents() {
 }
 
 #[gpui::test]
-fn the_index_section_shows_its_three_tabs(cx: &mut TestAppContext) {
-    use super::index::Tab;
+fn the_search_section_shows_its_five_tabs(cx: &mut TestAppContext) {
+    use super::search::Tab;
     let page = cx.new(SettingsPage::new);
     page.update(cx, |page, cx| {
-        assert!(SettingsSection::ALL.contains(&SettingsSection::Index));
+        // One section where there were two: the search and its index.
+        assert_eq!(SettingsSection::ALL.len(), 15);
         let labels = |page: &SettingsPage, cx: &mut Context<SettingsPage>| {
-            let groups = page.groups(SettingsSection::Index, cx);
-            groups
+            page.groups(SettingsSection::Search, cx)
                 .iter()
                 .flat_map(|group| &group.rows)
                 .map(|row| row.label.clone())
                 .collect::<Vec<_>>()
         };
 
-        page.index.tab = Tab::Volumes;
+        page.search_section.tab = Tab::Window;
+        assert!(
+            labels(page, cx)
+                .iter()
+                .any(|label| label == t!("Chamar com dois Ctrl")),
+            "the window tab has the two presses of Ctrl"
+        );
+
+        page.search_section.tab = Tab::Filters;
+        assert!(
+            labels(page, cx).iter().any(|label| label == "视频"),
+            "the filters tab lists the filters by name"
+        );
+
+        page.search_section.tab = Tab::Volumes;
         assert!(
             labels(page, cx)
                 .iter()
@@ -256,15 +270,20 @@ fn the_index_section_shows_its_three_tabs(cx: &mut TestAppContext) {
             "the volumes tab lists the drives"
         );
 
-        page.index.tab = Tab::Exclude;
+        page.search_section.tab = Tab::Exclude;
+        let shown = labels(page, cx);
         assert!(
-            labels(page, cx)
+            shown
                 .iter()
                 .any(|label| label == t!("Ativar lista de exclusão")),
             "the exclude tab has the list switch"
         );
+        assert!(
+            shown.iter().any(|label| label == t!("Pastas do sistema")),
+            "and the system folders"
+        );
 
-        page.index.tab = Tab::Advanced;
+        page.search_section.tab = Tab::Advanced;
         assert!(
             labels(page, cx)
                 .iter()
@@ -272,6 +291,39 @@ fn the_index_section_shows_its_three_tabs(cx: &mut TestAppContext) {
             "the advanced tab has the instant indexing"
         );
     });
+}
+
+#[gpui::test]
+fn a_search_filter_is_written_in_a_dialog_over_the_page(cx: &mut TestAppContext) {
+    cx.update(gpui_component::init);
+    let mut built = None;
+    let window = cx.add_window(|window, cx| {
+        let page = cx.new(SettingsPage::new);
+        built = Some(page.clone());
+        gpui_component::Root::new(page, window, cx)
+    });
+    let page = built.expect("the page is built with its window");
+    cx.update_window(window.into(), |_, window, cx| {
+        page.update(cx, |page, cx| page.edit_filter(None, window, cx));
+        window.draw(cx).clear();
+    })
+    .expect("the window is open");
+    assert!(
+        page.read_with(cx, |page, _| page.filter_dialog.is_some()),
+        "the dialog is open over the page"
+    );
+    // The name is where a new filter starts: it is what has the focus.
+    cx.simulate_input(window.into(), "music");
+    cx.simulate_keystrokes(window.into(), "enter");
+
+    page.read_with(cx, |page, _| {
+        assert!(page.filter_dialog.is_none(), "OK closed it")
+    });
+    let filters = cx.update(|cx: &mut gpui::App| crate::search_filters::all(cx));
+    assert!(
+        filters.iter().any(|filter| filter.name == "music"),
+        "the filter joins the list the search reads"
+    );
 }
 
 #[gpui::test]

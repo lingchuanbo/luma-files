@@ -622,3 +622,342 @@ fn a_path_scope_is_the_deepest_folder_that_exists() {
         folder.to_string_lossy().to_lowercase()
     );
 }
+
+// The names a search for `text` with `flags` finds in `segment`, sorted: the
+// order the index ranks them in is not what these tests are about.
+fn found(segment: &Segment, text: &str, flags: MatchFlags) -> Vec<String> {
+    let query = Query::parse_with(text, "", flags).expect("a query");
+    let mut names: Vec<String> = segment
+        .entries
+        .iter()
+        .enumerate()
+        .filter_map(|(position, entry)| {
+            query
+                .rank(segment, position as u32, entry, false)
+                .map(|_| segment.name(entry).to_string())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_filters_options_say_how_the_typed_words_are_matched() {
+    let mut segment = Segment::empty();
+    let root = segment.push(NO_PARENT, "C:", true);
+    for name in [
+        "report.pdf",
+        "Report.PDF",
+        "report_v2.pdf",
+        "my-report.pdf",
+        "weekly report.pdf",
+        "a-b.txt",
+        "notes.txt",
+    ] {
+        segment.push(root, name, false);
+    }
+    let with = |flags: MatchFlags| flags;
+    let every_report = [
+        "Report.PDF",
+        "my-report.pdf",
+        "report.pdf",
+        "report_v2.pdf",
+        "weekly report.pdf",
+    ];
+
+    // Off, the words are any part of a name, in any case.
+    assert_eq!(
+        found(&segment, "report", MatchFlags::default()),
+        every_report
+    );
+    assert_eq!(
+        found(
+            &segment,
+            "report",
+            with(MatchFlags {
+                case_sensitive: true,
+                ..MatchFlags::default()
+            })
+        ),
+        [
+            "my-report.pdf",
+            "report.pdf",
+            "report_v2.pdf",
+            "weekly report.pdf"
+        ],
+        "a name spelled in capitals does not hold a lowercase word"
+    );
+    assert_eq!(
+        found(
+            &segment,
+            "report",
+            with(MatchFlags {
+                whole_words: true,
+                ..MatchFlags::default()
+            })
+        ),
+        every_report,
+        "a hyphen and a space end a word as a dot does"
+    );
+    assert!(
+        found(
+            &segment,
+            "port",
+            with(MatchFlags {
+                whole_words: true,
+                ..MatchFlags::default()
+            })
+        )
+        .is_empty(),
+        "the middle of a word is not a word"
+    );
+    assert_eq!(
+        found(
+            &segment,
+            "report",
+            with(MatchFlags {
+                prefix: true,
+                ..MatchFlags::default()
+            })
+        ),
+        ["Report.PDF", "report.pdf", "report_v2.pdf"]
+    );
+    assert_eq!(
+        found(
+            &segment,
+            "pdf",
+            with(MatchFlags {
+                suffix: true,
+                ..MatchFlags::default()
+            })
+        ),
+        every_report
+    );
+    assert_eq!(
+        found(
+            &segment,
+            "reportpdf",
+            with(MatchFlags {
+                ignore_punctuation: true,
+                ..MatchFlags::default()
+            })
+        ),
+        [
+            "Report.PDF",
+            "my-report.pdf",
+            "report.pdf",
+            "weekly report.pdf"
+        ]
+    );
+    assert_eq!(
+        found(
+            &segment,
+            "abtxt",
+            with(MatchFlags {
+                ignore_punctuation: true,
+                ..MatchFlags::default()
+            })
+        ),
+        ["a-b.txt"]
+    );
+    assert!(found(&segment, "abtxt", MatchFlags::default()).is_empty());
+    assert_eq!(
+        found(
+            &segment,
+            "weeklyreport",
+            with(MatchFlags {
+                ignore_whitespace: true,
+                ..MatchFlags::default()
+            })
+        ),
+        ["weekly report.pdf"]
+    );
+    assert!(found(&segment, "weeklyreport", MatchFlags::default()).is_empty());
+    // Punctuation looked past and a whole word asked for at once: the hyphen
+    // is not read, but it still ends the word before it.
+    assert_eq!(
+        found(
+            &segment,
+            "reportpdf",
+            with(MatchFlags {
+                whole_words: true,
+                ignore_punctuation: true,
+                ..MatchFlags::default()
+            })
+        ),
+        [
+            "Report.PDF",
+            "my-report.pdf",
+            "report.pdf",
+            "weekly report.pdf"
+        ]
+    );
+    assert_eq!(
+        found(
+            &segment,
+            r"^rep.*pdf$",
+            with(MatchFlags {
+                regex: true,
+                ..MatchFlags::default()
+            })
+        ),
+        ["Report.PDF", "report.pdf", "report_v2.pdf"]
+    );
+}
+
+#[test]
+fn match_path_reads_the_typed_words_in_the_whole_path() {
+    let mut segment = Segment::empty();
+    let root = segment.push(NO_PARENT, "C:", true);
+    let downloads = segment.push(root, "Downloads", true);
+    segment.push(downloads, "setup.log", false);
+    segment.push(root, "downloads.txt", false);
+
+    // The folder is named so itself; the file inside it is not.
+    assert_eq!(
+        found(&segment, "downloads", MatchFlags::default()),
+        ["Downloads", "downloads.txt"]
+    );
+    assert_eq!(
+        found(
+            &segment,
+            "downloads",
+            MatchFlags {
+                path: true,
+                ..MatchFlags::default()
+            }
+        ),
+        ["Downloads", "downloads.txt", "setup.log"]
+    );
+}
+
+#[test]
+fn hits_answered_by_another_program_are_judged_by_the_same_options() {
+    let whole_words = MatchFlags {
+        whole_words: true,
+        ..MatchFlags::default()
+    };
+    let query = Query::parse_with("report", "", whole_words).expect("a query");
+    assert!(
+        query
+            .score("weekly report.pdf", r"c:\x\weekly report.pdf", false, 0, 0)
+            .is_some()
+    );
+    // `_` ends a word, as `starts_a_word` reads it; a letter does not.
+    assert!(
+        query
+            .score("report_v2.pdf", r"c:\x\report_v2.pdf", false, 0, 0)
+            .is_some()
+    );
+    assert!(
+        query
+            .score("yearlyreport.pdf", r"c:\x\yearlyreport.pdf", false, 0, 0)
+            .is_none()
+    );
+    let case = Query::parse_with(
+        "report",
+        "",
+        MatchFlags {
+            case_sensitive: true,
+            ..MatchFlags::default()
+        },
+    )
+    .expect("a query");
+    assert!(
+        case.score("Report.PDF", r"c:\x\Report.PDF", false, 0, 0)
+            .is_none()
+    );
+    assert!(
+        case.score("report.pdf", r"c:\x\report.pdf", false, 0, 0)
+            .is_some()
+    );
+}
+
+#[test]
+fn near_misses_are_not_offered_when_a_filter_says_how_words_match() {
+    let mut segment = Segment::empty();
+    let root = segment.push(NO_PARENT, "C:", true);
+    segment.push(root, "report.pdf", false);
+    let cancel = AtomicBool::new(false);
+    // A plain search tries the letters in order when a word is misspelt.
+    let plain = Query::parse("rport", "").expect("a query");
+    assert_eq!(segment.search(&plain, true, &cancel).len(), 1);
+    let strict = Query::parse_with(
+        "rport",
+        "",
+        MatchFlags {
+            whole_words: true,
+            ..MatchFlags::default()
+        },
+    )
+    .expect("a query");
+    assert!(segment.search(&strict, true, &cancel).is_empty());
+}
+
+#[test]
+fn a_word_is_split_over_ignored_characters_for_a_service_scan() {
+    let plain = Query::parse("report.pdf", "").expect("a query");
+    assert_eq!(plain.name_terms(), ["report.pdf"]);
+    // A name that holds the word over its punctuation holds each run between
+    // the punctuation as well, so asking for every run keeps the scan's answer
+    // a superset of the real matches.
+    let ignoring = Query::parse_with(
+        "Report.PDF",
+        "",
+        MatchFlags {
+            ignore_punctuation: true,
+            ..MatchFlags::default()
+        },
+    )
+    .expect("a query");
+    assert_eq!(ignoring.name_terms(), ["report", "pdf"]);
+    let spaced = Query::parse_with(
+        "weekly report",
+        "",
+        MatchFlags {
+            ignore_whitespace: true,
+            ..MatchFlags::default()
+        },
+    )
+    .expect("a query");
+    assert_eq!(spaced.name_terms(), ["weekly", "report"]);
+}
+
+#[test]
+fn windows_own_folders_are_left_out_by_kind() {
+    let mut indexing = Indexing::default();
+    indexing.exclude.system_folders = true;
+    let filters = IndexFilters::from_config(&indexing);
+    assert!(!filters.is_default());
+    let accepts = |path: &str| {
+        let mut pass = filters.pass();
+        pass.accepts_with(path, false, |_| None)
+    };
+    assert!(!accepts(r"C:\Windows\System32\notepad.exe"));
+    assert!(!accepts(r"D:\Windows\explorer.exe"), "on every drive");
+    assert!(!accepts(r"C:\$Recycle.Bin\S-1-5-18\report.docx"));
+    assert!(!accepts(r"C:\Windows.old\Users\me\report.docx"));
+    assert!(!accepts(r"D:\proj\node_modules\lodash\index.js"));
+    assert!(!accepts(r"C:\proj\.git\config"));
+    assert!(!accepts(r"C:\Windows\WinSxS\amd64_a_b_c\manifest.bin"));
+    if let Some(temp) = std::env::var_os("TEMP") {
+        let inside = Path::new(&temp).join("report.tmp");
+        assert!(!accepts(&inside.to_string_lossy()), "{}", inside.display());
+    }
+    assert!(accepts(r"C:\Projects\report.docx"));
+    // A folder that merely starts like a system one is not one.
+    assert!(accepts(r"C:\mytemp\a.txt"));
+    assert!(accepts(r"C:\Projects\windows-forms\Control.cs"));
+
+    // Only the kinds asked for: with development folders alone, Windows' own
+    // are still found.
+    indexing.exclude.system_sets = vec![SystemFolderSet::Development];
+    let filters = IndexFilters::from_config(&indexing);
+    let mut pass = filters.pass();
+    assert!(pass.accepts_with(r"C:\Windows\System32\notepad.exe", false, |_| None));
+    assert!(!pass.accepts_with(r"C:\proj\node_modules\lodash\index.js", false, |_| None));
+
+    // Off, nothing of this is looked at: the pass has nothing to do.
+    indexing.exclude.system_folders = false;
+    assert!(IndexFilters::from_config(&indexing).is_default());
+}
