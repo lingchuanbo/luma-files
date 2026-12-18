@@ -163,13 +163,13 @@ mod platform {
         BN_CLICKED, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW,
         DestroyWindow, DispatchMessageW, EnumWindows, GUITHREADINFO, GetClassNameW, GetClientRect,
         GetDlgItem, GetForegroundWindow, GetGUIThreadInfo, GetPropW, GetSystemMetrics,
-        GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND_TOPMOST, IDOK, IsWindow,
-        IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW, RemovePropW,
-        SM_CYSCREEN, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SendMessageW,
-        SetForegroundWindow, SetPropW, SetWindowPos, SetWindowTextW, ShowWindow,
-        SwitchToThisWindow, TranslateMessage, WM_CHAR, WM_COMMAND, WM_ERASEBKGND, WM_HOTKEY,
-        WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_SETFOCUS,
-        WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+        GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND_TOPMOST, IDC_ARROW, IDOK,
+        IsWindow, IsWindowVisible, LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostMessageW,
+        RegisterClassW, RemovePropW, SM_CYSCREEN, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow, SetPropW, SetWindowPos, SetWindowTextW,
+        ShowWindow, SwitchToThisWindow, TranslateMessage, WM_CHAR, WM_COMMAND, WM_ERASEBKGND,
+        WM_HOTKEY, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT,
+        WM_SETFOCUS, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
     };
     use windows::core::{PCWSTR, w};
 
@@ -471,11 +471,17 @@ mod platform {
             }
         };
         let class_name = w!("LumaFiles.DialogJump.Bar");
+        // A class without a cursor does not set one on WM_SETCURSOR: the
+        // pointer keeps whatever cursor the window before it left (a busy ring
+        // while a program is closing, a resize arrow from a dialog border) and
+        // the bar looks frozen. Give it the ordinary arrow, as every other
+        // window has.
         let class = WNDCLASSW {
             style: CS_HREDRAW | CS_VREDRAW,
             lpfnWndProc: Some(window_proc),
             hInstance: instance.into(),
             lpszClassName: class_name,
+            hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
             ..Default::default()
         };
         if unsafe { RegisterClassW(&class) } == 0 {
