@@ -160,14 +160,14 @@ mod platform {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         BN_CLICKED, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW,
-        DestroyWindow, DispatchMessageW, GetClassNameW, GetClientRect, GetDlgItem,
+        DestroyWindow, DispatchMessageW, EnumWindows, GetClassNameW, GetClientRect, GetDlgItem,
         GetForegroundWindow, GetPropW, GetSystemMetrics, GetWindowRect, GetWindowTextW,
-        GetWindowThreadProcessId, HWND_TOPMOST, IDOK, IsWindow, MSG, PM_REMOVE, PeekMessageW,
-        PostMessageW, RegisterClassW, RemovePropW, SM_CYSCREEN, SW_HIDE, SW_SHOWNOACTIVATE,
-        SWP_NOACTIVATE, SWP_SHOWWINDOW, SetForegroundWindow, SetPropW, SetWindowPos,
-        SetWindowTextW, ShowWindow, SwitchToThisWindow, TranslateMessage, WM_CHAR, WM_COMMAND,
-        WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT,
-        WM_QUIT, WM_SETFOCUS, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+        GetWindowThreadProcessId, HWND_TOPMOST, IDOK, IsWindow, IsWindowVisible, MSG, PM_REMOVE,
+        PeekMessageW, PostMessageW, RegisterClassW, RemovePropW, SM_CYSCREEN, SW_HIDE,
+        SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetForegroundWindow, SetPropW,
+        SetWindowPos, SetWindowTextW, ShowWindow, SwitchToThisWindow, TranslateMessage, WM_CHAR,
+        WM_COMMAND, WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE,
+        WM_PAINT, WM_QUIT, WM_SETFOCUS, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
     };
     use windows::core::{PCWSTR, w};
 
@@ -574,7 +574,9 @@ mod platform {
         }
         update_paint(&context);
         refresh_local(&context);
-        place(bar, dialog);
+        if !place(bar, dialog) {
+            return;
+        }
         if !HOTKEY.load(Ordering::SeqCst) {
             match unsafe {
                 RegisterHotKey(Some(bar), HOTKEY_G, MOD_CONTROL | MOD_NOREPEAT, 'G' as u32)
@@ -835,7 +837,9 @@ mod platform {
 
     // --- placement and navigation --------------------------------------------
 
-    fn place(bar: HWND, dialog: HWND) {
+    /// Returns whether the bar is showing; false when a dropdown from the
+    /// dialog covers the strip and the bar steps aside until it closes.
+    fn place(bar: HWND, dialog: HWND) -> bool {
         // `GetWindowRect` includes the invisible resize border a resizable
         // dialog has: using it leaves the bar a few pixels below the dialog and
         // wider than it on both sides. The visible frame is what the bar has to
@@ -850,7 +854,7 @@ mod platform {
             )
         };
         if visible.is_err() && unsafe { GetWindowRect(dialog, &mut rect) }.is_err() {
-            return;
+            return true;
         }
         let dpi = unsafe { GetDpiForWindow(dialog) }.max(96) as i32;
         SCALE_DPI.store(dpi, Ordering::SeqCst);
@@ -870,6 +874,21 @@ mod platform {
         if y + height > screen {
             y = (rect.top - height).max(0);
             above = true;
+        }
+        // The file name combo's recent list and the file type list open
+        // downward from the dialog's bottom edge, right where the bar hangs;
+        // being topmost, the bar would cut straight through the list. Step
+        // aside while any popup from the dialog overlaps the strip; the next
+        // tick brings the bar back when the list closes.
+        let candidate = RECT {
+            left: x,
+            top: y,
+            right: x + width,
+            bottom: y + height,
+        };
+        if dropdown_over_bar(dialog, &candidate) {
+            hide(bar);
+            return false;
         }
         ABOVE.store(above, Ordering::SeqCst);
         if let Err(error) = unsafe {
@@ -897,6 +916,65 @@ mod platform {
             let _ = unsafe { SetWindowRgn(bar, Some(region), true) };
         }
         let _ = unsafe { ShowWindow(bar, SW_SHOWNOACTIVATE) };
+        true
+    }
+
+    /// The top-level popups a dialog opens over its own lower edge: combo
+    /// dropdowns (the file name's recent list), suggestion lists and menus.
+    /// They live on the dialog's thread, so a class match plus a same-thread
+    /// test finds them without depending on the dialog's control ids.
+    fn popup_class(class: &str) -> bool {
+        let class = class.to_ascii_lowercase();
+        class == "#32768"
+            || class.contains("combolbox")
+            || class.contains("dropdown")
+            || class.contains("directuihwnd")
+            || class.contains("listbox")
+            || class.contains("popup")
+    }
+
+    struct PopupSearch {
+        thread: u32,
+        bar: RECT,
+        found: bool,
+    }
+
+    unsafe extern "system" fn find_popup(hwnd: HWND, param: LPARAM) -> windows::core::BOOL {
+        let data = unsafe { &mut *(param.0 as *mut PopupSearch) };
+        if data.found || !unsafe { IsWindowVisible(hwnd).as_bool() } {
+            return windows::core::BOOL(i32::from(!data.found));
+        }
+        let mut class = [0u16; 64];
+        let length = unsafe { GetClassNameW(hwnd, &mut class) } as usize;
+        if !popup_class(&String::from_utf16_lossy(&class[..length]))
+            || unsafe { GetWindowThreadProcessId(hwnd, None) } != data.thread
+        {
+            return windows::core::BOOL(1);
+        }
+        let mut rect = RECT::default();
+        if unsafe { GetWindowRect(hwnd, &mut rect) }.is_err() {
+            return windows::core::BOOL(1);
+        }
+        if rect.left < data.bar.right
+            && rect.right > data.bar.left
+            && rect.top < data.bar.bottom
+            && rect.bottom > data.bar.top
+        {
+            data.found = true;
+            return windows::core::BOOL(0);
+        }
+        windows::core::BOOL(1)
+    }
+
+    fn dropdown_over_bar(dialog: HWND, bar: &RECT) -> bool {
+        let thread = unsafe { GetWindowThreadProcessId(dialog, None) };
+        let mut search = PopupSearch {
+            thread,
+            bar: *bar,
+            found: false,
+        };
+        let _ = unsafe { EnumWindows(Some(find_popup), LPARAM((&mut search) as *mut _ as isize)) };
+        search.found
     }
 
     fn claim_auto_jump(dialog: HWND) -> bool {
