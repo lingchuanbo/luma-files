@@ -1126,7 +1126,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Dividir o cerrar en paralelo",
     ),
     ("Divisão de painéis", "Pane split", "División de paneles"),
-    ("Do sistema", "From the system", "Del sistema"),
+    ("Do sistema", "System icons", "Del sistema"),
     ("Documentos", "Documents", "Documentos"),
     (
         "Duplo clique no espaço vazio",
@@ -3431,6 +3431,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Usar LumaFiles como explorador predeterminado",
     ),
     (
+        "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
+        "Use the Windows and program icons (with thumbnails) or LumaFiles' built-in icons across every pane; or none.",
+        "Usa los iconos de Windows y de los programas (con miniaturas) o los iconos internos de LumaFiles en todos los paneles; o ninguno.",
+    ),
+    (
         "Use um arquivo real para ver a prévia e testar a abertura.",
         "Use a real file to see the preview and test the open.",
         "Usa un archivo real para ver la vista previa y probar la apertura.",
@@ -3869,6 +3874,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "File icons",
         "Iconos de los archivos",
     ),
+    ("Ícones internos", "Built-in icons", "Iconos internos"),
     ("Índice", "Index", "Índice"),
     ("Índice de busca", "Search index", "Índice de búsqueda"),
     (

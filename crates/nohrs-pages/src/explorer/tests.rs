@@ -5364,3 +5364,24 @@ async fn organize_switches_scope_and_scheme_and_keeps_configured_rules_working(
         rule_destinations[0]
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn folder_paths_become_native_before_entering_a_pane() {
+    use super::navigation::native_folder_path;
+
+    assert_eq!(
+        native_folder_path("D:/BOBO/prime-files".into()),
+        r"D:\BOBO\prime-files"
+    );
+    assert_eq!(
+        native_folder_path("//server/share/a".into()),
+        r"\\server\share\a"
+    );
+    assert_eq!(
+        native_folder_path("arc:D:/x.zip|".into()),
+        "arc:D:/x.zip|",
+        "virtual addresses keep their spelling"
+    );
+    assert_eq!(native_folder_path(r"D:\BOBO".into()), r"D:\BOBO");
+}

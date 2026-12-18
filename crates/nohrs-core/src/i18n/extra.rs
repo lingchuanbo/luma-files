@@ -3510,7 +3510,7 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Dal sistema",
             "Из системы",
             "システム",
-            "系统",
+            "系统自带",
         ],
     ),
     (
@@ -10602,6 +10602,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
+        [
+            "Utilisez les icônes de Windows et des programmes (avec miniatures) ou les icônes intégrées de LumaFiles dans tous les panneaux ; ou aucune.",
+            "Verwende die Symbole von Windows und Programmen (mit Miniaturansichten) oder die integrierten Symbole von LumaFiles in allen Bereichen; oder keine.",
+            "Usa le icone di Windows e dei programmi (con anteprime) o le icone integrate di LumaFiles in tutti i riquadri; oppure nessuna.",
+            "Использовать значки Windows и программ (с миниатюрами) или встроенные значки LumaFiles во всех панелях; либо не показывать значки.",
+            "Windows やプログラムのアイコン（サムネイル付き）、または LumaFiles 内蔵のアイコンをすべてのペインで統一して使います。なしも選べます。",
+            "所有左右栏统一使用同一种风格：系统自带（Windows/程序图标与缩略图）、内置图标（LumaFiles 自带的文件夹/文件图标），或不显示图标。",
+        ],
+    ),
+    (
         "Use um arquivo real para ver a prévia e testar a abertura.",
         [
             "Utilisez un vrai fichier pour voir l'aperçu et tester l'ouverture.",
@@ -12008,6 +12019,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Значки файлов",
             "ファイルのアイコン",
             "文件图标",
+        ],
+    ),
+    (
+        "Ícones internos",
+        [
+            "Icônes intégrées",
+            "Integrierte Symbole",
+            "Icone integrate",
+            "Встроенные значки",
+            "内蔵アイコン",
+            "内置图标",
         ],
     ),
     (

@@ -309,6 +309,24 @@ impl PendingListing {
     }
 }
 
+/// A real folder path in the native spelling. The address bar, a restored tab
+/// and another program can hand over `D:/folder`; Windows itself accepts that,
+/// but the Shell's icon parser rejects forward slashes, so the pane keeps the
+/// backslash form every Shell call expects.
+#[cfg(windows)]
+pub(crate) fn native_folder_path(path: String) -> String {
+    if path.contains('/') && std::path::Path::new(&path).is_absolute() {
+        path.replace('/', "\\")
+    } else {
+        path
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn native_folder_path(path: String) -> String {
+    path
+}
+
 impl ExplorerPane {
     pub(crate) fn ensure_loaded(&mut self, cx: &mut Context<Self>) {
         if !self.loaded {
@@ -521,7 +539,7 @@ impl ExplorerPane {
         // A folder reached from a favorite, the directory menu or a restored
         // tab may be stored with `%SoftDir%`-style variables: resolve them here,
         // where every one of those paths arrives.
-        let path = nohrs_services::launch::expand_user_path(&path);
+        let path = native_folder_path(nohrs_services::launch::expand_user_path(&path));
         if path == self.cwd {
             return;
         }

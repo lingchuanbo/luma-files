@@ -3642,14 +3642,14 @@
   },
   "Do sistema": {
     "de": "Vom System",
-    "en": "From the system",
+    "en": "System icons",
     "es": "Del sistema",
     "fr": "Du système",
     "it": "Dal sistema",
     "ja": "システム",
     "pt": "Do sistema",
     "ru": "Из системы",
-    "zh": "系统"
+    "zh": "系统自带"
   },
   "Documentos": {
     "de": "Dokumente",
@@ -11252,6 +11252,17 @@
     "ru": "Использовать LumaFiles как проводник по умолчанию",
     "zh": "将 轻寻文件 设为默认文件管理器"
   },
+  "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.": {
+    "pt": "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
+    "en": "Use the Windows and program icons (with thumbnails) or LumaFiles' built-in icons across every pane; or none.",
+    "es": "Usa los iconos de Windows y de los programas (con miniaturas) o los iconos internos de LumaFiles en todos los paneles; o ninguno.",
+    "fr": "Utilisez les icônes de Windows et des programmes (avec miniatures) ou les icônes intégrées de LumaFiles dans tous les panneaux ; ou aucune.",
+    "de": "Verwende die Symbole von Windows und Programmen (mit Miniaturansichten) oder die integrierten Symbole von LumaFiles in allen Bereichen; oder keine.",
+    "it": "Usa le icone di Windows e dei programmi (con anteprime) o le icone integrate di LumaFiles in tutti i riquadri; oppure nessuna.",
+    "ru": "Использовать значки Windows и программ (с миниатюрами) или встроенные значки LumaFiles во всех панелях; либо не показывать значки.",
+    "ja": "Windows やプログラムのアイコン（サムネイル付き）、または LumaFiles 内蔵のアイコンをすべてのペインで統一して使います。なしも選べます。",
+    "zh": "所有左右栏统一使用同一种风格：系统自带（Windows/程序图标与缩略图）、内置图标（LumaFiles 自带的文件夹/文件图标），或不显示图标。"
+  },
   "Use um arquivo real para ver a prévia e testar a abertura.": {
     "de": "Verwende eine echte Datei, um die Vorschau zu sehen und das Öffnen zu testen.",
     "en": "Use a real file to see the preview and test the open.",
@@ -12736,6 +12747,17 @@
     "pt": "Ícones dos arquivos",
     "ru": "Значки файлов",
     "zh": "文件图标"
+  },
+  "Ícones internos": {
+    "pt": "Ícones internos",
+    "en": "Built-in icons",
+    "es": "Iconos internos",
+    "fr": "Icônes intégrées",
+    "de": "Integrierte Symbole",
+    "it": "Icone integrate",
+    "ru": "Встроенные значки",
+    "ja": "内蔵アイコン",
+    "zh": "内置图标"
   },
   "Índice": {
     "de": "Index",

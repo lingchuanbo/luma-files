@@ -2506,12 +2506,12 @@ impl SettingsPage {
                 .reset(("ui", "double_click_empty"), ui.double_click_empty == DoubleClickEmpty::None, "\"none\""),
                 Row::hint(
                     t!("Ícones dos arquivos"),
-                    t!("O ícone que o próprio arquivo tem no Windows (o programa, a miniatura), um ícone padrão de arquivo ou de pasta, ou nenhum."),
+                    t!("Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum."),
                     self.config_choice(
                         "icon-mode",
                         &[
                             (t!("Do sistema"), ui.icon_mode == IconMode::Associated, "\"associated\""),
-                            (t!("Padrão"), ui.icon_mode == IconMode::Standard, "\"standard\""),
+                            (t!("Ícones internos"), ui.icon_mode == IconMode::Standard, "\"standard\""),
                             (t!("Nenhum"), ui.icon_mode == IconMode::None, "\"none\""),
                         ],
                         ("ui", "icon_mode"),

@@ -786,6 +786,18 @@ fn extension_of(path: &str) -> Option<String> {
     (!stem.is_empty() && !extension.is_empty()).then(|| extension.to_lowercase())
 }
 
+// `SHCreateItemFromParsingName` rejects forward slashes with E_INVALIDARG, and
+// a folder reached as `D:/folder` keeps that spelling in every child path the
+// listing builds. Give the Shell a native path so one pane's icons do not fail
+// to extract (and fall back to the built-in pack) while the other pane's load.
+fn shell_parsing_name(path: &str) -> String {
+    if path.contains('/') {
+        path.replace('/', "\\")
+    } else {
+        path.to_string()
+    }
+}
+
 impl Service {
     fn request(
         &self,
@@ -948,6 +960,17 @@ mod tests {
         cache.cap = cap;
         cache.shared_cap = shared_cap;
         cache
+    }
+
+    #[test]
+    fn shell_names_never_keep_forward_slashes() {
+        assert_eq!(
+            shell_parsing_name("D:/BOBO/prime-files"),
+            r"D:\BOBO\prime-files"
+        );
+        assert_eq!(shell_parsing_name(r"E:\素材\@Inbox"), r"E:\素材\@Inbox");
+        assert_eq!(shell_parsing_name("//server/share/a"), r"\\server\share\a");
+        assert_eq!(shell_parsing_name("D:/"), r"D:\");
     }
 
     fn loading() -> Entry {
@@ -1488,6 +1511,7 @@ pub(crate) mod platform {
     /// sends back to the window that shows it.
     pub fn extract_pixels(path: &str, size: u32, mode: Mode) -> Option<(u32, u32, Vec<u8>)> {
         let edge = i32::try_from(size).ok()?;
+        let shell_path = super::shell_parsing_name(path);
         // A list row wants the icon even for a photo, as Explorer's small
         // icons do: a 16px picture of the photo reads as a smudge.
         //
@@ -1508,7 +1532,7 @@ pub(crate) mod platform {
         };
         let bitmap = unsafe {
             let factory: IShellItemImageFactory =
-                SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
+                SHCreateItemFromParsingName(&HSTRING::from(shell_path.as_str()), None).ok()?;
             factory.GetImage(SIZE { cx: edge, cy: edge }, flags).ok()?
         };
 

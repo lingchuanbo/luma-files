@@ -591,7 +591,9 @@ impl ExplorerPage {
             if let Some(cwd) = cwd {
                 // A restored tab or a path handed over by another program may
                 // hold a `%NAME%` / `{luma}` variable.
-                pane.cwd = nohrs_services::launch::expand_user_path(&cwd);
+                pane.cwd = super::navigation::native_folder_path(
+                    nohrs_services::launch::expand_user_path(&cwd),
+                );
                 // Force a reload of the new root on the next render.
                 pane.loaded = false;
             }
@@ -655,6 +657,7 @@ impl ExplorerPage {
     pub fn adopt_folder(&mut self, cwd: String, window: &mut Window, cx: &mut Context<Self>) {
         let pane = self.group.active();
         let cwd = nohrs_services::launch::expand_user_path(&cwd);
+        let cwd = super::navigation::native_folder_path(cwd);
         self.new_tab_in_pane(pane, window, cx);
         if let Some(tab) = self.group.tab(pane, self.group.active_tab(pane)) {
             tab.update(cx, |tab, cx| {
@@ -1070,7 +1073,9 @@ impl ExplorerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let folder = nohrs_services::launch::expand_user_path(&folder.to_string_lossy());
+        let folder = super::navigation::native_folder_path(
+            nohrs_services::launch::expand_user_path(&folder.to_string_lossy()),
+        );
         self.navigate_tab(tab_id, folder, None, window, cx);
     }
 
