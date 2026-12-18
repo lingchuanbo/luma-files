@@ -151,6 +151,7 @@ mod platform {
         SetWindowRgn, TRANSPARENT,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETSEL};
     use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, INPUT, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
@@ -160,14 +161,15 @@ mod platform {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         BN_CLICKED, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW,
-        DestroyWindow, DispatchMessageW, EnumWindows, GetClassNameW, GetClientRect, GetDlgItem,
-        GetForegroundWindow, GetPropW, GetSystemMetrics, GetWindowRect, GetWindowTextW,
-        GetWindowThreadProcessId, HWND_TOPMOST, IDOK, IsWindow, IsWindowVisible, MSG, PM_REMOVE,
-        PeekMessageW, PostMessageW, RegisterClassW, RemovePropW, SM_CYSCREEN, SW_HIDE,
-        SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetForegroundWindow, SetPropW,
-        SetWindowPos, SetWindowTextW, ShowWindow, SwitchToThisWindow, TranslateMessage, WM_CHAR,
-        WM_COMMAND, WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE,
-        WM_PAINT, WM_QUIT, WM_SETFOCUS, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+        DestroyWindow, DispatchMessageW, EnumWindows, GUITHREADINFO, GetClassNameW, GetClientRect,
+        GetDlgItem, GetForegroundWindow, GetGUIThreadInfo, GetPropW, GetSystemMetrics,
+        GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND_TOPMOST, IDOK, IsWindow,
+        IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW, RemovePropW,
+        SM_CYSCREEN, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SendMessageW,
+        SetForegroundWindow, SetPropW, SetWindowPos, SetWindowTextW, ShowWindow,
+        SwitchToThisWindow, TranslateMessage, WM_CHAR, WM_COMMAND, WM_ERASEBKGND, WM_HOTKEY,
+        WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_SETFOCUS,
+        WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
     };
     use windows::core::{PCWSTR, w};
 
@@ -1131,15 +1133,87 @@ mod platform {
             keybd_event(b'D', 0, KEYEVENTF_KEYUP, 0);
             keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
         }
-        std::thread::sleep(std::time::Duration::from_millis(120));
-        type_text(path);
-        std::thread::sleep(std::time::Duration::from_millis(60));
+        // Alt+D turns the address bar into an edit; wait for it to take focus
+        // and put the whole path in at once. Typing it character by character
+        // let the bar's autocomplete follow every segment (`C:\Users`, then
+        // the next folder, ...), so the path grew in pieces and the listing
+        // reloaded on the way; the bar should show the destination whole.
+        match wait_for_address_edit(dialog) {
+            Some(edit) => {
+                replace_edit_text(edit, path);
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            None => {
+                type_text(path);
+                std::thread::sleep(std::time::Duration::from_millis(60));
+            }
+        }
         unsafe {
             keybd_event(VK_RETURN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
             keybd_event(VK_RETURN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
         }
         if record && let Some(app) = app {
             record_jump(app, path);
+        }
+    }
+
+    /// The address bar's edit, once Alt+D has focused it. Only an edit in the
+    /// dialog's top strip counts: the file name box sits at the bottom and
+    /// must not receive the folder path.
+    fn address_edit(dialog: HWND) -> Option<HWND> {
+        let thread = unsafe { GetWindowThreadProcessId(dialog, None) };
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
+        let focus = info.hwndFocus;
+        if focus.is_invalid() {
+            return None;
+        }
+        let mut class = [0u16; 32];
+        let length = unsafe { GetClassNameW(focus, &mut class) } as usize;
+        if String::from_utf16_lossy(&class[..length]) != "Edit"
+            || !unsafe { IsWindowVisible(focus) }.as_bool()
+        {
+            return None;
+        }
+        let mut edit_rect = RECT::default();
+        let mut dialog_rect = RECT::default();
+        if unsafe { GetWindowRect(focus, &mut edit_rect) }.is_err()
+            || unsafe { GetWindowRect(dialog, &mut dialog_rect) }.is_err()
+        {
+            return None;
+        }
+        let height = dialog_rect.bottom - dialog_rect.top;
+        (edit_rect.top >= dialog_rect.top && edit_rect.top < dialog_rect.top + height / 4)
+            .then_some(focus)
+    }
+
+    /// Alt+D is handled asynchronously by the dialog; give its address edit
+    /// a moment to take focus before replacing its text.
+    fn wait_for_address_edit(dialog: HWND) -> Option<HWND> {
+        for _ in 0..60 {
+            if let Some(edit) = address_edit(dialog) {
+                return Some(edit);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        address_edit(dialog)
+    }
+
+    /// Replaces the edit's content in one message so the bar shows the full
+    /// path at once, with the caret after it for the Enter that navigates.
+    fn replace_edit_text(edit: HWND, text: &str) {
+        let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let _ = SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+            let _ = SendMessageW(
+                edit,
+                EM_REPLACESEL,
+                Some(WPARAM(1)),
+                Some(LPARAM(wide.as_ptr() as isize)),
+            );
         }
     }
 
