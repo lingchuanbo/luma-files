@@ -10,7 +10,7 @@ rem
 rem   compilar.bat        -> perfil release, o do dia a dia (recompila rapido)
 rem   compilar.bat dist   -> perfil dist, o que o instalador empacota
 rem
-rem O instalador (installer\prime-files.iss) espera os dois em target\dist.
+rem O instalador (installer\luma-files.iss) espera os dois em target\dist.
 
 set "PROFILE=release"
 set "OUT=target\release"

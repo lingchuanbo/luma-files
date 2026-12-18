@@ -16,7 +16,7 @@ LumaFiles is a Windows file manager: tabs in the title bar, a two-pane split vie
 
 It puts in one window what usually takes several programs: browsing and batch file operations, whole-computer name search, a quick-launch tile panel on a global hotkey, the QuickMain category menu, start-up tasks, an embedded terminal, themes, and nine interface languages.
 
-> **About the names**: the product is **LumaFiles**, the installer and release files are `PrimeFiles-*`, and the code still uses the old name `nohrs` (crates `nohrs-*`, config directory `.config/nohrs`, log files `nohrs.log.*`). All three names refer to the same program.
+> **About the names**: the product and its release files are **LumaFiles** (`LumaFiles-Setup-*`, `LumaFiles-Portable-*`). Inside the code the old name `nohrs` remains (crates `nohrs-*`, config directory `.config/nohrs`, log files `nohrs.log.*`, index service name `PrimeFilesIndexer`), and a few legacy assets still say `prime-files`. They all refer to the same program; the updater accepts both the new `LumaFiles-Setup-*` and the old `PrimeFiles-Setup-*` assets.
 
 > **Where it comes from**: this repository, [`lingchuanbo/luma-files`](https://github.com/lingchuanbo/luma-files), is a modified version of [CakeDev4k/prime-files](https://github.com/CakeDev4k/prime-files); the installer and portable archives are published on this repository's [Releases](https://github.com/lingchuanbo/luma-files/releases) page.
 
@@ -65,8 +65,8 @@ Each release ships:
 
 | File | What it is |
 |---|---|
-| `PrimeFiles-Setup-<version>.exe` | Inno Setup installer, per-user; installing itself needs no administrator |
-| `PrimeFiles-Portable-<version>-x64.zip` / `-arm64.zip` | Portable archive; unpack and run, with config and data in `userdata` beside the executable |
+| `LumaFiles-Setup-<version>.exe` | Inno Setup installer, per-user; installing itself needs no administrator |
+| `LumaFiles-Portable-<version>-x64.zip` / `-arm64.zip` | Portable archive; unpack and run, with config and data in `userdata` beside the executable |
 | `SHA256SUMS.txt` | SHA-256 of every published file, for checking the download |
 
 The installer fetches what the machine may lack:
@@ -258,7 +258,7 @@ Nine interface languages: Portuguese, English, Spanish, French, German, Italian,
 
 ### Portable mode
 
-Settings › About › Storage can switch to portable mode: config, databases, index cache and logs all move into `userdata` beside the executable, so the folder can be copied wholesale. Switching copies the existing config and data over without overwriting anything already in the destination; caches and historical logs stay behind because they are rebuilt. The `PrimeFiles-Portable-*.zip` release is already set up this way.
+Settings › About › Storage can switch to portable mode: config, databases, index cache and logs all move into `userdata` beside the executable, so the folder can be copied wholesale. Switching copies the existing config and data over without overwriting anything already in the destination; caches and historical logs stay behind because they are rebuilt. The `LumaFiles-Portable-*.zip` release is already set up this way.
 
 ### Updates, diagnostics and performance
 
@@ -604,10 +604,10 @@ The two profiles are documented in `Cargo.toml`: `release` serves day-to-day reb
   /DExeSource=..\target\dist\LumaFiles.exe `
   /DIndexerSource=..\target\dist\luma-files-indexer.exe `
   /DPreviewSource=..\target\dist\LumaPreview.exe `
-  installer\prime-files.iss
+  installer\luma-files.iss
 ```
 
-`installer\prime-files.iss` has the details: per-user install (`PrivilegesRequired=lowest`), `MinVersion=10.0.18362`, the on-demand downloads for the VC++ runtime and 7-Zip, the DISM step for the Media Feature Pack on N editions, copying the index service into place and uninstalling it, and the uninstaller handing folders and Listary back to Explorer.
+`installer\luma-files.iss` has the details: per-user install (`PrivilegesRequired=lowest`), `MinVersion=10.0.18362`, the on-demand downloads for the VC++ runtime and 7-Zip, the DISM step for the Media Feature Pack on N editions, copying the index service into place and uninstalling it, and the uninstaller handing folders and Listary back to Explorer.
 
 ### Release pipeline
 

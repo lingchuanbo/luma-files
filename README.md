@@ -16,7 +16,7 @@ LumaFiles 是一个 Windows 文件管理器：标题栏里的标签页、可左�
 
 它把几件通常要装好几个软件才能凑齐的事放进了同一个窗口：文件浏览与批量操作、整机文件名搜索、快速启动面板（全局热键的磁贴面板）、QuickMain 分类菜单、启动任务、内嵌终端、主题与九种界面语言。
 
-> **关于名字**：产品名是 **LumaFiles**，安装包与发布文件名是 `PrimeFiles-*`，而代码内部沿用旧名 `nohrs`（crate 名 `nohrs-*`、配置目录 `.config/nohrs`、日志文件 `nohrs.log.*`）。看到这三套名字指的是同一个程序。
+> **关于名字**：产品名、安装包与发布文件名都是 **LumaFiles**（`LumaFiles-Setup-*`、`LumaFiles-Portable-*`）；代码内部仍沿用旧名 `nohrs`（crate 名 `nohrs-*`、配置目录 `.config/nohrs`、日志文件 `nohrs.log.*`、索引服务名 `PrimeFilesIndexer`），部分历史资源也保留 `prime-files` 字样。这些都是同一个程序；自动更新同时识别新的 `LumaFiles-Setup-*` 与旧的 `PrimeFiles-Setup-*` 资产。
 
 > **项目来源**：本仓库 [`lingchuanbo/luma-files`](https://github.com/lingchuanbo/luma-files) 基于 [CakeDev4k/prime-files](https://github.com/CakeDev4k/prime-files) 修改而来，安装包与便携版都在本仓库的 [Releases](https://github.com/lingchuanbo/luma-files/releases) 页发布。
 
@@ -65,8 +65,8 @@ LumaFiles 是一个 Windows 文件管理器：标题栏里的标签页、可左�
 
 | 文件 | 说明 |
 |---|---|
-| `PrimeFiles-Setup-<版本>.exe` | Inno Setup 安装包，只为当前用户安装，安装本身不需要管理员权限 |
-| `PrimeFiles-Portable-<版本>-x64.zip` / `-arm64.zip` | 便携版压缩包，解压即用，配置与数据都放在程序旁的 `userdata` 里 |
+| `LumaFiles-Setup-<版本>.exe` | Inno Setup 安装包，只为当前用户安装，安装本身不需要管理员权限 |
+| `LumaFiles-Portable-<版本>-x64.zip` / `-arm64.zip` | 便携版压缩包，解压即用，配置与数据都放在程序旁的 `userdata` 里 |
 | `SHA256SUMS.txt` | 所有发布文件的 SHA-256，下载后可自行核对 |
 
 安装包会按需补上缺少的组件：
@@ -260,7 +260,7 @@ LumaFiles 是一个 Windows 文件管理器：标题栏里的标签页、可左�
 
 ### 便携模式
 
-设置 › 关于 › 存储 里可以切到便携模式：配置、数据库、索引缓存、日志全部搬到程序旁的 `userdata` 目录，整个文件夹拷走就是一份完整的安装（发布页的 `PrimeFiles-Portable-*.zip` 已经这样配好）。切换时会把已有配置与数据复制过去，不覆盖目标位置已有的文件；缓存与历史日志不搬（它们都能重建）。
+设置 › 关于 › 存储 里可以切到便携模式：配置、数据库、索引缓存、日志全部搬到程序旁的 `userdata` 目录，整个文件夹拷走就是一份完整的安装（发布页的 `LumaFiles-Portable-*.zip` 已经这样配好）。切换时会把已有配置与数据复制过去，不覆盖目标位置已有的文件；缓存与历史日志不搬（它们都能重建）。
 
 ### 更新、诊断与性能
 
@@ -606,10 +606,10 @@ cargo build --release -p nohrs-cli
   /DExeSource=..\target\dist\LumaFiles.exe `
   /DIndexerSource=..\target\dist\luma-files-indexer.exe `
   /DPreviewSource=..\target\dist\LumaPreview.exe `
-  installer\prime-files.iss
+  installer\luma-files.iss
 ```
 
-`installer\prime-files.iss` 里有全部细节：只为当前用户安装（`PrivilegesRequired=lowest`）、`MinVersion=10.0.18362`、按需下载 VC++ 运行时与 7-Zip、在 N 版上用 DISM 打开 Media Feature Pack、把索引服务复制到程序目录并在卸载时反安装、卸载时把文件夹与 Listary 还给 Explorer。
+`installer\luma-files.iss` 里有全部细节：只为当前用户安装（`PrivilegesRequired=lowest`）、`MinVersion=10.0.18362`、按需下载 VC++ 运行时与 7-Zip、在 N 版上用 DISM 打开 Media Feature Pack、把索引服务复制到程序目录并在卸载时反安装、卸载时把文件夹与 Listary 还给 Explorer。
 
 ### 发布流程
 

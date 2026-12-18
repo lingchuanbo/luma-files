@@ -1,7 +1,7 @@
 ; LumaFiles installer (Inno Setup 6).
 ;
 ; Built by .github/workflows/release.yml:
-;   ISCC /DAppVersion=0.1.0 /DExeSource=..\target\dist\LumaFiles.exe /DIndexerSource=..\target\dist\luma-files-indexer.exe installer\prime-files.iss
+;   ISCC /DAppVersion=0.1.0 /DExeSource=..\target\dist\LumaFiles.exe /DIndexerSource=..\target\dist\luma-files-indexer.exe installer\luma-files.iss
 ;
 ; Installs for the current user only (no administrator to install), the way
 ; per-user app installers do; only the dependencies that need it ask for
@@ -66,7 +66,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; arrived there.
 MinVersion=10.0.18362
 OutputDir=..\dist
-OutputBaseFilename=PrimeFiles-Setup-{#AppVersion}
+OutputBaseFilename=LumaFiles-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

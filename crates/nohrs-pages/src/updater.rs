@@ -27,7 +27,10 @@ use sha2::{Digest, Sha256};
 
 /// Where releases are published.
 pub const REPOSITORY: &str = "lingchuanbo/luma-files";
-const INSTALLER_PREFIX: &str = "PrimeFiles-Setup-";
+/// Installer names the updater accepts, current first. Releases from 0.3.5 on
+/// are `LumaFiles-Setup-<version>.exe`; `PrimeFiles-Setup-` stays for older
+/// assets, so a copy still on the old spelling can update to the new one.
+const INSTALLER_PREFIXES: [&str; 2] = ["LumaFiles-Setup-", "PrimeFiles-Setup-"];
 const SUMS_NAME: &str = "SHA256SUMS.txt";
 
 /// What the updater is doing, for the settings page.
@@ -156,8 +159,9 @@ fn parse_release(json: &[u8]) -> Option<Release> {
             })?
         })
     };
-    let expected = format!("{INSTALLER_PREFIX}{version}.exe");
-    let (installer_name, installer_url) = url_of(&|name| name == expected)?;
+    let expected = INSTALLER_PREFIXES.map(|prefix| format!("{prefix}{version}.exe"));
+    let (installer_name, installer_url) =
+        url_of(&|name| expected.iter().any(|expected| name == expected))?;
     let (_, sums_url) = url_of(&|name| name == SUMS_NAME)?;
     Some(Release {
         version,
@@ -410,7 +414,7 @@ mod tests {
     const LATEST: &str = r#"{
         "tag_name": "v0.2.0",
         "assets": [
-            {"name": "PrimeFiles-Setup-0.2.0.exe", "browser_download_url": "https://example.test/setup.exe"},
+            {"name": "LumaFiles-Setup-0.2.0.exe", "browser_download_url": "https://example.test/setup.exe"},
             {"name": "SHA256SUMS.txt", "browser_download_url": "https://example.test/sums.txt"}
         ]
     }"#;
@@ -419,14 +423,22 @@ mod tests {
     fn reads_version_installer_and_checksums_from_the_latest_release() {
         let release = parse_release(LATEST.as_bytes()).expect("a complete release");
         assert_eq!(release.version.to_string(), "0.2.0");
-        assert_eq!(release.installer_name, "PrimeFiles-Setup-0.2.0.exe");
+        assert_eq!(release.installer_name, "LumaFiles-Setup-0.2.0.exe");
         assert_eq!(release.installer_url, "https://example.test/setup.exe");
         assert_eq!(release.sums_url, "https://example.test/sums.txt");
     }
 
     #[test]
+    fn older_prime_files_installers_are_still_recognized() {
+        let legacy = LATEST.replace("LumaFiles-Setup-", "PrimeFiles-Setup-");
+        let release = parse_release(legacy.as_bytes()).expect("a legacy asset still updates");
+        assert_eq!(release.installer_name, "PrimeFiles-Setup-0.2.0.exe");
+        assert_eq!(release.installer_url, "https://example.test/setup.exe");
+    }
+
+    #[test]
     fn a_release_without_its_installer_is_not_an_update() {
-        let json = LATEST.replace("PrimeFiles-Setup-0.2.0.exe", "PrimeFiles-Setup-0.1.9.exe");
+        let json = LATEST.replace("LumaFiles-Setup-0.2.0.exe", "LumaFiles-Setup-0.1.9.exe");
         assert_eq!(parse_release(json.as_bytes()), None);
         assert_eq!(
             parse_release(b"{\"tag_name\": \"nightly\", \"assets\": []}"),
@@ -436,9 +448,9 @@ mod tests {
 
     #[test]
     fn finds_the_hash_on_windows_and_unix_lines() {
-        let sums = "AbC123  PrimeFiles-Setup-0.2.0.exe\r\nfff *other.exe\r\n";
+        let sums = "AbC123  LumaFiles-Setup-0.2.0.exe\r\nfff *other.exe\r\n";
         assert_eq!(
-            listed_hash(sums, "PrimeFiles-Setup-0.2.0.exe").as_deref(),
+            listed_hash(sums, "LumaFiles-Setup-0.2.0.exe").as_deref(),
             Some("abc123")
         );
         assert_eq!(listed_hash(sums, "other.exe").as_deref(), Some("fff"));

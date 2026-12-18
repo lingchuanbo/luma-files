@@ -31,7 +31,7 @@ strip         = "debuginfo"  # 或单独产出 PDB 归档
 ```
 
 - 可选：对 `nohrs-pages`、`nohrs-indexer` 做 PGO（`cargo pgo`），用“打开 System32 / WinSxS、滚动、搜索”作训练集。
-- `iniciar-nohrs.bat` 日常仍用 `release`，安装器（`installer/prime-files.iss`）确认用 `--profile dist` 产物。
+- `iniciar-nohrs.bat` 日常仍用 `release`，安装器（`installer/luma-files.iss`）确认用 `--profile dist` 产物。
 - 验证：`listing_ab`、`sort_timing`、启动时间三项 A/B，各 7 轮取中位数（沿用 PERFORMANCE.md 的方法）。
 
 ## 2. 阻塞调用与 UI 卡顿（P0–P1）

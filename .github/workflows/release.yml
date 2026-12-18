@@ -108,7 +108,7 @@ jobs:
           [storage]
           portable_mode = true
           "@ | Set-Content -Encoding utf8 "$folder\userdata\config.toml"
-          $zip = "dist\PrimeFiles-Portable-$version-${{ matrix.arch }}.zip"
+          $zip = "dist\LumaFiles-Portable-$version-${{ matrix.arch }}.zip"
           Compress-Archive -Path "$folder\*" -DestinationPath $zip
           Remove-Item -Recurse -Force $folder
           Get-FileHash $zip -Algorithm SHA256 |
@@ -144,7 +144,7 @@ jobs:
       - name: Unpack the portable archive
         shell: pwsh
         run: |
-          Expand-Archive -Path "dist\PrimeFiles-Portable-*-x64.zip" -DestinationPath dist\x64
+          Expand-Archive -Path "dist\LumaFiles-Portable-*-x64.zip" -DestinationPath dist\x64
 
       - name: Install Inno Setup
         shell: pwsh
@@ -163,7 +163,7 @@ jobs:
             "/DPreviewSource=..\dist\x64\LumaPreview.exe" `
             "/DDllSource=..\dist\x64\dll" `
             "/DToolsSource=..\dist\x64\tools" `
-            installer\prime-files.iss
+            installer\luma-files.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
       - uses: actions/upload-artifact@v4
