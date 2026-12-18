@@ -3869,7 +3869,7 @@ async fn the_path_field_expands_a_variable_into_its_folder(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-async fn dropping_files_on_a_folder_moves_them_on_the_same_drive(cx: &mut TestAppContext) {
+async fn dropping_files_on_a_folder_copies_them_by_default(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let target = root.join("target");
@@ -3884,8 +3884,30 @@ async fn dropping_files_on_a_folder_moves_them_on_the_same_drive(cx: &mut TestAp
     cx.run_until_parked();
     assert_eq!(std::fs::read_to_string(target.join("a.txt")).unwrap(), "a");
     assert!(
+        root.join("a.txt").exists(),
+        "a plain drop copies, even between folders on the same drive"
+    );
+}
+
+#[gpui::test]
+async fn dropping_files_with_drag_copies_off_moves_them_on_the_same_drive(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let target = root.join("target");
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(root.join("a.txt"), "a").unwrap();
+    let window = open_pane_at(cx, root);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.drag_copies = false;
+            pane.drop_paths(&[root.join("a.txt")], target.clone(), window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(target.join("a.txt")).unwrap(), "a");
+    assert!(
         !root.join("a.txt").exists(),
-        "a drop on the same drive is a move"
+        "turning copying off restores Explorer's same-drive move"
     );
 }
 
@@ -4958,4 +4980,84 @@ async fn the_bin_summary_counts_its_items_and_bytes(cx: &mut TestAppContext) {
             "the bar counts both items and adds their bytes"
         );
     });
+}
+
+#[gpui::test]
+async fn f6_on_a_same_name_file_asks_for_overwrite_instead_of_spinning(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let src_dir = dir.path().join("src");
+    let dst_dir = dir.path().join("dst");
+    std::fs::create_dir(&src_dir).unwrap();
+    std::fs::create_dir(&dst_dir).unwrap();
+    let source = src_dir.join("foo.txt");
+    let destination = dst_dir.join("foo.txt");
+    std::fs::write(&source, "SRC").unwrap();
+    std::fs::write(&destination, "DST").unwrap();
+
+    let (window, pane) = new_explorer_in_root(cx);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    pane.update_in(&mut cx, |pane, window, cx| {
+        pane.cwd = src_dir.to_string_lossy().to_string();
+        pane.filtered_entries = vec![FileEntryDto {
+            name: "foo.txt".into(),
+            path: source.to_string_lossy().to_string(),
+            kind: "file".into(),
+            size: 3,
+            modified: 0,
+        }];
+        pane.select_single(0);
+        // The sibling pane shows the folder that already has foo.txt.
+        let resizable = cx.new(|_| ResizableState::default());
+        let search = cx.new(|cx| InputState::new(window, cx));
+        let sibling_dir = dst_dir.to_string_lossy().to_string();
+        let sibling = cx.new(move |cx| {
+            let mut sibling = ExplorerPane::new(
+                resizable,
+                search,
+                None,
+                TrashLedger::KeptByOs,
+                cx.focus_handle(),
+            );
+            sibling.cwd = sibling_dir;
+            sibling
+        });
+        pane.sibling_pane = Some(sibling);
+        pane.run_shortcut(Action::MoveToOtherPane, window, cx);
+    });
+    pane.update(&mut cx, |pane, cx| {
+        let plan = pane
+            .paste_plan
+            .as_ref()
+            .expect("the name collision leaves a plan pending for the dialog");
+        assert_eq!(
+            plan.pending.len(),
+            1,
+            "the conflict is asked, not silently numbered"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&destination).unwrap(),
+            "DST",
+            "nothing is touched while the dialog waits for an answer"
+        );
+        assert!(
+            !dst_dir.join("foo (2).txt").exists(),
+            "no numbered copy is made before the dialog answers"
+        );
+        // The overwrite button resolves the conflict and closes the dialog;
+        // the test then runs the plan as that button does.
+        assert!(pane.resolve_current_conflict(ConflictResolution::Overwrite, cx));
+    });
+    cx.update(|window, cx| window.close_dialog(cx));
+    pane.update(&mut cx, |pane, cx| pane.execute_paste_plan(cx));
+    cx.run_until_parked();
+    assert_eq!(
+        std::fs::read_to_string(&destination).unwrap(),
+        "SRC",
+        "Overwrite put the moved file in place of the old one"
+    );
+    assert!(!source.exists(), "the move took the source away");
+    assert!(
+        !dst_dir.join("foo (2).txt").exists(),
+        "no numbered copy was made behind the dialog's back"
+    );
 }

@@ -139,8 +139,8 @@ impl ExplorerPane {
             Action::SortByExtension => self.sort_by(super::types::SortKey::Type, cx),
             Action::SortBySize => self.sort_by(super::types::SortKey::Size, cx),
             Action::SortByModified => self.sort_by(super::types::SortKey::Modified, cx),
-            Action::CopyToOtherPane => self.transfer_selection_to_other_pane(true, cx),
-            Action::MoveToOtherPane => self.transfer_selection_to_other_pane(false, cx),
+            Action::CopyToOtherPane => self.transfer_selection_to_other_pane(true, window, cx),
+            Action::MoveToOtherPane => self.transfer_selection_to_other_pane(false, window, cx),
             Action::CopyNameAndPath => self.copy_selected_text(CopyText::NameAndPath, cx),
             Action::CopyName => self.copy_selected_text(CopyText::Name, cx),
             Action::CopyNameWithoutExtension => {
@@ -912,7 +912,12 @@ impl ExplorerPane {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
     }
 
-    fn transfer_selection_to_other_pane(&mut self, copy: bool, cx: &mut Context<Self>) {
+    fn transfer_selection_to_other_pane(
+        &mut self,
+        copy: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(sibling) = self.sibling_pane.clone() else {
             return;
         };
@@ -942,13 +947,14 @@ impl ExplorerPane {
         } else {
             super::file_ops::ClipMode::Cut
         };
+        // A name already taken in the other pane is the person's call, not
+        // something to number automatically: keep the plan pending and ask,
+        // exactly as paste and a drop between the panes do.
         if self.prepare_transfer(mode, sources, dest, false) {
-            while self
-                .resolve_current_conflict(nohrs_services::fs::ops::ConflictResolution::Rename, cx)
-            {
-            }
+            self.open_conflict_dialog(window, cx);
+        } else {
+            self.execute_paste_plan(cx);
         }
-        self.execute_paste_plan(cx);
         cx.notify();
     }
 

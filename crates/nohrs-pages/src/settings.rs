@@ -2826,7 +2826,7 @@ impl SettingsPage {
                 t!("Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando."),
                 self.switch("drag-copies", ui.drag_copies, ("ui", "drag_copies"), cx),
             )
-            .reset(("ui", "drag_copies"), !ui.drag_copies, "false"),
+            .reset(("ui", "drag_copies"), ui.drag_copies, "true"),
             Row::hint(
                 t!("Confirmar exclusão permanente"),
                 t!("Perguntar antes de apagar para sempre. Desligado, a exclusão permanente acontece na hora."),

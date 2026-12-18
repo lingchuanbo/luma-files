@@ -335,10 +335,11 @@ impl ExplorerPane {
         .detach();
     }
 
-    /// Copies or moves files dropped on the window into `dest`. Explorer's
-    /// rules: Shift moves, Ctrl copies, and otherwise a drop on the same drive
-    /// moves and one from another drive copies; with `ui.drag_copies` set, a
-    /// plain drop copies too.
+    /// Copies or moves files dropped on the window into `dest`. A plain drop
+    /// copies, including between the two panes; Shift makes it a move (cut),
+    /// and Ctrl copies too. With `ui.drag_copies` turned off, the old Explorer
+    /// rule comes back: a drop on the same drive moves and one from another
+    /// drive copies, while Shift still moves and Ctrl still copies.
     pub(crate) fn drop_paths(
         &mut self,
         paths: &[PathBuf],
@@ -395,15 +396,13 @@ impl ExplorerPane {
             }
         }
         let modifiers = window.modifiers();
-        let mode = if modifiers.shift {
-            ClipMode::Cut
-        } else if modifiers.control || self.drag_copies {
-            ClipMode::Copy
-        } else if paths.iter().all(|path| same_volume(path, &dest)) {
-            ClipMode::Cut
-        } else {
-            ClipMode::Copy
-        };
+        let same_volume = paths.iter().all(|path| same_volume(path, &dest));
+        let mode = drop_mode(
+            modifiers.shift,
+            modifiers.control,
+            self.drag_copies,
+            same_volume,
+        );
         let mut into_itself = false;
         let sources: Vec<PathBuf> = paths
             .iter()
@@ -563,6 +562,22 @@ fn same_volume(a: &Path, b: &Path) -> bool {
     prefix(a).is_some() && prefix(a) == prefix(b)
 }
 
+/// What a drop does, from the keys held and the `ui.drag_copies` preference.
+/// With copying on (the default) a plain drop copies and only Shift moves;
+/// with it off, same-drive drops move and cross-drive drops copy, as Explorer
+/// does, while Shift still moves and Ctrl still copies.
+fn drop_mode(shift: bool, control: bool, drag_copies: bool, same_volume: bool) -> ClipMode {
+    if shift {
+        ClipMode::Cut
+    } else if control || drag_copies {
+        ClipMode::Copy
+    } else if same_volume {
+        ClipMode::Cut
+    } else {
+        ClipMode::Copy
+    }
+}
+
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod platform {
@@ -631,7 +646,7 @@ mod tests {
     // The fixture writes a file; there is no worker thread here.
     #![allow(clippy::disallowed_methods)]
 
-    use super::{ArchiveDrop, archive_drop, same_volume};
+    use super::{ArchiveDrop, ClipMode, archive_drop, drop_mode, same_volume};
     use std::path::Path;
 
     #[test]
@@ -642,6 +657,24 @@ mod tests {
             Path::new(r"I:\Meu Drive\a.mp4"),
             Path::new(r"C:\Users")
         ));
+    }
+
+    #[test]
+    fn a_plain_drop_copies_and_shift_makes_it_a_move() {
+        // Default preference: copying on. A plain drop copies even between
+        // folders on the same drive; Shift is the one that cuts.
+        assert_eq!(drop_mode(false, false, true, true), ClipMode::Copy);
+        assert_eq!(drop_mode(false, false, true, false), ClipMode::Copy);
+        assert_eq!(drop_mode(true, false, true, true), ClipMode::Cut);
+        assert_eq!(drop_mode(true, false, true, false), ClipMode::Cut);
+        assert_eq!(drop_mode(false, true, true, true), ClipMode::Copy);
+
+        // Copying switched off: the old Explorer rule, same drive moves and a
+        // cross-drive drop copies; Shift and Ctrl keep their meanings.
+        assert_eq!(drop_mode(false, false, false, true), ClipMode::Cut);
+        assert_eq!(drop_mode(false, false, false, false), ClipMode::Copy);
+        assert_eq!(drop_mode(true, false, false, false), ClipMode::Cut);
+        assert_eq!(drop_mode(false, true, false, true), ClipMode::Copy);
     }
 
     #[test]

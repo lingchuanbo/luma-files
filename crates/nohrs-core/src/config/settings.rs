@@ -425,7 +425,9 @@ pub struct Ui {
     pub max_column_width: u32,
     /// Which icons the listing draws for its entries.
     pub icon_mode: IconMode,
-    /// Dragging with the mouse copies the files instead of moving them.
+    /// Dragging with the mouse copies the files instead of moving them. On by
+    /// default: a plain drag copies and Shift moves; off restores Explorer's
+    /// same-drive-moves / cross-drive-copies rule.
     pub drag_copies: bool,
     /// A permanent delete asks before it runs; false deletes at once.
     pub confirm_permanent_delete: bool,
@@ -553,7 +555,7 @@ impl Default for Ui {
             ignore_list: default_ignore_list(),
             max_column_width: 0,
             icon_mode: IconMode::Associated,
-            drag_copies: false,
+            drag_copies: true,
             confirm_permanent_delete: true,
             directory_menu_position: DirectoryMenuPosition::Cursor,
             audio_waveforms: false,
@@ -2332,7 +2334,7 @@ impl Config {
              ignore_list = [\"System Volume Information\", \"recycler\", \"pagefile.sys\", \"hiberfil.sys\", \"$RECYCLE.BIN\", \"swapfile.sys\"]\n\
              max_column_width = 0            # widest a Details column may be made, in pixels; 0 = no limit\n\
              icon_mode = \"associated\"       # \"associated\" (the Shell's icons) | \"standard\" | \"none\"\n\
-             drag_copies = false             # dragging with the mouse copies the files instead of moving them\n\
+             drag_copies = true              # drag copies by default; Shift moves (cuts), Ctrl copies; false = same-drive moves, cross-drive copies\n\
              confirm_permanent_delete = true # a permanent delete asks before it runs\n\
              directory_menu_position = \"cursor\"   # Ctrl+D menu: \"cursor\" | \"list_top_left\"\n\
              \n\
@@ -4381,7 +4383,7 @@ mod tests {
         assert_eq!(config.ui.ignore_list, default_ignore_list());
         assert_eq!(config.ui.max_column_width, 0);
         assert_eq!(config.ui.icon_mode, IconMode::Associated);
-        assert!(!config.ui.drag_copies);
+        assert!(config.ui.drag_copies);
         assert!(config.ui.confirm_permanent_delete);
         assert_eq!(
             config.ui.directory_menu_position,

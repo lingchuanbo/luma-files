@@ -46,7 +46,7 @@ expression: parsed
             ],
             max_column_width: 0,
             icon_mode: Associated,
-            drag_copies: false,
+            drag_copies: true,
             confirm_permanent_delete: true,
             directory_menu_position: Cursor,
             audio_waveforms: false,

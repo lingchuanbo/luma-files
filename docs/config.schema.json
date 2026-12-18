@@ -1525,8 +1525,8 @@
           "description": "What a double click on the Details list's empty space does."
         },
         "drag_copies": {
-          "default": false,
-          "description": "Dragging with the mouse copies the files instead of moving them.",
+          "default": true,
+          "description": "Dragging with the mouse copies the files instead of moving them. On by\ndefault: a plain drag copies and Shift moves; off restores Explorer's\nsame-drive-moves / cross-drive-copies rule.",
           "type": "boolean"
         },
         "file_type_colors": {
@@ -1992,7 +1992,7 @@
         "default_sort_descending": false,
         "directory_menu_position": "cursor",
         "double_click_empty": "none",
-        "drag_copies": false,
+        "drag_copies": true,
         "file_type_colors": [],
         "fixed_header": true,
         "folders_sort_by_name": false,

@@ -28,7 +28,7 @@ use super::types::StatusLevel;
 
 /// Whether a clipboard entry should be duplicated (copy) or relocated (cut) when
 /// pasted.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ClipMode {
     Copy,
     Cut,
