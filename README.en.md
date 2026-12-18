@@ -600,7 +600,7 @@ The two profiles are documented in `Cargo.toml`: `release` serves day-to-day reb
 
 ```powershell
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
-  /DAppVersion=0.3.4 `
+  /DAppVersion=0.3.5 `
   /DExeSource=..\target\dist\LumaFiles.exe `
   /DIndexerSource=..\target\dist\luma-files-indexer.exe `
   /DPreviewSource=..\target\dist\LumaPreview.exe `
