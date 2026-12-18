@@ -47,6 +47,15 @@ pub(crate) struct ExplorerClipboard {
     // "is the clipboard empty" cannot: two cut pastes in flight both leave it
     // empty, and whichever finishes first would look like the owner of both.
     generation: u64,
+    // The system clipboard's change counter when `entry` became the live
+    // clipboard. While it still matches, `entry` is authoritative and carries
+    // the copy/cut choice; once another program changes the clipboard the
+    // counter moves and the native list is read instead of this stale entry.
+    native_sequence: Option<u32>,
+    // Counter seen when a cut paste consumed the clipboard. If the native list
+    // could not be cleared, it still bears this counter: it is the list the cut
+    // already took, not something a fallback may paste a second time.
+    consumed_sequence: Option<u32>,
     // Cut pastes whose background move has not finished yet. Emptying `entry` is
     // what stops a second paste from moving the same sources twice, but the
     // paths are also mirrored to the system clipboard, and an empty `entry` is
@@ -67,7 +76,36 @@ impl ExplorerClipboard {
         let clipboard = cx.default_global::<ExplorerClipboard>();
         clipboard.generation = clipboard.generation.wrapping_add(1);
         clipboard.entry = entry;
+        clipboard.native_sequence = None;
+        clipboard.consumed_sequence = None;
         clipboard.generation
+    }
+
+    fn live_entry(&self, current_sequence: Option<u32>) -> Option<(ClipMode, Vec<PathBuf>)> {
+        let entry = self.entry.clone()?;
+        match (self.native_sequence, current_sequence) {
+            (Some(seen), Some(current)) if seen != current => None,
+            _ => Some(entry),
+        }
+    }
+
+    fn consumes_current(&self, current_sequence: Option<u32>) -> bool {
+        matches!(
+            (self.consumed_sequence, current_sequence),
+            (Some(seen), Some(current)) if seen == current
+        )
+    }
+
+    #[cfg(all(windows, not(test)))]
+    fn bind_system_sequence(sequence: u32, cx: &mut App) {
+        let clipboard = cx.default_global::<Self>();
+        clipboard.native_sequence = Some(sequence);
+        clipboard.consumed_sequence = None;
+    }
+
+    #[cfg(all(windows, not(test)))]
+    fn remember_consumed(sequence: u32, cx: &mut App) {
+        cx.default_global::<Self>().consumed_sequence = Some(sequence);
     }
 
     fn generation(cx: &App) -> u64 {
@@ -106,14 +144,16 @@ pub(crate) fn write_paths_to_clipboard(
     if paths.is_empty() {
         return Ok(());
     }
+    let buffers: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     #[cfg(all(windows, not(test)))]
     if let Err(error) = super::file_clipboard::write(paths, mode) {
         return Err(format!("{error}"));
     }
     #[cfg(any(not(windows), test))]
     cx.write_to_clipboard(ClipboardItem::new_string(paths.join("\n")));
-    let buffers = paths.iter().map(PathBuf::from).collect();
     ExplorerClipboard::write(Some((mode, buffers)), cx);
+    #[cfg(all(windows, not(test)))]
+    ExplorerClipboard::bind_system_sequence(super::file_clipboard::sequence(), cx);
     Ok(())
 }
 
@@ -132,6 +172,10 @@ fn retain_failed_cut(failed: Vec<PathBuf>, generation: u64, cx: &mut App) {
         return;
     }
     ExplorerClipboard::write(Some((ClipMode::Cut, failed)), cx);
+    // The cut cleared the system clipboard; noting its current counter keeps
+    // this restored cut live until another program changes the clipboard.
+    #[cfg(all(windows, not(test)))]
+    ExplorerClipboard::bind_system_sequence(super::file_clipboard::sequence(), cx);
 }
 
 // The path `name` should take inside `dir`, numbered if the filesystem already
@@ -1186,6 +1230,8 @@ impl ExplorerPane {
         cx.write_to_clipboard(ClipboardItem::new_string(paths.join("\n")));
         let buffers = paths.iter().map(PathBuf::from).collect();
         ExplorerClipboard::write(Some((mode, buffers)), cx);
+        #[cfg(all(windows, not(test)))]
+        ExplorerClipboard::bind_system_sequence(super::file_clipboard::sequence(), cx);
         let message = match mode {
             ClipMode::Copy => i18n::plural(
                 paths.len(),
@@ -1208,16 +1254,34 @@ impl ExplorerPane {
     }
 
     fn read_clipboard(&self, cx: &App) -> Option<(ClipMode, Vec<PathBuf>)> {
-        if let Some((mode, paths)) = cx
+        #[cfg(all(windows, not(test)))]
+        let current_sequence = Some(super::file_clipboard::sequence());
+        #[cfg(not(all(windows, not(test))))]
+        let current_sequence = None;
+        if let Some(entry) = cx
             .try_global::<ExplorerClipboard>()
-            .and_then(|clip| clip.entry.clone())
+            .and_then(|clip| clip.live_entry(current_sequence))
         {
-            return Some((mode, paths));
+            return Some(entry);
         }
         if ExplorerClipboard::cut_in_flight(cx) {
             // Emptied by a cut paste that is still moving those very sources.
             // Falling back now would hand them straight back as a copy.
             return None;
+        }
+        if cx
+            .try_global::<ExplorerClipboard>()
+            .is_some_and(|clip| clip.consumes_current(current_sequence))
+        {
+            // The cut consumed a native list that could not be cleared; reading
+            // it back now would paste the files it just moved.
+            return None;
+        }
+        // Explorer and image managers copy files as CF_HDROP, often with no
+        // text mirror; read the native file list before the text fallback.
+        #[cfg(all(windows, not(test)))]
+        if let Some((mode, paths)) = super::file_clipboard::read() {
+            return Some((mode, paths));
         }
         // Fall back to the system clipboard as newline-separated path text (e.g.
         // a path copied from elsewhere), treated as a copy.
@@ -1383,7 +1447,12 @@ impl ExplorerPane {
         // clipboard state it left behind.
         let cut_generation = (mode == ClipMode::Cut && from_clipboard).then(|| {
             ExplorerClipboard::begin_cut(cx);
-            ExplorerClipboard::write(None, cx)
+            #[cfg(all(windows, not(test)))]
+            let consumed = super::file_clipboard::consume_for_cut();
+            let generation = ExplorerClipboard::write(None, cx);
+            #[cfg(all(windows, not(test)))]
+            ExplorerClipboard::remember_consumed(consumed, cx);
+            generation
         });
         let label = if mode == ClipMode::Cut {
             i18n::plural(total, k!("{n} item movido"), k!("{n} itens movidos"))
