@@ -1089,6 +1089,69 @@ impl ExplorerPane {
         );
     }
 
+    /// Removes the folder `root` and every empty directory below it: branches
+    /// made only of empty folders disappear whole, files are left alone, and
+    /// the folder itself goes when nothing remains in it. Runs on the
+    /// background executor because the walk can cover a large tree.
+    pub(crate) fn delete_empty_dirs(&mut self, root: String, cx: &mut Context<Self>) {
+        use nohrs_core::telemetry::LogErr as _;
+        let root_path = PathBuf::from(&root);
+        if !nohrs_services::fs::empty_dirs::is_prunable_root(&root_path) {
+            self.set_status(
+                StatusLevel::Warning,
+                t!("Nenhum diretório vazio para excluir").to_string(),
+            );
+            cx.notify();
+            return;
+        }
+        let task = cx.background_spawn(async move {
+            nohrs_services::fs::empty_dirs::prune_empty_dirs(&root_path)
+        });
+        cx.spawn(async move |this, cx| {
+            let report = task.await;
+            this.update(cx, |pane, cx| {
+                let (level, text) = if report.failed > 0 && report.removed == 0 {
+                    (
+                        StatusLevel::Error,
+                        tf!(
+                            "Falha ao excluir diretórios vazios: {error}",
+                            error = report.first_error.clone().unwrap_or_default()
+                        ),
+                    )
+                } else if report.failed > 0 {
+                    (
+                        StatusLevel::Warning,
+                        tf!(
+                            "{removed} diretórios vazios excluídos; {failed} falharam",
+                            removed = report.removed,
+                            failed = report.failed
+                        ),
+                    )
+                } else if report.removed > 0 {
+                    (
+                        StatusLevel::Info,
+                        i18n::plural(
+                            report.removed,
+                            k!("{n} diretório vazio excluído"),
+                            k!("{n} diretórios vazios excluídos"),
+                        ),
+                    )
+                } else {
+                    (
+                        StatusLevel::Info,
+                        t!("Nenhum diretório vazio para excluir").to_string(),
+                    )
+                };
+                pane.set_status(level, text);
+                pane.reload(cx);
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+        cx.notify();
+    }
+
     // ---- Copy / cut / paste (§1.2) ----
 
     /// Marks the selection for copy on the next paste.

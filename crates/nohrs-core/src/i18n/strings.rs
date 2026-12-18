@@ -446,10 +446,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Files with an active rule open in its program; hold {key} while double-clicking to use the Windows default instead.",
         "Los archivos con una regla activa se abren en su programa; mantén {key} al hacer doble clic para usar el programa predeterminado de Windows.",
     ),
+    ("Arquivos de hoje", "Today's files", "Archivos de hoy"),
     (
         "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
         "Files inside an archive do not open yet: unpack the folder to open them.",
         "Los archivos dentro de un comprimido aún no se abren: extrae la carpeta para abrirlos.",
+    ),
+    (
+        "Arquivos dos últimos 7 dias",
+        "Files from the last 7 days",
+        "Archivos de los últimos 7 días",
     ),
     (
         "Arquivos e pastas",
@@ -486,6 +492,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Temporary files and cache",
         "Archivos temporales y caché",
     ),
+    ("Arquivos vazios", "Empty files", "Archivos vacíos"),
     (
         "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.",
         "Dragging with the mouse copies the files instead of moving them; Shift still moves and Ctrl still copies.",
@@ -1330,6 +1337,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Eliminar definitivamente",
     ),
     (
+        "Excluir diretórios vazios",
+        "Delete empty folders",
+        "Eliminar carpetas vacías",
+    ),
+    (
         "Excluir espaço de trabalho",
         "Delete workspace",
         "Eliminar espacio de trabajo",
@@ -1414,6 +1426,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Extrair para uma pasta",
         "Extract into a folder",
         "Extraer en una carpeta",
+    ),
+    (
+        "Falha ao excluir diretórios vazios: {error}",
+        "Could not delete empty folders: {error}",
+        "No se pudieron eliminar las carpetas vacías: {error}",
     ),
     ("Fechar", "Close", "Cerrar"),
     (
@@ -1621,6 +1638,8 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Los elementos se generan automáticamente; no se pueden editar.",
     ),
     ("Itens ocultos", "Hidden items", "Elementos ocultos"),
+    ("Itens pares", "Even-numbered files", "Elementos pares"),
+    ("Itens ímpares", "Odd-numbered files", "Elementos impares"),
     ("Janela", "Window", "Ventana"),
     ("Janela e bandeja", "Window and tray", "Ventana y bandeja"),
     (
@@ -1789,6 +1808,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Favorite folders menu",
         "Menú de carpetas favoritas",
     ),
+    ("Mesma extensão", "Same extension", "Misma extensión"),
+    ("Mesmo nome", "Same name", "Mismo nombre"),
+    ("Mesmo tipo", "Same type", "Mismo tipo"),
     ("Milissegundos", "Milliseconds", "Milisegundos"),
     (
         "Milissegundos precisa ser um número.",
@@ -1969,6 +1991,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Nenhum comando encontrado.",
         "No command found.",
         "Ningún comando encontrado.",
+    ),
+    (
+        "Nenhum diretório vazio para excluir",
+        "No empty folders to delete",
+        "No hay carpetas vacías para eliminar",
     ),
     (
         "Nenhum filtro na lista.",
@@ -3044,6 +3071,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Hold this key while double-clicking to open with the Windows default program.",
         "Mantén esta tecla al hacer doble clic para abrir con el programa predeterminado de Windows.",
     ),
+    ("Selecionar", "Select", "Seleccionar"),
     (
         "Selecionar os de mesma extensão",
         "Select files with the same extension",
@@ -3582,6 +3610,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("{n} dia", "{n} day", "{n} día"),
     ("{n} dias", "{n} days", "{n} días"),
+    (
+        "{n} diretório vazio excluído",
+        "{n} empty folder deleted",
+        "{n} carpeta vacía eliminada",
+    ),
+    (
+        "{n} diretórios vazios excluídos",
+        "{n} empty folders deleted",
+        "{n} carpetas vacías eliminadas",
+    ),
     ("{n} encontrados", "{n} found", "{n} encontrados"),
     ("{n} hash copiado", "{n} hash copied", "{n} hash copiado"),
     (
@@ -3700,6 +3738,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "{path} já existe e não dá para numerar o nome",
         "{path} is taken and its name cannot be numbered",
         "{path} ya existe y no se puede numerar el nombre",
+    ),
+    (
+        "{removed} diretórios vazios excluídos; {failed} falharam",
+        "{removed} empty folders deleted; {failed} failed",
+        "{removed} carpetas vacías eliminadas; {failed} fallaron",
     ),
     (
         "{share} em {server}",

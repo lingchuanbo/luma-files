@@ -15,6 +15,7 @@ use nohrs_core::tf;
 use nohrs_services::fs::listing::FileEntryDto;
 
 use super::ExplorerPane;
+use super::filter::KindFilter;
 use super::types::StatusLevel;
 
 /// A program the header's menu opens the folder in.
@@ -710,12 +711,12 @@ enum CopyText {
 }
 
 impl ExplorerPane {
-    fn clear_selection_and_notify(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn clear_selection_and_notify(&mut self, cx: &mut Context<Self>) {
         self.clear_selection();
         cx.notify();
     }
 
-    fn invert_selection(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn invert_selection(&mut self, cx: &mut Context<Self>) {
         let all: Vec<String> = self
             .filtered_entries
             .iter()
@@ -729,29 +730,100 @@ impl ExplorerPane {
         cx.notify();
     }
 
-    fn select_same_extension(&mut self, cx: &mut Context<Self>) {
-        let Some(active) = self.active_path.clone() else {
-            return;
-        };
-        let Some(extension) = std::path::Path::new(&active)
-            .extension()
-            .map(|extension| extension.to_string_lossy().to_lowercase())
+    /// The row a relative selection rule (the same name, the same extension)
+    /// reads from: the active row, which a right click puts on the row it hit.
+    fn selection_reference(&self) -> Option<FileEntryDto> {
+        let active = self.active_path.as_deref()?;
+        self.filtered_entries
+            .iter()
+            .find(|entry| entry.path == active)
+            .cloned()
+    }
+
+    /// Replaces the selection with `paths`. `reference` stays the anchor and
+    /// active row when it is among them; otherwise the first pick takes that
+    /// place so the keyboard continues inside the new selection.
+    fn apply_selection_paths(&mut self, paths: Vec<String>, reference: Option<String>) {
+        let reference = reference.filter(|path| paths.iter().any(|candidate| candidate == path));
+        self.selection = paths.iter().cloned().collect();
+        self.selection_anchor = reference.clone().or_else(|| paths.first().cloned());
+        if reference.is_some() {
+            self.active_path = reference;
+        } else if let Some(first) = paths.first() {
+            self.active_path = Some(first.clone());
+        }
+    }
+
+    /// Picks the 1st, 3rd, 5th… files (`odd`) or the 2nd, 4th, 6th… in
+    /// displayed order, counting files only.
+    pub(crate) fn select_odd_or_even(&mut self, odd: bool, cx: &mut Context<Self>) {
+        let paths = super::selection::odd_even_files(&self.filtered_entries, odd);
+        let reference = self.active_path.clone();
+        self.apply_selection_paths(paths, reference);
+        cx.notify();
+    }
+
+    /// Picks the files whose stem matches the clicked file's, any extension.
+    pub(crate) fn select_same_name(&mut self, cx: &mut Context<Self>) {
+        let Some(reference) = self
+            .selection_reference()
+            .filter(|entry| entry.kind != "dir")
         else {
             return;
         };
-        self.selection = self
-            .filtered_entries
-            .iter()
-            .filter(|entry| {
-                std::path::Path::new(&entry.path)
-                    .extension()
-                    .map(|candidate| candidate.to_string_lossy().to_lowercase())
-                    .as_deref()
-                    == Some(extension.as_str())
-            })
-            .map(|entry| entry.path.clone())
-            .collect();
-        self.selection_anchor = Some(active);
+        let paths = super::selection::same_name_files(&self.filtered_entries, &reference);
+        self.apply_selection_paths(paths, Some(reference.path));
+        cx.notify();
+    }
+
+    /// Picks the files sharing the clicked file's extension, ignoring case.
+    pub(crate) fn select_same_extension(&mut self, cx: &mut Context<Self>) {
+        let Some(reference) = self
+            .selection_reference()
+            .filter(|entry| entry.kind != "dir")
+        else {
+            return;
+        };
+        let paths = super::selection::same_extension_files(&self.filtered_entries, &reference);
+        self.apply_selection_paths(paths, Some(reference.path));
+        cx.notify();
+    }
+
+    /// Picks the files that belong to `kind` (images, videos, documents…).
+    pub(crate) fn select_kind(&mut self, kind: KindFilter, cx: &mut Context<Self>) {
+        let paths = super::selection::files_of_kind(&self.filtered_entries, kind);
+        let reference = self.active_path.clone();
+        self.apply_selection_paths(paths, reference);
+        cx.notify();
+    }
+
+    /// Picks the files last modified today, in local time.
+    pub(crate) fn select_today(&mut self, cx: &mut Context<Self>) {
+        let now = super::selection::local_now();
+        let paths = super::selection::files_modified_today(&self.filtered_entries, now);
+        let reference = self.active_path.clone();
+        self.apply_selection_paths(paths, reference);
+        cx.notify();
+    }
+
+    /// Picks the files last modified within the last seven days.
+    pub(crate) fn select_last_seven_days(&mut self, cx: &mut Context<Self>) {
+        let now = super::selection::local_now();
+        let paths = super::selection::files_modified_in_last_days(
+            &self.filtered_entries,
+            now,
+            super::selection::RECENT_DAYS,
+        );
+        let reference = self.active_path.clone();
+        self.apply_selection_paths(paths, reference);
+        cx.notify();
+    }
+
+    /// Picks the regular files of zero bytes.
+    pub(crate) fn select_empty_files(&mut self, cx: &mut Context<Self>) {
+        let paths = super::selection::empty_files(&self.filtered_entries);
+        let reference = self.active_path.clone();
+        self.apply_selection_paths(paths, reference);
         cx.notify();
     }
 

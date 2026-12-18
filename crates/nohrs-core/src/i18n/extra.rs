@@ -1326,6 +1326,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Arquivos de hoje",
+        [
+            "Fichiers d'aujourd'hui",
+            "Dateien von heute",
+            "File di oggi",
+            "Файлы за сегодня",
+            "今日のファイル",
+            "今天的文件",
+        ],
+    ),
+    (
         "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
         [
             "Les fichiers d'une archive ne s'ouvrent pas encore : décompressez le dossier pour les ouvrir.",
@@ -1334,6 +1345,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Файлы внутри архива пока не открываются: распакуйте папку, чтобы их открыть.",
             "アーカイブ内のファイルはまだ開けません。展開してから開いてください。",
             "压缩包内的文件暂不能打开：请先解压该文件夹后再打开。",
+        ],
+    ),
+    (
+        "Arquivos dos últimos 7 dias",
+        [
+            "Fichiers des 7 derniers jours",
+            "Dateien der letzten 7 Tage",
+            "File degli ultimi 7 giorni",
+            "Файлы за последние 7 дней",
+            "過去7日間のファイル",
+            "最近 7 天修改的文件",
         ],
     ),
     (
@@ -1411,6 +1433,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Временные файлы и кэш",
             "一時ファイルとキャッシュ",
             "临时文件与缓存",
+        ],
+    ),
+    (
+        "Arquivos vazios",
+        [
+            "Fichiers vides",
+            "Leere Dateien",
+            "File vuoti",
+            "Пустые файлы",
+            "空のファイル",
+            "空文件",
         ],
     ),
     (
@@ -4133,6 +4166,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Excluir diretórios vazios",
+        [
+            "Supprimer les dossiers vides",
+            "Leere Ordner löschen",
+            "Elimina cartelle vuote",
+            "Удалить пустые папки",
+            "空のフォルダーを削除",
+            "删除空目录",
+        ],
+    ),
+    (
         "Excluir espaço de trabalho",
         [
             "Supprimer l'espace de travail",
@@ -4409,6 +4453,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Извлечь в папку",
             "フォルダーに展開",
             "解压到同名文件夹",
+        ],
+    ),
+    (
+        "Falha ao excluir diretórios vazios: {error}",
+        [
+            "Impossible de supprimer les dossiers vides : {error}",
+            "Leere Ordner konnten nicht gelöscht werden: {error}",
+            "Impossibile eliminare le cartelle vuote: {error}",
+            "Не удалось удалить пустые папки: {error}",
+            "空のフォルダーを削除できませんでした: {error}",
+            "删除空目录失败：{error}",
         ],
     ),
     (
@@ -5048,6 +5103,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Itens pares",
+        [
+            "Éléments pairs",
+            "Gerade Einträge",
+            "Elementi pari",
+            "Чётные элементы",
+            "偶数番目の項目",
+            "偶数条目文件",
+        ],
+    ),
+    (
+        "Itens ímpares",
+        [
+            "Éléments impairs",
+            "Ungerade Einträge",
+            "Elementi dispari",
+            "Нечётные элементы",
+            "奇数番目の項目",
+            "奇数条目文件",
+        ],
+    ),
+    (
         "Janela",
         [
             "Fenêtre",
@@ -5659,6 +5736,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Mesma extensão",
+        [
+            "Même extension",
+            "Gleiche Erweiterung",
+            "Stessa estensione",
+            "То же расширение",
+            "同じ拡張子",
+            "同后缀名文件",
+        ],
+    ),
+    (
+        "Mesmo nome",
+        [
+            "Même nom",
+            "Gleicher Name",
+            "Stesso nome",
+            "То же имя",
+            "同じ名前",
+            "同名文件",
+        ],
+    ),
+    (
+        "Mesmo tipo",
+        [
+            "Même type",
+            "Gleicher Typ",
+            "Stesso tipo",
+            "Тот же тип",
+            "同じ種類",
+            "同类型文件",
+        ],
+    ),
+    (
         "Milissegundos",
         [
             "Millisecondes",
@@ -6201,6 +6311,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Команда не найдена.",
             "コマンドが見つかりません。",
             "没有找到命令。",
+        ],
+    ),
+    (
+        "Nenhum diretório vazio para excluir",
+        [
+            "Aucun dossier vide à supprimer",
+            "Keine leeren Ordner zum Löschen",
+            "Nessuna cartella vuota da eliminare",
+            "Нет пустых папок для удаления",
+            "削除する空のフォルダーはありません",
+            "没有可删除的空目录",
         ],
     ),
     (
@@ -9363,6 +9484,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Selecionar",
+        [
+            "Sélectionner",
+            "Auswählen",
+            "Seleziona",
+            "Выбрать",
+            "選択",
+            "选择",
+        ],
+    ),
+    (
         "Selecionar os de mesma extensão",
         [
             "Sélectionner les fichiers de même extension",
@@ -11001,6 +11133,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{n} diretório vazio excluído",
+        [
+            "{n} dossier vide supprimé",
+            "{n} leerer Ordner gelöscht",
+            "{n} cartella vuota eliminata",
+            "{n} пустая папка удалена",
+            "空のフォルダーを {n} 個削除しました",
+            "已删除 {n} 个空目录",
+        ],
+    ),
+    (
+        "{n} diretórios vazios excluídos",
+        [
+            "{n} dossiers vides supprimés",
+            "{n} leere Ordner gelöscht",
+            "{n} cartelle vuote eliminate",
+            "Удалено пустых папок: {n}",
+            "空のフォルダーを {n} 個削除しました",
+            "已删除 {n} 个空目录",
+        ],
+    ),
+    (
         "{n} encontrados",
         [
             "{n} trouvés",
@@ -11427,6 +11581,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "{path} уже занят, и имя нельзя пронумеровать",
             "{path} は既に使われており、番号を付けられません",
             "{path} 已被占用，名称无法编号",
+        ],
+    ),
+    (
+        "{removed} diretórios vazios excluídos; {failed} falharam",
+        [
+            "{removed} dossiers vides supprimés ; {failed} ont échoué",
+            "{removed} leere Ordner gelöscht; {failed} fehlgeschlagen",
+            "{removed} cartelle vuote eliminate; {failed} non riuscite",
+            "Удалено пустых папок: {removed}; не удалось: {failed}",
+            "空のフォルダーを {removed} 個削除しました。{failed} 個失敗しました",
+            "已删除 {removed} 个空目录，{failed} 个失败",
         ],
     ),
     (

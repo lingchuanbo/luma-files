@@ -6,11 +6,13 @@ use nohrs_core::config::{self, ThemeMode};
 use nohrs_core::telemetry::LogErr;
 
 use super::ExplorerPane;
+use super::filter::KindFilter;
 use super::grouping::GroupBy;
 use super::types::{SortKey, StatusLevel, ViewMode};
 use crate::explorer::commands::{OpenIn, interned, keys_of};
 use crate::shell_menu::{self, Choice, Entry, MenuIcon, MenuItem, Request, Session, Target};
 use nohrs_core::shortcuts::Action;
+use nohrs_services::fs::listing::FileEntryDto;
 
 // Nohrs's own menu entries. The values are the menu ids, so they stay below
 // the range the Shell's entries are numbered from.
@@ -109,10 +111,24 @@ enum Command {
     HashSha256,
     /// The Miller-columns view.
     ViewColumns,
+    /// The "Select" submenu: whole-list and relative selection picks.
+    SelectAllRows,
+    InvertSelectionRows,
+    ClearSelectionRows,
+    SelectOddFiles,
+    SelectEvenFiles,
+    SelectSameName,
+    SelectSameExtension,
+    SelectToday,
+    SelectLastSevenDays,
+    SelectEmptyFiles,
+    /// Remove the clicked folder's empty directories, itself included when
+    /// nothing is left in it.
+    DeleteEmptyDirs,
 }
 
 impl Command {
-    const ALL: [Command; 76] = [
+    const ALL: [Command; 87] = [
         Command::ViewList,
         Command::ViewGrid,
         Command::ViewTree,
@@ -189,6 +205,17 @@ impl Command {
         Command::HashSha1,
         Command::HashSha256,
         Command::ViewColumns,
+        Command::SelectAllRows,
+        Command::InvertSelectionRows,
+        Command::ClearSelectionRows,
+        Command::SelectOddFiles,
+        Command::SelectEvenFiles,
+        Command::SelectSameName,
+        Command::SelectSameExtension,
+        Command::SelectToday,
+        Command::SelectLastSevenDays,
+        Command::SelectEmptyFiles,
+        Command::DeleteEmptyDirs,
     ];
 
     fn from_id(id: u32) -> Option<Self> {
@@ -335,6 +362,17 @@ pub(crate) struct OpenMenu {
 
 // The filter menu's ids, past the commands' range.
 const FIRST_KIND: u32 = 0x800;
+// The kinds in the "Select > Same type" flyout: this plus their place in
+// `SELECT_KINDS`. Below the filter menu's range so the two never meet.
+const FIRST_SELECT_KIND: u32 = 0x700;
+const SELECT_KINDS: [KindFilter; 6] = [
+    KindFilter::Images,
+    KindFilter::Videos,
+    KindFilter::Audio,
+    KindFilter::Documents,
+    KindFilter::Archives,
+    KindFilter::Programs,
+];
 // A tag's tick in a file's Tags submenu: this plus the tag's id, for the
 // first TAG_IDS tags (the Shell's own entries start at 0x1000).
 const FIRST_TAG: u32 = 0x900;
@@ -453,6 +491,7 @@ impl MenuSurface {
                 MenuRow::Properties,
                 MenuRow::BatchRename,
                 MenuRow::Workspaces,
+                MenuRow::Select,
                 MenuRow::Compress,
                 MenuRow::Extract,
                 MenuRow::MoreOptions,
@@ -468,6 +507,8 @@ impl MenuSurface {
                 MenuRow::BatchRename,
                 MenuRow::SpaceMap,
                 MenuRow::Workspaces,
+                MenuRow::Select,
+                MenuRow::DeleteEmptyDirs,
                 MenuRow::Compress,
                 MenuRow::Extract,
                 MenuRow::MoreOptions,
@@ -505,6 +546,10 @@ pub(crate) enum MenuRow {
     Workspaces,
     Compress,
     Extract,
+    /// The "Select" flyout: whole-list and relative selection picks.
+    Select,
+    /// Clean empty folders under the clicked folder; folder menus only.
+    DeleteEmptyDirs,
     View,
     Sort,
     Refresh,
@@ -514,7 +559,7 @@ pub(crate) enum MenuRow {
 }
 
 impl MenuRow {
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 21] = [
         Self::Open,
         Self::NewTab,
         Self::NewTabOtherPane,
@@ -528,6 +573,8 @@ impl MenuRow {
         Self::Workspaces,
         Self::Compress,
         Self::Extract,
+        Self::Select,
+        Self::DeleteEmptyDirs,
         Self::View,
         Self::Sort,
         Self::Refresh,
@@ -551,6 +598,8 @@ impl MenuRow {
             Self::Workspaces => "workspaces",
             Self::Compress => "compress",
             Self::Extract => "extract",
+            Self::Select => "select",
+            Self::DeleteEmptyDirs => "delete_empty_dirs",
             Self::View => "view",
             Self::Sort => "sort",
             Self::Refresh => "refresh",
@@ -575,6 +624,8 @@ impl MenuRow {
             Self::Workspaces => t!("Espaços de trabalho"),
             Self::Compress => t!("Comprimir"),
             Self::Extract => t!("Extrair para uma pasta"),
+            Self::Select => t!("Selecionar"),
+            Self::DeleteEmptyDirs => t!("Excluir diretórios vazios"),
             Self::View => t!("Exibir"),
             Self::Sort => t!("Classificar por"),
             Self::Refresh => t!("Atualizar"),
@@ -602,6 +653,8 @@ impl MenuRow {
             Self::SpaceMap => "icons/treemap.svg",
             Self::Workspaces => "icons/tag.svg",
             Self::Compress | Self::Extract => "icons/archive.svg",
+            Self::Select => "icons/check.svg",
+            Self::DeleteEmptyDirs => "icons/trash-2.svg",
             Self::View => "icons/eye.svg",
             Self::Sort => "icons/arrow-up-down.svg",
             Self::Refresh => "icons/refresh-cw.svg",
@@ -614,9 +667,12 @@ impl MenuRow {
     /// opens, or the keys it answers to.
     pub(crate) fn badge(self) -> Option<&'static str> {
         match self {
-            Self::OpenWith | Self::View | Self::Sort | Self::Workspaces | Self::Compress => {
-                Some(t!("Submenu"))
-            }
+            Self::OpenWith
+            | Self::View
+            | Self::Sort
+            | Self::Workspaces
+            | Self::Compress
+            | Self::Select => Some(t!("Submenu")),
             Self::Open => Some("Enter"),
             Self::NewTab => Some(t!("Botão do meio")),
             Self::CopyPath => Some(keys_of(Action::CopyPath)),
@@ -627,9 +683,11 @@ impl MenuRow {
             Self::Paste => Some(keys_of(Action::Paste)),
             Self::NewFolder => Some(keys_of(Action::NewFolder)),
             Self::MoreOptions => Some("Shift+F10"),
-            Self::Properties | Self::FolderProperties | Self::SpaceMap | Self::NewTabOtherPane => {
-                None
-            }
+            Self::Properties
+            | Self::FolderProperties
+            | Self::SpaceMap
+            | Self::NewTabOtherPane
+            | Self::DeleteEmptyDirs => None,
         }
     }
 
@@ -658,7 +716,11 @@ impl MenuRow {
             ) => 0,
             (
                 MenuSurface::File | MenuSurface::Folder,
-                Self::BatchRename | Self::SpaceMap | Self::Workspaces,
+                Self::BatchRename
+                | Self::SpaceMap
+                | Self::Workspaces
+                | Self::Select
+                | Self::DeleteEmptyDirs,
             ) => 1,
             (MenuSurface::File | MenuSurface::Folder, Self::Compress | Self::Extract) => 2,
             (_, Self::MoreOptions) => 3,
@@ -861,11 +923,21 @@ impl ExplorerPane {
             extended,
             "context_menu right_click received"
         );
-        if let Some(row) = row
-            && !self.is_selected(row)
-        {
-            self.select_single(row);
-            cx.notify();
+        if let Some(row) = row {
+            if !self.is_selected(row) {
+                self.select_single(row);
+                cx.notify();
+            } else if let Some(path) = self
+                .filtered_entries
+                .get(row)
+                .map(|entry| entry.path.clone())
+                && self.active_path.as_deref() != Some(path.as_str())
+            {
+                // A right click inside a multi-selection keeps the selection
+                // but makes the row it hit the one relative rules read.
+                self.active_path = Some(path);
+                cx.notify();
+            }
         }
         let paths = if row.is_some() {
             self.selected_paths()
@@ -1069,10 +1141,79 @@ impl ExplorerPane {
                     .with_icon("icons/archive.svg")
                     .with_shortcut(keys_of(Action::ExtractArchive))
             }
+            MenuRow::Select => {
+                Entry::submenu(t!("Selecionar"), self.select_entries()).with_icon("icons/check.svg")
+            }
+            MenuRow::DeleteEmptyDirs if data.one_folder && self.can_delete_empty_dirs() => {
+                Entry::command(
+                    Command::DeleteEmptyDirs as u32,
+                    t!("Excluir diretórios vazios"),
+                )
+                .with_icon("icons/trash-2.svg")
+            }
             MenuRow::MoreOptions => more_entry(),
             _ => return None,
         };
         Some(entry)
+    }
+
+    /// The row the right click landed on, whose name and kind the relative
+    /// picks ("same name", "same extension") read.
+    fn clicked_entry(&self) -> Option<&FileEntryDto> {
+        let active = self.active_path.as_deref()?;
+        self.filtered_entries
+            .iter()
+            .find(|entry| entry.path == active)
+    }
+
+    /// Whether the clicked folder can be cleaned of empty directories: it is
+    /// a real folder in an ordinary listing, not an archive path, a drive root
+    /// or a place card.
+    fn can_delete_empty_dirs(&self) -> bool {
+        let Some(entry) = self.clicked_entry().filter(|entry| entry.kind == "dir") else {
+            return false;
+        };
+        super::archive::split(&self.cwd).is_none()
+            && nohrs_services::fs::empty_dirs::is_prunable_root(std::path::Path::new(&entry.path))
+    }
+
+    /// The "Select" flyout. The parity picks count files only; the same-name
+    /// and same-extension picks need a file row as their reference, so they
+    /// are greyed out on a folder's menu, where there is none.
+    fn select_entries(&self) -> Vec<Entry> {
+        let reference = self.clicked_entry().filter(|entry| entry.kind != "dir");
+        let kinds: Vec<Entry> = SELECT_KINDS
+            .iter()
+            .enumerate()
+            .map(|(index, kind)| {
+                Entry::command(FIRST_SELECT_KIND + index as u32, kind.menu_label())
+            })
+            .collect();
+        vec![
+            Entry::command(Command::SelectAllRows as u32, t!("Selecionar tudo")),
+            Entry::command(
+                Command::InvertSelectionRows as u32,
+                t!("Inverter a seleção"),
+            ),
+            Entry::command(Command::ClearSelectionRows as u32, t!("Desmarcar tudo")),
+            Entry::Separator,
+            Entry::command(Command::SelectOddFiles as u32, t!("Itens ímpares")),
+            Entry::command(Command::SelectEvenFiles as u32, t!("Itens pares")),
+            Entry::Separator,
+            Entry::command(Command::SelectSameName as u32, t!("Mesmo nome"))
+                .enabled(reference.is_some()),
+            Entry::command(Command::SelectSameExtension as u32, t!("Mesma extensão"))
+                .enabled(reference.is_some()),
+            Entry::submenu(t!("Mesmo tipo"), kinds),
+            Entry::Separator,
+            Entry::command(Command::SelectToday as u32, t!("Arquivos de hoje")),
+            Entry::command(
+                Command::SelectLastSevenDays as u32,
+                t!("Arquivos dos últimos 7 dias"),
+            ),
+            Entry::Separator,
+            Entry::command(Command::SelectEmptyFiles as u32, t!("Arquivos vazios")),
+        ]
     }
 
     /// The workspaces flyout: each workspace of the selection ticked, then the
@@ -1587,6 +1728,7 @@ impl ExplorerPane {
             target,
             one_folder,
             extended,
+            ..
         } = purpose.clone()
         else {
             return;
@@ -2093,6 +2235,11 @@ impl ExplorerPane {
                     let tag = id - FIRST_TAG;
                     let paths = self.selected_paths();
                     super::tags::Tags::toggle(&paths, tag, cx);
+                } else if let Some(kind) = id
+                    .checked_sub(FIRST_SELECT_KIND)
+                    .and_then(|index| SELECT_KINDS.get(index as usize))
+                {
+                    self.select_kind(*kind, cx);
                 }
             }
             Choice::Verb(verb) => match verb.as_str() {
@@ -2128,6 +2275,25 @@ impl ExplorerPane {
         match command {
             Command::Undo => self.undo(cx),
             Command::Redo => self.redo(cx),
+            Command::SelectAllRows => {
+                self.select_all();
+                cx.notify();
+            }
+            Command::InvertSelectionRows => self.invert_selection(cx),
+            Command::ClearSelectionRows => self.clear_selection_and_notify(cx),
+            Command::SelectOddFiles => self.select_odd_or_even(true, cx),
+            Command::SelectEvenFiles => self.select_odd_or_even(false, cx),
+            Command::SelectSameName => self.select_same_name(cx),
+            Command::SelectSameExtension => self.select_same_extension(cx),
+            Command::SelectToday => self.select_today(cx),
+            Command::SelectLastSevenDays => self.select_last_seven_days(cx),
+            Command::SelectEmptyFiles => self.select_empty_files(cx),
+            Command::DeleteEmptyDirs => {
+                let folder = self.active_path.clone();
+                if let Some(folder) = folder {
+                    self.delete_empty_dirs(folder, cx);
+                }
+            }
             Command::HashMd5 => self.copy_hashes(super::hash::Algorithm::Md5, cx),
             Command::HashSha1 => self.copy_hashes(super::hash::Algorithm::Sha1, cx),
             Command::HashSha256 => self.copy_hashes(super::hash::Algorithm::Sha256, cx),

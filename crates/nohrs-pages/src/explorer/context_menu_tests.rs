@@ -465,3 +465,229 @@ fn the_background_menu_offers_search_and_the_folder_properties(cx: &mut TestAppC
         })
         .unwrap();
 }
+
+#[gpui::test]
+fn the_select_flyout_offers_whole_list_and_relative_picks(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.cwd = "C:/menu-test".into();
+            pane.filtered_entries = vec![
+                entry("folder", "dir"),
+                entry("a.txt", "file"),
+                entry("b.txt", "file"),
+                entry("a.png", "file"),
+            ];
+            pane.open_context_menu(Some(1), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("menu ready");
+            let select = submenu(menu, t!("Selecionar")).expect("the Select flyout");
+            let picks = children(select);
+            for command in [
+                Command::SelectAllRows,
+                Command::InvertSelectionRows,
+                Command::ClearSelectionRows,
+                Command::SelectOddFiles,
+                Command::SelectEvenFiles,
+                Command::SelectSameName,
+                Command::SelectSameExtension,
+                Command::SelectToday,
+                Command::SelectLastSevenDays,
+                Command::SelectEmptyFiles,
+            ] {
+                assert!(
+                    picks.iter().any(|item| item.id == command as u32),
+                    "{command:?} missing from the Select flyout"
+                );
+            }
+            let same_name = picks
+                .iter()
+                .find(|item| item.id == Command::SelectSameName as u32)
+                .expect("the same-name pick");
+            assert!(same_name.enabled, "a right-clicked file is a reference");
+            let same_extension = picks
+                .iter()
+                .find(|item| item.id == Command::SelectSameExtension as u32)
+                .expect("the same-extension pick");
+            assert!(same_extension.enabled);
+            let same_type = picks
+                .iter()
+                .find(|item| item.label == t!("Mesmo tipo"))
+                .expect("the same-type flyout");
+            let kind_ids: Vec<u32> = children(same_type).iter().map(|item| item.id).collect();
+            let expected: Vec<u32> = (0..SELECT_KINDS.len() as u32)
+                .map(|index| FIRST_SELECT_KIND + index)
+                .collect();
+            assert_eq!(kind_ids, expected, "one pick per file kind");
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn a_folder_menu_offers_delete_empty_folders_but_a_drive_root_does_not(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.cwd = "C:/menu-test".into();
+            pane.filtered_entries = vec![entry("folder", "dir")];
+            pane.open_context_menu(Some(0), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("folder menu ready");
+            assert!(
+                item(menu, Command::DeleteEmptyDirs).is_some_and(|row| row.enabled),
+                "a folder offers the cleanup"
+            );
+            let select = submenu(menu, t!("Selecionar")).expect("the Select flyout");
+            let same_name = children(select)
+                .iter()
+                .find(|item| item.id == Command::SelectSameName as u32)
+                .expect("the same-name pick");
+            assert!(
+                !same_name.enabled,
+                "a folder is not a file reference for the relative picks"
+            );
+
+            #[cfg(windows)]
+            {
+                pane.filtered_entries = vec![FileEntryDto {
+                    name: "D:".into(),
+                    path: "D:/".into(),
+                    kind: "dir".into(),
+                    size: 0,
+                    modified: 0,
+                }];
+                pane.open_context_menu(Some(0), false, window, cx);
+                let menu = pane.context_menu.as_ref().expect("drive menu ready");
+                assert!(
+                    item(menu, Command::DeleteEmptyDirs).is_none(),
+                    "a drive root is not pruned"
+                );
+            }
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn selection_commands_pick_rows_and_keep_the_clicked_row_as_reference(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.cwd = "C:/menu-test".into();
+            pane.filtered_entries = vec![
+                entry("folder", "dir"),
+                entry("a.txt", "file"),
+                entry("b.txt", "file"),
+                entry("c.txt", "file"),
+                entry("a.png", "file"),
+            ];
+            let selected = |pane: &ExplorerPane| pane.selected_paths();
+
+            // Right-click a.txt: same name takes a.txt and a.png (any extension).
+            pane.open_context_menu(Some(1), false, window, cx);
+            pane.choose_menu_item(Command::SelectSameName as u32, window, cx);
+            assert_eq!(selected(pane), ["C:/menu-test/a.txt", "C:/menu-test/a.png"]);
+            assert_eq!(pane.active_path.as_deref(), Some("C:/menu-test/a.txt"));
+
+            // Right-click a.txt inside that selection: it becomes the reference
+            // again, and same extension takes the .txt files.
+            pane.open_context_menu(Some(1), false, window, cx);
+            assert_eq!(pane.active_path.as_deref(), Some("C:/menu-test/a.txt"));
+            pane.choose_menu_item(Command::SelectSameExtension as u32, window, cx);
+            assert_eq!(
+                selected(pane),
+                [
+                    "C:/menu-test/a.txt",
+                    "C:/menu-test/b.txt",
+                    "C:/menu-test/c.txt"
+                ]
+            );
+
+            // Odd/even count files only, in displayed order: the folder is not
+            // counted and never picked.
+            pane.open_context_menu(Some(3), false, window, cx);
+            pane.choose_menu_item(Command::SelectOddFiles as u32, window, cx);
+            assert_eq!(selected(pane), ["C:/menu-test/a.txt", "C:/menu-test/c.txt"]);
+            pane.open_context_menu(Some(4), false, window, cx);
+            pane.choose_menu_item(Command::SelectEvenFiles as u32, window, cx);
+            assert_eq!(selected(pane), ["C:/menu-test/b.txt", "C:/menu-test/a.png"]);
+
+            // The same-type flyout picks through its own id range.
+            pane.open_context_menu(Some(1), false, window, cx);
+            pane.choose_menu_item(FIRST_SELECT_KIND, window, cx);
+            assert_eq!(selected(pane), ["C:/menu-test/a.png"]);
+
+            // Whole-list picks: clear, then all rows including the folder.
+            pane.open_context_menu(Some(1), false, window, cx);
+            pane.choose_menu_item(Command::ClearSelectionRows as u32, window, cx);
+            assert!(selected(pane).is_empty());
+            pane.open_context_menu(Some(1), false, window, cx);
+            pane.choose_menu_item(Command::SelectAllRows as u32, window, cx);
+            assert_eq!(selected(pane).len(), 5);
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+async fn delete_empty_folders_from_the_menu_is_offered_for_a_folder_and_prunes_it(
+    cx: &mut TestAppContext,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let branch = dir.path().join("branch");
+    let empty_folder = dir.path().join("empty-folder");
+    std::fs::create_dir_all(branch.join("empty-a")).unwrap();
+    std::fs::create_dir_all(branch.join("empty-b").join("nested")).unwrap();
+    std::fs::write(branch.join("keep.txt"), "keep").unwrap();
+    std::fs::create_dir_all(&empty_folder).unwrap();
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.cwd = dir.path().to_string_lossy().to_string();
+            pane.filtered_entries = vec![
+                FileEntryDto {
+                    name: "branch".into(),
+                    path: branch.to_string_lossy().to_string(),
+                    kind: "dir".into(),
+                    size: 0,
+                    modified: 0,
+                },
+                FileEntryDto {
+                    name: "empty-folder".into(),
+                    path: empty_folder.to_string_lossy().to_string(),
+                    kind: "dir".into(),
+                    size: 0,
+                    modified: 0,
+                },
+            ];
+            pane.open_context_menu(Some(0), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("folder menu ready");
+            assert!(
+                item(menu, Command::DeleteEmptyDirs).is_some_and(|row| row.enabled),
+                "the folder menu offers the empty-directory cleanup"
+            );
+            pane.choose_menu_item(Command::DeleteEmptyDirs as u32, window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert!(!branch.join("empty-a").exists());
+    assert!(!branch.join("empty-b").exists());
+    assert!(branch.join("keep.txt").exists(), "files are untouched");
+    assert!(branch.exists(), "the folder still holds a file");
+
+    window
+        .update(cx, |pane, window, cx| {
+            pane.cwd = dir.path().to_string_lossy().to_string();
+            pane.filtered_entries = vec![FileEntryDto {
+                name: "empty-folder".into(),
+                path: empty_folder.to_string_lossy().to_string(),
+                kind: "dir".into(),
+                size: 0,
+                modified: 0,
+            }];
+            pane.open_context_menu(Some(0), false, window, cx);
+            pane.choose_menu_item(Command::DeleteEmptyDirs as u32, window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert!(
+        !empty_folder.exists(),
+        "an empty folder is removed itself when nothing is left"
+    );
+}

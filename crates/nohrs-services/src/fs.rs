@@ -4,6 +4,8 @@
 
 /// The atomic write the configuration files use.
 pub mod atomic;
+/// Removing empty directories for the folder menu's cleanup.
+pub mod empty_dirs;
 /// Synchronous directory listing.
 pub mod listing;
 /// Synchronous file mutation operations with cross-volume and conflict handling.

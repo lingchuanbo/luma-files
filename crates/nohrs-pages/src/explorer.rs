@@ -49,6 +49,7 @@ mod quick_search;
 mod recent;
 pub(crate) mod recycle_bin;
 mod search;
+mod selection;
 /// The shelf panel and its data layer glue.
 pub(crate) mod shelf;
 mod smooth_scroll;

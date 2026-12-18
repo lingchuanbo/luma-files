@@ -1352,6 +1352,17 @@
     "ru": "Файлы с активным правилом открываются в его программе; удерживайте {key} при двойном щелчке, чтобы использовать программу Windows по умолчанию.",
     "zh": "已配置规则的文件类型双击时用规则程序打开；双击时按住 {key} 可改用 Windows 默认程序。"
   },
+  "Arquivos de hoje": {
+    "de": "Dateien von heute",
+    "en": "Today's files",
+    "es": "Archivos de hoy",
+    "fr": "Fichiers d'aujourd'hui",
+    "it": "File di oggi",
+    "ja": "今日のファイル",
+    "pt": "Arquivos de hoje",
+    "ru": "Файлы за сегодня",
+    "zh": "今天的文件"
+  },
   "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.": {
     "de": "Dateien in einem Archiv öffnen sich noch nicht: Entpacken Sie den Ordner, um sie zu öffnen.",
     "en": "Files inside an archive do not open yet: unpack the folder to open them.",
@@ -1362,6 +1373,17 @@
     "pt": "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
     "ru": "Файлы внутри архива пока не открываются: распакуйте папку, чтобы их открыть.",
     "zh": "压缩包内的文件暂不能打开：请先解压该文件夹后再打开。"
+  },
+  "Arquivos dos últimos 7 dias": {
+    "de": "Dateien der letzten 7 Tage",
+    "en": "Files from the last 7 days",
+    "es": "Archivos de los últimos 7 días",
+    "fr": "Fichiers des 7 derniers jours",
+    "it": "File degli ultimi 7 giorni",
+    "ja": "過去7日間のファイル",
+    "pt": "Arquivos dos últimos 7 dias",
+    "ru": "Файлы за последние 7 дней",
+    "zh": "最近 7 天修改的文件"
   },
   "Arquivos e pastas": {
     "de": "Dateien und Ordner",
@@ -1439,6 +1461,17 @@
     "pt": "Arquivos temporários e cache",
     "ru": "Временные файлы и кэш",
     "zh": "临时文件与缓存"
+  },
+  "Arquivos vazios": {
+    "de": "Leere Dateien",
+    "en": "Empty files",
+    "es": "Archivos vacíos",
+    "fr": "Fichiers vides",
+    "it": "File vuoti",
+    "ja": "空のファイル",
+    "pt": "Arquivos vazios",
+    "ru": "Пустые файлы",
+    "zh": "空文件"
   },
   "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.": {
     "de": "Ziehen mit der Maus kopiert die Dateien, statt sie zu verschieben; Umschalt verschiebt weiterhin und Strg kopiert.",
@@ -4333,6 +4366,17 @@
     "ru": "Удалить навсегда",
     "zh": "永久删除"
   },
+  "Excluir diretórios vazios": {
+    "de": "Leere Ordner löschen",
+    "en": "Delete empty folders",
+    "es": "Eliminar carpetas vacías",
+    "fr": "Supprimer les dossiers vides",
+    "it": "Elimina cartelle vuote",
+    "ja": "空のフォルダーを削除",
+    "pt": "Excluir diretórios vazios",
+    "ru": "Удалить пустые папки",
+    "zh": "删除空目录"
+  },
   "Excluir espaço de trabalho": {
     "de": "Arbeitsbereich löschen",
     "en": "Delete workspace",
@@ -4618,6 +4662,17 @@
     "pt": "Extrair para uma pasta",
     "ru": "Извлечь в папку",
     "zh": "解压到同名文件夹"
+  },
+  "Falha ao excluir diretórios vazios: {error}": {
+    "de": "Leere Ordner konnten nicht gelöscht werden: {error}",
+    "en": "Could not delete empty folders: {error}",
+    "es": "No se pudieron eliminar las carpetas vacías: {error}",
+    "fr": "Impossible de supprimer les dossiers vides : {error}",
+    "it": "Impossibile eliminare le cartelle vuote: {error}",
+    "ja": "空のフォルダーを削除できませんでした: {error}",
+    "pt": "Falha ao excluir diretórios vazios: {error}",
+    "ru": "Не удалось удалить пустые папки: {error}",
+    "zh": "删除空目录失败：{error}"
   },
   "Fechar": {
     "de": "Schließen",
@@ -5345,6 +5400,28 @@
     "ru": "Скрытые элементы",
     "zh": "隐藏的项目"
   },
+  "Itens pares": {
+    "de": "Gerade Einträge",
+    "en": "Even-numbered files",
+    "es": "Elementos pares",
+    "fr": "Éléments pairs",
+    "it": "Elementi pari",
+    "ja": "偶数番目の項目",
+    "pt": "Itens pares",
+    "ru": "Чётные элементы",
+    "zh": "偶数条目文件"
+  },
+  "Itens ímpares": {
+    "de": "Ungerade Einträge",
+    "en": "Odd-numbered files",
+    "es": "Elementos impares",
+    "fr": "Éléments impairs",
+    "it": "Elementi dispari",
+    "ja": "奇数番目の項目",
+    "pt": "Itens ímpares",
+    "ru": "Нечётные элементы",
+    "zh": "奇数条目文件"
+  },
   "Janela": {
     "de": "Fenster",
     "en": "Window",
@@ -6005,6 +6082,39 @@
     "ru": "Меню избранных папок",
     "zh": "常用目录菜单"
   },
+  "Mesma extensão": {
+    "de": "Gleiche Erweiterung",
+    "en": "Same extension",
+    "es": "Misma extensión",
+    "fr": "Même extension",
+    "it": "Stessa estensione",
+    "ja": "同じ拡張子",
+    "pt": "Mesma extensão",
+    "ru": "То же расширение",
+    "zh": "同后缀名文件"
+  },
+  "Mesmo nome": {
+    "de": "Gleicher Name",
+    "en": "Same name",
+    "es": "Mismo nombre",
+    "fr": "Même nom",
+    "it": "Stesso nome",
+    "ja": "同じ名前",
+    "pt": "Mesmo nome",
+    "ru": "То же имя",
+    "zh": "同名文件"
+  },
+  "Mesmo tipo": {
+    "de": "Gleicher Typ",
+    "en": "Same type",
+    "es": "Mismo tipo",
+    "fr": "Même type",
+    "it": "Stesso tipo",
+    "ja": "同じ種類",
+    "pt": "Mesmo tipo",
+    "ru": "Тот же тип",
+    "zh": "同类型文件"
+  },
   "Milissegundos": {
     "de": "Millisekunden",
     "en": "Milliseconds",
@@ -6587,6 +6697,17 @@
     "pt": "Nenhum comando encontrado.",
     "ru": "Команда не найдена.",
     "zh": "没有找到命令。"
+  },
+  "Nenhum diretório vazio para excluir": {
+    "de": "Keine leeren Ordner zum Löschen",
+    "en": "No empty folders to delete",
+    "es": "No hay carpetas vacías para eliminar",
+    "fr": "Aucun dossier vide à supprimer",
+    "it": "Nessuna cartella vuota da eliminare",
+    "ja": "削除する空のフォルダーはありません",
+    "pt": "Nenhum diretório vazio para excluir",
+    "ru": "Нет пустых папок для удаления",
+    "zh": "没有可删除的空目录"
   },
   "Nenhum filtro na lista.": {
     "de": "Kein Filter in der Liste.",
@@ -9910,6 +10031,17 @@
     "ru": "Удерживайте эту клавишу при двойном щелчке, чтобы открыть программой Windows по умолчанию.",
     "zh": "按住此键双击时改用 Windows 默认程序打开。"
   },
+  "Selecionar": {
+    "de": "Auswählen",
+    "en": "Select",
+    "es": "Seleccionar",
+    "fr": "Sélectionner",
+    "it": "Seleziona",
+    "ja": "選択",
+    "pt": "Selecionar",
+    "ru": "Выбрать",
+    "zh": "选择"
+  },
   "Selecionar os de mesma extensão": {
     "de": "Dateien mit gleicher Erweiterung auswählen",
     "en": "Select files with the same extension",
@@ -11692,6 +11824,28 @@
     "ru": "{n} дней",
     "zh": "{n} 天"
   },
+  "{n} diretório vazio excluído": {
+    "de": "{n} leerer Ordner gelöscht",
+    "en": "{n} empty folder deleted",
+    "es": "{n} carpeta vacía eliminada",
+    "fr": "{n} dossier vide supprimé",
+    "it": "{n} cartella vuota eliminata",
+    "ja": "空のフォルダーを {n} 個削除しました",
+    "pt": "{n} diretório vazio excluído",
+    "ru": "{n} пустая папка удалена",
+    "zh": "已删除 {n} 个空目录"
+  },
+  "{n} diretórios vazios excluídos": {
+    "de": "{n} leere Ordner gelöscht",
+    "en": "{n} empty folders deleted",
+    "es": "{n} carpetas vacías eliminadas",
+    "fr": "{n} dossiers vides supprimés",
+    "it": "{n} cartelle vuote eliminate",
+    "ja": "空のフォルダーを {n} 個削除しました",
+    "pt": "{n} diretórios vazios excluídos",
+    "ru": "Удалено пустых папок: {n}",
+    "zh": "已删除 {n} 个空目录"
+  },
   "{n} encontrados": {
     "de": "{n} gefunden",
     "en": "{n} found",
@@ -12120,6 +12274,17 @@
     "pt": "{path} já existe e não dá para numerar o nome",
     "ru": "{path} уже занят, и имя нельзя пронумеровать",
     "zh": "{path} 已被占用，名称无法编号"
+  },
+  "{removed} diretórios vazios excluídos; {failed} falharam": {
+    "de": "{removed} leere Ordner gelöscht; {failed} fehlgeschlagen",
+    "en": "{removed} empty folders deleted; {failed} failed",
+    "es": "{removed} carpetas vacías eliminadas; {failed} fallaron",
+    "fr": "{removed} dossiers vides supprimés ; {failed} ont échoué",
+    "it": "{removed} cartelle vuote eliminate; {failed} non riuscite",
+    "ja": "空のフォルダーを {removed} 個削除しました。{failed} 個失敗しました",
+    "pt": "{removed} diretórios vazios excluídos; {failed} falharam",
+    "ru": "Удалено пустых папок: {removed}; не удалось: {failed}",
+    "zh": "已删除 {removed} 个空目录，{failed} 个失败"
   },
   "{share} em {server}": {
     "de": "{share} auf {server}",
