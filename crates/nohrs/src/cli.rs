@@ -49,7 +49,18 @@ pub enum Command {
         path: std::path::PathBuf,
     },
     /// Print the active explorer tab's folder; requires a running window.
-    CurrentPath,
+    CurrentPath {
+        /// Ask this Explorer window (its HWND) instead of the running
+        /// instance's last-created one. A window can be named by the class in
+        /// `nohrs_core::window_class`.
+        #[arg(long)]
+        hwnd: Option<i64>,
+        /// Write the folder to this file as UTF-8 instead of printing it.
+        /// Scripts use this: a window program's standard output is awkward to
+        /// capture, and a file keeps non-ASCII paths intact.
+        #[arg(long)]
+        file: Option<std::path::PathBuf>,
+    },
     /// Inspect or manage the user configuration.
     Config {
         #[command(subcommand)]
@@ -286,8 +297,30 @@ mod tests {
             matches!(cli.command, Some(Command::Open { path }) if path == std::path::Path::new(r"C:\My Files"))
         );
         let cli = Cli::parse_from(["nohrs", "current-path"]);
-        assert!(matches!(cli.command, Some(Command::CurrentPath)));
+        assert!(matches!(cli.command, Some(Command::CurrentPath { .. })));
         assert!(Cli::try_parse_from(["nohrs", "open"]).is_err());
+    }
+
+    #[test]
+    fn current_path_can_name_a_window_and_a_file() {
+        let cli = Cli::parse_from([
+            "nohrs",
+            "current-path",
+            "--hwnd",
+            "131742",
+            "--file",
+            r"D:\out\path.txt",
+        ]);
+        match cli.command {
+            Some(Command::CurrentPath { hwnd, file }) => {
+                assert_eq!(hwnd, Some(131742));
+                assert_eq!(
+                    file.as_deref(),
+                    Some(std::path::Path::new(r"D:\out\path.txt"))
+                );
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
     }
 
     #[test]

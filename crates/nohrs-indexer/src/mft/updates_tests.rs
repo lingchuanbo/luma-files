@@ -22,6 +22,16 @@ fn fixture() -> Table {
     ])
 }
 
+fn attribute_list_bytes(records: &[u64]) -> Vec<u8> {
+    let mut value = vec![0u8; records.len() * 32];
+    for (entry, number) in value.as_chunks_mut::<32>().0.iter_mut().zip(records) {
+        entry[..4].copy_from_slice(&0x80u32.to_le_bytes());
+        entry[4..6].copy_from_slice(&32u16.to_le_bytes());
+        entry[16..24].copy_from_slice(&number.to_le_bytes());
+    }
+    value
+}
+
 fn hits(table: &Table) -> Vec<protocol::Hit> {
     let policy = mft::Policy {
         profiles: vec![],
@@ -231,6 +241,41 @@ fn refresh_skips_identical_search_data_but_detects_metadata_and_deletion() {
     assert!(refresh(&mut table, [31].into(), |_| Ok(None)).unwrap());
     assert!(hits(&table).is_empty());
     assert!(!refresh(&mut table, [31].into(), |_| Ok(None)).unwrap());
+}
+
+#[test]
+fn non_resident_attribute_list_is_read_through_the_volume() {
+    let mut table = fixture();
+    let list = attribute_list_bytes(&[31, 40]);
+    let base = Record::new(1, 0)
+        .name(30, "child.txt", 1)
+        // One cluster starting at LCN 0; the test reader supplies the bytes.
+        .non_resident_attribute_list(list.len() as u64, &[0x11, 0x01, 0x00, 0x00])
+        .finish();
+    let extension = Record::new(1, 31)
+        .name(32, "linked.txt", 1)
+        .big_data(8192, &[0])
+        .finish();
+    let current = BTreeMap::from([(31, Some(base)), (40, Some(extension))]);
+    let mut reads = 0;
+    refresh_with_data(
+        &mut table,
+        [31].into(),
+        |number| Ok(current.get(&number).cloned().flatten()),
+        |_| {
+            reads += 1;
+            Ok(list.clone())
+        },
+    )
+    .unwrap();
+    assert!(
+        reads > 0,
+        "the attribute list data was read from the volume"
+    );
+    let found = hits(&table);
+    assert_eq!(2, found.len());
+    assert!(found.iter().all(|hit| hit.size == 8192));
+    assert!(found.iter().any(|hit| hit.path == r"C:\target\linked.txt"));
 }
 
 #[test]

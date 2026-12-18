@@ -219,6 +219,8 @@ mod tests {
         table.records.push(mft::Info {
             in_use: true,
             dir: true,
+            hidden: false,
+            system: false,
             size: 0,
             modified: 5,
         });

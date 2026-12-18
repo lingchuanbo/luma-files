@@ -16,6 +16,11 @@ struct Published {
     generation: u64,
     stopped: bool,
     refreshing: bool,
+    /// A rebuild (forced or the first one) is being built right now. A
+    /// refresh asked for during it is already answered by that build.
+    building: bool,
+    /// Names read so far while the first snapshot is being built.
+    progress: u64,
 }
 
 #[derive(Default)]
@@ -49,8 +54,15 @@ impl Index {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // A click while a rebuild is already running asks for what it will
+        // publish anyway; queueing another full read only makes the first one
+        // look slower. One pending request is enough.
+        if state.stopped || state.refreshing || state.building {
+            return;
+        }
         state.generation = state.generation.wrapping_add(1);
         state.refreshing = true;
+        drop(state);
         self.changed.notify_all();
     }
 
@@ -60,13 +72,41 @@ impl Index {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(volumes) = &state.volumes else {
-            return Err(io::Error::other("index is not ready"));
+            // 第一次建立索引也要能报告进度：调用方据此说明“已读取 N 个名称”，
+            // 而不是只能拿到一句“还没好”。
+            return Ok(protocol::IndexStatus {
+                ready: false,
+                refreshing: true,
+                entries: state.progress,
+            });
         };
         Ok(protocol::IndexStatus {
             ready: true,
             refreshing: state.refreshing,
             entries: volumes.iter().map(|volume| volume.len() as u64).sum(),
         })
+    }
+
+    /// The worker starts a build; refreshes arriving before it finishes are
+    /// coalesced into it.
+    fn begin(&self) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if state.stopped {
+            return;
+        }
+        state.building = true;
+    }
+
+    /// Names read so far during the first build, for the status answer.
+    fn progress(&self, entries: u64) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.progress = entries;
     }
 
     pub fn stop(&self) {
@@ -86,13 +126,17 @@ impl Index {
         (!state.stopped).then_some(state.generation)
     }
 
-    fn publish(&self, volumes: Snapshot) {
+    fn publish(&self, volumes: Snapshot, generation: u64) {
         let mut state = self
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let previous = state.volumes.replace(Arc::new(volumes));
-        state.refreshing = false;
+        state.building = false;
+        // A refresh accepted while this build was running stays pending: the
+        // flag must not drop between two builds and make the caller think the
+        // index is idle.
+        state.refreshing = state.generation != generation;
         drop(state);
         self.changed.notify_all();
         // 释放数百万条旧名称可能耗时，不能占着搜索读取快照的锁。
@@ -136,6 +180,9 @@ pub(super) fn run(index: &Index) {
     let mut missing_retry = None;
     while let Some(generation) = index.generation() {
         let forced = applied_generation != Some(generation);
+        if forced {
+            index.begin();
+        }
         let roots = super::ntfs_volumes();
         let before = tracked.len();
         tracked.retain(|volume| roots.contains(&volume.root));
@@ -158,7 +205,10 @@ pub(super) fn run(index: &Index) {
             missing_retry = Some(Instant::now());
         }
         if changed || forced || applied_generation.is_none() {
-            index.publish(tracked.iter().map(|volume| volume.volume.clone()).collect());
+            index.publish(
+                tracked.iter().map(|volume| volume.volume.clone()).collect(),
+                generation,
+            );
         }
         applied_generation = Some(generation);
         index.pause(generation);
@@ -222,6 +272,12 @@ fn add_missing(tracked: &mut Vec<Tracked>, roots: &[String], index: &Index) -> b
         match Tracked::build(&root, index) {
             Ok(volume) => {
                 tracked.push(volume);
+                index.progress(
+                    tracked
+                        .iter()
+                        .map(|volume| volume.volume.len() as u64)
+                        .sum(),
+                );
                 changed = true;
             }
             Err(error) => super::log(&format!("{root}: initial index failed: {error}")),

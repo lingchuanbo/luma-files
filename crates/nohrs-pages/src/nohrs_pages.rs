@@ -67,6 +67,8 @@ mod tab_close_button;
 pub(crate) mod tray;
 /// Automatic updates from the project's GitHub releases.
 pub mod updater;
+/// Stacking shared by the windows that can stay above other programs.
+pub(crate) mod window_level;
 // removed search
 /// The settings page.
 pub mod settings;

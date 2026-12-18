@@ -86,6 +86,8 @@ pub struct RootView {
     // Whether closing the window keeps the app in the tray; the close callback
     // reads it from any thread.
     close_to_tray: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    // This window's own ipc endpoint file, removed when the window goes.
+    _ipc_endpoint: Option<crate::ipc::EndpointFiles>,
 }
 
 impl RootView {
@@ -145,11 +147,12 @@ impl RootView {
             dialog_search: None,
             dialog_search_attempt: 0,
             close_to_tray: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            _ipc_endpoint: None,
         };
         view.start_progress_loop(window, cx);
         view.apply_config(config, config_error, window, cx);
         view.start_config_watch(window, cx);
-        crate::ipc::serve(window, cx);
+        view._ipc_endpoint = crate::ipc::serve(window, cx);
         crate::explorer_link::install(window, cx);
         // The dialog takeover is Pulse's jump-bar design: the native dialog
         // stays, a bar under it offers LumaFiles' folders, and a new dialog can
@@ -727,6 +730,13 @@ impl RootView {
     /// Switches to the file explorer, from whichever page is showing.
     pub(crate) fn show_explorer(&mut self, cx: &mut Context<Self>) {
         self.set_page(PageKind::Explorer, cx);
+    }
+
+    /// Opens the settings page at `section`, for the search window's link.
+    pub(crate) fn open_settings(&mut self, section: SettingsSection, cx: &mut Context<Self>) {
+        self.settings
+            .update(cx, |page, cx| page.show_section(section, cx));
+        self.set_page(PageKind::Settings, cx);
     }
 
     /// What the QuickMain menu acts on, when the explorer is the page on screen.

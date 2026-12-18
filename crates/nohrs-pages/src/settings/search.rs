@@ -79,6 +79,8 @@ pub(crate) struct Section {
     pub(crate) include_only: Option<Entity<InputState>>,
     /// File masks left out, semicolon-separated.
     pub(crate) masks: Option<Entity<InputState>>,
+    /// The suffix typed into "Adicionar sufixo…", made on the first render.
+    pub(crate) priority_ext: Option<Entity<InputState>>,
     /// Whether the folders and filters of the user's own choice are unfolded
     /// under the system folders; `None` follows whether there are any.
     pub(crate) custom: Option<bool>,
@@ -95,6 +97,7 @@ pub(crate) fn ensure_inputs(
     if page.search_section.pattern.is_some()
         && page.search_section.include_only.is_some()
         && page.search_section.masks.is_some()
+        && page.search_section.priority_ext.is_some()
     {
         return;
     }
@@ -115,6 +118,10 @@ pub(crate) fn ensure_inputs(
     masks.update(cx, |state, cx| {
         state.set_placeholder(t!("*.tmp; *~"), window, cx);
         state.set_value(page.config.indexing.exclude.masks.join("; "), window, cx);
+    });
+    let priority_ext = cx.new(|cx| InputState::new(window, cx));
+    priority_ext.update(cx, |state, cx| {
+        state.set_placeholder(t!("Adicionar sufixo…"), window, cx);
     });
     let mut subscriptions = Vec::new();
     subscriptions.push(cx.subscribe_in(
@@ -150,11 +157,21 @@ pub(crate) fn ensure_inputs(
             }
         },
     ));
+    subscriptions.push(cx.subscribe_in(
+        &priority_ext,
+        window,
+        |page, input, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                add_priority_extension(page, input.clone(), window, cx);
+            }
+        },
+    ));
     page.search_section = Section {
         tab: page.search_section.tab,
         pattern: Some(pattern),
         include_only: Some(include_only),
         masks: Some(masks),
+        priority_ext: Some(priority_ext),
         custom: page.search_section.custom,
         _subscriptions: subscriptions,
     };
@@ -230,6 +247,7 @@ impl Section {
     /// How the search window is called and what it lists.
     fn window(&self, page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec<Group> {
         let search = &page.config.search;
+        let suffixes = priority_suffix_control(page, self.priority_ext.clone(), cx);
         let window = vec![
             Row::hint(
                 t!("Chamar com dois Ctrl"),
@@ -268,17 +286,6 @@ impl Section {
             )
             .reset(("search", "show_apps"), search.show_apps, "true"),
             Row::hint(
-                t!("Aplicativos primeiro"),
-                t!("Os programas vêm antes dos saltos e do melhor resultado."),
-                page.switch(
-                    "search-apps-first",
-                    search.apps_first,
-                    ("search", "apps_first"),
-                    cx,
-                ),
-            )
-            .reset(("search", "apps_first"), !search.apps_first, "false"),
-            Row::hint(
                 t!("Lembrar dos lugares frequentes"),
                 t!("As pastas em que você mais entra vêm primeiro nos resultados. Fica só neste computador."),
                 div()
@@ -305,6 +312,36 @@ impl Section {
                 "true",
             ),
             Row::hint(
+                t!("Histórico de buscas"),
+                t!("Guarda as buscas recentes neste computador; o triângulo ao lado do campo abre a lista."),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(page.switch(
+                        "search-history",
+                        search.history,
+                        ("search", "history"),
+                        cx,
+                    ))
+                    .child(
+                        button(
+                            "search-clear-history",
+                            t!("Limpar histórico de buscas"),
+                            false,
+                        )
+                        .on_click(cx.listener(|page, _event, _window, cx| {
+                            crate::search_window::clear_history(cx);
+                            page.status = Some((
+                                t!("Histórico de buscas apagado.").to_string(),
+                                false,
+                            ));
+                            cx.notify();
+                        })),
+                    ),
+            )
+            .reset(("search", "history"), search.history, "true"),
+            Row::hint(
                 t!("Barra de filtros"),
                 t!("A lista de filtros ao lado dos resultados. O funil ao lado do campo de busca traz a lista de volta quando ela está escondida."),
                 page.switch(
@@ -315,7 +352,66 @@ impl Section {
                 ),
             )
             .reset(("search", "filters_bar"), search.filters_bar, "true"),
+            Row::hint(
+                t!("Atalho da barra de filtros"),
+                t!("Na janela de busca, Ctrl+B mostra ou esconde a barra de filtros. No explorador, Ctrl+B continua sendo a barra lateral."),
+                key_cap("Ctrl+B"),
+            ),
+            Row::new(
+                t!("Manter na frente"),
+                None,
+                page.switch("search-topmost", search.topmost, ("search", "topmost"), cx),
+            )
+            .reset(("search", "topmost"), search.topmost, "true"),
         ];
+        let default_exts = ["exe", "max", "txt"];
+        let at_default = search
+            .priority_extensions
+            .iter()
+            .map(String::as_str)
+            .eq(default_exts);
+        let priority = Group::titled(
+            t!("No topo"),
+            vec![
+                Row::hint(
+                    t!("Aplicativos primeiro"),
+                    t!("Programas do menu Iniciar vêm antes de tudo."),
+                    page.switch(
+                        "search-apps-first",
+                        search.apps_first,
+                        ("search", "apps_first"),
+                        cx,
+                    ),
+                )
+                .reset(("search", "apps_first"), !search.apps_first, "false"),
+                Row::hint(
+                    t!("Nomes em chinês"),
+                    t!("Arquivos e pastas cujo nome tem caracteres chineses."),
+                    page.switch(
+                        "search-priority-chinese",
+                        search.priority_chinese,
+                        ("search", "priority_chinese"),
+                        cx,
+                    ),
+                )
+                .reset(
+                    ("search", "priority_chinese"),
+                    search.priority_chinese,
+                    "true",
+                ),
+                Row::hint(
+                    t!("Sufixos"),
+                    t!("Arquivos com estes sufixos vêm primeiro. Enter adiciona; o × tira."),
+                    suffixes,
+                )
+                .reset(
+                    ("search", "priority_extensions"),
+                    at_default,
+                    "[\"exe\", \"max\", \"txt\"]",
+                )
+                .wide(),
+            ],
+        );
         let other = Group::titled(
             t!("Outras buscas"),
             vec![
@@ -361,6 +457,7 @@ impl Section {
                 ),
             ]),
             Group::titled(t!("A janela de busca"), window),
+            priority,
             other,
         ]
     }
@@ -506,11 +603,17 @@ impl Section {
         }
         if status.service {
             return match status.service_index_status.as_ref() {
-                Some(Ok(index)) if index.ready && index.refreshing => {
+                // Initial build: show how many names the service has read so
+                // far; a zero count is still a plain "being read".
+                Some(Ok(index)) if !index.ready && index.entries > 0 => {
                     tf!("{n} nomes, reconstruindo", n = index.entries)
                 }
-                Some(Ok(index)) if index.ready => tf!("{n} nomes no índice", n = index.entries),
-                Some(Ok(_)) | None => t!("O índice está sendo lido…").to_string(),
+                Some(Ok(index)) if !index.ready => t!("O índice está sendo lido…").to_string(),
+                Some(Ok(index)) if index.refreshing => {
+                    tf!("{n} nomes, reconstruindo", n = index.entries)
+                }
+                Some(Ok(index)) => tf!("{n} nomes no índice", n = index.entries),
+                None => t!("O índice está sendo lido…").to_string(),
                 Some(Err(error)) => format!("{} {error}", t!("Sem resposta do índice:")),
             };
         }
@@ -730,6 +833,14 @@ impl Section {
         let status = everything::status(cx);
         let source = status.source;
         let picked = page.config.indexing.source;
+        // The app's request is in flight, or the service reports it is still
+        // building its first index or rebuilding one; either way another
+        // click would be coalesced away.
+        let service_rebuilding = status.service_refreshing
+            || matches!(
+                status.service_index_status.as_ref(),
+                Some(Ok(index)) if index.refreshing || !index.ready
+            );
         let refresh_feedback = if status.service_refreshing {
             Some(t!("Pedindo para reconstruir o índice…").to_string())
         } else {
@@ -782,7 +893,7 @@ impl Section {
                                 } else {
                                     t!("Reindexar agora")
                                 },
-                                status.service_refreshing,
+                                service_rebuilding,
                             )
                             .on_click(cx.listener(
                                 |_page, _event, _window, cx| {
@@ -1040,6 +1151,111 @@ fn add_filter(
     }
     if added {
         page.write("indexing.exclude", "globs", toml_array(&globs), cx);
+    }
+    input.update(cx, |state, cx| state.set_value("", window, cx));
+}
+
+/// The suffixes that put files first: one removable chip each, then the field
+/// that adds another.
+fn priority_suffix_control(
+    page: &SettingsPage,
+    input: Option<Entity<InputState>>,
+    cx: &mut Context<SettingsPage>,
+) -> AnyElement {
+    let extensions = &page.config.search.priority_extensions;
+    let mut chips = div().flex().flex_wrap().items_center().gap_1();
+    for (index, extension) in extensions.iter().enumerate() {
+        let mut remaining = extensions.clone();
+        if index < remaining.len() {
+            remaining.remove(index);
+        }
+        let value = toml_array(&remaining);
+        chips = chips.child(
+            div()
+                .id(ElementId::Name(SharedString::from(format!(
+                    "search-priority-ext-{index}"
+                ))))
+                .h(px(26.0))
+                .px(px(8.0))
+                .flex()
+                .items_center()
+                .gap_1()
+                .rounded(px(5.0))
+                .bg(rgb(theme::accent_subtle()))
+                .text_sm()
+                .child(extension.clone())
+                .child(
+                    div()
+                        .id(ElementId::Name(SharedString::from(format!(
+                            "search-priority-ext-remove-{index}"
+                        ))))
+                        .size(px(16.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgb(theme::bg_hover())))
+                        .on_click(cx.listener(move |page, _event, _window, cx| {
+                            page.write("search", "priority_extensions", value.clone(), cx);
+                        }))
+                        .child("×"),
+                ),
+        );
+    }
+    let mut add = div().flex().items_center().gap_2();
+    if let Some(input) = input {
+        add = add
+            .child(div().w(px(190.0)).child(Input::new(&input).small()))
+            .child(
+                button("search-priority-ext-add", t!("Adicionar"), false).on_click(cx.listener(
+                    |page, _event, window, cx| {
+                        if let Some(input) = page.search_section.priority_ext.clone() {
+                            add_priority_extension(page, input, window, cx);
+                        }
+                    },
+                )),
+            );
+    }
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(chips)
+        .child(add)
+        .into_any_element()
+}
+
+/// Adds the suffixes typed into "Adicionar sufixo…" to
+/// `[search] priority_extensions`.
+fn add_priority_extension(
+    page: &mut SettingsPage,
+    input: Entity<InputState>,
+    window: &mut Window,
+    cx: &mut Context<SettingsPage>,
+) {
+    let typed = input.read(cx).value().to_string();
+    let mut extensions = page.config.search.priority_extensions.clone();
+    let mut added = false;
+    for raw in typed.split([';', ',', ' ', '\n', '\t']) {
+        let extension = raw
+            .trim()
+            .trim_start_matches('*')
+            .trim_start_matches('.')
+            .to_lowercase();
+        if extension.is_empty() || extension.chars().any(char::is_whitespace) {
+            continue;
+        }
+        if !extensions
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(&extension))
+        {
+            extensions.push(extension);
+            added = true;
+        }
+    }
+    if added {
+        page.write("search", "priority_extensions", toml_array(&extensions), cx);
     }
     input.update(cx, |state, cx| state.set_value("", window, cx));
 }

@@ -42,9 +42,21 @@ fn main() {
         cli.command = None;
     }
 
-    if matches!(cli.command, Some(cli::Command::CurrentPath)) {
-        match nohrs_pages::ipc::current_path() {
-            Ok(path) => println!("{path}"),
+    if let Some(cli::Command::CurrentPath { hwnd, file }) = &cli.command {
+        let folder = match hwnd {
+            Some(hwnd) => nohrs_pages::ipc::current_path_for(*hwnd),
+            None => nohrs_pages::ipc::current_path(),
+        };
+        match folder {
+            Ok(folder) => match file {
+                Some(file) => {
+                    if let Err(error) = std::fs::write(file, folder) {
+                        eprintln!("LumaFiles: could not write {}: {error}", file.display());
+                        std::process::exit(1);
+                    }
+                }
+                None => println!("{folder}"),
+            },
             Err(error) => {
                 eprintln!("LumaFiles: {error}");
                 std::process::exit(1);

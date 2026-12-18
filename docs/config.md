@@ -124,6 +124,7 @@ show_apps = true            # スタート メニューのアプリを結果に�
 apps_first = false          # アプリを最良の一致より前に置く
 remember_visits = true      # よく行くフォルダーを結果の先頭に並べる (このコンピューターだけに保存)
 filters_bar = true          # 結果の横にフィルターの一覧を表示する
+topmost = true              # 検索ウィンドウを他のウィンドウより前面に保つ
 filters = [{ name = "ビデオ", search = "ext:mp4;mov", macro = "video", color = "#8b5cf6" }]  # 検索ボックスの @ で選ぶボタン
 
 [launcher]

@@ -841,6 +841,82 @@ fn pinyin_initials(lower: &str) -> Option<String> {
     super::pinyin::initials(lower)
 }
 
+/// The match class a pinyin reading earns when `term` is typed in Latin
+/// letters and the name holds Han characters: a term spelling a whole run of
+/// Han characters (`nx` for `逆向`) is as exact as the run's own name, a
+/// prefix of a run as a prefix, and initials anywhere as a word inside; the
+/// full pinyin only counts in the middle as a plain substring.
+fn pinyin_match_class(
+    lower: &str,
+    term: &str,
+    initials: Option<&str>,
+    full: Option<&str>,
+) -> Option<u32> {
+    if term.is_empty() || !lower.chars().any(super::pinyin::is_han) {
+        return None;
+    }
+    // Every run's initials are a part of the name's initials, so a term that
+    // is in neither reading cannot be a pinyin match at all.
+    let terms = term.as_bytes();
+    let in_initials = initials.is_some_and(|initials| initials.contains(term));
+    let in_full = full.is_some_and(|full| full.contains(term));
+    if !in_initials && !in_full {
+        return None;
+    }
+    let mut best: Option<u32> = None;
+    let mut note = |class: u32| {
+        best = Some(best.map_or(class, |current| current.min(class)));
+    };
+    // Each run of Han characters reads as its initials; a term spelling the
+    // whole run is as exact as the run's own name, a start of it a prefix.
+    // The initials are compared as they are read, without building a string
+    // per run: a two-letter query scores thousands of names.
+    if in_initials {
+        let mut run_len = 0usize;
+        let mut prefix_ok = true;
+        for ch in lower.chars().chain(std::iter::once(' ')) {
+            if super::pinyin::is_han(ch) {
+                if prefix_ok && run_len < terms.len() {
+                    prefix_ok = super::pinyin::initial(ch)
+                        .is_some_and(|initial| initial as u8 == terms[run_len]);
+                }
+                run_len += 1;
+                continue;
+            }
+            if run_len > 0 {
+                if prefix_ok {
+                    if run_len == terms.len() {
+                        note(0);
+                    } else {
+                        note(1);
+                    }
+                }
+                run_len = 0;
+                prefix_ok = true;
+            }
+        }
+    }
+    if let Some(initials) = initials {
+        if initials == term {
+            note(0);
+        } else if initials.starts_with(term) {
+            note(1);
+        } else if in_initials {
+            note(2);
+        }
+    }
+    if let Some(full) = full {
+        if full == term {
+            note(0);
+        } else if full.starts_with(term) {
+            note(1);
+        } else if in_full {
+            note(3);
+        }
+    }
+    best
+}
+
 // `term`'s letters appear in `name` in order, within twice its length:
 // a typo or a dropped letter, not four letters strewn over a long name
 // (unbounded, "bonk" brought in 900 sounds of the whole computer).
@@ -1033,9 +1109,9 @@ impl Query {
             .iter()
             .fold(0, |mask, name| mask | letter_mask(&name.to_lowercase()));
         // Typed in Latin letters, a name written in Han characters may be
-        // meant by its pinyin initials; typed in Han characters, its own text
-        // already covers it and the extra pass would be wasted.
-        query.pinyin = !names.is_empty() && names.iter().all(|name| name.is_ascii());
+        // meant by its pinyin initials; a mixed query (`nx 逆向`) has both a
+        // Latin word to read in pinyin and Han text to find as written.
+        query.pinyin = names.iter().any(|name| name.is_ascii());
         query.fuzzy = match query.terms.as_slice() {
             [Term::Name(only)] if only.chars().count() >= 3 && !only.contains(' ') => {
                 Some(only.clone())
@@ -1192,23 +1268,46 @@ impl Query {
                 return None;
             }
         }
+        let literal = if self.whole.is_empty() || name == self.whole {
+            0
+        } else if name.starts_with(&self.whole) {
+            1
+        } else if self
+            .first
+            .as_deref()
+            .is_some_and(|first| starts_a_word(name, first))
+        {
+            2
+        } else {
+            3
+        };
         // Service and Everything results need both pinyin forms checked
-        // here, just as the local index checks initials and full pinyin.
-        let initials = (self.pinyin && !name.is_ascii())
+        // here, just as the local index checks initials and full pinyin. A
+        // name that already holds every typed word in its own text (and is
+        // not a mere contains) needs neither reading built: a two-letter
+        // query answers thousands of hits and most of them are literal.
+        let all_hold = self
+            .terms
+            .iter()
+            .all(|term| match term {
+                Term::Name(part) => self.holds(name, part),
+                _ => true,
+            });
+        let want_pinyin = self.pinyin && !name.is_ascii() && (!all_hold || literal >= 2);
+        let initials = want_pinyin
             .then(|| pinyin_initials(&lower))
             .flatten();
-        let full_pinyin = (self.pinyin && !name.is_ascii())
-            .then(|| super::pinyin::full(&lower))
-            .flatten();
+        let full_pinyin = want_pinyin.then(|| super::pinyin::full(&lower)).flatten();
         let names_match = self.terms.iter().all(|term| match term {
             Term::Name(part) => {
                 self.holds(name, part)
-                    || initials
-                        .as_deref()
-                        .is_some_and(|initials| initials.contains(part.as_str()))
-                    || full_pinyin
-                        .as_deref()
-                        .is_some_and(|full| full.contains(part.as_str()))
+                    || (part.is_ascii()
+                        && (initials
+                            .as_deref()
+                            .is_some_and(|initials| initials.contains(part.as_str()))
+                            || full_pinyin
+                                .as_deref()
+                                .is_some_and(|full| full.contains(part.as_str()))))
             }
             Term::Pattern(pattern) => wildcard(pattern, name),
             Term::Path(_) => true,
@@ -1252,19 +1351,23 @@ impl Query {
                 return None;
             }
         }
-        let class = if self.whole.is_empty() || name == self.whole {
-            0
-        } else if name.starts_with(&self.whole) {
-            1
-        } else if self
-            .first
-            .as_deref()
-            .is_some_and(|first| starts_a_word(name, first))
-        {
-            2
+        let pinyin = if self.pinyin && !name.is_ascii() && literal >= 2 {
+            self.terms
+                .iter()
+                .filter_map(|term| match term {
+                    Term::Name(part) if part.is_ascii() => pinyin_match_class(
+                        &lower,
+                        part,
+                        initials.as_deref(),
+                        full_pinyin.as_deref(),
+                    ),
+                    _ => None,
+                })
+                .min()
         } else {
-            3
+            None
         };
+        let class = pinyin.map_or(literal, |class| class.min(literal));
         let noise = u32::from(path_is_noise(&path.to_lowercase()));
         Some(class << 8 | noise << 4 | recency(modified, self.now))
     }
@@ -1321,25 +1424,49 @@ impl Query {
         // only for entries every name term already let through. A name
         // written in Han characters also matches by its pinyin initials,
         // which is how it is typed on a keyboard without an IME.
-        let initials = (self.pinyin && !name.is_ascii())
+        let literal = if fuzzy {
+            5
+        } else if self.whole.is_empty() || name == self.whole {
+            0
+        } else if name.starts_with(&self.whole) {
+            1
+        } else if self
+            .first
+            .as_deref()
+            .is_some_and(|first| starts_a_word(name, first))
+        {
+            2
+        } else {
+            3
+        };
+        let all_hold = !fuzzy
+            && self.terms.iter().all(|term| match term {
+                Term::Name(part) => self.holds(name, part),
+                _ => true,
+            });
+        let want_pinyin =
+            self.pinyin && !name.is_ascii() && (fuzzy || !all_hold || literal >= 2);
+        let initials = want_pinyin
             .then(|| pinyin_initials(lower))
             .flatten();
-        let full_pinyin = (self.pinyin && !name.is_ascii()).then(|| segment.pinyin(entry));
+        let full_pinyin = want_pinyin.then(|| segment.pinyin(entry));
         let names_match = self.terms.iter().all(|term| match term {
             Term::Name(part) if fuzzy => {
                 !name.contains(part.as_str())
                     && (subsequence(part, name)
-                        || initials
-                            .as_deref()
-                            .is_some_and(|initials| subsequence(part, initials))
-                        || full_pinyin.is_some_and(|full| subsequence(part, full)))
+                        || (part.is_ascii()
+                            && (initials
+                                .as_deref()
+                                .is_some_and(|initials| subsequence(part, initials))
+                                || full_pinyin.is_some_and(|full| subsequence(part, full)))))
             }
             Term::Name(part) => {
                 self.holds(name, part)
-                    || initials
-                        .as_deref()
-                        .is_some_and(|initials| initials.contains(part.as_str()))
-                    || full_pinyin.is_some_and(|full| full.contains(part.as_str()))
+                    || (part.is_ascii()
+                        && (initials
+                            .as_deref()
+                            .is_some_and(|initials| initials.contains(part.as_str()))
+                            || full_pinyin.is_some_and(|full| full.contains(part.as_str()))))
             }
             Term::Pattern(pattern) => wildcard(pattern, name),
             Term::Path(_) => true,
@@ -1383,21 +1510,23 @@ impl Query {
                 return None;
             }
         }
-        let class = if fuzzy {
-            5
-        } else if self.whole.is_empty() || name == self.whole {
-            0
-        } else if name.starts_with(&self.whole) {
-            1
-        } else if self
-            .first
-            .as_deref()
-            .is_some_and(|first| starts_a_word(name, first))
-        {
-            2
+        let pinyin = if self.pinyin && !fuzzy && !name.is_ascii() && literal >= 2 {
+            self.terms
+                .iter()
+                .filter_map(|term| match term {
+                    Term::Name(part) if part.is_ascii() => pinyin_match_class(
+                        lower,
+                        part,
+                        initials.as_deref(),
+                        full_pinyin.as_deref(),
+                    ),
+                    _ => None,
+                })
+                .min()
         } else {
-            3
+            None
         };
+        let class = pinyin.map_or(literal, |class| class.min(literal));
         let noise = u32::from(entry.flags & NOISE != 0);
         Some(class << 8 | noise << 4 | recency(entry.modified, self.now))
     }
@@ -1981,13 +2110,53 @@ pub(crate) mod mft {
                 }
                 *last_probe = Some(Instant::now());
             }
-            if nohrs_indexer::client::hello()
-                .is_ok_and(|version| version >= nohrs_indexer::protocol::VERSION)
-            {
+            let hello = nohrs_indexer::client::hello();
+            if hello.is_ok_and(|version| version >= nohrs_indexer::protocol::VERSION) {
                 let _ = SEARCHABLE.set(());
                 return true;
             }
             false
+        }
+        #[cfg(not(windows))]
+        false
+    }
+
+    /// The service's status as the app reads it, or `None` when it cannot say
+    /// (an old build without STATUS, a busy pipe, or no service at all):
+    /// callers then keep the behaviour they had before status queries existed.
+    /// An old build's `index is not ready` is a build still in progress.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn service_status(
+        result: std::io::Result<nohrs_indexer::protocol::IndexStatus>,
+    ) -> Option<nohrs_indexer::protocol::IndexStatus> {
+        match result {
+            Ok(status) => Some(status),
+            Err(error) if error.to_string().contains("index is not ready") => {
+                Some(nohrs_indexer::protocol::IndexStatus {
+                    ready: false,
+                    refreshing: true,
+                    entries: 0,
+                })
+            }
+            Err(_) => None,
+        }
+    }
+
+    /// Whether the service's index can answer a search now. Only the cold
+    /// first build is gated. Asked every time rather than remembered: a
+    /// service restarted or rebuilt while the app is open must not be taken
+    /// for ready from an earlier answer, or the window would sit on its base
+    /// waiting text instead of showing the build's progress. The question is
+    /// one quick pipe round trip and is asked only while a search prepares.
+    /// An old build saying `index is not ready` is still building; a service
+    /// that cannot answer at all (no STATUS, busy, or gone) is treated as
+    /// ready so a search keeps its previous behaviour instead of waiting
+    /// forever.
+    pub(crate) fn index_ready() -> bool {
+        #[cfg(windows)]
+        {
+            service_status(nohrs_indexer::client::index_status())
+                .is_none_or(|status| status.ready)
         }
         #[cfg(not(windows))]
         false
@@ -2041,6 +2210,7 @@ pub(crate) mod mft {
             let started = Instant::now();
             let hits =
                 nohrs_indexer::client::search(terms, limit).map_err(|error| error.to_string())?;
+            super::remember_service_attributes(&hits);
             tracing::debug!(
                 terms = terms.len(),
                 hits = hits.len(),
@@ -2107,6 +2277,20 @@ pub(crate) mod mft {
         {
             Err("the service runs on Windows only".to_string())
         }
+    }
+
+    /// Whether the service is building its first index or rebuilding one. A
+    /// refresh asked then is coalesced away by the service, so the click is
+    /// ignored instead of being logged as a request to re-read the volumes.
+    /// An old service or one that cannot answer is asked as before.
+    pub(crate) fn service_rebuilding() -> bool {
+        #[cfg(windows)]
+        {
+            service_status(nohrs_indexer::client::index_status())
+                .is_some_and(|status| !status.ready || status.refreshing)
+        }
+        #[cfg(not(windows))]
+        false
     }
 
     /// What the service has under `folder`, `levels` deep, each folder with
@@ -2325,6 +2509,7 @@ pub(crate) mod mft {
     mod index_status_poll_tests {
         use super::{
             ERROR_PIPE_BUSY, IndexStatusPoll, ServiceIndexStatus, apply_index_status_poll,
+            service_status,
         };
 
         #[test]
@@ -2367,6 +2552,36 @@ pub(crate) mod mft {
 
             assert!(super::is_pipe_busy(&busy));
             assert!(!super::is_pipe_busy(&missing));
+        }
+
+        #[test]
+        fn a_service_still_building_is_not_ready_even_from_an_old_build() {
+            let building = nohrs_indexer::protocol::IndexStatus {
+                ready: false,
+                refreshing: true,
+                entries: 12,
+            };
+            assert!(
+                service_status(Ok(building))
+                    .is_some_and(|status| !status.ready && status.refreshing)
+            );
+            assert!(
+                service_status(Err(std::io::Error::other("index is not ready")))
+                    .is_some_and(|status| !status.ready && status.refreshing)
+            );
+        }
+
+        #[test]
+        fn a_service_that_cannot_report_status_is_not_gated() {
+            assert!(
+                service_status(Err(std::io::Error::other(
+                    "the indexer does not support status queries"
+                )))
+                .is_none()
+            );
+            assert!(
+                service_status(Err(std::io::Error::other("the indexer stayed busy"))).is_none()
+            );
         }
     }
 }
@@ -4718,6 +4933,12 @@ impl<'a> FilterPass<'a> {
         folder: &str,
         attributes_of: &mut impl FnMut(&str) -> Option<u32>,
     ) -> Option<u32> {
+        // The service answered with the effective hidden/system bits for this
+        // path; the file system is not asked again for a hit it already
+        // described. On a broad query that is thousands of lookups saved.
+        if let Some(known) = service_attributes(folder) {
+            return Some(known);
+        }
         if let Some(known) = self.attributes.get(folder) {
             return *known;
         }
@@ -4808,6 +5029,83 @@ fn platform_attributes(path: &str) -> Option<u32> {
     } else {
         0
     })
+}
+
+/// Hidden and system bits the indexer service sent with its search hits, by
+/// lowered path. The service walks its own copy of the tree for these and
+/// sends the effective bits (a file in a hidden folder counts as hidden), so
+/// the filters need not open thousands of paths on a broad query. A path the
+/// service did not answer about is still read from the file system.
+static SERVICE_ATTRIBUTES: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, u32>>,
+> = std::sync::OnceLock::new();
+/// Above this many remembered paths the table starts over; a broad query
+/// leaves tens of thousands, so it only sheds old entries.
+const SERVICE_ATTRIBUTES_MAX: usize = 400_000;
+
+fn service_attribute_cache() -> &'static std::sync::Mutex<std::collections::HashMap<String, u32>> {
+    SERVICE_ATTRIBUTES.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+/// Remembers the service's attribute bits for every hit and the folders above
+/// it. Above the hit the bits are clear by construction (the effective bits
+/// would otherwise be set), so the filters can walk a whole path without one
+/// file system call.
+fn remember_service_attributes(hits: &[nohrs_indexer::protocol::Hit]) {
+    let mut paths: Vec<(String, u32)> = Vec::with_capacity(hits.len());
+    for hit in hits {
+        if !hit.attributes {
+            continue;
+        }
+        let mut attributes = 0u32;
+        if hit.hidden {
+            attributes |= FILE_ATTRIBUTE_HIDDEN;
+        }
+        if hit.system {
+            attributes |= FILE_ATTRIBUTE_SYSTEM;
+        }
+        paths.push((hit.path.to_lowercase(), attributes));
+    }
+    if paths.is_empty() {
+        return;
+    }
+    let mut cache = service_attribute_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if cache.len() + paths.len() > SERVICE_ATTRIBUTES_MAX {
+        cache.clear();
+    }
+    let hit_paths: std::collections::HashSet<&str> =
+        paths.iter().map(|(path, _)| path.as_str()).collect();
+    for (path, attributes) in &paths {
+        cache.insert(path.clone(), *attributes);
+    }
+    // A folder that is itself a hit keeps the bits inserted above; every
+    // other folder on a hit's path is clear of hidden/system, or the hit
+    // would have carried the effective bit.
+    for (path, _) in &paths {
+        let mut at = path.rfind('\\');
+        while let Some(slash) = at {
+            let parent = &path[..slash];
+            if parent.is_empty() || parent.ends_with(':') {
+                break;
+            }
+            if !hit_paths.contains(parent) {
+                cache.insert(parent.to_string(), 0);
+            }
+            at = parent.rfind('\\');
+        }
+    }
+}
+
+/// What the service last said about the hidden/system bits of `path`'s whole
+/// path, when it said anything at all.
+fn service_attributes(path: &str) -> Option<u32> {
+    service_attribute_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(path)
+        .copied()
 }
 
 // ---------------------------------------------------------------------------
@@ -5629,7 +5927,10 @@ impl WholeComputerSearch {
 pub(crate) fn prepare(cx: &mut App) -> WholeComputerSearch {
     ensure(cx);
     let source = source(cx);
-    let service = source == Source::Own && mft::searchable();
+    // A service still building its first index answers `hello` but would hold
+    // the search on its pipe until the build ends: wait for it to be ready and
+    // let the caller poll, showing the build's progress in the meantime.
+    let service = source == Source::Own && mft::searchable() && mft::index_ready();
     let state = cx.try_global::<Everything>();
     WholeComputerSearch {
         source,
@@ -5737,6 +6038,12 @@ pub(crate) fn rebuild(cx: &mut App) {
         Source::Own => {}
     }
     if mft::searchable() {
+        // The service coalesces refreshes while it builds its first index or
+        // rebuilds one: a click then does nothing and must not be logged as a
+        // request for it to re-read the volumes.
+        if mft::service_rebuilding() {
+            return;
+        }
         {
             let state = cx.default_global::<Everything>();
             if state.mft_refreshing {
@@ -6784,6 +7091,107 @@ mod tests {
                 .score("双游", "C:\\双游", true, 0, clamp_seconds(NOW))
                 .is_some()
         );
+    }
+
+    // `nx` for `逆向` is how a Chinese word is typed without an IME. Spelling
+    // a whole run of Han characters is as exact as the run's own name, and a
+    // start of a run is a prefix; initials inside are a word within the name,
+    // while the full pinyin in the middle is no better than a plain substring.
+    #[cfg(windows)]
+    #[test]
+    fn a_pinyin_match_is_ranked_by_how_the_han_run_is_spelled() {
+        let query = Query::parse_at("nx", "", now(), MatchFlags::default()).unwrap();
+        let class = |name: &str, dir: bool| {
+            query
+                .score(
+                    name,
+                    &format!("C:\\Users\\SFX\\{name}"),
+                    dir,
+                    0,
+                    clamp_seconds(NOW),
+                )
+                .map(|score| score >> 8)
+        };
+        assert_eq!(class("Spine逆向", true), Some(0), "a whole Han run");
+        assert_eq!(
+            class("Spine逆向指导.md", false),
+            Some(1),
+            "the start of a Han run"
+        );
+        assert_eq!(class("NXPowerLite", true), Some(1), "a literal prefix");
+        assert_eq!(
+            class("林奚", true),
+            Some(3),
+            "the full pinyin inside is a plain substring"
+        );
+
+        let jj = Query::parse_at("jj", "", now(), MatchFlags::default()).unwrap();
+        assert_eq!(
+            jj.score("文件夹", "C:\\文件夹", true, 0, clamp_seconds(NOW))
+                .map(|score| score >> 8),
+            Some(2),
+            "initials inside a Han run"
+        );
+    }
+
+    // A mixed query reads its Latin word in pinyin while the Han word has to
+    // be in the name as written — `nx 逆向` finds `Spine逆向` and not `nx笔记`.
+    #[cfg(windows)]
+    #[test]
+    fn a_mixed_pinyin_and_han_query_keeps_the_pinyin_ranking() {
+        let query = Query::parse_at("nx 逆向", "", now(), MatchFlags::default()).unwrap();
+        assert_eq!(
+            query
+                .score(
+                    "Spine逆向",
+                    "C:\\Users\\SFX\\Spine逆向",
+                    true,
+                    0,
+                    clamp_seconds(NOW),
+                )
+                .map(|score| score >> 8),
+            Some(0)
+        );
+        assert!(
+            query
+                .score(
+                    "nx笔记",
+                    "C:\\Users\\SFX\\nx笔记",
+                    true,
+                    0,
+                    clamp_seconds(NOW),
+                )
+                .is_none(),
+            "the Han word is not in this name as written"
+        );
+    }
+
+    // The local index ranks by the same class: the whole Han run typed as
+    // initials comes before literal prefixes, and the full pinyin inside is
+    // still found after them.
+    #[cfg(windows)]
+    #[test]
+    fn a_whole_han_run_read_in_initials_ranks_with_the_best_matches() {
+        let mut table = Segment::empty();
+        let drive = table.add(NO_PARENT, "C:", found(true, 0, 400));
+        table.add(drive, "Spine逆向", found(true, 0, 400));
+        table.add(drive, "NXPowerLite", found(true, 0, 400));
+        table.add(drive, "nxpdfopt.dll", found(false, KB, 10));
+        table.add(drive, "林奚", found(true, 0, 100));
+        table.complete = true;
+        let index = Index {
+            segments: vec![Arc::new(table)],
+            built: SystemTime::now(),
+        };
+
+        let hits = search(&index, "nx");
+        assert_eq!(
+            hits.first().map(String::as_str),
+            Some("C:\\Spine逆向"),
+            "the exact Han run comes before the literal prefixes: {hits:?}"
+        );
+        assert!(hits.contains(&"C:\\NXPowerLite".to_string()));
+        assert!(hits.contains(&"C:\\林奚".to_string()));
     }
 
     #[test]

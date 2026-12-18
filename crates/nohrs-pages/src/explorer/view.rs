@@ -604,6 +604,9 @@ pub fn render(
                 cx.stop_propagation();
             }),
         )
+        // Archive entries may be dropped anywhere on the pane, not only on its
+        // listing: they unpack into the folder the pane shows.
+        .map(|this| crate::explorer::drag::accept_archive_drop(this, cx))
         .map(|this| render_body(this, page, window, cx))
         .children(preview::render_quick_look(page, window, cx))
         .children(menu::render(page, window, cx))

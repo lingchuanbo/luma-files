@@ -7,6 +7,10 @@ const SAMPLE_SIZE: usize = 128;
 const DENSE_DIVISOR: usize = 8;
 const PINYIN_FALLBACK_THRESHOLD: usize = 20;
 const MIN_FULL_PINYIN_QUERY_LEN: usize = 4;
+/// A shorter query still gets the pinyin pass past the literal matches when it
+/// holds letters: `ztg` for `9531629掌天工.7z` is how a name is typed on a
+/// keyboard without an IME, and random names holding `ztg` must not hide it.
+const MIN_INITIALS_QUERY_LEN: usize = 2;
 
 impl Volume {
     /// Adds matching names in table order, stopping at `limit`, including
@@ -40,6 +44,9 @@ impl Volume {
                 dir: entry.dir,
                 size: entry.size,
                 modified: entry.modified,
+                hidden: entry.hidden,
+                system: entry.system,
+                attributes: true,
             });
         }
     }
@@ -172,17 +179,23 @@ impl Volume {
     }
 }
 
+/// Whether the terms can be answered by the pinyin pass: at least one word is
+/// typed in Latin letters, while the others may be Han text the name holds as
+/// written — `nx 逆向` mixes both.
 fn pinyin_query(terms: &[String]) -> bool {
     !terms.is_empty()
+        && terms.iter().all(|term| !term.is_empty())
         && terms
             .iter()
-            .all(|term| !term.is_empty() && term.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+            .any(|term| term.bytes().any(|byte| byte.is_ascii_alphabetic()))
 }
 
 fn should_match_pinyin(terms: &[String], literal_matches: usize) -> bool {
     pinyin_query(terms)
         && (literal_matches < PINYIN_FALLBACK_THRESHOLD
-            || terms
-                .iter()
-                .any(|term| term.len() >= MIN_FULL_PINYIN_QUERY_LEN))
+            || terms.iter().any(|term| {
+                term.len() >= MIN_FULL_PINYIN_QUERY_LEN
+                    || (term.len() >= MIN_INITIALS_QUERY_LEN
+                        && term.bytes().any(|byte| byte.is_ascii_alphabetic()))
+            }))
 }

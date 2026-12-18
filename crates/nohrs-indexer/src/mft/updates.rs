@@ -6,7 +6,21 @@ use std::collections::BTreeMap;
 use std::io;
 
 mod resolve;
-pub(crate) use resolve::refresh;
+pub(crate) use resolve::refresh as refresh_with_data;
+
+/// Applies journal changes when a non-resident attribute list cannot be
+/// read (the in-memory test path): the update is refused and the caller
+/// rebuilds later. The service uses [`refresh_with_data`] instead.
+#[cfg(test)]
+pub(crate) fn refresh(
+    table: &mut Table,
+    numbers: std::collections::BTreeSet<u32>,
+    read: impl FnMut(u32) -> io::Result<Option<Vec<u8>>>,
+) -> io::Result<bool> {
+    refresh_with_data(table, numbers, read, |_| {
+        Err(unmergeable("its attribute list is not resident"))
+    })
+}
 
 pub(crate) fn apply(table: &mut Table, changes: BTreeMap<u32, Option<Vec<u8>>>) -> io::Result<()> {
     for (&number, record) in &changes {

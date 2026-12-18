@@ -38,6 +38,7 @@ pub(crate) fn refresh(
     table: &mut Table,
     numbers: BTreeSet<u32>,
     read: impl FnMut(u32) -> io::Result<Raw>,
+    mut read_data: impl FnMut(&[u8]) -> io::Result<Vec<u8>>,
 ) -> io::Result<bool> {
     let mut records = Records {
         cache: BTreeMap::new(),
@@ -60,7 +61,8 @@ pub(crate) fn refresh(
         let owner = if let Some(raw) = &raw {
             let view = view(raw).map_err(|error| super::record_error(number, error))?;
             let base = u64_at(&view, 0x20).ok_or_else(invalid)? & RECORD_NUMBER;
-            let listed = references(&view).map_err(|error| super::record_error(number, error))?;
+            let listed = references(&view, &mut read_data)
+                .map_err(|error| super::record_error(number, error))?;
             complex |= base != 0 || !listed.is_empty();
             if base == 0 {
                 number
@@ -94,7 +96,10 @@ pub(crate) fn refresh(
     // 完整准备所有 owner 后才修改主表，任一扩展记录缺失都保留整批旧数据。
     let groups = owners
         .iter()
-        .map(|&owner| load(owner, &mut records).map_err(|error| super::record_error(owner, error)))
+        .map(|&owner| {
+            load(owner, &mut records, &mut read_data)
+                .map_err(|error| super::record_error(owner, error))
+        })
         .collect::<io::Result<Vec<_>>>()?;
     commit(table, groups, &owners);
     Ok(true)
@@ -141,6 +146,7 @@ fn changed_records(table: &Table, records: BTreeMap<u32, Raw>) -> io::Result<BTr
 fn load(
     owner: u32,
     records: &mut Records<impl FnMut(u32) -> io::Result<Raw>>,
+    read: &mut impl FnMut(&[u8]) -> io::Result<Vec<u8>>,
 ) -> io::Result<Group> {
     let mut group = Group {
         owner,
@@ -157,7 +163,7 @@ fn load(
     if u16_at(&base, 0x16).is_none_or(|flags| flags & 1 == 0) {
         return Err(invalid_because("its base record is not in use"));
     }
-    let references = references(&base)?;
+    let references = references(&base, read)?;
     mft::parse_record(&mut group.parsed, 0, &mut raw);
     let original = group
         .parsed
@@ -173,17 +179,24 @@ fn load(
         let raw = records
             .get(number)?
             .ok_or_else(|| invalid_because("one of its extension records is gone"))?;
-        merge_extension(&mut group, raw, (&base, sequence))?;
+        merge_extension(&mut group, raw, (&base, sequence), read)?;
         group.extensions.push(number);
     }
     if let Some(info) = group.parsed.records.first_mut() {
         info.in_use = original.in_use;
         info.dir = original.dir;
+        info.hidden = original.hidden;
+        info.system = original.system;
     }
     Ok(group)
 }
 
-fn merge_extension(group: &mut Group, mut raw: Vec<u8>, expected: (&[u8], u16)) -> io::Result<()> {
+fn merge_extension(
+    group: &mut Group,
+    mut raw: Vec<u8>,
+    expected: (&[u8], u16),
+    read: &mut impl FnMut(&[u8]) -> io::Result<Vec<u8>>,
+) -> io::Result<()> {
     let extension = view(&raw)?;
     check_sequence(&extension, expected.1)?;
     let reference = u64_at(&extension, 0x20)
@@ -195,7 +208,7 @@ fn merge_extension(group: &mut Group, mut raw: Vec<u8>, expected: (&[u8], u16)) 
     if u16_at(&extension, 0x16).is_none_or(|flags| flags & 1 == 0) {
         return Err(invalid_because("an extension record is not in use"));
     }
-    if !references(&extension)?.is_empty() {
+    if !references(&extension, read)?.is_empty() {
         return Err(super::unmergeable(
             "an extension record lists further extents",
         ));
@@ -254,17 +267,26 @@ fn attributes(record: &[u8]) -> io::Result<Vec<&[u8]>> {
     Err(invalid_because("the record has no end marker"))
 }
 
-fn references(record: &[u8]) -> io::Result<BTreeMap<u32, u16>> {
+fn references(
+    record: &[u8],
+    read: &mut impl FnMut(&[u8]) -> io::Result<Vec<u8>>,
+) -> io::Result<BTreeMap<u32, u16>> {
     let mut references = BTreeMap::new();
     for attribute in attributes(record)? {
         if u32_at(attribute, 0) != Some(ATTRIBUTE_LIST) {
             continue;
         }
-        if attribute[8] != 0 {
-            return Err(super::unmergeable("its attribute list is not resident"));
-        }
-        let mut list = mft::resident_value(attribute)
-            .ok_or_else(|| invalid_because("its attribute list is cut short"))?;
+        // A record with many attributes keeps its list in a non-resident
+        // attribute; the list data has to be read from the volume, like the
+        // extension records it names.
+        let list = if attribute[8] == 0 {
+            mft::resident_value(attribute)
+                .ok_or_else(|| invalid_because("its attribute list is cut short"))?
+                .to_vec()
+        } else {
+            read(attribute)?
+        };
+        let mut list = list.as_slice();
         while !list.is_empty() {
             let length = u16_at(list, 4)
                 .ok_or_else(|| invalid_because("an attribute list entry is cut short"))?

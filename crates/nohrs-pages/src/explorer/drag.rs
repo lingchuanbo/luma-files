@@ -33,6 +33,13 @@ use super::types::StatusLevel;
 /// rounded up for high-DPI screens.
 const DRAG_THRESHOLD: f32 = 6.0;
 
+/// Hands `paths` to the Shell's OLE drag, as the listing does when a row is
+/// dragged out. Callers outside the listing (the standalone search window) use
+/// the same drag so every program that takes files from Explorer takes these.
+pub(crate) fn drag_paths(hwnd: i64, paths: &[PathBuf]) -> Result<(), String> {
+    platform::drag(hwnd, paths).map_err(|error| error.to_string())
+}
+
 /// Where a drag out started, for what has to be read again once it ends.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DragFrom {
@@ -151,6 +158,27 @@ pub(crate) fn drop_archive_into<E: InteractiveElement + Styled>(
         })
         .on_drop(cx.listener(move |this, drag: &ArchiveDrag, _window, cx| {
             this.drop_archive_entries(&drag.entries, dest.clone(), cx);
+        }))
+}
+
+/// Lets archive entries be dropped anywhere on this pane, not only on its
+/// listing or a folder row: they unpack into the folder the pane shows. Inner
+/// targets are painted after this one, so their listeners fire first and a
+/// folder row still takes its own drop.
+pub(crate) fn accept_archive_drop<E: InteractiveElement + Styled>(
+    element: E,
+    cx: &mut Context<ExplorerPane>,
+) -> E {
+    element
+        .drag_over::<ArchiveDrag>(|style, _, _, _| {
+            style
+                .bg(rgb(theme::accent_subtle()))
+                .border_2()
+                .border_color(rgb(theme::accent()))
+        })
+        .on_drop(cx.listener(|this, drag: &ArchiveDrag, _window, cx| {
+            let folder = this.cwd.clone();
+            this.drop_archive_entries(&drag.entries, folder, cx);
         }))
 }
 
@@ -410,8 +438,8 @@ impl ExplorerPane {
     ///
     /// `dest` is normally the other pane's folder: an entry inside an archive
     /// has no file on disk for a copy to read, so the only way out is to write
-    /// it there. A drop back onto an archive (or onto the folder the entries
-    /// already live in) has nothing to unpack into and says so.
+    /// it there. A drop back onto an archive (or onto a place that is not a
+    /// folder, such as This PC) has nothing to unpack into and says so.
     pub(crate) fn drop_archive_entries(
         &mut self,
         entries: &[String],
@@ -430,8 +458,13 @@ impl ExplorerPane {
             cx.notify();
             return;
         }
-        if dest == self.cwd {
-            self.set_status(StatusLevel::Warning, "条目已经在这个文件夹里");
+        // A pane can show a place with no folder behind it (This PC, the shelf,
+        // a tag, a search), addressed by a virtual name rather than a path;
+        // unpacking there would create a directory with that name. A drop onto
+        // the pane's own folder is the usual case, never a reason to refuse:
+        // the listener passes the target pane's `cwd` as `dest`.
+        if !Path::new(&dest).is_absolute() {
+            self.set_status(StatusLevel::Warning, "请把压缩包里的条目拖到文件夹上");
             cx.notify();
             return;
         }

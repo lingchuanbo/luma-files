@@ -20,6 +20,32 @@
 
 `current-path` 查询运行中窗口的活动资源管理器标签页，将路径输出到标准输出，不启动新窗口；窗口未运行或无法查询时返回非零退出码并输出错误。Windows 发布版是 GUI 程序，终端可能不会等待其结束；脚本建议使用带 stdout/stderr 重定向并等待进程退出的进程 API，或直接使用下述 IPC。虚拟位置可能不是文件系统路径。
 
+`current-path` 还有两个参数，方便脚本使用：
+
+- `--hwnd <HWND>`：查询指定资源管理器窗口（用窗口类名 `LumaFiles_WinClass` 找到的那个句柄）的活动标签。默认查询运行实例中**最后创建**的窗口；同时开了多个窗口时，用 `--hwnd` 才能拿到你正在看的那个。
+- `--file <路径>`：把结果按 UTF-8 写入文件，而不是打印到标准输出。GUI 程序的标准输出在脚本里不好接，中文路径经标准流还可能被转成系统代码页；写入文件再按 UTF-8 读就不会丢字符，AutoHotkey 用 `FileRead(路径, "UTF-8")` 读即可。
+
+```ahk
+; AutoHotkey v2：取当前活动 LumaFiles 窗口的活动标签文件夹
+LumaCurrentFolder(exe) {
+    hwnd := WinActive("ahk_class LumaFiles_WinClass")   ; 0 when LumaFiles is not in front
+    tmp := A_Temp "\lumafiles-current-path.txt"
+    if FileExist(tmp)                                   ; FileDelete throws on a missing file
+        FileDelete tmp
+    args := 'current-path --file "' tmp '"'
+    if hwnd
+        args .= " --hwnd " hwnd
+    RunWait('"' exe '" ' args, , "Hide")                ; waits for the GUI program to exit
+    if !FileExist(tmp)
+        throw Error("LumaFiles is not running or did not answer")
+    folder := FileRead(tmp, "UTF-8")
+    FileDelete tmp
+    return Trim(folder, "`r`n")
+}
+```
+
+每个资源管理器窗口还会在 `ipc.json` 旁边写一个 `ipc-<HWND>.json`（同样的 `port`/`token`），窗口关闭时删除；`--hwnd` 就是按这个文件找到对应窗口的通道。`current-path` 由被调用的那个 `LumaFiles.exe` 决定查询哪一份配置目录：绿色版读程序同级 `userdata\runtime\`，安装版读 `%LOCALAPPDATA%\nohrs\`，所以脚本里的 exe 路径要和正在运行的那份程序一致。
+
 ## 本地 IPC
 
 程序运行时，端点文件通常位于 `%LOCALAPPDATA%\nohrs\ipc.json`；绿色模式位于程序同级 `userdata\runtime\ipc.json`。其中 `port` 是本机 TCP 端口，`token` 是每次启动生成的认证令牌。文件可能在退出后遗留，应以连接及响应结果判断程序是否运行。不要向其他用户或远程服务泄露令牌。

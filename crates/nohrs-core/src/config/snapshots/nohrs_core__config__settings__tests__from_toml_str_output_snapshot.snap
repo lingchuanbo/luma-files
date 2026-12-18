@@ -153,8 +153,16 @@ expression: parsed
             double_ctrl_interval: 300,
             show_apps: true,
             apps_first: false,
+            priority_chinese: true,
+            priority_extensions: [
+                "exe",
+                "max",
+                "txt",
+            ],
+            history: true,
             remember_visits: true,
             filters_bar: true,
+            topmost: true,
             filters: [
                 SearchFilter {
                     name: "所有",

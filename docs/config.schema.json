@@ -1062,6 +1062,28 @@
           "description": "Show the list of filters at the left of the search window.",
           "type": "boolean"
         },
+        "history": {
+          "default": true,
+          "description": "Remember the searches typed in the standalone window, for the list\nbeside its field.",
+          "type": "boolean"
+        },
+        "priority_chinese": {
+          "default": true,
+          "description": "Rank results whose name holds Han characters before the rest.",
+          "type": "boolean"
+        },
+        "priority_extensions": {
+          "default": [
+            "exe",
+            "max",
+            "txt"
+          ],
+          "description": "Rank files with these suffixes (lowercase, without the dot) first.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "remember_visits": {
           "default": true,
           "description": "Rank the results that sit in the folders visited most first.",
@@ -1070,6 +1092,11 @@
         "show_apps": {
           "default": true,
           "description": "List the Start Menu's programs among the window's results.",
+          "type": "boolean"
+        },
+        "topmost": {
+          "default": true,
+          "description": "Keep the standalone search window above other windows.",
           "type": "boolean"
         }
       },
@@ -1906,8 +1933,16 @@
           }
         ],
         "filters_bar": true,
+        "history": true,
+        "priority_chinese": true,
+        "priority_extensions": [
+          "exe",
+          "max",
+          "txt"
+        ],
         "remember_visits": true,
-        "show_apps": true
+        "show_apps": true,
+        "topmost": true
       },
       "description": "Search backend selection."
     },

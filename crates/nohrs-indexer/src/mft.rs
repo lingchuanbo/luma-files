@@ -34,6 +34,8 @@ const DATA: u32 = 0x80;
 const END: u32 = 0xFFFF_FFFF;
 const IN_USE: u16 = 1;
 const DIRECTORY: u16 = 2;
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
 // The 8.3 alias of a name that has a long one: the same entry again.
 const DOS_NAMESPACE: u8 = 2;
 
@@ -46,6 +48,10 @@ pub struct Info {
     pub in_use: bool,
     /// It is a folder.
     pub dir: bool,
+    /// Its own `FILE_ATTRIBUTE_HIDDEN` bit.
+    pub hidden: bool,
+    /// Its own `FILE_ATTRIBUTE_SYSTEM` bit.
+    pub system: bool,
     /// Bytes of its unnamed data stream.
     pub size: u64,
     /// Last write, whole seconds since 1970; 0 when unknown.
@@ -122,10 +128,13 @@ impl Table {
                 + 4,
         );
         bytes.extend_from_slice(TABLE_MAGIC);
-        bytes.extend_from_slice(&1u32.to_le_bytes());
+        bytes.extend_from_slice(&2u32.to_le_bytes());
         bytes.extend_from_slice(&(self.records.len() as u32).to_le_bytes());
         for record in &self.records {
-            let flags = u8::from(record.in_use) | (u8::from(record.dir) << 1);
+            let flags = u8::from(record.in_use)
+                | (u8::from(record.dir) << 1)
+                | (u8::from(record.hidden) << 2)
+                | (u8::from(record.system) << 3);
             bytes.push(flags);
             bytes.extend_from_slice(&record.size.to_le_bytes());
             bytes.extend_from_slice(&record.modified.to_le_bytes());
@@ -169,7 +178,7 @@ impl Table {
         }
         let at = TABLE_MAGIC.len();
         let version = read_u32(bytes, at)?;
-        if version != 1 {
+        if version != 2 {
             return Err(invalid_table("index table from another version"));
         }
         let mut at = at + 4;
@@ -185,6 +194,8 @@ impl Table {
             records.push(Info {
                 in_use: flags & 1 != 0,
                 dir: flags & 2 != 0,
+                hidden: flags & 4 != 0,
+                system: flags & 8 != 0,
                 size,
                 modified,
             });
@@ -433,10 +444,18 @@ pub fn parse_record(table: &mut Table, number: u32, record: &mut [u8]) {
                 table.extended.insert(owner);
             }
             STANDARD_INFORMATION if resident => {
-                if let Some(modified) = resident_value(attribute).and_then(|value| u64_at(value, 8))
-                    && let Some(info) = table.info(owner)
-                {
-                    info.modified = seconds(modified);
+                if let Some(value) = resident_value(attribute) {
+                    let modified = u64_at(value, 8);
+                    let attributes = u32_at(value, 0x20);
+                    if let Some(info) = table.info(owner) {
+                        if let Some(modified) = modified {
+                            info.modified = seconds(modified);
+                        }
+                        if let Some(attributes) = attributes {
+                            info.hidden = attributes & FILE_ATTRIBUTE_HIDDEN != 0;
+                            info.system = attributes & FILE_ATTRIBUTE_SYSTEM != 0;
+                        }
+                    }
                 }
             }
             FILE_NAME if resident => {
@@ -669,6 +688,8 @@ pub fn tree(table: &Table, root: &str, policy: &Policy) -> crate::protocol::Volu
                 name.start,
                 name.len,
                 info.dir,
+                info.hidden,
+                info.system,
                 if info.dir { 0 } else { info.size },
                 info.modified,
             );
@@ -719,7 +740,7 @@ mod volume {
 
     pub(crate) fn read_volume_interruptible(
         root: &str,
-        cancelled: impl Fn() -> bool,
+        cancelled: impl Fn() -> bool + Send + Sync,
     ) -> io::Result<Table> {
         let volume = std::fs::OpenOptions::new()
             .read(true)
@@ -776,41 +797,83 @@ mod volume {
         // One name a record is the usual case; hard links add more, which the
         // buffers take as they come before being trimmed at the end.
         table.names.reserve(records as usize);
-        let mut buffer = vec![0u8; CHUNK as usize];
-        let mut done = 0u64;
-        'runs: for (lcn, clusters) in runs {
-            let mut offset = lcn.map(|lcn| lcn * cluster);
-            let mut remaining = clusters * cluster;
-            while remaining > 0 {
-                if cancelled() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::Interrupted,
-                        "index rebuild stopped",
-                    ));
+        // Reading the next 8 MB and parsing the previous one are independent:
+        // a reader thread keeps the drive streaming while this thread turns
+        // records into names, so the wall time is the slower of the two
+        // instead of their sum. The chunks still reach the table in order, so
+        // extension records and their base records keep the same meaning.
+        let (sender, receiver) = std::sync::mpsc::sync_channel::<io::Result<(u64, Vec<u8>)>>(4);
+        let parsed = std::thread::scope(|scope| -> io::Result<()> {
+            let reader = scope.spawn(move || -> io::Result<()> {
+                let mut done = 0u64;
+                'runs: for (lcn, clusters) in &runs {
+                    let mut offset = lcn.map(|lcn| lcn * cluster);
+                    let mut remaining = clusters * cluster;
+                    while remaining > 0 {
+                        if cancelled() {
+                            return Err(io::Error::new(
+                                io::ErrorKind::Interrupted,
+                                "index rebuild stopped",
+                            ));
+                        }
+                        if done >= valid {
+                            break 'runs;
+                        }
+                        let length = remaining
+                            .min(CHUNK)
+                            .min(valid - done)
+                            .next_multiple_of(cluster)
+                            .min(remaining);
+                        let mut chunk = vec![0u8; length as usize];
+                        if let Some(at) = offset {
+                            let mut read = 0;
+                            while read < chunk.len() {
+                                let got = volume.seek_read(&mut chunk[read..], at + read as u64)?;
+                                if got == 0 {
+                                    return Err(io::Error::new(
+                                        io::ErrorKind::UnexpectedEof,
+                                        "the volume ended before its table",
+                                    ));
+                                }
+                                read += got;
+                            }
+                        }
+                        let first = done / record_size as u64;
+                        if sender.send(Ok((first, chunk))).is_err() {
+                            return Ok(());
+                        }
+                        done += length;
+                        remaining -= length;
+                        offset = offset.map(|at| at + length);
+                    }
                 }
-                if done >= valid {
-                    break 'runs;
+                Ok(())
+            });
+            let mut failure = None;
+            for item in &receiver {
+                match item {
+                    Ok((first, mut chunk)) => {
+                        for (index, record) in chunk.chunks_exact_mut(record_size).enumerate() {
+                            // Within `records`, which the geometry above held to 32 bits.
+                            parse_record(&mut table, (first + index as u64) as u32, record);
+                        }
+                    }
+                    Err(error) => {
+                        failure = Some(error);
+                        break;
+                    }
                 }
-                let length = remaining
-                    .min(CHUNK)
-                    .min(valid - done)
-                    .next_multiple_of(cluster)
-                    .min(remaining);
-                let chunk = &mut buffer[..length as usize];
-                match offset {
-                    Some(at) => volume.seek_read(chunk, at).map(|_| ())?,
-                    None => chunk.fill(0),
-                }
-                for (index, record) in chunk.chunks_exact_mut(record_size).enumerate() {
-                    let number = done / record_size as u64 + index as u64;
-                    // Within `records`, which the geometry above held to 32 bits.
-                    parse_record(&mut table, number as u32, record);
-                }
-                done += length;
-                remaining -= length;
-                offset = offset.map(|at| at + length);
             }
-        }
+            drop(receiver);
+            let read = reader
+                .join()
+                .unwrap_or_else(|_| Err(io::Error::other("the index reader stopped")));
+            if let Some(error) = failure {
+                return Err(error);
+            }
+            read
+        });
+        parsed?;
         // The table is kept for the service's whole run, so it gives back the
         // room it grew through; the text buffer doubles as names are added.
         table.records.shrink_to_fit();
@@ -992,6 +1055,17 @@ pub(crate) mod tests {
             self.attribute(ATTRIBUTE_LIST, true, &[], &value)
         }
 
+        /// An attribute list too large for the record: the list bytes live in
+        /// `runs` (mapping pairs) on the volume, and `size` is their real size.
+        pub(crate) fn non_resident_attribute_list(self, size: u64, runs: &[u8]) -> Self {
+            let header: Vec<(usize, Vec<u8>)> = vec![(0x30, size.to_le_bytes().to_vec())];
+            let header: Vec<(usize, &[u8])> = header
+                .iter()
+                .map(|(at, bytes)| (*at, bytes.as_slice()))
+                .collect();
+            self.attribute(ATTRIBUTE_LIST, false, &header, runs)
+        }
+
         pub(crate) fn big_data(self, size: u64, runs: &[u8]) -> Self {
             let header: Vec<(usize, Vec<u8>)> = vec![(0x30, size.to_le_bytes().to_vec())];
             let header: Vec<(usize, &[u8])> = header
@@ -1171,12 +1245,16 @@ pub(crate) mod tests {
         table.records.push(Info {
             in_use: true,
             dir: true,
+            hidden: true,
+            system: false,
             size: 0,
             modified: 1,
         });
         table.records.push(Info {
             in_use: true,
             dir: false,
+            hidden: false,
+            system: true,
             size: 42,
             modified: 1_700_000_000,
         });
@@ -1201,6 +1279,8 @@ pub(crate) mod tests {
         let read = Table::from_bytes(&bytes).unwrap();
         assert_eq!(read.records.len(), 2);
         assert!(read.records[0].dir);
+        assert!(read.records[0].hidden);
+        assert!(read.records[1].system);
         assert_eq!(read.records[1].size, 42);
         assert_eq!(read.names.len(), 2);
         assert_eq!(read.name(&read.names[1]), "/relatório.txt");
@@ -1219,6 +1299,8 @@ pub(crate) mod tests {
         table.records.push(Info {
             in_use: true,
             dir: false,
+            hidden: false,
+            system: false,
             size: 7,
             modified: 3,
         });

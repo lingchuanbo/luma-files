@@ -786,6 +786,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Adicionar",
+        [
+            "Ajouter",
+            "Hinzufügen",
+            "Aggiungi",
+            "Добавить",
+            "追加",
+            "添加",
+        ],
+    ),
+    (
         "Adicionar ao espaço de trabalho",
         [
             "Ajouter à l'espace de travail",
@@ -860,6 +871,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Добавить цветовое правило",
             "色ルールを追加",
             "添加颜色规则",
+        ],
+    ),
+    (
+        "Adicionar sufixo…",
+        [
+            "Ajouter une extension…",
+            "Endung hinzufügen…",
+            "Aggiungi suffisso…",
+            "Добавить расширение…",
+            "拡張子を追加…",
+            "添加后缀…",
         ],
     ),
     (
@@ -1282,6 +1304,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Fichiers", "Dateien", "File", "Файлы", "ファイル", "文件"],
     ),
     (
+        "Arquivos com estes sufixos vêm primeiro. Enter adiciona; o × tira.",
+        [
+            "Les fichiers avec ces extensions passent en premier. Entrée ajoute ; × retire.",
+            "Dateien mit diesen Endungen kommen zuerst. Eingabe fügt hinzu; × entfernt.",
+            "I file con questi suffissi vengono prima. Invio aggiunge; × rimuove.",
+            "Файлы с этими расширениями идут первыми. Enter добавляет, × убирает.",
+            "これらの拡張子のファイルが先頭に来ます。Enter で追加、× で削除。",
+            "这些后缀的文件排在最前；输入后回车添加，点 × 移除。",
+        ],
+    ),
+    (
         "Arquivos com uma regra ativa abrem no programa dela; segure {key} enquanto dá dois cliques para usar o programa padrão do Windows.",
         [
             "Les fichiers avec une règle active s'ouvrent dans son programme ; maintenez {key} en double-cliquant pour utiliser le programme par défaut de Windows.",
@@ -1312,6 +1345,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Файлы и папки",
             "ファイルとフォルダー",
             "文件和文件夹",
+        ],
+    ),
+    (
+        "Arquivos e pastas cujo nome tem caracteres chineses.",
+        [
+            "Les fichiers et dossiers dont le nom contient des caractères chinois passent en premier.",
+            "Dateien und Ordner mit chinesischen Zeichen im Namen kommen zuerst.",
+            "File e cartelle con caratteri cinesi nel nome vengono prima.",
+            "Файлы и папки с китайскими иероглифами в имени идут первыми.",
+            "名前に漢字を含むファイルとフォルダーが先頭に来ます。",
+            "名字里带汉字的文件和文件夹排在最前。",
         ],
     ),
     (
@@ -1565,6 +1609,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Ярлык",
             "ショートカット",
             "快捷方式",
+        ],
+    ),
+    (
+        "Atalho da barra de filtros",
+        [
+            "Raccourci de la barre de filtres",
+            "Tastenkürzel der Filterleiste",
+            "Scorciatoia barra filtri",
+            "Сочетание клавиш панели фильтров",
+            "フィルターバーのショートカット",
+            "筛选栏快捷键",
         ],
     ),
     (
@@ -4566,6 +4621,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Groupes", "Gruppen", "Gruppi", "Группы", "グループ", "分组"],
     ),
     (
+        "Guarda as buscas recentes neste computador; o triângulo ao lado do campo abre a lista.",
+        [
+            "Enregistre les recherches récentes sur cet ordinateur ; le petit triangle près du champ ouvre la liste.",
+            "Speichert die letzten Suchanfragen auf diesem Computer; das kleine Dreieck neben dem Feld öffnet die Liste.",
+            "Salva le ricerche recenti su questo computer; il piccolo triangolo accanto al campo apre l'elenco.",
+            "Хранит недавние запросы на этом компьютере; маленький треугольник рядом с полем открывает список.",
+            "最近の検索をこのコンピューターに保存します。検索欄の横の小さな三角で一覧を開きます。",
+            "在本机记住最近搜索过的词；搜索框右侧的小三角可打开历史列表。",
+        ],
+    ),
+    (
         "Guarda as configurações em userdata ao lado do programa. Reinicie para aplicar.",
         [
             "Enregistre les paramètres dans userdata à côté de l’application. Redémarrez pour appliquer.",
@@ -4585,6 +4651,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "История",
             "履歴",
             "输入历史",
+        ],
+    ),
+    (
+        "Histórico de buscas",
+        [
+            "Historique des recherches",
+            "Suchverlauf",
+            "Cronologia ricerche",
+            "История поиска",
+            "検索履歴",
+            "搜索历史",
+        ],
+    ),
+    (
+        "Histórico de buscas apagado.",
+        [
+            "Historique des recherches effacé.",
+            "Suchverlauf gelöscht.",
+            "Cronologia ricerche cancellata.",
+            "История поиска очищена.",
+            "検索履歴を消去しました。",
+            "搜索历史已清除。",
         ],
     ),
     (
@@ -5226,6 +5314,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Очистить историю",
             "履歴を消去",
             "清除记录",
+        ],
+    ),
+    (
+        "Limpar histórico de buscas",
+        [
+            "Effacer l'historique des recherches",
+            "Suchverlauf löschen",
+            "Cancella cronologia ricerche",
+            "Очистить историю поиска",
+            "検索履歴を消去",
+            "清除搜索历史",
         ],
     ),
     (
@@ -6023,6 +6122,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Immédiatement", "Sofort", "Subito", "Сразу", "すぐ", "立即"],
     ),
     (
+        "Na janela de busca, Ctrl+B mostra ou esconde a barra de filtros. No explorador, Ctrl+B continua sendo a barra lateral.",
+        [
+            "Dans la fenêtre de recherche, Ctrl+B affiche ou masque la barre de filtres. Dans l'explorateur, Ctrl+B reste la barre latérale.",
+            "Im Suchfenster blendet Strg+B die Filterleiste ein oder aus. Im Explorer bleibt Strg+B die Seitenleiste.",
+            "Nella finestra di ricerca, Ctrl+B mostra o nasconde la barra dei filtri. In Esplora file, Ctrl+B resta la barra laterale.",
+            "В окне поиска Ctrl+B показывает или скрывает панель фильтров. В проводнике Ctrl+B по-прежнему переключает боковую панель.",
+            "検索ウィンドウでは Ctrl+B でフィルターバーを表示／非表示にします。エクスプローラーでは Ctrl+B はサイドバーのままです。",
+            "在独立搜索窗口按 Ctrl+B 显示或隐藏筛选栏；主窗口的 Ctrl+B 仍是切换侧边栏。",
+        ],
+    ),
+    (
         "Nada",
         ["Rien", "Nichts", "Niente", "Ничего", "なし", "不操作"],
     ),
@@ -6295,6 +6405,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "在图标视图中，音频文件显示波形而不是图标。",
         ],
     ),
+    (
+        "No topo",
+        [
+            "En haut",
+            "Ganz oben",
+            "In cima",
+            "В начале",
+            "先頭に表示",
+            "排在最前",
+        ],
+    ),
     ("Nome", ["Nom", "Name", "Nome", "Имя", "名前", "名称"]),
     (
         "Nome do aplicativo",
@@ -6316,6 +6437,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Игнорируемые имена и шаблоны",
             "無視する名前とパターン",
             "忽略的名称和模式",
+        ],
+    ),
+    (
+        "Nomes em chinês",
+        [
+            "Noms en chinois",
+            "Chinesische Namen",
+            "Nomi in cinese",
+            "Китайские имена",
+            "中国語の名前",
+            "中文名字",
         ],
     ),
     (
@@ -7374,6 +7506,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Что показывает каждая папка и в каком порядке.",
             "各フォルダーに何をどの順で表示するか。",
             "每个文件夹显示什么以及按什么顺序。",
+        ],
+    ),
+    (
+        "O que cair nestas regras vem antes do resto.",
+        [
+            "Ce qui correspond à ces règles passe avant le reste.",
+            "Was diesen Regeln entspricht, kommt vor allem anderen.",
+            "Ciò che rientra in queste regole viene prima del resto.",
+            "Подходящее под эти правила идёт впереди остального.",
+            "これらのルールに合うものが先頭に来ます。",
+            "符合这些规则的结果排在最前面，其余按匹配度排在后面。",
         ],
     ),
     (
@@ -8487,6 +8630,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Programas do menu Iniciar vêm antes de tudo.",
+        [
+            "Les programmes du menu Démarrer passent avant tout le reste.",
+            "Programme im Startmenü kommen vor allem anderen.",
+            "I programmi del menu Start vengono prima di tutto il resto.",
+            "Программы меню «Пуск» идут впереди всего остального.",
+            "スタート メニューのプログラムが何よりも先に来ます。",
+            "开始菜单里的程序排在最前。",
+        ],
+    ),
+    (
         "Projeto do After Effects",
         [
             "Projet After Effects",
@@ -9512,6 +9666,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Заменить",
             "置き換え",
             "替换",
+        ],
+    ),
+    (
+        "Sufixos",
+        [
+            "Extensions",
+            "Endungen",
+            "Suffissi",
+            "Расширения",
+            "拡張子",
+            "后缀格式",
         ],
     ),
     (

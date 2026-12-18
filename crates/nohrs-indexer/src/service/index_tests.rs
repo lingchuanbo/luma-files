@@ -4,13 +4,15 @@ use std::io::Write as _;
 #[test]
 fn refresh_keeps_published_snapshot_and_coalesces_requests() {
     let index = Index::default();
-    index.publish(vec![Arc::new(protocol::Volume::new("C:"))]);
+    index.publish(vec![Arc::new(protocol::Volume::new("C:"))], 0);
     let previous = index.snapshot().unwrap();
     index.refresh();
     index.refresh();
-    assert_eq!(Some(2), index.generation());
+    assert_eq!(Some(1), index.generation());
+    assert!(index.status().unwrap().refreshing);
     assert!(Arc::ptr_eq(&previous, &index.snapshot().unwrap()));
-    index.publish(vec![Arc::new(protocol::Volume::new("D:"))]);
+    index.publish(vec![Arc::new(protocol::Volume::new("D:"))], 1);
+    assert!(!index.status().unwrap().refreshing);
     assert_eq!("D:", index.snapshot().unwrap()[0].root);
     assert_eq!("C:", previous[0].root);
 }
@@ -18,15 +20,30 @@ fn refresh_keeps_published_snapshot_and_coalesces_requests() {
 #[test]
 fn status_reports_published_entry_count_and_refresh_state() {
     let index = Index::default();
-    assert!(
-        index.status().is_err(),
-        "status is unavailable before the first snapshot"
+    assert_eq!(
+        Some(protocol::IndexStatus {
+            ready: false,
+            refreshing: true,
+            entries: 0
+        }),
+        index.status().ok(),
+        "the first build reports itself as not ready yet"
+    );
+    index.progress(42);
+    assert_eq!(
+        Some(protocol::IndexStatus {
+            ready: false,
+            refreshing: true,
+            entries: 42
+        }),
+        index.status().ok(),
+        "progress counts the names read so far"
     );
 
     let mut volume = protocol::Volume::new("C:");
     volume.push(0, "Users", true, 0, 10);
     volume.push(1, "note.txt", false, 4, 11);
-    index.publish(vec![Arc::new(volume)]);
+    index.publish(vec![Arc::new(volume)], 0);
     assert_eq!(
         Some(protocol::IndexStatus {
             ready: true,
@@ -45,7 +62,7 @@ fn status_reports_published_entry_count_and_refresh_state() {
         }),
         index.status().ok()
     );
-    index.publish(vec![Arc::new(protocol::Volume::new("D:"))]);
+    index.publish(vec![Arc::new(protocol::Volume::new("D:"))], 1);
     assert_eq!(
         Some(protocol::IndexStatus {
             ready: true,
@@ -54,6 +71,34 @@ fn status_reports_published_entry_count_and_refresh_state() {
         }),
         index.status().ok()
     );
+}
+
+#[test]
+fn refresh_during_a_build_is_coalesced_into_it() {
+    let index = Index::default();
+    index.begin();
+    index.refresh();
+    assert_eq!(
+        Some(0),
+        index.generation(),
+        "a click during the build is ignored"
+    );
+    index.publish(vec![Arc::new(protocol::Volume::new("C:"))], 0);
+    assert!(!index.status().unwrap().refreshing);
+
+    index.refresh();
+    index.refresh();
+    assert_eq!(Some(1), index.generation());
+    assert!(index.status().unwrap().refreshing);
+    index.begin();
+    index.refresh();
+    assert_eq!(
+        Some(1),
+        index.generation(),
+        "a click during the requested rebuild is answered by it"
+    );
+    index.publish(vec![Arc::new(protocol::Volume::new("D:"))], 1);
+    assert!(!index.status().unwrap().refreshing);
 }
 
 #[test]

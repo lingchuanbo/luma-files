@@ -295,6 +295,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Abrir todos", "Open all", "Abrir todos"),
     ("Acesso rápido", "Quick access", "Acceso rápido"),
+    ("Adicionar", "Add", "Añadir"),
     (
         "Adicionar ao espaço de trabalho",
         "Add to workspace",
@@ -322,6 +323,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Add color rule",
         "Añadir regla de color",
     ),
+    ("Adicionar sufixo…", "Add suffix…", "Añadir sufijo…"),
     ("Agrupar por", "Group by", "Agrupar por"),
     (
         "Aguardando a permissão do Windows…",
@@ -435,6 +437,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Arquivos", "Files", "Archivos"),
     (
+        "Arquivos com estes sufixos vêm primeiro. Enter adiciona; o × tira.",
+        "Files with these suffixes come first. Enter adds one; × removes it.",
+        "Los archivos con estos sufijos van primero. Intro añade; la × quita.",
+    ),
+    (
         "Arquivos com uma regra ativa abrem no programa dela; segure {key} enquanto dá dois cliques para usar o programa padrão do Windows.",
         "Files with an active rule open in its program; hold {key} while double-clicking to use the Windows default instead.",
         "Los archivos con una regla activa se abren en su programa; mantén {key} al hacer doble clic para usar el programa predeterminado de Windows.",
@@ -448,6 +455,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Arquivos e pastas",
         "Files and folders",
         "Archivos y carpetas",
+    ),
+    (
+        "Arquivos e pastas cujo nome tem caracteres chineses.",
+        "Files and folders whose name contains Chinese characters come first.",
+        "Archivos y carpetas cuyo nombre contiene caracteres chinos.",
     ),
     (
         "Arquivos e pastas de sistema",
@@ -560,6 +572,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Las áreas de contenido. Cualquier color #rrggbb en config.toml vale; el texto se ajusta al fondo.",
     ),
     ("Atalho", "Link", "Acceso directo"),
+    (
+        "Atalho da barra de filtros",
+        "Filter bar shortcut",
+        "Atajo de la barra de filtros",
+    ),
     ("Atalho global", "Global shortcut", "Atajo global"),
     (
         "Atalho global, aparência e os grupos da inicialização rápida.",
@@ -1476,11 +1493,26 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Grupo", "Group", "Grupo"),
     ("Grupos", "Groups", "Grupos"),
     (
+        "Guarda as buscas recentes neste computador; o triângulo ao lado do campo abre a lista.",
+        "Keeps recent searches on this computer; the small triangle beside the search field opens the list.",
+        "Guarda las búsquedas recientes en este equipo; el triángulo junto al campo abre la lista.",
+    ),
+    (
         "Guarda as configurações em userdata ao lado do programa. Reinicie para aplicar.",
         "Stores settings in userdata beside the app. Restart to apply.",
         "Guarda la configuración en userdata junto a la aplicación. Reinicia para aplicar.",
     ),
     ("Histórico", "History", "Historial"),
+    (
+        "Histórico de buscas",
+        "Search history",
+        "Historial de búsquedas",
+    ),
+    (
+        "Histórico de buscas apagado.",
+        "Search history cleared.",
+        "Historial de búsquedas borrado.",
+    ),
     ("Hoje", "Today", "Hoy"),
     ("ID do aplicativo", "App ID", "ID de la aplicación"),
     ("Id", "Id", "Id"),
@@ -1676,6 +1708,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Borrar la selección o el filtro",
     ),
     ("Limpar histórico", "Clear history", "Borrar historial"),
+    (
+        "Limpar histórico de buscas",
+        "Clear search history",
+        "Borrar historial de búsquedas",
+    ),
     ("Linhas", "Rows", "Filas"),
     (
         "Linhas do nome nos ícones",
@@ -1896,6 +1933,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Mídia", "Media", "Multimedia"),
     ("Mídia usada", "Media used", "Medios usados"),
     ("Na hora", "Instantly", "Al instante"),
+    (
+        "Na janela de busca, Ctrl+B mostra ou esconde a barra de filtros. No explorador, Ctrl+B continua sendo a barra lateral.",
+        "In the search window, Ctrl+B shows or hides the filter bar. In the explorer, Ctrl+B stays the sidebar.",
+        "En la ventana de búsqueda, Ctrl+B muestra u oculta la barra de filtros. En el explorador, Ctrl+B sigue siendo la barra lateral.",
+    ),
     ("Nada", "Nothing", "Nada"),
     (
         "Nada a mover nesta pasta.",
@@ -2015,6 +2057,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "In Icons view, sound files show their waveform instead of their icon.",
         "En la vista Iconos, los archivos de sonido muestran la forma de onda en lugar del icono.",
     ),
+    ("No topo", "At the top", "Arriba del todo"),
     ("Nome", "Name", "Nombre"),
     (
         "Nome do aplicativo",
@@ -2026,6 +2069,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Ignored names and patterns",
         "Nombres y patrones ignorados",
     ),
+    ("Nomes em chinês", "Chinese names", "Nombres en chino"),
     ("Normal", "Normal", "Normal"),
     ("Nova aba", "New tab", "Nueva pestaña"),
     ("Nova divisão", "New split", "Nueva división"),
@@ -2453,6 +2497,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "What each folder shows and in which order.",
         "Qué muestra cada carpeta y en qué orden.",
     ),
+    (
+        "O que cair nestas regras vem antes do resto.",
+        "What matches these rules comes before everything else.",
+        "Lo que cumpla estas reglas va antes que el resto.",
+    ),
     ("O que esconder", "What to hide", "Qué ocultar"),
     (
         "O que fazer ao clicar duas vezes num espaço vazio da lista.",
@@ -2807,6 +2856,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Programa", "Program", "Programa"),
     ("Programas", "Programs", "Programas"),
     (
+        "Programas do menu Iniciar vêm antes de tudo.",
+        "Start Menu programs come before everything else.",
+        "Los programas del menú Inicio van antes que todo lo demás.",
+    ),
+    (
         "Projeto do After Effects",
         "After Effects project",
         "Proyecto de After Effects",
@@ -3076,6 +3130,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Subir um nível", "Up one level", "Subir un nivel"),
     ("Submenu", "Submenu", "Submenú"),
     ("Substituir", "Replace", "Reemplazar"),
+    ("Sufixos", "Suffixes", "Sufijos"),
     ("Superfície", "Surface", "Superficie"),
     (
         "Só FBX binário é suportado (este parece ser FBX em texto)",

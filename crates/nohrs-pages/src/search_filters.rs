@@ -185,6 +185,10 @@ fn compact(text: &str) -> String {
 const APP_RESULTS: usize = 6;
 /// How long the Start Menu is read before it is walked again.
 const APPS_FRESH_FOR: Duration = Duration::from_secs(10 * 60);
+/// How long a search that finds another one reading the Start Menu waits for
+/// it before going on without the programs; the search that owns the read
+/// keeps it until the Shell answers or the search is cancelled.
+const APPS_WAIT: Duration = Duration::from_secs(5);
 
 struct Apps {
     list: Arc<Vec<StartMenuApp>>,
@@ -194,24 +198,51 @@ struct Apps {
 static APPS: Mutex<Option<Apps>> = Mutex::new(None);
 static APPS_READING: AtomicBool = AtomicBool::new(false);
 
+/// Held while the Start Menu is being read. Dropping it — the read finishing,
+/// failing, or the search that began it being cancelled — frees the next
+/// caller to read again, instead of leaving it waiting for a reading that is
+/// no longer coming.
+struct Reading;
+
+impl Reading {
+    fn acquire() -> Option<Self> {
+        APPS_READING
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        APPS_READING.store(false, Ordering::SeqCst);
+    }
+}
+
 /// The Start Menu's programs, for listing them among the results. The Shell
 /// is apartment-threaded, so they are read on a thread of their own the first
 /// time and again after [`APPS_FRESH_FOR`]; a search that finds a reading
 /// under way waits for it.
 pub(crate) async fn apps(cx: &mut gpui::AsyncApp) -> Option<Arc<Vec<StartMenuApp>>> {
+    let deadline = Instant::now() + APPS_WAIT;
     loop {
         if let Some(list) = fresh_apps() {
             return Some(list);
         }
-        if !APPS_READING.swap(true, Ordering::SeqCst) {
+        if let Some(reading) = Reading::acquire() {
             let read = cx.background_spawn(async { read_apps() }).await;
             let list = Arc::new(read);
             *locked(&APPS) = Some(Apps {
                 list: list.clone(),
                 read: Instant::now(),
             });
-            APPS_READING.store(false, Ordering::SeqCst);
+            drop(reading);
             return Some(list);
+        }
+        if Instant::now() >= deadline {
+            // The reading under way is taking too long: go on without
+            // programs, or with the list read last time when there is one.
+            return locked(&APPS).as_ref().map(|apps| apps.list.clone());
         }
         cx.background_executor()
             .timer(Duration::from_millis(40))
@@ -2008,6 +2039,26 @@ mod tests {
             "the initials of a Chinese name are typed as they sound"
         );
         assert!(matching_apps(&apps, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_cancelled_start_menu_read_frees_the_next_one() {
+        // Nothing else in the tests reads the Start Menu, so the cache and the
+        // flag can be put back to their first-run state around this one.
+        *locked(&APPS) = None;
+        APPS_READING.store(false, Ordering::SeqCst);
+
+        let reading = Reading::acquire().expect("the first read starts");
+        assert!(Reading::acquire().is_none(), "one read at a time");
+        // The search that began the read is replaced by the next keystroke
+        // (or the window closes): its task is dropped mid-read.
+        drop(reading);
+        let next = Reading::acquire().expect("the next search can read again");
+        drop(next);
+        assert!(
+            !APPS_READING.load(Ordering::SeqCst),
+            "the last read finishing frees the flag for good"
+        );
     }
 
     #[test]

@@ -1,6 +1,9 @@
 #![allow(unsafe_code)]
 use super::{Cursor, RECORD_NUMBER, State, field, invalid, parse, prepare_record};
-use std::os::windows::{fs::OpenOptionsExt as _, io::AsRawHandle as _};
+use std::os::windows::{
+    fs::{FileExt as _, OpenOptionsExt as _},
+    io::AsRawHandle as _,
+};
 use std::{
     collections::BTreeSet,
     fs::{File, OpenOptions},
@@ -24,6 +27,8 @@ const MAX_CHANGES: usize = 32_768;
 pub(in crate::service) struct Journal {
     file: File,
     record_size: usize,
+    cluster_size: usize,
+    sector_size: usize,
 }
 
 impl Journal {
@@ -38,9 +43,19 @@ impl Journal {
         if !(256..=65_536).contains(&size) {
             return Err(invalid());
         }
+        let cluster = u32::from_le_bytes(field(&geometry[..returned], 44)?) as usize;
+        if !(512..=2 * 1024 * 1024).contains(&cluster) {
+            return Err(invalid());
+        }
+        let sector = u32::from_le_bytes(field(&geometry[..returned], 40)?) as usize;
+        if !(512..=4096).contains(&sector) {
+            return Err(invalid());
+        }
         Ok(Self {
             file,
             record_size: size,
+            cluster_size: cluster,
+            sector_size: sector,
         })
     }
 
@@ -118,6 +133,96 @@ impl Journal {
         let mut record = record.to_vec();
         prepare_record(&mut record)?;
         Ok(Some(record))
+    }
+
+    /// Reads the data of a non-resident attribute from the volume. Used for
+    /// a record whose ATTRIBUTE_LIST lives outside its own 1 KB record; the
+    /// list names the extension records that hold the rest of its attributes.
+    /// Anything the journal cannot safely gather is refused as `Unsupported`
+    /// so the caller keeps its snapshot and retries later instead of losing
+    /// journal tracking.
+    pub fn attribute_data(&self, attribute: &[u8]) -> io::Result<Vec<u8>> {
+        let unsupported = || {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                "a non-resident attribute cannot be read from the volume",
+            )
+        };
+        let why = |what: &str| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("a non-resident attribute cannot be read from the volume: {what}"),
+            )
+        };
+        // Attribute flags: compressed and encrypted data cannot be read as
+        // plain clusters here. Attribute lists are never either in practice.
+        let flags = u16::from_le_bytes(field(attribute, 0x0C).map_err(|_| unsupported())?);
+        if flags & 0x0001 != 0 || flags & 0x4000 != 0 {
+            return Err(why("it is compressed or encrypted"));
+        }
+        // A list split over several extents would need its VCNs stitched
+        // together; the base extent alone is the common case, and anything
+        // else is refused rather than read at the wrong cluster.
+        if u64::from_le_bytes(field(attribute, 0x10).map_err(|_| unsupported())?) != 0 {
+            return Err(why("its list starts at a later extent"));
+        }
+        let size = u64::from_le_bytes(field(attribute, 0x30).map_err(|_| unsupported())?);
+        let size = usize::try_from(size).map_err(|_| why("its size does not fit memory"))?;
+        if size > 64 * 1024 * 1024 {
+            return Err(why("its size is past the limit"));
+        }
+        let runs =
+            crate::mft::data_runs(attribute).ok_or_else(|| why("its runs are unreadable"))?;
+        let mut data = Vec::with_capacity(size);
+        let mut remaining = size as u64;
+        for (lcn, clusters) in runs {
+            if remaining == 0 {
+                break;
+            }
+            let bytes = clusters
+                .saturating_mul(self.cluster_size as u64)
+                .min(remaining);
+            let bytes = usize::try_from(bytes).map_err(|_| why("its runs are too large"))?;
+            let start = data.len();
+            data.resize(start + bytes, 0);
+            if let Some(lcn) = lcn {
+                let base = lcn
+                    .checked_mul(self.cluster_size as u64)
+                    .ok_or_else(|| why("its cluster is past the volume"))?;
+                // A volume handle only reads whole sectors; the last run may
+                // end in the middle of one, so the buffer is rounded up and
+                // the extra bytes are dropped again.
+                let read_length = bytes
+                    .next_multiple_of(self.sector_size)
+                    .min(clusters.saturating_mul(self.cluster_size as u64) as usize);
+                let mut buffer = vec![0u8; read_length];
+                let mut done = 0;
+                while done < read_length {
+                    let got = self
+                        .file
+                        .seek_read(&mut buffer[done..], base + done as u64)
+                        .map_err(|error| {
+                            why(&format!(
+                                "reading cluster {lcn} at {}: {error}",
+                                base + done as u64
+                            ))
+                        })?;
+                    if got == 0 {
+                        return Err(why(&format!(
+                            "reading cluster {lcn} at {} returned nothing",
+                            base + done as u64
+                        )));
+                    }
+                    done += got;
+                }
+                data[start..start + bytes].copy_from_slice(&buffer[..bytes]);
+            }
+            remaining -= bytes as u64;
+        }
+        if remaining != 0 {
+            return Err(why("its runs cover less than its size"));
+        }
+        Ok(data)
     }
 }
 

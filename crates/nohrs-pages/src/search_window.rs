@@ -6,7 +6,9 @@
 //! It is also a small file manager of its own: opening a folder lands in the
 //! app's Explorer instead of Explorer.exe, a right-click offers the basic file
 //! operations against the Explorer's own clipboard, `Alt+Q` previews the
-//! selection, and `Alt+<digit|letter>` activates a result by position.
+//! selection, and `Alt+<digit|letter>` activates a result by position. The
+//! results can be multi-selected with Ctrl/Shift and dragged out to any
+//! window that takes dropped files, as the Explorer lists them.
 //!
 //! Filters narrow a search to what they match: `@` in the field lists them,
 //! and one picked there (or in the list beside the results) shows as a
@@ -15,7 +17,7 @@
 //! the Start Menu are listed after the best match, and the places gone to
 //! often come first.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -26,9 +28,9 @@ use gpui::prelude::*;
 use gpui::{
     AnyElement, App, AppContext, Bounds, ClipboardItem, Context, Div, Entity, FontWeight,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, Pixels, Render,
-    ScrollStrategy, SharedString, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
-    WindowBounds, WindowHandle, WindowKind, WindowOptions, div, img, point, px, rgb, rgba, size,
-    uniform_list,
+    Point, ScrollStrategy, SharedString, Subscription, Task, UniformListScrollHandle, WeakEntity,
+    Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, img, point, px, rgb, rgba,
+    size, uniform_list,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{Icon, IconName, Root};
@@ -52,13 +54,20 @@ const WIDTH: f32 = 1180.0;
 const HEIGHT: f32 = 650.0;
 const LIMIT: usize = 20_000;
 const DEBOUNCE: Duration = Duration::from_millis(70);
+/// How long a typed search has to stand before it is kept in the history:
+/// long enough that the prefixes typed on the way to a word are not.
+const HISTORY_DELAY: Duration = Duration::from_millis(900);
+/// How many recent searches the history keeps and its menu lists.
+const MAX_HISTORY: usize = 12;
 /// How long to wait before asking again while the whole-computer index is
 /// still being read or walked.
 const INDEX_POLL: Duration = Duration::from_millis(400);
 /// How many times a search may ask for the index before giving up on it: the
 /// first whole-computer search of a run reads the saved table back from disk,
-/// which takes seconds.
-const PREPARE_TRIES: usize = 60;
+/// which takes seconds, and the indexer service's cold first build on a large
+/// machine takes minutes — the window shows how many names it has read so far
+/// while it waits, so the budget covers the whole build (6 minutes).
+const PREPARE_TRIES: usize = 900;
 /// Width of the preview pane `Alt+Q` opens on the right.
 const PREVIEW_WIDTH: f32 = 360.0;
 /// Width of the list of filters on the left.
@@ -74,6 +83,10 @@ const FOLDER_PREVIEW_LIMIT: usize = 2000;
 /// is a few hundred pixels wide, and decoding a huge photo at full size costs
 /// far more memory than the preview is worth.
 const MAX_PREVIEW_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
+/// How far the pointer travels with the left button held before a press on a
+/// result becomes a drag out, as the explorer's listing uses (Windows'
+/// `SM_CXDRAG`, 4 px each way, rounded up for high-DPI screens).
+const DRAG_THRESHOLD: f32 = 6.0;
 
 /// Width of the "键" column.
 const KEY_WIDTH: f32 = 22.0;
@@ -116,6 +129,14 @@ struct ColumnResize {
     start_width: f32,
 }
 
+/// A left press on a result that may turn into a drag out once the pointer
+/// moves past [`DRAG_THRESHOLD`]. The key, not the row index, so a reorder or a
+/// late program batch cannot point the drag at another row.
+struct ResultDragCandidate {
+    key: RowKey,
+    origin: Point<Pixels>,
+}
+
 /// What the result list is ordered by, once a heading has been clicked. The
 /// names are how the choice is kept between openings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +148,23 @@ enum SortKey {
     Modified,
     /// The kind of file the name's extension says it is.
     Kind,
+}
+
+/// What tells a result apart from the others, for a selection to follow it
+/// when the list is reordered or program rows are added: whether it is a
+/// program, its path and its name.
+type RowKey = (bool, String, String);
+
+fn row_key(result: &SearchResult) -> RowKey {
+    (
+        result.app.is_some(),
+        result.hit.path.clone(),
+        result.name.clone(),
+    )
+}
+
+fn same_row(result: &SearchResult, key: &RowKey) -> bool {
+    result.app.is_some() == key.0 && result.hit.path == key.1 && result.name == key.2
 }
 
 impl SortKey {
@@ -293,6 +331,15 @@ pub struct SearchWindow {
     input: Entity<InputState>,
     results: Vec<SearchResult>,
     selected: Option<usize>,
+    /// Every picked result, by row key. A plain click leaves one row here;
+    /// Ctrl/Cmd-clicks and Shift ranges add to it, and a drag carries all the
+    /// files and folders in it. `selected` stays the lead row the keyboard and
+    /// the preview follow.
+    selection: HashSet<RowKey>,
+    /// Where a Shift range grows from, by row key so a reorder keeps it.
+    selection_anchor: Option<RowKey>,
+    /// A left press on a result that may become a drag out.
+    drag_candidate: Option<ResultDragCandidate>,
     query: String,
     status: String,
     generation: u64,
@@ -390,6 +437,25 @@ impl crate::drawn_menu::MenuHost for SearchWindow {
             self.set_group(id, cx);
         } else if id == APPS_FIRST {
             self.set_apps_first(!prefs(cx).apps_first, cx);
+        } else if id == PRIORITY_CHINESE {
+            self.set_priority_chinese(!prefs(cx).priority_chinese, cx);
+        } else if (PRIORITY_EXT_FIRST..PRIORITY_EXT_LAST).contains(&id) {
+            let index = (id - PRIORITY_EXT_FIRST) as usize;
+            if let Some(extension) = priority_extension_pool(&prefs(cx)).get(index).cloned() {
+                self.toggle_priority_extension(&extension, cx);
+            }
+        } else if id == PRIORITY_SETTINGS {
+            open_search_settings(cx);
+        } else if (HISTORY_FIRST..HISTORY_CLEAR).contains(&id) {
+            let index = (id - HISTORY_FIRST) as usize;
+            if let Some(text) = history_entries(cx).get(index).cloned() {
+                record_history(&text, cx);
+                self.seed_query(text, window, cx);
+            }
+        } else if id == HISTORY_CLEAR {
+            clear_history(cx);
+        } else if id == HISTORY_SETTINGS {
+            open_search_settings(cx);
         } else {
             match id {
                 FUNNEL_ALL => self.switch_filter(None, cx),
@@ -397,6 +463,7 @@ impl crate::drawn_menu::MenuHost for SearchWindow {
                 FUNNEL_ORGANIZE => self.organize_filters(window, cx),
                 FUNNEL_ADD_TO => self.add_filter_from_search(window, cx),
                 FUNNEL_BAR => set_filters_bar(true, cx),
+                FUNNEL_SETTINGS => open_search_settings(cx),
                 _ => {
                     let index = id
                         .checked_sub(FUNNEL_FIRST)
@@ -427,6 +494,7 @@ const FUNNEL_FIND: u32 = 300;
 const FUNNEL_ORGANIZE: u32 = 301;
 const FUNNEL_ADD_TO: u32 = 302;
 const FUNNEL_BAR: u32 = 303;
+const FUNNEL_SETTINGS: u32 = 304;
 
 /// The rows of the menu a right click opens on a filter.
 const FILTER_EDIT: u32 = 400;
@@ -464,6 +532,15 @@ const GROUP_FOLDER: u32 = 22_003;
 const GROUP_SIZE: u32 = 22_004;
 const GROUP_NONE: u32 = 22_005;
 const APPS_FIRST: u32 = 22_100;
+const PRIORITY_CHINESE: u32 = 22_101;
+const PRIORITY_SETTINGS: u32 = 22_102;
+const PRIORITY_EXT_FIRST: u32 = 22_200;
+const PRIORITY_EXT_LAST: u32 = 22_300;
+
+/// The rows of the search-history menu beside the field.
+const HISTORY_FIRST: u32 = 24_000;
+const HISTORY_CLEAR: u32 = 24_500;
+const HISTORY_SETTINGS: u32 = 24_501;
 
 /// The rows of the menu a right click opens on a result. A program can only
 /// be opened (and its shortcut located, when it is a classic one): it is no
@@ -521,8 +598,10 @@ fn funnel_menu_rows(
     rows.push(MenuRow::entry("添加到筛选器…", true, FUNNEL_ADD_TO));
     if bar_hidden {
         rows.push(MenuRow::rule());
-        rows.push(MenuRow::entry("显示筛选器栏", true, FUNNEL_BAR));
+        rows.push(MenuRow::entry("显示筛选器栏", true, FUNNEL_BAR).with_shortcut("Ctrl+B"));
     }
+    rows.push(MenuRow::rule());
+    rows.push(MenuRow::entry("搜索设置…", true, FUNNEL_SETTINGS));
     rows
 }
 
@@ -546,9 +625,16 @@ fn filter_menu_rows() -> Vec<crate::drawn_menu::MenuRow> {
 /// and the organizer after them.
 fn at_menu_rows(filters: &[SearchFilter], active: Option<&str>) -> Vec<crate::drawn_menu::MenuRow> {
     use crate::drawn_menu::MenuRow;
-    let chosen: Vec<usize> = active
-        .map(|name| search_filters::named_by(name, filters))
-        .unwrap_or_default();
+    let chosen: Vec<usize> = match active {
+        Some(name) => search_filters::named_by(name, filters),
+        // With no narrowing filter on, "所有" is the one selected.
+        None => filters
+            .iter()
+            .enumerate()
+            .filter(|(_, filter)| is_all_filter(filter))
+            .map(|(index, _)| index)
+            .collect(),
+    };
     let mut rows: Vec<MenuRow> = filters
         .iter()
         .enumerate()
@@ -568,6 +654,40 @@ fn at_menu_rows(filters: &[SearchFilter], active: Option<&str>) -> Vec<crate::dr
     rows.push(MenuRow::rule());
     rows.push(MenuRow::entry("整理筛选器…", true, AT_ORGANIZE));
     rows
+}
+
+/// Whether `filter` is the "所有" filter: the built-in one that narrows
+/// nothing and stands for the whole list. A filter the user gave a search of
+/// its own is an ordinary filter, even if it keeps the name.
+fn is_all_filter(filter: &SearchFilter) -> bool {
+    filter.name.trim() == "所有" && filter.search.trim().is_empty()
+}
+
+/// The filter to open with: the one the last window left on, when it is still
+/// in the list and narrows something; otherwise "所有" (no filter).
+fn restored_filter(saved: Option<&str>, filters: &[SearchFilter]) -> Option<String> {
+    let name = saved?;
+    let filter = search_filters::named_by(name, filters)
+        .first()
+        .and_then(|index| filters.get(*index))?;
+    (!is_all_filter(filter)).then(|| filter.name.clone())
+}
+
+/// Keeps the window's state when it is closed from its title bar; Esc and the
+/// toggle's close save it before removing the window themselves, and the
+/// filter and sort changes save it as they happen, so a quit while the window
+/// is up leaves nothing unsaved either.
+fn install_hooks(window: &mut Window, cx: &mut Context<SearchWindow>) {
+    let weak = cx.weak_entity();
+    window.on_window_should_close(cx, move |_, cx| {
+        weak.update(cx, |view, cx| {
+            view.keep_state(cx);
+            let query = view.query.trim().to_string();
+            record_history(&query, cx);
+        })
+        .ok();
+        true
+    });
 }
 
 impl SearchWindow {
@@ -590,10 +710,17 @@ impl SearchWindow {
             this.start_search(query, cx);
         });
         input.update(cx, |state, cx| state.focus(window, cx));
+        let kept = remembered(cx);
+        let filters = search_filters::all(cx);
+        let active = restored_filter(kept.filter.as_deref(), &filters);
+        install_hooks(window, cx);
         Self {
             input,
             results: Vec::new(),
             selected: None,
+            selection: HashSet::new(),
+            selection_anchor: None,
+            drag_candidate: None,
             query: String::new(),
             status: "输入名称即可搜索整个电脑".to_string(),
             generation: 0,
@@ -607,9 +734,7 @@ impl SearchWindow {
             trash_ledger,
             // The order the list was left in last time, when a heading had
             // been picked.
-            sort: remembered(cx)
-                .sort
-                .map(|saved| (saved.key, saved.ascending)),
+            sort: kept.sort.map(|saved| (saved.key, saved.ascending)),
             folder_placement: FolderPlacement::Mixed,
             group: GroupBy::Match,
             hover_highlight: crate::moving_highlight::MovingHighlight::shared(true),
@@ -624,7 +749,7 @@ impl SearchWindow {
             filter_index: None,
             dialog: None,
             filter_sort: None,
-            active: None,
+            active,
         }
     }
 
@@ -654,16 +779,18 @@ impl SearchWindow {
         self.query = query.clone();
         self.results.clear();
         self.selected = None;
+        self.selection.clear();
+        self.selection_anchor = None;
+        self.drag_candidate = None;
         self.preview = None;
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let filters = search_filters::all(cx);
-        // A filter renamed or deleted while it was on is no filter anymore.
-        if self
-            .active
-            .as_deref()
-            .is_some_and(|name| search_filters::named_by(name, &filters).is_empty())
-        {
-            self.active = None;
+        // A filter renamed or deleted while it was on is no filter anymore, and
+        // "所有" is the bare list rather than something to narrow with.
+        let kept = self.active.clone();
+        self.active = restored_filter(kept.as_deref(), &filters);
+        if self.active != kept {
+            self.keep_state(cx);
         }
         let applied = search_filters::applied(&query, self.active.as_deref(), &filters);
         self.filter_sort = applied
@@ -698,6 +825,26 @@ impl SearchWindow {
                     Err(_) => return,
                 };
                 if !prepared.ready() {
+                    // The service's first build reports how many names it has
+                    // read so far: show that instead of an idle waiting text.
+                    let poll = cx
+                        .background_spawn(async { everything::mft::index_status() })
+                        .await;
+                    if let everything::mft::IndexStatusPoll::Updated(Ok(status)) = poll
+                        && (!status.ready || status.refreshing)
+                        && status.entries > 0
+                    {
+                        this.update(cx, |this, cx| {
+                            if this.generation == generation
+                                && this.status.starts_with("正在读取电脑索引")
+                            {
+                                this.status =
+                                    format!("正在读取电脑索引… 已读取 {} 个名称", status.entries);
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                    }
                     cx.background_executor().timer(INDEX_POLL).await;
                     continue;
                 }
@@ -707,16 +854,25 @@ impl SearchWindow {
                     .await;
                 match outcome {
                     Ok(hits) => {
-                        let programs = match programs {
-                            Some(reading) => reading.await,
-                            None => None,
-                        };
+                        // The files go up as soon as the index answers; the
+                        // Start Menu joins when (and if) its reading finishes,
+                        // so a slow Shell never holds back a search.
                         this.update(cx, |this, cx| {
                             if this.generation == generation {
-                                this.apply_hits(hits, programs, cx);
+                                this.apply_hits(hits, None, cx);
                             }
                         })
                         .ok();
+                        if let Some(reading) = programs
+                            && let Some(programs) = reading.await
+                        {
+                            this.update(cx, |this, cx| {
+                                if this.generation == generation {
+                                    this.show_programs(programs, cx);
+                                }
+                            })
+                            .ok();
+                        }
                         return;
                     }
                     Err(WholeComputerError::NotReady) => {
@@ -744,12 +900,31 @@ impl SearchWindow {
             .ok();
         });
         self._search_task = Some(task);
+        // A search the user lets stand for a moment is kept in the history;
+        // prefixes typed on the way to it are not, because the next keystroke
+        // bumps the generation before the timer fires.
+        let history_query = self.query.trim().to_string();
+        if !history_query.is_empty() {
+            let kept = self.generation;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(HISTORY_DELAY).await;
+                this.update(cx, |this, cx| {
+                    if this.generation == kept {
+                        record_history(&history_query, cx);
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
         cx.notify();
     }
 
     /// Puts a finished whole-computer search on screen: in the rank the index
-    /// gave, with the places gone to often first within each class of match,
-    /// and the programs the words named after the best one.
+    /// gave, with the places gone to often first within each class of match.
+    /// `programs` is the Start Menu list when it was already at hand; a search
+    /// reads it beside the index, passes `None` here and merges it later with
+    /// [`Self::show_programs`].
     fn apply_hits(
         &mut self,
         hits: Vec<WholeComputerHit>,
@@ -762,17 +937,72 @@ impl SearchWindow {
             .enumerate()
             .map(|(arrived, hit)| SearchResult::file(arrived, hit))
             .collect();
-        // Stable, so that hits the index ranked alike stay in the order they
-        // came in — also when several filters forked the search.
-        self.results
-            .sort_by_key(|result| std::cmp::Reverse(result.score));
+        // The index's key is the smaller the better: an exact name before a
+        // prefix, a prefix before a word inside, the person's own folders
+        // before the system's, the recent before the old. Stable, so that
+        // hits the index ranked alike stay in the order they came in — also
+        // when several filters forked the search.
+        self.results.sort_by_key(|result| result.score);
         self.rank_by_visits(cx);
-        let named = programs
-            .map(|programs| {
-                search_filters::matching_apps(&programs, &everything::typed_words(&self.query))
-            })
-            .unwrap_or_default();
-        self.list_programs(named, prefs(cx).apps_first);
+        if let Some(programs) = programs {
+            self.insert_programs(&programs, cx);
+        }
+        self.finish_results(truncated, true, cx);
+    }
+
+    /// Adds the programs the words named when the Start Menu reading finishes:
+    /// the hits are already on screen, so only the program rows, the order and
+    /// the status change. The selection stays on the result it was on.
+    fn show_programs(&mut self, programs: Arc<Vec<StartMenuApp>>, cx: &mut Context<Self>) {
+        let truncated = self
+            .results
+            .iter()
+            .filter(|result| result.app.is_none())
+            .count()
+            >= LIMIT;
+        if self.insert_programs(&programs, cx) {
+            self.finish_results(truncated, false, cx);
+        }
+    }
+
+    /// Puts the programs the typed words name into the result list: right
+    /// after the best match, or before everything when programs go first.
+    /// Returns whether a program matched and was put in.
+    fn insert_programs(&mut self, programs: &[StartMenuApp], cx: &App) -> bool {
+        let named = search_filters::matching_apps(programs, &everything::typed_words(&self.query));
+        if named.is_empty() {
+            return false;
+        }
+        // The row the selection was on, to find it again once the programs
+        // have taken their places around it.
+        let selected = self
+            .selected
+            .and_then(|index| self.results.get(index))
+            .map(row_key);
+        // One batch of programs per list, however many times the list changes.
+        self.results.retain(|result| result.app.is_none());
+        // With nothing to follow, the first place is the only place.
+        let at = if prefs(cx).apps_first || self.results.is_empty() {
+            0
+        } else {
+            1
+        };
+        self.results
+            .splice(at..at, named.into_iter().map(SearchResult::program));
+        if let Some(key) = selected {
+            self.selected = self
+                .results
+                .iter()
+                .position(|result| same_row(result, &key));
+        }
+        true
+    }
+
+    /// Order, status, selection and preview of the result list, once all its
+    /// rows are in. `reset_selection` puts the selection on the first row, as
+    /// a fresh answer does; a late program batch leaves it where the user had
+    /// it.
+    fn finish_results(&mut self, truncated: bool, reset_selection: bool, cx: &mut Context<Self>) {
         // Where each result stands now is the order to come back to when no
         // heading has picked another.
         for (position, result) in self.results.iter_mut().enumerate() {
@@ -790,9 +1020,18 @@ impl SearchWindow {
         // nothing for Enter, Alt+Q or the accelerators to act on.
         if self.results.is_empty() {
             self.selected = None;
-        } else {
+            self.selection.clear();
+            self.selection_anchor = None;
+        } else if reset_selection || self.selected.is_none() {
             self.selected = Some(0);
+            self.selection.clear();
+            if let Some(key) = self.key_of(0) {
+                self.selection.insert(key.clone());
+                self.selection_anchor = Some(key);
+            }
             self.scroll_handle.scroll_to_item(0, ScrollStrategy::Top);
+        } else {
+            self.prune_selection();
         }
         self.refresh_preview(cx);
         cx.notify();
@@ -818,22 +1057,6 @@ impl SearchWindow {
         }
     }
 
-    /// Lists the programs the typed words named: right after the best match,
-    /// or before everything when `first` says so.
-    fn list_programs(&mut self, programs: Vec<StartMenuApp>, first: bool) {
-        if programs.is_empty() {
-            return;
-        }
-        // With nothing to follow, the first place is the only place.
-        let at = if first || self.results.is_empty() {
-            0
-        } else {
-            1
-        };
-        self.results
-            .splice(at..at, programs.into_iter().map(SearchResult::program));
-    }
-
     /// The order the list is in: the one a filter asks for while one is typed,
     /// else the one a heading or the sort menu picked; none is the index's own.
     fn ordering(&self) -> Option<(SortKey, bool)> {
@@ -844,48 +1067,56 @@ impl SearchWindow {
     /// by the sort key inside them. Folders go where the folder menu says; the
     /// groups already tell folders from files, so that is a flat-list matter.
     fn sort_results(&mut self, cx: &App) {
-        let apps_first = prefs(cx).apps_first;
-        let selected_path = self
+        let rules = priority(cx);
+        let selected = self
             .selected
             .and_then(|index| self.results.get(index))
-            .map(|result| result.hit.path.clone());
+            .map(row_key);
         let ordering = self.ordering();
         if self.group == GroupBy::None {
             let placement = self.folder_placement;
+            let front = rules.active();
             self.results.sort_by(|left, right| {
+                let priority = if front {
+                    rules.of_result(right).cmp(&rules.of_result(left))
+                } else {
+                    std::cmp::Ordering::Equal
+                };
                 let folders = match placement {
                     FolderPlacement::Mixed => std::cmp::Ordering::Equal,
                     FolderPlacement::Top => right.hit.is_dir.cmp(&left.hit.is_dir),
                     FolderPlacement::Bottom => left.hit.is_dir.cmp(&right.hit.is_dir),
                 };
-                folders.then_with(|| ordered(ordering, left, right))
+                priority
+                    .then_with(|| folders)
+                    .then_with(|| ordered(ordering, left, right))
             });
         } else {
             let group = self.group;
             self.results.sort_by(|left, right| {
-                group_of(group, left, apps_first)
-                    .cmp(&group_of(group, right, apps_first))
+                group_of(group, left, &rules)
+                    .cmp(&group_of(group, right, &rules))
                     .then_with(|| ordered(ordering, left, right))
             });
         }
-        if let Some(path) = selected_path {
+        if let Some(key) = selected {
             self.selected = self
                 .results
                 .iter()
-                .position(|result| result.hit.path == path);
+                .position(|result| same_row(result, &key));
         }
     }
 
     /// The lines the list is drawn with, in order: a heading over each group
     /// when the group menu asks for one, and one line per result.
-    fn list_rows(&self, apps_first: bool) -> Vec<ListRow> {
+    fn list_rows(&self, rules: &Priority) -> Vec<ListRow> {
         if self.group == GroupBy::None {
             return (0..self.results.len()).map(ListRow::Result).collect();
         }
         let mut rows = Vec::with_capacity(self.results.len() + 4);
         let mut last: Option<String> = None;
         for (index, result) in self.results.iter().enumerate() {
-            let title = group_title(self.group, result, apps_first);
+            let title = group_title(self.group, result, rules);
             if last.as_deref() != Some(title.as_str()) {
                 rows.push(ListRow::Heading(title.clone()));
                 last = Some(title);
@@ -897,7 +1128,7 @@ impl SearchWindow {
 
     /// The line of the list the result at `index` is drawn on, which the
     /// groups push down.
-    fn row_of_result(&self, index: usize, apps_first: bool) -> usize {
+    fn row_of_result(&self, index: usize, rules: &Priority) -> usize {
         if self.group == GroupBy::None {
             return index;
         }
@@ -905,7 +1136,7 @@ impl SearchWindow {
         let mut headings = 0;
         let mut last: Option<String> = None;
         for result in self.results.iter().take(index + 1) {
-            let title = group_title(self.group, result, apps_first);
+            let title = group_title(self.group, result, rules);
             if last.as_deref() != Some(title.as_str()) {
                 headings += 1;
                 last = Some(title);
@@ -927,23 +1158,26 @@ impl SearchWindow {
         self.sort_results(cx);
         self.scroll_handle.scroll_to_item(0, ScrollStrategy::Top);
         self.refresh_preview(cx);
-        self.keep_sort(cx);
+        self.keep_state(cx);
         cx.notify();
     }
 
-    /// Keeps the sort as it stands now, for the next opening of the window.
-    fn keep_sort(&self, cx: &mut App) {
+    /// Keeps the sort and the filter as they stand now, for the next opening
+    /// of the window. Written whenever either changes and when the window
+    /// closes.
+    fn keep_state(&self, cx: &mut App) {
         let mut data = remembered(cx);
         data.sort = self
             .sort
             .map(|(key, ascending)| SavedSort { key, ascending });
+        data.filter = self.active.clone();
         let store = cx.global_mut::<RememberedStore>();
         store.data = data;
         let Some(path) = store.path.clone() else {
             return;
         };
         if let Err(error) = write_remembered(&path, &store.data) {
-            tracing::warn!(%error, "the search window's sort was not kept");
+            tracing::warn!(%error, "the search window's state was not kept");
         }
     }
 
@@ -999,33 +1233,56 @@ impl SearchWindow {
         self.sort_results(cx);
         self.scroll_handle.scroll_to_item(0, ScrollStrategy::Top);
         self.refresh_preview(cx);
-        self.keep_sort(cx);
+        self.keep_state(cx);
         cx.notify();
     }
 
     /// The switch of the group menu: programs first, and the setting saved so
     /// that the next search starts that way too.
     fn set_apps_first(&mut self, first: bool, cx: &mut Context<Self>) {
-        if let Some(mut current) = cx.try_global::<Prefs>().copied() {
+        if let Some(mut current) = cx.try_global::<Prefs>().cloned() {
             current.apps_first = first;
             cx.set_global(current);
             cx.refresh_windows();
         }
-        let write = cx.background_spawn(async move {
-            nohrs_core::config::set_value_sparse(
-                &nohrs_core::config::paths::search_file(),
-                "search",
-                "apps_first",
-                if first { "true" } else { "false" },
-            )
-        });
-        cx.spawn(async move |_this, _cx| {
-            if let Err(error) = write.await {
-                tracing::warn!(%error, "whether the programs come first was not saved");
-            }
-        })
-        .detach();
+        write_search_setting("apps_first", first.to_string(), cx);
         self.rearrange_programs(first);
+        self.after_sort(cx);
+    }
+
+    /// Puts names written in Han characters first, now and in the config.
+    fn set_priority_chinese(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Some(mut current) = cx.try_global::<Prefs>().cloned() {
+            current.priority_chinese = on;
+            cx.set_global(current);
+            cx.refresh_windows();
+        }
+        write_search_setting("priority_chinese", on.to_string(), cx);
+        self.after_sort(cx);
+    }
+
+    /// Switches one suffix of the priority list on or off.
+    fn toggle_priority_extension(&mut self, extension: &str, cx: &mut Context<Self>) {
+        let mut next = prefs(cx).priority_extensions;
+        if let Some(at) = next
+            .iter()
+            .position(|known| known.eq_ignore_ascii_case(extension))
+        {
+            next.remove(at);
+        } else {
+            next.push(extension.to_lowercase());
+        }
+        self.set_priority_extensions(next, cx);
+    }
+
+    /// Keeps `next` as the suffixes that go first, now and in the config.
+    fn set_priority_extensions(&mut self, next: Vec<String>, cx: &mut Context<Self>) {
+        if let Some(mut current) = cx.try_global::<Prefs>().cloned() {
+            current.priority_extensions = next.clone();
+            cx.set_global(current);
+            cx.refresh_windows();
+        }
+        write_search_setting("priority_extensions", toml_strings(&next), cx);
         self.after_sort(cx);
     }
 
@@ -1134,11 +1391,65 @@ impl SearchWindow {
             )
         }));
         rows.push(MenuRow::rule());
-        rows.push(MenuRow::switch(
-            "应用排在最前",
-            prefs(cx).apps_first,
-            APPS_FIRST,
-        ));
+        rows.push(MenuRow::submenu("排在最前", self.priority_menu_rows(cx)));
+        rows
+    }
+
+    /// The rules that put results ahead of everything else: programs, names
+    /// with Han characters, and the suffixes the configuration lists.
+    fn priority_menu_rows(&self, cx: &App) -> Vec<crate::drawn_menu::MenuRow> {
+        use crate::drawn_menu::MenuRow;
+        let prefs = prefs(cx);
+        let mut rows = vec![
+            MenuRow::switch("应用", prefs.apps_first, APPS_FIRST),
+            MenuRow::switch("中文名字", prefs.priority_chinese, PRIORITY_CHINESE),
+            MenuRow::rule(),
+            MenuRow::heading("后缀格式"),
+        ];
+        for (index, extension) in priority_extension_pool(&prefs).into_iter().enumerate() {
+            let on = prefs
+                .priority_extensions
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(&extension));
+            rows.push(MenuRow::switch(
+                extension,
+                on,
+                PRIORITY_EXT_FIRST + index as u32,
+            ));
+        }
+        rows.push(MenuRow::rule());
+        rows.push(MenuRow::entry("自定义…", true, PRIORITY_SETTINGS));
+        rows
+    }
+
+    /// The recent searches under the field's triangle: the latest first, with
+    /// clearing and the settings link beneath them.
+    fn history_menu_rows(&self, cx: &App) -> Vec<crate::drawn_menu::MenuRow> {
+        use crate::drawn_menu::MenuRow;
+        let mut rows = vec![MenuRow::heading("搜索历史")];
+        let entries = if prefs(cx).history {
+            history_entries(cx)
+        } else {
+            Vec::new()
+        };
+        if !prefs(cx).history {
+            rows.push(MenuRow::entry("搜索历史已关闭", false, 0));
+        } else if entries.is_empty() {
+            rows.push(MenuRow::entry("暂无搜索记录", false, 0));
+        } else {
+            rows.extend(
+                entries
+                    .iter()
+                    .enumerate()
+                    .map(|(index, entry)| {
+                        MenuRow::entry(entry.clone(), true, HISTORY_FIRST + index as u32)
+                    }),
+            );
+            rows.push(MenuRow::rule());
+            rows.push(MenuRow::entry("清除搜索历史", true, HISTORY_CLEAR));
+        }
+        rows.push(MenuRow::rule());
+        rows.push(MenuRow::entry("搜索设置…", true, HISTORY_SETTINGS));
         rows
     }
 
@@ -1186,20 +1497,194 @@ impl SearchWindow {
         self.resizing.take().is_some()
     }
 
-    /// Moves the keyboard selection to `index`, scrolling it into view.
+    /// The row key of the result at `index`, when there is one.
+    fn key_of(&self, index: usize) -> Option<RowKey> {
+        self.results.get(index).map(row_key)
+    }
+
+    /// Drops picked keys and the anchor whose rows are no longer listed, and
+    /// keeps the lead row when the list changed under it.
+    fn prune_selection(&mut self) {
+        let live: HashSet<RowKey> = self.results.iter().map(row_key).collect();
+        self.selection.retain(|key| live.contains(key));
+        if self
+            .selection_anchor
+            .as_ref()
+            .is_some_and(|anchor| !live.contains(anchor))
+        {
+            self.selection_anchor = None;
+        }
+        if self.selected.is_none() {
+            self.selected = self
+                .results
+                .iter()
+                .position(|result| self.selection.contains(&row_key(result)));
+        } else if self
+            .selected
+            .is_some_and(|index| index >= self.results.len())
+        {
+            self.selected = None;
+        }
+    }
+
+    /// Scrolls the list to the row of result `index`, only when off screen.
+    fn scroll_result_into_view(&mut self, index: usize, cx: &App) {
+        let row = self.row_of_result(index, &priority(cx));
+        self.scroll_handle
+            .scroll_to_item_with_offset(row, ScrollStrategy::Top, 0);
+    }
+
+    /// Moves the keyboard selection to `index`, scrolling it into view. A plain
+    /// move leaves only that result picked and anchors the Shift range there.
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.results.is_empty() {
             return;
         }
         let index = index.min(self.results.len() - 1);
         self.selected = Some(index);
-        // Non-strict: scrolls only when the row is off screen, so an arrow
-        // press does not drag the list up by one row every time.
-        let row = self.row_of_result(index, prefs(cx).apps_first);
-        self.scroll_handle
-            .scroll_to_item_with_offset(row, ScrollStrategy::Top, 0);
+        self.selection.clear();
+        if let Some(key) = self.key_of(index) {
+            self.selection.insert(key.clone());
+            self.selection_anchor = Some(key);
+        }
+        self.drag_candidate = None;
+        self.scroll_result_into_view(index, cx);
         self.refresh_preview(cx);
         cx.notify();
+    }
+
+    /// Toggles the result at `index` in the selection (Ctrl/Cmd-click), making
+    /// it the lead row and the anchor the next Shift range grows from.
+    fn toggle_selection(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(key) = self.key_of(index) else {
+            return;
+        };
+        if !self.selection.remove(&key) {
+            self.selection.insert(key.clone());
+        }
+        self.selection_anchor = Some(key);
+        self.selected = Some(index);
+        self.drag_candidate = None;
+        self.scroll_result_into_view(index, cx);
+        self.refresh_preview(cx);
+        cx.notify();
+    }
+
+    /// Extends the selection from the anchor to `index` (Shift-click or
+    /// Shift+arrow), leaving the anchor where it was.
+    fn extend_selection(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.results.is_empty() {
+            return;
+        }
+        let index = index.min(self.results.len() - 1);
+        let anchor = self
+            .selection_anchor
+            .as_ref()
+            .and_then(|key| self.results.iter().position(|result| same_row(result, key)));
+        let Some(anchor) = anchor else {
+            self.select(index, cx);
+            return;
+        };
+        let (low, high) = if anchor <= index {
+            (anchor, index)
+        } else {
+            (index, anchor)
+        };
+        let keys: Vec<RowKey> = self.results[low..=high].iter().map(row_key).collect();
+        self.selection.clear();
+        self.selection.extend(keys);
+        self.selected = Some(index);
+        self.drag_candidate = None;
+        self.scroll_result_into_view(index, cx);
+        self.refresh_preview(cx);
+        cx.notify();
+    }
+
+    /// Notes a left press on `index`: it becomes a drag out once the pointer
+    /// moves past the threshold, carrying the whole selection when the pressed
+    /// row is part of it and just that row otherwise.
+    fn press_result(&mut self, index: usize, position: Point<Pixels>) {
+        let Some(result) = self.results.get(index) else {
+            return;
+        };
+        self.drag_candidate = Some(ResultDragCandidate {
+            key: row_key(result),
+            origin: position,
+        });
+    }
+
+    /// Starts the drag out once a pressed result has moved past the threshold.
+    fn drag_moved(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(candidate) = &self.drag_candidate else {
+            return;
+        };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.drag_candidate = None;
+            return;
+        }
+        let moved = event.position - candidate.origin;
+        if f32::from(moved.x).abs() < DRAG_THRESHOLD && f32::from(moved.y).abs() < DRAG_THRESHOLD {
+            return;
+        }
+        let Some(candidate) = self.drag_candidate.take() else {
+            return;
+        };
+        if self.renaming.is_some() {
+            return;
+        }
+        let paths = self.drag_paths(&candidate.key);
+        if paths.is_empty() {
+            return;
+        }
+        self.start_drag_out(paths, window, cx);
+    }
+
+    /// The paths a drag from the pressed row carries: every picked file or
+    /// folder when the pressed row is in the selection, else just that row.
+    /// Programs have no file on disk to hand to the Shell; stale index rows and
+    /// empty paths are left out so the Shell can build its data object.
+    fn drag_paths(&self, pressed: &RowKey) -> Vec<PathBuf> {
+        let in_selection = self.selection.contains(pressed);
+        let mut paths = Vec::new();
+        for result in &self.results {
+            if result.app.is_some() {
+                continue;
+            }
+            let chosen = if in_selection {
+                self.selection.contains(&row_key(result))
+            } else {
+                same_row(result, pressed)
+            };
+            if !chosen || result.hit.path.is_empty() {
+                continue;
+            }
+            let path = PathBuf::from(&result.hit.path);
+            if path.exists() {
+                paths.push(path);
+            }
+        }
+        paths
+    }
+
+    /// Hands `paths` to the Shell's OLE drag, the same drag the listing starts:
+    /// any window that takes dropped files (Explorer, Premiere, a browser) can
+    /// take them. Runs in a task because the drag keeps its own message loop
+    /// until the drop.
+    fn start_drag_out(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(hwnd) = crate::ipc::window_hwnd(window) else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let outcome = crate::explorer::drag::drag_paths(hwnd, &paths);
+            this.update(cx, |this, cx| {
+                if let Err(error) = outcome {
+                    this.status = format!("无法拖拽到其他程序：{error}");
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Opens the result the way a double-click does: a program of the Start
@@ -1209,6 +1694,8 @@ impl SearchWindow {
         let Some(result) = self.results.get(index) else {
             return;
         };
+        // The query that led to a result being opened is one to offer again.
+        record_history(self.query.trim(), cx);
         if let Some(app) = &result.app {
             self.start_program(app.clone(), cx);
             return;
@@ -1259,6 +1746,7 @@ impl SearchWindow {
             None => {
                 if self.active.is_some() {
                     self.active = None;
+                    self.keep_state(cx);
                     self.search_again(cx);
                 }
             }
@@ -1271,12 +1759,16 @@ impl SearchWindow {
         let Some(filter) = filters.get(index) else {
             return;
         };
-        self.active = if self.is_on(index, &filters) {
+        let wanted = if is_all_filter(filter) || self.is_on(index, &filters) {
             None
         } else {
             Some(filter.name.clone())
         };
-        self.search_again(cx);
+        if self.active != wanted {
+            self.active = wanted;
+            self.keep_state(cx);
+            self.search_again(cx);
+        }
     }
 
     /// Switches the filter at `index` on in place of the one that is on.
@@ -1285,23 +1777,32 @@ impl SearchWindow {
         let Some(filter) = filters.get(index) else {
             return;
         };
-        if self.active.as_deref() != Some(filter.name.as_str()) {
-            self.active = Some(filter.name.clone());
+        let wanted = if is_all_filter(filter) {
+            None
+        } else {
+            Some(filter.name.clone())
+        };
+        if self.active != wanted {
+            self.active = wanted;
+            self.keep_state(cx);
             self.search_again(cx);
         }
     }
 
-    /// Whether the filter at `index` is one of those switched on.
+    /// Whether the filter at `index` is the one shown as selected: the filter
+    /// switched on, or "所有" when none narrows the search.
     fn is_on(&self, index: usize, filters: &[SearchFilter]) -> bool {
-        self.active
-            .as_deref()
-            .is_some_and(|name| search_filters::named_by(name, filters).contains(&index))
+        match self.active.as_deref() {
+            Some(name) => search_filters::named_by(name, filters).contains(&index),
+            None => filters.get(index).is_some_and(is_all_filter),
+        }
     }
 
     /// Takes the filter named `name` off, as the × on its button does.
     fn remove_filter(&mut self, name: &str, cx: &mut Context<Self>) {
         if self.active.as_deref() == Some(name) {
             self.active = None;
+            self.keep_state(cx);
             self.search_again(cx);
         }
     }
@@ -1309,6 +1810,7 @@ impl SearchWindow {
     /// Takes the last filter off, as Backspace in an empty field does.
     fn remove_last_filter(&mut self, cx: &mut Context<Self>) {
         if self.active.take().is_some() {
+            self.keep_state(cx);
             self.search_again(cx);
         }
     }
@@ -1990,6 +2492,18 @@ impl SearchWindow {
             cx.stop_propagation();
             return;
         }
+        // Ctrl+B shows or hides this window's filter bar. The explorer's own
+        // Ctrl+B (the sidebar) is read in the explorer window, so whichever
+        // window has the focus handles its own chord and neither acts twice.
+        if (modifiers.control || modifiers.platform)
+            && !modifiers.alt
+            && !modifiers.shift
+            && key == "b"
+        {
+            set_filters_bar(!prefs(cx).filters_bar, cx);
+            cx.stop_propagation();
+            return;
+        }
         // The toolbar's two menus are opened by their buttons, not by a chord:
         // `Alt+G` is QuickMain's global hotkey, and a chord taken here would
         // summon that menu as well.
@@ -2014,13 +2528,20 @@ impl SearchWindow {
             } else {
                 match key.as_str() {
                     "escape" => {
+                        self.keep_state(cx);
+                        let query = self.query.trim().to_string();
+                        record_history(&query, cx);
                         window.remove_window();
                         true
                     }
                     "up" => {
                         if !self.results.is_empty() {
                             let next = self.selected.map_or(0, |index| index.saturating_sub(1));
-                            self.select(next, cx);
+                            if modifiers.shift {
+                                self.extend_selection(next, cx);
+                            } else {
+                                self.select(next, cx);
+                            }
                         }
                         true
                     }
@@ -2030,7 +2551,11 @@ impl SearchWindow {
                                 Some(index) => (index + 1).min(self.results.len() - 1),
                                 None => 0,
                             };
-                            self.select(next, cx);
+                            if modifiers.shift {
+                                self.extend_selection(next, cx);
+                            } else {
+                                self.select(next, cx);
+                            }
                         }
                         true
                     }
@@ -2176,36 +2701,47 @@ fn ordered(
 
 /// The heading `result` goes under for `group`, and where that heading sits in
 /// the list: the group's own order, then its name for the folders.
-fn group_of(group: GroupBy, result: &SearchResult, apps_first: bool) -> (usize, String) {
+fn group_of(group: GroupBy, result: &SearchResult, rules: &Priority) -> (usize, String) {
+    if group == GroupBy::None {
+        return (0, String::new());
+    }
+    if rules.of_result(result) {
+        return (0, "排在最前".to_string());
+    }
     match group {
         GroupBy::None => (0, String::new()),
         GroupBy::Match => {
-            let (rank, title) = match_group(result, apps_first);
+            let (rank, title) = match_group(result);
             (rank, title.to_string())
         }
         GroupBy::Kind => {
             let (rank, title) = file_kind(result);
-            (rank, title.to_string())
+            (rank + 1, title.to_string())
         }
         GroupBy::Modified => {
             let (rank, title) = modified_group(result);
-            (rank, title.to_string())
+            (rank + 1, title.to_string())
         }
-        GroupBy::Folder => (0, result.directory.to_lowercase()),
+        GroupBy::Folder => (1, result.directory.to_lowercase()),
         GroupBy::Size => {
             let (rank, title) = size_group(result);
-            (rank, title.to_string())
+            (rank + 1, title.to_string())
         }
     }
 }
 
 /// What a group's heading says: the folder itself for the folders, so the
 /// heading keeps the spelling the path has.
-fn group_title(group: GroupBy, result: &SearchResult, apps_first: bool) -> String {
+fn group_title(group: GroupBy, result: &SearchResult, rules: &Priority) -> String {
+    if group == GroupBy::None {
+        return String::new();
+    }
+    if rules.of_result(result) {
+        return "排在最前".to_string();
+    }
     match group {
-        GroupBy::None => String::new(),
         GroupBy::Folder => result.directory.clone(),
-        _ => group_of(group, result, apps_first).1,
+        _ => group_of(group, result, rules).1,
     }
 }
 
@@ -2224,25 +2760,20 @@ fn group_menu_id(group: GroupBy) -> u32 {
 /// The classes of match a result can stand in, as the group menu names them.
 /// A folder named exactly as typed is a place to go to; the best matches are
 /// the files the words name from their start; the rest are what it is made of.
-fn match_group(result: &SearchResult, apps_first: bool) -> (usize, &'static str) {
+fn match_group(result: &SearchResult) -> (usize, &'static str) {
     let class = result.score >> 8;
-    let (jump, best, app, folder, file) = if apps_first {
-        (1, 2, 0, 3, 4)
-    } else {
-        (0, 1, 2, 3, 4)
-    };
     if result.app.is_some() {
-        (app, "应用")
+        (3, "应用")
     } else if result.hit.is_dir {
         if class <= 1 {
-            (jump, "跳转")
+            (1, "跳转")
         } else {
-            (folder, "文件夹")
+            (4, "文件夹")
         }
     } else if class <= 1 {
-        (best, "最佳匹配")
+        (2, "最佳匹配")
     } else {
-        (file, "文件")
+        (5, "文件")
     }
 }
 
@@ -2369,11 +2900,11 @@ impl Render for SearchWindow {
         self.hover_highlight
             .borrow_mut()
             .configure(prefs(cx).animations, 180.0);
-        let apps_first = prefs(cx).apps_first;
-        let rows = self.list_rows(apps_first);
+        let rules = priority(cx);
+        let rows = self.list_rows(&rules);
         let hover = self.hover_highlight.clone();
         let results = self.results.clone();
-        let selected = self.selected;
+        let selection = self.selection.clone();
         let view = cx.entity().downgrade();
         let status = self.status.clone();
         let query = self.query.clone();
@@ -2473,7 +3004,7 @@ impl Render for SearchWindow {
                                                 render_row(
                                                     result,
                                                     result_index,
-                                                    selected == Some(result_index),
+                                                    selection.contains(&row_key(result)),
                                                     accelerator,
                                                     widths,
                                                     &view,
@@ -2505,8 +3036,9 @@ impl Render for SearchWindow {
             .bg(rgb(theme::bg()))
             .text_color(rgb(theme::fg()))
             .capture_key_down(cx.listener(Self::on_key_down))
-            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _window, cx| {
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                 if event.pressed_button != Some(MouseButton::Left) {
+                    this.drag_candidate = None;
                     if this.end_column_resize() {
                         cx.notify();
                     }
@@ -2514,11 +3046,23 @@ impl Render for SearchWindow {
                 }
                 if this.drag_column(event.position.x) {
                     cx.notify();
+                    return;
                 }
+                this.drag_moved(event, window, cx);
             }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _event, _window, cx| {
+                    this.drag_candidate = None;
+                    if this.end_column_resize() {
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _event, _window, cx| {
+                    this.drag_candidate = None;
                     if this.end_column_resize() {
                         cx.notify();
                     }
@@ -2549,6 +3093,34 @@ impl Render for SearchWindow {
                                     Input::new(&self.input).appearance(false).cleanable(true),
                                 ),
                             )
+                            // The recent searches, under a small triangle.
+                            .child(
+                                div()
+                                    .id("search-history")
+                                    .size(px(24.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(5.0))
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(rgb(theme::bg_hover())))
+                                    .on_click(cx.listener(
+                                        |this, event: &gpui::ClickEvent, _window, cx| {
+                                            let rows = this.history_menu_rows(cx);
+                                            crate::drawn_menu::open_at(
+                                                this,
+                                                event.position(),
+                                                rows,
+                                                cx,
+                                            );
+                                        },
+                                    ))
+                                    .child(
+                                        Icon::new(Icon::empty())
+                                            .path("icons/chevron-down.svg")
+                                            .size_3(),
+                                    ),
+                            )
                             // Every filter, and what else can be done with them.
                             .child(
                                 div()
@@ -2574,6 +3146,28 @@ impl Render for SearchWindow {
                                     .child(
                                         Icon::new(Icon::empty()).path("icons/funnel.svg").size_4(),
                                     ),
+                            )
+                            // The way to the main window's Settings › Search.
+                            .child(
+                                div()
+                                    .id("search-settings")
+                                    .size(px(24.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(5.0))
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(rgb(theme::bg_hover())))
+                                    .on_click(cx.listener(
+                                        |_this, _event: &gpui::ClickEvent, _window, cx| {
+                                            open_search_settings(cx);
+                                        },
+                                    ))
+                                    .child(
+                                        Icon::new(Icon::empty())
+                                            .path("icons/settings.svg")
+                                            .size_4(),
+                                    ),
                             ),
                     ),
             )
@@ -2593,7 +3187,7 @@ impl Render for SearchWindow {
                         query
                     })
                     .child(div().flex_1())
-                    .child("Alt+键 打开 · Alt+Q 预览")
+                    .child("Alt+键 打开 · Alt+Q 预览 · Ctrl/Shift 多选 · 拖拽打开 · Ctrl+B 筛选栏")
                     .child(div().text_color(rgb(theme::muted())).child(status)),
             )
             .child(body);
@@ -2983,12 +3577,33 @@ fn render_row(
                 None,
             ),
         ))
+        .on_mouse_down(MouseButton::Left, {
+            let view = view.clone();
+            move |event: &MouseDownEvent, _window, cx| {
+                let _ = view.update(cx, |this, _cx| {
+                    this.press_result(index, event.position);
+                });
+            }
+        })
         .on_click({
             let view = view.clone();
             move |event: &gpui::ClickEvent, _window, cx| {
+                let gpui::ClickEvent::Mouse(mouse) = event else {
+                    return;
+                };
+                if mouse.up.button != MouseButton::Left {
+                    return;
+                }
                 let _ = view.update(cx, |this, cx| {
-                    this.select(index, cx);
-                    if event.click_count() >= 2 {
+                    let modifiers = mouse.up.modifiers;
+                    if modifiers.shift {
+                        this.extend_selection(index, cx);
+                    } else if modifiers.platform || modifiers.control {
+                        this.toggle_selection(index, cx);
+                    } else {
+                        this.select(index, cx);
+                    }
+                    if mouse.up.click_count >= 2 {
                         this.open_result(index, cx);
                     }
                 });
@@ -3068,10 +3683,7 @@ fn render_row(
             move |event: &MouseDownEvent, _window, cx| {
                 view.update(cx, |this, cx| {
                     this.menu_index = Some(index);
-                    if this.selected != Some(index) {
-                        this.selected = Some(index);
-                        this.refresh_preview(cx);
-                    }
+                    this.select(index, cx);
                     crate::drawn_menu::open_at(this, event.position, menu_rows.clone(), cx);
                 })
                 .ok();
@@ -3220,6 +3832,10 @@ struct Remembered {
     /// The heading the list was ordered by, and whether it was ascending;
     /// `None` is the order the index answers in.
     sort: Option<SavedSort>,
+    /// The filter switched on before the window closed, by name; `None` is
+    /// "所有" (the bare list). Kept by name, so a filter renamed or deleted
+    /// meanwhile opens on "所有" instead of one that is not there.
+    filter: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3228,7 +3844,8 @@ struct SavedSort {
     ascending: bool,
 }
 
-/// The kept state, read once a run and written whenever the sort changes.
+/// The kept state, read once a run and written whenever its sort or filter
+/// changes and when the window closes.
 struct RememberedStore {
     data: Remembered,
     /// `None` keeps nothing: the tests neither read nor write the file.
@@ -3301,7 +3918,7 @@ fn write_kept<T: serde::Serialize>(path: &Path, data: &T) -> anyhow::Result<()> 
 
 /// What the `[search]` section says about the window itself, as the last
 /// configuration read it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Prefs {
     /// Two presses of Ctrl open the window, whatever program has the focus.
     pub(crate) double_ctrl: bool,
@@ -3311,10 +3928,18 @@ pub(crate) struct Prefs {
     pub(crate) show_apps: bool,
     /// …before the best match, rather than after it.
     pub(crate) apps_first: bool,
+    /// Names written with Han characters come first.
+    pub(crate) priority_chinese: bool,
+    /// Files with these suffixes come first, as typed in `search.toml`.
+    pub(crate) priority_extensions: Vec<String>,
+    /// Remember the recent searches for the list beside the field.
+    pub(crate) history: bool,
     /// The places gone to often come first in the results.
     pub(crate) remember_visits: bool,
     /// The list of filters is drawn beside the results.
     pub(crate) filters_bar: bool,
+    /// The window is kept above other windows.
+    pub(crate) topmost: bool,
     /// The interface animates: the highlight of the row under the pointer
     /// travels to it.
     pub(crate) animations: bool,
@@ -3324,18 +3949,24 @@ impl gpui::Global for Prefs {}
 
 /// Nothing switched on: what the window runs on before a configuration says
 /// otherwise, as in the tests — which so never read a file or the Shell.
-const PREFS_OFF: Prefs = Prefs {
-    double_ctrl: false,
-    double_ctrl_interval: Duration::from_millis(300),
-    show_apps: false,
-    apps_first: false,
-    remember_visits: false,
-    filters_bar: false,
-    animations: false,
-};
+fn prefs_off() -> Prefs {
+    Prefs {
+        double_ctrl: false,
+        double_ctrl_interval: Duration::from_millis(300),
+        show_apps: false,
+        apps_first: false,
+        priority_chinese: false,
+        priority_extensions: Vec::new(),
+        history: false,
+        remember_visits: false,
+        filters_bar: false,
+        topmost: false,
+        animations: false,
+    }
+}
 
 fn prefs(cx: &App) -> Prefs {
-    cx.try_global::<Prefs>().copied().unwrap_or(PREFS_OFF)
+    cx.try_global::<Prefs>().cloned().unwrap_or_else(prefs_off)
 }
 
 /// Takes the `[search]` section: what the window shows, the filters it
@@ -3348,14 +3979,34 @@ pub fn apply_config(search: &Search, animations: bool, cx: &mut App) {
         double_ctrl_interval: interval,
         show_apps: search.show_apps,
         apps_first: search.apps_first,
+        priority_chinese: search.priority_chinese,
+        priority_extensions: search.priority_extensions.clone(),
+        history: search.history,
         remember_visits: search.remember_visits,
         filters_bar: search.filters_bar,
+        topmost: search.topmost,
         animations,
     });
     search_filters::set(search.filters.clone(), cx);
     keep_visits(search.remember_visits, cx);
+    keep_history(search.history, cx);
     double_ctrl::configure(search.double_ctrl, interval, cx);
+    sync_topmost(cx);
     cx.refresh_windows();
+}
+
+/// Applies `topmost` to the open search window, for the configuration change
+/// that brought the value: the window opens with it already in `show`.
+fn sync_topmost(cx: &mut App) {
+    let Some(open) = live_window(cx) else {
+        return;
+    };
+    let topmost = prefs(cx).topmost;
+    open.handle
+        .update(cx, |_root, window, _cx| {
+            crate::window_level::set_topmost(window, topmost)
+        })
+        .ok();
 }
 
 /// Where the search window keeps what it writes itself. [`install`] sets it,
@@ -3364,6 +4015,7 @@ pub fn apply_config(search: &Search, animations: bool, cx: &mut App) {
 #[derive(Clone)]
 struct Files {
     visits: PathBuf,
+    history: PathBuf,
 }
 
 impl gpui::Global for Files {}
@@ -3376,32 +4028,230 @@ pub fn install(cx: &mut App) {
     search_filters::keep_in(nohrs_core::config::paths::search_file(), cx);
     cx.set_global(Files {
         visits: nohrs_core::config::paths::state_dir().join("search-visits.json"),
+        history: nohrs_core::config::paths::state_dir().join("search-history.json"),
     });
     double_ctrl::install();
 }
 
+/// Writes one `[search]` key, when the program has installed its files; the
+/// tests set the global and never touch the user's configuration.
+fn write_search_setting(key: &'static str, value: String, cx: &mut App) {
+    if !cx.has_global::<Files>() {
+        return;
+    }
+    let write = cx.background_spawn(async move {
+        nohrs_core::config::set_value_sparse(
+            &nohrs_core::config::paths::search_file(),
+            "search",
+            key,
+            &value,
+        )
+    });
+    cx.spawn(async move |_cx| {
+        if let Err(error) = write.await {
+            tracing::warn!(%error, "search.{key} was not saved");
+        }
+    })
+    .detach();
+}
+
 /// Shows or hides the list of filters, now and in the configuration.
 fn set_filters_bar(shown: bool, cx: &mut App) {
-    let Some(mut current) = cx.try_global::<Prefs>().copied() else {
+    let Some(mut current) = cx.try_global::<Prefs>().cloned() else {
         return;
     };
     current.filters_bar = shown;
     cx.set_global(current);
     cx.refresh_windows();
-    let write = cx.background_spawn(async move {
-        nohrs_core::config::set_value_sparse(
-            &nohrs_core::config::paths::search_file(),
-            "search",
-            "filters_bar",
-            if shown { "true" } else { "false" },
-        )
-    });
-    cx.spawn(async move |_cx| {
-        if let Err(error) = write.await {
-            tracing::warn!(%error, "whether the filter list is shown was not saved");
+    write_search_setting("filters_bar", shown.to_string(), cx);
+}
+
+/// The suffixes the priority menu offers: the shipped ones first, then any
+/// the user added, each once.
+fn priority_extension_pool(prefs: &Prefs) -> Vec<String> {
+    let mut pool: Vec<String> = DEFAULT_PRIORITY_EXTENSIONS
+        .iter()
+        .map(|extension| (*extension).to_string())
+        .collect();
+    for extension in &prefs.priority_extensions {
+        if !pool
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(extension))
+        {
+            pool.push(extension.to_lowercase());
+        }
+    }
+    pool
+}
+
+/// `items` as an inline TOML array, for writing `search.priority_extensions`.
+fn toml_strings(items: &[String]) -> String {
+    let values = items
+        .iter()
+        .map(|item| serde_json::to_string(item).unwrap_or_else(|_| "\"\"".to_string()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("[{values}]")
+}
+
+/// Opens the main window's Settings page on its Search section. The IPC call
+/// blocks until that window answers, so it runs off this window's UI thread.
+fn open_search_settings(cx: &mut App) {
+    cx.background_spawn(async move {
+        if !crate::ipc::request_open_settings("search") {
+            tracing::warn!("search settings were asked for, but the main window did not answer");
         }
     })
     .detach();
+}
+
+/// Which results go at the very front of the list, ahead of the rest.
+#[derive(Clone, Debug, Default)]
+struct Priority {
+    apps: bool,
+    chinese: bool,
+    extensions: Vec<String>,
+}
+
+impl Priority {
+    fn of(prefs: &Prefs) -> Self {
+        Self {
+            apps: prefs.apps_first,
+            chinese: prefs.priority_chinese,
+            extensions: prefs.priority_extensions.clone(),
+        }
+    }
+
+    /// Whether any rule is switched on at all.
+    fn active(&self) -> bool {
+        self.apps || self.chinese || !self.extensions.is_empty()
+    }
+
+    /// Whether `result` is one of the things put first. Programs follow only
+    /// their own switch; the name and suffix rules cover files and folders.
+    fn of_result(&self, result: &SearchResult) -> bool {
+        if result.app.is_some() {
+            return self.apps;
+        }
+        if self.chinese && result.name.chars().any(crate::explorer::pinyin::is_han) {
+            return true;
+        }
+        if !self.extensions.is_empty()
+            && !result.hit.is_dir
+            && let Some((_, extension)) = result.name.rsplit_once('.')
+            && !extension.is_empty()
+            && self
+                .extensions
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(extension))
+        {
+                return true;
+        }
+        false
+    }
+}
+
+fn priority(cx: &App) -> Priority {
+    Priority::of(&prefs(cx))
+}
+
+/// The suffix formats a fresh configuration puts first.
+const DEFAULT_PRIORITY_EXTENSIONS: [&str; 3] = ["exe", "max", "txt"];
+
+/// The searches typed lately, most recent first. Kept in the state
+/// directory's `search-history.json`, on this computer only.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct History {
+    entries: Vec<String>,
+}
+
+/// The history remembered, and the file it is kept in; no file keeps nothing,
+/// which is the case until a configuration says to remember it.
+#[derive(Default)]
+struct HistoryStore {
+    history: History,
+    path: Option<PathBuf>,
+}
+
+impl gpui::Global for HistoryStore {}
+
+/// Starts or stops keeping the recent searches. The file is read when keeping
+/// starts, and no more than once; with no file named (see [`install`]),
+/// nothing is kept.
+fn keep_history(remember: bool, cx: &mut App) {
+    let file = if remember {
+        cx.try_global::<Files>().map(|files| files.history.clone())
+    } else {
+        None
+    };
+    match file {
+        Some(path) => {
+            // Reload when keeping starts again (after being switched off) or
+            // when the file changed; a reload of the same file keeps the list
+            // already in memory.
+            let already = cx
+                .try_global::<HistoryStore>()
+                .is_some_and(|store| store.path.as_ref() == Some(&path));
+            if !already {
+                cx.set_global(HistoryStore {
+                    history: read_kept(&path, "the search history could not be read"),
+                    path: Some(path),
+                });
+            }
+        }
+        None => cx.set_global(HistoryStore::default()),
+    }
+}
+
+/// The recent searches, most recent first.
+fn history_entries(cx: &App) -> Vec<String> {
+    cx.try_global::<HistoryStore>()
+        .map_or_else(Vec::new, |store| store.history.entries.clone())
+}
+
+/// Notes `query` as the latest search: first again, once only, and no more
+/// than [`MAX_HISTORY`] kept.
+fn record_history(query: &str, cx: &mut App) {
+    let query = query.trim();
+    if query.is_empty() || !cx.has_global::<HistoryStore>() {
+        return;
+    }
+    let store = cx.global_mut::<HistoryStore>();
+    let Some(file) = store.path.clone() else {
+        return;
+    };
+    let before = store.history.entries.clone();
+    store
+        .history
+        .entries
+        .retain(|entry| !entry.eq_ignore_ascii_case(query));
+    store.history.entries.insert(0, query.to_string());
+    store.history.entries.truncate(MAX_HISTORY);
+    if store.history.entries != before
+        && let Err(error) = write_kept(&file, &store.history)
+    {
+        tracing::warn!(%error, "the search history was not kept");
+    }
+}
+
+/// Forgets every recent search, for the settings page's clear button.
+pub(crate) fn clear_history(cx: &mut App) {
+    if !cx.has_global::<HistoryStore>() {
+        return;
+    }
+    let store = cx.global_mut::<HistoryStore>();
+    store.history = History::default();
+    let Some(file) = store.path.clone() else {
+        return;
+    };
+    // No file is what nothing remembered looks like.
+    #[allow(clippy::disallowed_methods)]
+    if let Err(error) = std::fs::remove_file(&file)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "the search history was not forgotten");
+    }
 }
 
 /// How much one visit adds to a place's weight.
@@ -3607,6 +4457,13 @@ pub(crate) fn live_window(cx: &App) -> Option<OpenWindow> {
 pub fn toggle(cx: &mut App) -> anyhow::Result<()> {
     if let Some(open) = live_window(cx) {
         cx.set_global(OpenSearchWindow(None));
+        open.view
+            .update(cx, |view, cx| {
+                view.keep_state(cx);
+                let query = view.query.trim().to_string();
+                record_history(&query, cx);
+            })
+            .ok();
         cx.defer(move |cx| {
             let _ = open
                 .handle
@@ -3676,6 +4533,12 @@ fn show(seed: Option<String>, cx: &mut App) -> anyhow::Result<()> {
             "the search window was built without its view"
         ));
     };
+    let topmost = prefs(cx).topmost;
+    handle
+        .update(cx, |_root, window, _cx| {
+            crate::window_level::set_topmost(window, topmost)
+        })
+        .ok();
     if let Some(seed) = seed {
         handle.update(cx, |_, window, cx| {
             if let Err(error) = view.update(cx, |view, cx| view.seed_query(seed, window, cx)) {
@@ -3692,18 +4555,21 @@ fn show(seed: Option<String>, cx: &mut App) -> anyhow::Result<()> {
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use gpui::{
-        AppContext as _, Entity, KeyDownEvent, Keystroke, Modifiers, TestAppContext, WindowHandle,
-        px,
+        AppContext as _, Entity, KeyDownEvent, Keystroke, Modifiers, TestAppContext,
+        VisualTestContext, WindowHandle, px,
     };
 
+    use std::path::PathBuf;
     use std::sync::Arc;
 
     use super::{
         ACCELERATOR_DIGITS, ACCELERATOR_LETTERS, DEFAULT_NAME_WIDTH, DEFAULT_SIZE_WIDTH, HALF_LIFE,
-        MIN_NAME_WIDTH, MOST_PLACES, MergedHits, PREFS_OFF, Prefs, Remembered, RememberedStore,
+        MIN_NAME_WIDTH, MOST_PLACES, MergedHits, Prefs, Remembered, RememberedStore,
         ResizeColumn, SavedSort, SearchResult, SortKey, VisitStore, Visits, accelerator,
-        accelerator_index, accelerator_label, clear_visits, format_bytes, is_image, read_kept,
-        read_remembered, remember_visit, store_at, visits as remembered_visits, write_remembered,
+        accelerator_index, accelerator_label, clear_history, clear_visits, format_bytes,
+        history_entries, is_image, keep_history, prefs, prefs_off, read_kept, read_remembered,
+        record_history, remember_visit, store_at, visits as remembered_visits, write_remembered,
+        Files, History, HistoryStore, Priority,
     };
     use crate::explorer::IndexedSearchHit;
     use crate::explorer::everything::WholeComputerHit;
@@ -3764,6 +4630,10 @@ mod tests {
                 })
                 .collect();
             view.selected = view.results.first().map(|_| 0);
+            if let Some(key) = view.key_of(0) {
+                view.selection.insert(key.clone());
+                view.selection_anchor = Some(key);
+            }
             cx.notify();
         });
         Harness { window, search }
@@ -3909,6 +4779,129 @@ mod tests {
             .read_with(cx, |view, _| assert_eq!(view.selected, Some(1)));
     }
 
+    // Shift+arrows grow a range from the anchor the plain move left; a plain
+    // move drops the range and re-anchors there.
+    #[gpui::test]
+    fn shift_arrows_extend_the_selection_from_the_anchor(cx: &mut TestAppContext) {
+        let directory = tempfile::tempdir().unwrap();
+        let files: Vec<String> = ["a.txt", "b.txt", "c.txt", "d.txt"]
+            .iter()
+            .map(|name| {
+                let path = directory.path().join(name);
+                std::fs::write(&path, "x").unwrap();
+                path.to_string_lossy().into_owned()
+            })
+            .collect();
+        let paths: Vec<(&str, bool)> = files.iter().map(|path| (path.as_str(), false)).collect();
+        let search = harness(cx, &paths);
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+
+        press(&search, cx, "down", shift);
+        search.search.read_with(cx, |view, _| {
+            assert_eq!(view.selected, Some(1));
+            assert_eq!(view.selection.len(), 2, "the anchor and the moved-to row");
+        });
+        press(&search, cx, "down", shift);
+        search.search.read_with(cx, |view, _| {
+            assert_eq!(view.selected, Some(2));
+            assert_eq!(view.selection.len(), 3);
+        });
+        press(&search, cx, "up", shift);
+        search.search.read_with(cx, |view, _| {
+            assert_eq!(view.selected, Some(1));
+            assert_eq!(view.selection.len(), 2);
+        });
+
+        press(&search, cx, "down", Modifiers::default());
+        search.search.read_with(cx, |view, _| {
+            assert_eq!(view.selected, Some(2));
+            assert_eq!(view.selection.len(), 1);
+            assert!(view.selection.contains(&view.key_of(2).unwrap()));
+        });
+    }
+
+    // Ctrl-clicks toggle rows and Shift-clicks extend from the anchor; a drag
+    // from a picked row carries every picked file or folder, and a drag from
+    // outside the selection carries just that row. Programs are left out: the
+    // Shell has no file on disk for them to drag.
+    #[gpui::test]
+    fn picked_rows_toggle_and_drag_as_the_selection(cx: &mut TestAppContext) {
+        let directory = tempfile::tempdir().unwrap();
+        let file = |name: &str| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, "x").unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let a = file("a.txt");
+        let b = file("b.txt");
+        let c = file("c.txt");
+        let folder = directory.path().join("sub");
+        std::fs::create_dir(&folder).unwrap();
+        let folder = folder.to_string_lossy().into_owned();
+        let paths: Vec<(&str, bool)> = vec![
+            (a.as_str(), false),
+            (b.as_str(), false),
+            (c.as_str(), false),
+            (folder.as_str(), true),
+        ];
+        let search = harness(cx, &paths);
+
+        search.search.update(cx, |view, cx| view.toggle_selection(1, cx));
+        search.search.read_with(cx, |view, _| {
+            assert_eq!(view.selected, Some(1));
+            assert_eq!(view.selection.len(), 2);
+            assert_eq!(
+                view.drag_paths(&view.key_of(1).unwrap()),
+                vec![PathBuf::from(&a), PathBuf::from(&b)]
+            );
+        });
+
+        // Shift-clicking the folder takes the range from the anchor (row 1):
+        // the first row drops out and the folder comes in.
+        search.search.update(cx, |view, cx| view.extend_selection(3, cx));
+        search.search.read_with(cx, |view, _| {
+            assert_eq!(view.selected, Some(3));
+            assert_eq!(view.selection.len(), 3);
+            assert_eq!(
+                view.drag_paths(&view.key_of(2).unwrap()),
+                vec![PathBuf::from(&b), PathBuf::from(&c), PathBuf::from(&folder)]
+            );
+        });
+
+        // Ctrl-clicking the lead row off keeps it as the lead and the anchor,
+        // but it no longer travels with the selection.
+        search.search.update(cx, |view, cx| view.toggle_selection(3, cx));
+        search.search.read_with(cx, |view, _| {
+            assert_eq!(view.selected, Some(3));
+            assert_eq!(view.selection.len(), 2);
+            assert_eq!(
+                view.drag_paths(&view.key_of(3).unwrap()),
+                vec![PathBuf::from(&folder)]
+            );
+            assert_eq!(
+                view.drag_paths(&view.key_of(0).unwrap()),
+                vec![PathBuf::from(&a)]
+            );
+        });
+
+        // A program picked with the files is not handed to the Shell, while
+        // the picked files still are.
+        search
+            .search
+            .update(cx, |view, _| view.results.push(SearchResult::program(program("Note"))));
+        search.search.update(cx, |view, cx| view.toggle_selection(4, cx));
+        search.search.read_with(cx, |view, _| {
+            assert_eq!(view.selected, Some(4));
+            assert_eq!(
+                view.drag_paths(&view.key_of(4).unwrap()),
+                vec![PathBuf::from(&b), PathBuf::from(&c)]
+            );
+        });
+    }
+
     #[gpui::test]
     fn alt_q_previews_the_selection_and_alt_q_closes_it(cx: &mut TestAppContext) {
         let directory = tempfile::tempdir().unwrap();
@@ -3998,6 +4991,7 @@ mod tests {
                 key: SortKey::Modified,
                 ascending: false,
             }),
+            filter: None,
         };
         let harness = harness_over(
             cx,
@@ -4061,6 +5055,7 @@ mod tests {
                 key: SortKey::Modified,
                 ascending: false,
             }),
+            filter: Some("视频".to_string()),
         };
         write_remembered(&path, &kept).expect("the state is written");
         assert_eq!(read_remembered(&path), kept);
@@ -4099,6 +5094,14 @@ mod tests {
         press(&search, cx, "escape", Modifiers::default());
         cx.run_until_parked();
         assert_eq!(cx.update(|cx| cx.windows().len()), 0);
+    }
+
+    #[test]
+    fn the_wait_for_a_cold_index_covers_the_first_build() {
+        // The old 24 seconds was shorter than the service's first build on a
+        // large machine; the window must keep waiting while showing progress.
+        let budget = super::PREPARE_TRIES as u64 * super::INDEX_POLL.as_millis() as u64;
+        assert!(budget >= 300_000, "the wait covers only {budget}ms");
     }
 
     #[test]
@@ -4179,7 +5182,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let harness = harness(cx, &[]);
-        let files = || hits(&[("C:/best.txt", 3 << 8), ("C:/rest.txt", 2 << 8)]);
+        let files = || hits(&[("C:/best.txt", 2 << 8), ("C:/rest.txt", 3 << 8)]);
         let named = || Some(Arc::new(vec![program("One Note")]));
         harness.search.update(cx, |view, cx| {
             view.apply_hits(files(), named(), cx);
@@ -4210,7 +5213,7 @@ mod tests {
         cx.update(|cx| {
             cx.set_global(Prefs {
                 apps_first: true,
-                ..PREFS_OFF
+                ..prefs_off()
             })
         });
         harness
@@ -4222,12 +5225,110 @@ mod tests {
         );
     }
 
+    // The index answers before the Start Menu is read: the files are on screen
+    // at once, and the program rows join when the reading finishes, leaving
+    // the selection on the result it was on.
+    #[gpui::test]
+    fn programs_that_arrive_after_the_hits_join_the_list_where_they_belong(
+        cx: &mut TestAppContext,
+    ) {
+        let harness = harness(cx, &[]);
+        let files = || hits(&[("C:/best.txt", 2 << 8), ("C:/rest.txt", 3 << 8)]);
+        harness.search.update(cx, |view, cx| {
+            view.query = "note".to_string();
+            // The Start Menu is still being read: `None` is what the search
+            // passes while the files go up.
+            view.apply_hits(files(), None, cx);
+        });
+        assert_eq!(result_names(&harness, cx), ["best.txt", "rest.txt"]);
+        // The user already moved down to the second row while the Start Menu
+        // is still being read: the program that lands above it must not steal
+        // the selection.
+        harness.search.update(cx, |view, _| view.selected = Some(1));
+        harness.search.update(cx, |view, cx| {
+            view.show_programs(Arc::new(vec![program("One Note")]), cx);
+        });
+        assert_eq!(
+            result_names(&harness, cx),
+            ["One Note", "best.txt", "rest.txt"]
+        );
+        harness.search.read_with(cx, |view, _| {
+            let selected = view.selected.expect("a selection");
+            assert_eq!(view.results[selected].name, "rest.txt");
+            assert!(view.results[0].app.is_some());
+        });
+
+        // On the first row, the selection follows the best match down when
+        // the program takes the place above it.
+        harness.search.update(cx, |view, cx| {
+            view.apply_hits(files(), None, cx);
+        });
+        harness.search.update(cx, |view, cx| {
+            view.show_programs(Arc::new(vec![program("One Note")]), cx);
+        });
+        assert_eq!(
+            result_names(&harness, cx),
+            ["One Note", "best.txt", "rest.txt"]
+        );
+        harness.search.read_with(cx, |view, _| {
+            let selected = view.selected.expect("a selection");
+            assert_eq!(view.results[selected].name, "best.txt");
+        });
+
+        // `apps_first`: the program takes the first row and the best match
+        // moves down, with the selection.
+        cx.update(|cx| {
+            cx.set_global(Prefs {
+                apps_first: true,
+                ..prefs_off()
+            })
+        });
+        harness.search.update(cx, |view, cx| {
+            view.apply_hits(files(), None, cx);
+        });
+        harness.search.update(cx, |view, cx| {
+            view.show_programs(Arc::new(vec![program("One Note")]), cx);
+        });
+        assert_eq!(
+            result_names(&harness, cx),
+            ["One Note", "best.txt", "rest.txt"]
+        );
+        harness.search.read_with(cx, |view, _| {
+            let selected = view.selected.expect("a selection");
+            assert_eq!(view.results[selected].name, "best.txt");
+        });
+
+        // A second batch (a list redrawn) does not double the program.
+        harness.search.update(cx, |view, cx| {
+            view.show_programs(Arc::new(vec![program("One Note")]), cx);
+        });
+        assert_eq!(
+            result_names(&harness, cx),
+            ["One Note", "best.txt", "rest.txt"]
+        );
+
+        // Nothing from the index, but a program matches: it still gets in and
+        // the list gets its selection.
+        harness.search.update(cx, |view, cx| {
+            view.query = "one note".to_string();
+            view.apply_hits(Vec::new(), None, cx);
+        });
+        assert!(result_names(&harness, cx).is_empty());
+        harness.search.update(cx, |view, cx| {
+            view.show_programs(Arc::new(vec![program("One Note")]), cx);
+        });
+        assert_eq!(result_names(&harness, cx), ["One Note"]);
+        harness
+            .search
+            .read_with(cx, |view, _| assert_eq!(view.selected, Some(0)));
+    }
+
     #[gpui::test]
     fn places_gone_to_often_come_first_within_their_class_of_match(cx: &mut TestAppContext) {
         cx.update(|cx| {
             cx.set_global(Prefs {
                 remember_visits: true,
-                ..PREFS_OFF
+                ..prefs_off()
             });
             cx.set_global(VisitStore {
                 visits: Visits::gone(&["C:/often"]),
@@ -4240,7 +5341,7 @@ mod tests {
                 hits(&[
                     ("C:/rare/a.txt", 2 << 8),
                     ("C:/often/b.txt", 2 << 8),
-                    ("C:/exact.txt", 3 << 8),
+                    ("C:/exact.txt", 1 << 8),
                 ]),
                 None,
                 cx,
@@ -4251,6 +5352,228 @@ mod tests {
             ["exact.txt", "b.txt", "a.txt"],
             "the place gone to often comes first, but after a better match"
         );
+    }
+
+    #[gpui::test]
+    fn the_index_rank_is_read_best_first(cx: &mut TestAppContext) {
+        let harness = harness(cx, &[]);
+        // The index's key is the smaller the better: a word-start match before
+        // a plain substring, and the recent before the old within both.
+        harness.search.update(cx, |view, cx| {
+            view.apply_hits(
+                hits(&[
+                    ("C:/old-word.txt", (2 << 8) | 2),
+                    ("C:/recent-late.txt", (3 << 8) | 0),
+                    ("C:/recent-word.txt", (2 << 8) | 0),
+                    ("C:/old-late.txt", (3 << 8) | 2),
+                ]),
+                None,
+                cx,
+            );
+        });
+        assert_eq!(
+            result_names(&harness, cx),
+            [
+                "recent-word.txt",
+                "old-word.txt",
+                "recent-late.txt",
+                "old-late.txt"
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn ctrl_b_toggles_the_filter_bar_of_the_search_window(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Prefs {
+                filters_bar: false,
+                ..prefs_off()
+            })
+        });
+        let harness = harness(cx, &[]);
+        let ctrl = Modifiers {
+            control: true,
+            ..Modifiers::none()
+        };
+        press(&harness, cx, "b", ctrl);
+        assert!(
+            cx.update(|cx| prefs(cx).filters_bar),
+            "Ctrl+B shows the filter bar"
+        );
+        press(&harness, cx, "b", ctrl);
+        assert!(
+            !cx.update(|cx| prefs(cx).filters_bar),
+            "Ctrl+B hides it again"
+        );
+        // Without the modifier the letter is left to the field.
+        press(&harness, cx, "b", Modifiers::none());
+        assert!(!cx.update(|cx| prefs(cx).filters_bar));
+    }
+
+    #[gpui::test]
+    fn priority_rules_put_chinese_names_and_suffixes_first(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Prefs {
+                priority_chinese: true,
+                priority_extensions: vec!["max".to_string(), "txt".to_string()],
+                ..prefs_off()
+            })
+        });
+        let harness = harness(cx, &[]);
+        let mut list = hits(&[
+            ("C:/readme.md", 3 << 8),
+            ("C:/报告.txt", 3 << 8),
+            ("C:/scene.max", 3 << 8),
+            ("C:/other.bin", 3 << 8),
+            ("C:/notes.txt", 3 << 8),
+        ]);
+        list.push(WholeComputerHit {
+            path: "C:/中文".to_string(),
+            is_dir: true,
+            size: 0,
+            modified: 0,
+            score: 3 << 8,
+        });
+        harness.search.update(cx, |view, cx| {
+            view.query = "note".to_string();
+            view.apply_hits(list, None, cx);
+        });
+        assert_eq!(
+            result_names(&harness, cx),
+            [
+                "报告.txt",
+                "scene.max",
+                "notes.txt",
+                "中文",
+                "readme.md",
+                "other.bin"
+            ],
+            "the priority group comes first, the rest keeps the index order"
+        );
+    }
+
+    #[gpui::test]
+    fn the_priority_menu_toggles_chinese_names_and_suffixes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Prefs {
+                priority_chinese: true,
+                priority_extensions: vec!["exe".to_string(), "max".to_string(), "txt".to_string()],
+                ..prefs_off()
+            })
+        });
+        let harness = harness(cx, &[]);
+        harness.search.read_with(cx, |view, cx| {
+            let labels: Vec<String> = view
+                .priority_menu_rows(cx)
+                .iter()
+                .map(|row| row.label.to_string())
+                .collect();
+            for expected in ["应用", "中文名字", "exe", "max", "txt", "自定义…"] {
+                assert!(
+                    labels.iter().any(|label| label == expected),
+                    "{expected:?} is listed in the priority menu: {labels:?}"
+                );
+            }
+        });
+        let choose = |id: u32, cx: &mut TestAppContext| {
+            cx.update_window(harness.window.into(), |_, window, cx| {
+                harness.search.update(cx, |view, cx| {
+                    crate::drawn_menu::MenuHost::choose(view, id, window, cx);
+                });
+            })
+            .expect("the search window should be open");
+        };
+        choose(super::PRIORITY_CHINESE, cx);
+        assert!(!cx.update(|cx| prefs(cx).priority_chinese));
+        choose(super::PRIORITY_EXT_FIRST, cx);
+        assert_eq!(
+            cx.update(|cx| prefs(cx).priority_extensions),
+            ["max", "txt"],
+            "the exe switch takes exe off the list"
+        );
+        choose(super::PRIORITY_EXT_FIRST, cx);
+        assert_eq!(
+            cx.update(|cx| prefs(cx).priority_extensions),
+            ["max", "txt", "exe"],
+            "and puts it back at the end"
+        );
+    }
+
+    #[gpui::test]
+    fn recent_searches_are_kept_once_each_and_can_be_cleared(cx: &mut TestAppContext) {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("search-history.json");
+        cx.update(|cx| {
+            cx.set_global(HistoryStore {
+                history: History::default(),
+                path: Some(file.clone()),
+            });
+            for query in ["nx", "spine", "NX", "  nx  ", ""] {
+                record_history(query, cx);
+            }
+        });
+        cx.update(|cx| assert_eq!(history_entries(cx), ["nx", "spine"]));
+        cx.update(|cx| {
+            for index in 0..15 {
+                record_history(&format!("query-{index}"), cx);
+            }
+        });
+        cx.update(|cx| {
+            let entries = history_entries(cx);
+            assert_eq!(entries.len(), super::MAX_HISTORY);
+            assert_eq!(entries.first().map(String::as_str), Some("query-14"));
+            assert_eq!(entries.last().map(String::as_str), Some("query-3"));
+        });
+        cx.update(clear_history);
+        cx.update(|cx| assert!(history_entries(cx).is_empty()));
+        assert!(!file.exists(), "the file is gone with the history");
+    }
+
+    #[gpui::test]
+    fn switching_history_off_and_on_again_reloads_what_was_kept(cx: &mut TestAppContext) {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("search-history.json");
+        cx.update(|cx| {
+            cx.set_global(Files {
+                visits: directory.path().join("search-visits.json"),
+                history: file.clone(),
+            });
+            keep_history(true, cx);
+            record_history("nx", cx);
+            keep_history(false, cx);
+            assert!(history_entries(cx).is_empty(), "switched off hides it");
+            keep_history(true, cx);
+        });
+        cx.update(|cx| assert_eq!(history_entries(cx), ["nx"]));
+    }
+
+    #[gpui::test]
+    fn the_history_menu_lists_recent_searches_under_the_field(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            cx.set_global(Prefs {
+                history: true,
+                ..prefs_off()
+            });
+            cx.set_global(HistoryStore {
+                history: History {
+                    entries: vec!["nx".to_string(), "逆向".to_string()],
+                },
+                path: None,
+            });
+        });
+        let harness = harness(cx, &[]);
+        harness.search.read_with(cx, |view, cx| {
+            let labels: Vec<String> = view
+                .history_menu_rows(cx)
+                .iter()
+                .map(|row| row.label.to_string())
+                .collect();
+            assert_eq!(labels.first().map(String::as_str), Some("搜索历史"));
+            assert!(labels.contains(&"nx".to_string()));
+            assert!(labels.contains(&"逆向".to_string()));
+            assert!(labels.contains(&"清除搜索历史".to_string()));
+            assert!(labels.contains(&"搜索设置…".to_string()));
+        });
     }
 
     #[gpui::test]
@@ -4356,6 +5679,156 @@ mod tests {
         harness
             .search
             .read_with(cx, |view, _| assert!(view.active.is_none()));
+    }
+
+    // "所有" is the filter selected when the window opens, shown as the row in
+    // use; picking a narrowing filter replaces it, and clearing that, clicking
+    // the active row again, or picking "所有" goes back to it.
+    #[gpui::test]
+    fn all_is_the_filter_selected_by_default_and_clearing_returns_to_it(cx: &mut TestAppContext) {
+        let harness = harness(cx, &[]);
+        let filters = cx.update(|cx: &mut gpui::App| search_filters::all(cx));
+        let index = |name: &str| {
+            filters
+                .iter()
+                .position(|filter| filter.name == name)
+                .expect("a built-in filter")
+        };
+        let all = index("所有");
+        let video = index("视频");
+        harness.search.read_with(cx, |view, _| {
+            assert!(view.active.is_none(), "nothing narrows the list at first");
+            assert!(view.is_on(all, &filters), "所有 is selected by default");
+            assert!(!view.is_on(video, &filters));
+        });
+
+        harness
+            .search
+            .update(cx, |view, cx| view.switch_filter(Some(video), cx));
+        harness.search.read_with(cx, |view, _| {
+            assert_eq!(view.active.as_deref(), Some("视频"));
+            assert!(!view.is_on(all, &filters), "only one filter is selected");
+            assert!(view.is_on(video, &filters));
+        });
+
+        // Choosing "所有" takes the narrowing filter off: it never narrows.
+        harness
+            .search
+            .update(cx, |view, cx| view.switch_filter(Some(all), cx));
+        harness.search.read_with(cx, |view, _| {
+            assert!(view.active.is_none(), "所有 is the bare list");
+            assert!(view.is_on(all, &filters));
+        });
+
+        // Clicking the selected filter again goes back to "所有".
+        harness
+            .search
+            .update(cx, |view, cx| view.switch_filter(Some(video), cx));
+        harness
+            .search
+            .update(cx, |view, cx| view.toggle_filter(video, cx));
+        harness.search.read_with(cx, |view, _| {
+            assert!(view.active.is_none());
+            assert!(view.is_on(all, &filters));
+        });
+
+        // The `@` menu marks the same one.
+        let rows = super::at_menu_rows(&filters, None);
+        assert_eq!(rows[0].label, "✓ 所有");
+        let rows = super::at_menu_rows(&filters, Some("视频"));
+        assert_eq!(rows[0].label, "所有");
+    }
+
+    // The filter the window was left on is written as soon as it changes and
+    // restored on the next opening; "所有" is what an opening with nothing
+    // kept starts with, and a filter that has since gone falls back to it.
+    #[gpui::test]
+    fn the_filter_left_on_is_kept_for_the_next_opening(cx: &mut TestAppContext) {
+        let directory = tempfile::tempdir().expect("a scratch state directory");
+        let path = directory.path().join("search-window.json");
+        let filters = cx.update(|cx: &mut gpui::App| search_filters::all(cx));
+        let index = |name: &str| {
+            filters
+                .iter()
+                .position(|filter| filter.name == name)
+                .expect("a built-in filter")
+        };
+        let first = harness_over(cx, &[], store_at(&path));
+        first
+            .search
+            .update(cx, |view, cx| view.switch_filter(Some(index("视频")), cx));
+        assert_eq!(read_remembered(&path).filter.as_deref(), Some("视频"));
+
+        let second = harness_over(cx, &[], store_at(&path));
+        second.search.read_with(cx, |view, _| {
+            assert_eq!(
+                view.active.as_deref(),
+                Some("视频"),
+                "the next opening starts on the filter it was left on"
+            );
+        });
+
+        // Back on "所有": that is what the next opening starts with.
+        second
+            .search
+            .update(cx, |view, cx| view.switch_filter(Some(index("所有")), cx));
+        assert_eq!(read_remembered(&path).filter, None);
+        let third = harness_over(cx, &[], store_at(&path));
+        third.search.read_with(cx, |view, _| {
+            assert!(view.active.is_none());
+            assert!(view.is_on(index("所有"), &filters));
+        });
+
+        // A saved filter that is no longer in the list opens on "所有".
+        for gone in ["不在了", "所有"] {
+            let harness = harness_over(
+                cx,
+                &[],
+                RememberedStore {
+                    data: Remembered {
+                        sort: None,
+                        filter: Some(gone.to_string()),
+                    },
+                    path: None,
+                },
+            );
+            harness.search.read_with(cx, |view, _| {
+                assert!(view.active.is_none(), "{gone} is not narrowing anything");
+            });
+        }
+    }
+
+    // Closing the window from its title bar saves the state before it goes,
+    // even for a change that did not pass through one of the filter methods.
+    #[gpui::test]
+    fn closing_the_window_keeps_the_state_it_was_on(cx: &mut TestAppContext) {
+        let directory = tempfile::tempdir().expect("a scratch state directory");
+        let path = directory.path().join("search-window.json");
+        let harness = harness_over(cx, &[], store_at(&path));
+        harness.search.update(cx, |view, _| {
+            view.active = Some("图片".to_string());
+        });
+        assert_eq!(read_remembered(&path).filter, None, "not saved yet");
+        let mut visual = VisualTestContext::from_window(harness.window.into(), cx);
+        assert!(visual.simulate_close(), "the window closes");
+        assert_eq!(
+            read_remembered(&path).filter.as_deref(),
+            Some("图片"),
+            "the closing hook saved the filter it was on"
+        );
+    }
+
+    #[gpui::test]
+    fn the_window_reads_topmost_from_the_config(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let mut search = nohrs_core::config::Search::default();
+            assert!(search.topmost, "the search window is topmost by default");
+            super::apply_config(&search, false, cx);
+            assert!(super::prefs(cx).topmost);
+            search.topmost = false;
+            super::apply_config(&search, false, cx);
+            assert!(!super::prefs(cx).topmost);
+        });
     }
 
     #[gpui::test]
@@ -4501,7 +5974,7 @@ mod tests {
         cx.update(|cx| {
             cx.set_global(Prefs {
                 filters_bar: true,
-                ..PREFS_OFF
+                ..prefs_off()
             })
         });
         let harness = harness(cx, &[("C:/notes.txt", false)]);
@@ -4708,7 +6181,7 @@ mod tests {
             .search
             .update(cx, |view, cx| view.set_group(super::GROUP_KIND, cx));
         harness.search.read_with(cx, |view, _| {
-            let rows = view.list_rows(false);
+            let rows = view.list_rows(&Priority::default());
             let shape: Vec<String> = rows
                 .iter()
                 .map(|row| match row {
@@ -4729,8 +6202,8 @@ mod tests {
             );
             // A group's heading is one line of the list, and the row of a
             // result is pushed down by the headings before it.
-            assert_eq!(view.row_of_result(0, false), 1);
-            assert_eq!(view.row_of_result(1, false), 3);
+            assert_eq!(view.row_of_result(0, &Priority::default()), 1);
+            assert_eq!(view.row_of_result(1, &Priority::default()), 3);
         });
     }
 

@@ -1643,7 +1643,9 @@ fn sync_topmost(cx: &mut App, topmost: bool) {
         return;
     };
     handle
-        .update(cx, |_root, window, _cx| set_topmost(window, topmost))
+        .update(cx, |_root, window, _cx| {
+            crate::window_level::set_topmost(window, topmost)
+        })
         .log_err();
     cx.refresh_windows();
 }
@@ -3837,7 +3839,7 @@ pub(crate) fn show(cx: &mut App) -> Result<()> {
     start_health_check(cx);
     handle
         .update(cx, |_root, window, _cx| {
-            set_topmost(window, topmost);
+            crate::window_level::set_topmost(window, topmost);
             window.activate_window();
         })
         .log_err();
@@ -3925,40 +3927,6 @@ fn hide_native(window: &Window) {
         crate::tray::platform::hide_window(hwnd);
     }
 }
-
-/// Puts the window above (or among) ordinary windows (§11).
-#[cfg(windows)]
-#[allow(unsafe_code)]
-pub(crate) fn set_topmost(window: &Window, topmost: bool) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
-    };
-    let Some(hwnd) = crate::ipc::window_hwnd(window) else {
-        return;
-    };
-    let after = if topmost {
-        HWND_TOPMOST
-    } else {
-        HWND_NOTOPMOST
-    };
-    // SAFETY: the handle comes from the live window and no buffer is involved.
-    unsafe {
-        SetWindowPos(
-            HWND(hwnd as *mut core::ffi::c_void),
-            Some(after),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )
-    }
-    .log_err();
-}
-
-#[cfg(not(windows))]
-fn set_topmost(_window: &Window, _topmost: bool) {}
 
 /// The window's size for a view.
 fn window_size(view: View) -> (f32, f32) {

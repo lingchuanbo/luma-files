@@ -49,6 +49,8 @@ enum Request {
     ToggleQuickLaunch,
     /// Show the standalone search window, or close it when it is up.
     ToggleSearch,
+    /// Open the settings page, at `section` when it names one.
+    OpenSettings { section: Option<String> },
     /// Show a folder, or a file selected inside its folder, in a new tab.
     Open { path: String },
     /// Point an existing tab at a folder, or at a file inside one.
@@ -70,6 +72,17 @@ fn endpoint_file() -> Option<PathBuf> {
     Some(nohrs_core::config::paths::runtime_dir().join("ipc.json"))
 }
 
+/// The endpoint file of one Explorer window: the same shape as `ipc.json`, so a
+/// script can ask that window specifically (several windows each listen on their
+/// own port, while `ipc.json` names the last one created).
+fn endpoint_file_for(hwnd: i64) -> Option<PathBuf> {
+    if hwnd == 0 {
+        // No handle (a platform without one): there is no window to name.
+        return None;
+    }
+    Some(endpoint_file()?.with_file_name(format!("ipc-{hwnd}.json")))
+}
+
 fn legacy_endpoint_file() -> Option<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
     Some(PathBuf::from(local).join("nohrs").join("ipc.json"))
@@ -85,18 +98,27 @@ pub fn window_hwnd(window: &Window) -> Option<i64> {
 #[allow(clippy::disallowed_methods)]
 pub fn read_endpoint() -> Option<Endpoint> {
     let active_file = endpoint_file()?;
-    let text = std::fs::read_to_string(&active_file).ok().or_else(|| {
+    read_endpoint_at(&active_file).or_else(|| {
         legacy_endpoint_file()
             .filter(|legacy| legacy != &active_file)
-            .and_then(|legacy| std::fs::read_to_string(legacy).ok())
-    })?;
+            .and_then(|legacy| read_endpoint_at(&legacy))
+    })
+}
+
+#[allow(clippy::disallowed_methods)]
+fn read_endpoint_at(file: &Path) -> Option<Endpoint> {
+    let text = std::fs::read_to_string(file).ok()?;
     serde_json::from_str(&text).ok()
 }
 
 /// Sends one request to the running instance and returns its reply, or `None`
 /// when no instance answers (none is running, or the file is stale).
 pub fn send(request: Value) -> Option<Value> {
-    let endpoint = read_endpoint()?;
+    send_to(&read_endpoint()?, request)
+}
+
+/// Sends one request to `endpoint`'s listener and returns its reply.
+fn send_to(endpoint: &Endpoint, request: Value) -> Option<Value> {
     let mut stream = TcpStream::connect_timeout(
         &([127, 0, 0, 1], endpoint.port).into(),
         Duration::from_millis(500),
@@ -104,7 +126,7 @@ pub fn send(request: Value) -> Option<Value> {
     .ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut request = request;
-    request["token"] = Value::String(endpoint.token);
+    request["token"] = Value::String(endpoint.token.clone());
     // The instance brings itself forward to show what was asked for; Windows
     // only lets it if the process the user is interacting with allows it.
     platform::allow_foreground(endpoint.pid);
@@ -144,9 +166,34 @@ pub fn request_toggle_search() -> bool {
     send(json!({ "cmd": "toggle_search" })).is_some_and(|reply| reply["ok"] == true)
 }
 
+/// Opens the main window's settings at `section` (`"search"` today) and brings
+/// the window to the front. Returns `false` when no instance answers.
+pub fn request_open_settings(section: &str) -> bool {
+    send(json!({ "cmd": "open_settings", "section": section }))
+        .is_some_and(|reply| reply["ok"] == true)
+}
+
 /// Returns the active explorer tab's folder from the running instance.
 pub fn current_path() -> Result<String, String> {
-    let reply = send(json!({ "cmd": "current" }))
+    let endpoint =
+        read_endpoint().ok_or_else(|| "no running LumaFiles window responded".to_string())?;
+    current_path_at(&endpoint)
+}
+
+/// Returns the active explorer tab's folder of the Explorer window `hwnd`.
+///
+/// Each window listens on its own port and leaves its own `ipc-<hwnd>.json`
+/// beside `ipc.json`, so a script can ask the window the user is looking at
+/// instead of whichever one was created last.
+pub fn current_path_for(hwnd: i64) -> Result<String, String> {
+    let file = endpoint_file_for(hwnd).ok_or_else(|| "LOCALAPPDATA is not set".to_string())?;
+    let endpoint = read_endpoint_at(&file)
+        .ok_or_else(|| format!("no running LumaFiles window with handle {hwnd} responded"))?;
+    current_path_at(&endpoint)
+}
+
+fn current_path_at(endpoint: &Endpoint) -> Result<String, String> {
+    let reply = send_to(endpoint, json!({ "cmd": "current" }))
         .ok_or_else(|| "no running LumaFiles window responded".to_string())?;
     if reply["ok"] != true {
         return Err(reply["error"]
@@ -192,18 +239,39 @@ fn strip_verbatim(path: &Path) -> PathBuf {
 
 type Pending = (Request, async_channel::Sender<Value>);
 
+/// The endpoint files one Explorer window left behind, cleaned up with it.
+///
+/// `ipc.json` is shared — the last window to start names itself there, which is
+/// what a caller without a window handle finds. The per-window file is this
+/// window's own and is removed when the window goes, so a script that asks by
+/// handle never reads a closed window's endpoint as if it were alive.
+pub struct EndpointFiles {
+    window: PathBuf,
+}
+
+impl Drop for EndpointFiles {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_file(&self.window) {
+            tracing::debug!(
+                "could not remove the ipc endpoint {}: {error}",
+                self.window.display()
+            );
+        }
+    }
+}
+
 /// Starts listening for requests and records the endpoint for clients. A
 /// failure leaves Nohrs working without the channel, and is logged.
-pub fn serve(window: &mut Window, cx: &mut Context<RootView>) {
+pub fn serve(window: &mut Window, cx: &mut Context<RootView>) -> Option<EndpointFiles> {
     let listener = match TcpListener::bind(("127.0.0.1", 0)) {
         Ok(listener) => listener,
         Err(error) => {
             tracing::warn!("ipc disabled, could not listen: {error}");
-            return;
+            return None;
         }
     };
     let Ok(address) = listener.local_addr() else {
-        return;
+        return None;
     };
     let token = new_token();
     let endpoint = Endpoint {
@@ -215,6 +283,8 @@ pub fn serve(window: &mut Window, cx: &mut Context<RootView>) {
             .map(|exe| exe.to_string_lossy().into_owned())
             .unwrap_or_default(),
     };
+    let window_file = endpoint_file_for(endpoint.hwnd);
+    let files = window_file.clone().map(|window| EndpointFiles { window });
     let (sender, receiver) = async_channel::unbounded::<Pending>();
     let spawned = std::thread::Builder::new()
         .name("nohrs-ipc".into())
@@ -222,7 +292,7 @@ pub fn serve(window: &mut Window, cx: &mut Context<RootView>) {
             // Written here rather than before spawning: this runs on the UI
             // thread, and the file is disk I/O. Clients only find the channel
             // once it is written, so nothing can arrive before.
-            if let Err(error) = write_endpoint(&endpoint) {
+            if let Err(error) = write_endpoint(&endpoint, window_file.as_deref()) {
                 tracing::warn!("ipc disabled, could not write the endpoint file: {error}");
                 return;
             }
@@ -230,7 +300,7 @@ pub fn serve(window: &mut Window, cx: &mut Context<RootView>) {
         });
     if let Err(error) = spawned {
         tracing::warn!("ipc disabled, could not start the listener: {error}");
-        return;
+        return None;
     }
 
     cx.spawn_in(
@@ -245,6 +315,7 @@ pub fn serve(window: &mut Window, cx: &mut Context<RootView>) {
         },
     )
     .detach();
+    files
 }
 
 fn accept(listener: TcpListener, token: String, sender: async_channel::Sender<Pending>) {
@@ -293,14 +364,29 @@ fn answer(
 
 // Runs on the ipc thread (see `serve`), never the UI thread.
 #[allow(clippy::disallowed_methods)]
-fn write_endpoint(endpoint: &Endpoint) -> std::io::Result<()> {
+fn write_endpoint(endpoint: &Endpoint, window_file: Option<&Path>) -> std::io::Result<()> {
     let Some(file) = endpoint_file() else {
         return Err(std::io::Error::other("LOCALAPPDATA is not set"));
     };
+    let text = serde_json::to_string_pretty(endpoint).map_err(std::io::Error::other)?;
+    write_endpoint_file(&file, &text)?;
+    if let Some(window_file) = window_file {
+        // A window named by its handle is asked for explicitly, so its file
+        // failing to land is worth a log line but not disabling the channel.
+        if let Err(error) = write_endpoint_file(window_file, &text) {
+            tracing::warn!(
+                "could not write the per-window ipc endpoint {}: {error}",
+                window_file.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+fn write_endpoint_file(file: &Path, text: &str) -> std::io::Result<()> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    let text = serde_json::to_string_pretty(endpoint).map_err(std::io::Error::other)?;
     // Written whole and renamed into place, so a client never reads half a file.
     let partial = file.with_extension("json.tmp");
     std::fs::write(&partial, text)?;
@@ -367,6 +453,18 @@ impl RootView {
                 Ok(()) => json!({ "ok": true }),
                 Err(error) => json!({ "ok": false, "error": error.to_string() }),
             },
+            Request::OpenSettings { section } => {
+                let section = match section.as_deref() {
+                    Some("search") => crate::settings::SettingsSection::Search,
+                    Some("shortcuts") => crate::settings::SettingsSection::Shortcuts,
+                    Some("appearance") => crate::settings::SettingsSection::Appearance,
+                    _ => crate::settings::SettingsSection::General,
+                };
+                self.open_settings(section, cx);
+                crate::tray::show(window);
+                crate::foreground::bring_to_front(window);
+                json!({ "ok": true })
+            }
             Request::Open { path } => match folder_and_selection(Path::new(&path)) {
                 Some((folder, select)) => {
                     self.show_explorer(cx);
@@ -461,6 +559,18 @@ mod tests {
         let envelope: Envelope =
             serde_json::from_str(r#"{"token":"t","cmd":"toggle_search"}"#).unwrap();
         assert!(matches!(envelope.request, Request::ToggleSearch));
+        let envelope: Envelope =
+            serde_json::from_str(r#"{"token":"t","cmd":"open_settings","section":"search"}"#)
+                .unwrap();
+        assert!(
+            matches!(envelope.request, Request::OpenSettings { section: Some(section) } if section == "search")
+        );
+        let envelope: Envelope =
+            serde_json::from_str(r#"{"token":"t","cmd":"open_settings"}"#).unwrap();
+        assert!(matches!(
+            envelope.request,
+            Request::OpenSettings { section: None }
+        ));
         assert!(serde_json::from_str::<Envelope>(r#"{"token":"t","cmd":"format_c"}"#).is_err());
     }
 
@@ -498,5 +608,25 @@ mod tests {
             .expect("the expanded folder exists");
         assert!(select.is_none());
         assert!(crate::explorer::same_path(&folder, &home));
+    }
+
+    #[test]
+    fn a_window_without_a_handle_has_no_endpoint_file() {
+        assert!(endpoint_file_for(0).is_none());
+        let file = endpoint_file_for(131742).expect("a window handle names a file");
+        assert!(
+            file.file_name()
+                .is_some_and(|name| name == "ipc-131742.json"),
+            "{}",
+            file.display()
+        );
+    }
+
+    #[test]
+    fn asking_for_a_window_that_is_not_running_reports_it() {
+        // A handle no window of this process has: the per-window endpoint file
+        // is not there, so the query fails before any connection is tried.
+        let error = current_path_for(i64::MAX - 1).expect_err("no such window");
+        assert!(error.contains("no running LumaFiles window"), "{error}");
     }
 }

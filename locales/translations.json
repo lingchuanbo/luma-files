@@ -791,6 +791,17 @@
     "ru": "Быстрый доступ",
     "zh": "快速访问"
   },
+  "Adicionar": {
+    "de": "Hinzufügen",
+    "en": "Add",
+    "es": "Añadir",
+    "fr": "Ajouter",
+    "it": "Aggiungi",
+    "ja": "追加",
+    "pt": "Adicionar",
+    "ru": "Добавить",
+    "zh": "添加"
+  },
   "Adicionar ao espaço de trabalho": {
     "de": "Zum Arbeitsbereich hinzufügen",
     "en": "Add to workspace",
@@ -867,6 +878,17 @@
     "pt": "Adicionar regra de cor",
     "ru": "Добавить цветовое правило",
     "zh": "添加颜色规则"
+  },
+  "Adicionar sufixo…": {
+    "de": "Endung hinzufügen…",
+    "en": "Add suffix…",
+    "es": "Añadir sufijo…",
+    "fr": "Ajouter une extension…",
+    "it": "Aggiungi suffisso…",
+    "ja": "拡張子を追加…",
+    "pt": "Adicionar sufixo…",
+    "ru": "Добавить расширение…",
+    "zh": "添加后缀…"
   },
   "Agrupar por": {
     "de": "Gruppieren nach",
@@ -1308,6 +1330,17 @@
     "ru": "Файлы",
     "zh": "文件"
   },
+  "Arquivos com estes sufixos vêm primeiro. Enter adiciona; o × tira.": {
+    "de": "Dateien mit diesen Endungen kommen zuerst. Eingabe fügt hinzu; × entfernt.",
+    "en": "Files with these suffixes come first. Enter adds one; × removes it.",
+    "es": "Los archivos con estos sufijos van primero. Intro añade; la × quita.",
+    "fr": "Les fichiers avec ces extensions passent en premier. Entrée ajoute ; × retire.",
+    "it": "I file con questi suffissi vengono prima. Invio aggiunge; × rimuove.",
+    "ja": "これらの拡張子のファイルが先頭に来ます。Enter で追加、× で削除。",
+    "pt": "Arquivos com estes sufixos vêm primeiro. Enter adiciona; o × tira.",
+    "ru": "Файлы с этими расширениями идут первыми. Enter добавляет, × убирает.",
+    "zh": "这些后缀的文件排在最前；输入后回车添加，点 × 移除。"
+  },
   "Arquivos com uma regra ativa abrem no programa dela; segure {key} enquanto dá dois cliques para usar o programa padrão do Windows.": {
     "de": "Dateien mit einer aktiven Regel öffnen in deren Programm; halte {key} beim Doppelklick gedrückt, um das Windows-Standardprogramm zu verwenden.",
     "en": "Files with an active rule open in its program; hold {key} while double-clicking to use the Windows default instead.",
@@ -1340,6 +1373,17 @@
     "pt": "Arquivos e pastas",
     "ru": "Файлы и папки",
     "zh": "文件和文件夹"
+  },
+  "Arquivos e pastas cujo nome tem caracteres chineses.": {
+    "de": "Dateien und Ordner mit chinesischen Zeichen im Namen kommen zuerst.",
+    "en": "Files and folders whose name contains Chinese characters come first.",
+    "es": "Archivos y carpetas cuyo nombre contiene caracteres chinos.",
+    "fr": "Les fichiers et dossiers dont le nom contient des caractères chinois passent en premier.",
+    "it": "File e cartelle con caratteri cinesi nel nome vengono prima.",
+    "ja": "名前に漢字を含むファイルとフォルダーが先頭に来ます。",
+    "pt": "Arquivos e pastas cujo nome tem caracteres chineses.",
+    "ru": "Файлы и папки с китайскими иероглифами в имени идут первыми.",
+    "zh": "名字里带汉字的文件和文件夹排在最前。"
   },
   "Arquivos e pastas de sistema": {
     "de": "Systemdateien und -ordner",
@@ -1593,6 +1637,17 @@
     "pt": "Atalho",
     "ru": "Ярлык",
     "zh": "快捷方式"
+  },
+  "Atalho da barra de filtros": {
+    "de": "Tastenkürzel der Filterleiste",
+    "en": "Filter bar shortcut",
+    "es": "Atajo de la barra de filtros",
+    "fr": "Raccourci de la barre de filtres",
+    "it": "Scorciatoia barra filtri",
+    "ja": "フィルターバーのショートカット",
+    "pt": "Atalho da barra de filtros",
+    "ru": "Сочетание клавиш панели фильтров",
+    "zh": "筛选栏快捷键"
   },
   "Atalho global": {
     "de": "Globaler Kurzbefehl",
@@ -4839,6 +4894,17 @@
     "ru": "Группы",
     "zh": "分组"
   },
+  "Guarda as buscas recentes neste computador; o triângulo ao lado do campo abre a lista.": {
+    "de": "Speichert die letzten Suchanfragen auf diesem Computer; das kleine Dreieck neben dem Feld öffnet die Liste.",
+    "en": "Keeps recent searches on this computer; the small triangle beside the search field opens the list.",
+    "es": "Guarda las búsquedas recientes en este equipo; el triángulo junto al campo abre la lista.",
+    "fr": "Enregistre les recherches récentes sur cet ordinateur ; le petit triangle près du champ ouvre la liste.",
+    "it": "Salva le ricerche recenti su questo computer; il piccolo triangolo accanto al campo apre l'elenco.",
+    "ja": "最近の検索をこのコンピューターに保存します。検索欄の横の小さな三角で一覧を開きます。",
+    "pt": "Guarda as buscas recentes neste computador; o triângulo ao lado do campo abre a lista.",
+    "ru": "Хранит недавние запросы на этом компьютере; маленький треугольник рядом с полем открывает список.",
+    "zh": "在本机记住最近搜索过的词；搜索框右侧的小三角可打开历史列表。"
+  },
   "Guarda as configurações em userdata ao lado do programa. Reinicie para aplicar.": {
     "de": "Speichert Einstellungen in userdata neben der Anwendung. Neustart erforderlich.",
     "en": "Stores settings in userdata beside the app. Restart to apply.",
@@ -4860,6 +4926,28 @@
     "pt": "Histórico",
     "ru": "История",
     "zh": "输入历史"
+  },
+  "Histórico de buscas": {
+    "de": "Suchverlauf",
+    "en": "Search history",
+    "es": "Historial de búsquedas",
+    "fr": "Historique des recherches",
+    "it": "Cronologia ricerche",
+    "ja": "検索履歴",
+    "pt": "Histórico de buscas",
+    "ru": "История поиска",
+    "zh": "搜索历史"
+  },
+  "Histórico de buscas apagado.": {
+    "de": "Suchverlauf gelöscht.",
+    "en": "Search history cleared.",
+    "es": "Historial de búsquedas borrado.",
+    "fr": "Historique des recherches effacé.",
+    "it": "Cronologia ricerche cancellata.",
+    "ja": "検索履歴を消去しました。",
+    "pt": "Histórico de buscas apagado.",
+    "ru": "История поиска очищена.",
+    "zh": "搜索历史已清除。"
   },
   "Hoje": {
     "de": "Heute",
@@ -5553,6 +5641,17 @@
     "pt": "Limpar histórico",
     "ru": "Очистить историю",
     "zh": "清除记录"
+  },
+  "Limpar histórico de buscas": {
+    "de": "Suchverlauf löschen",
+    "en": "Clear search history",
+    "es": "Borrar historial de búsquedas",
+    "fr": "Effacer l'historique des recherches",
+    "it": "Cancella cronologia ricerche",
+    "ja": "検索履歴を消去",
+    "pt": "Limpar histórico de buscas",
+    "ru": "Очистить историю поиска",
+    "zh": "清除搜索历史"
   },
   "Linhas": {
     "de": "Zeilen",
@@ -6390,6 +6489,17 @@
     "ru": "Сразу",
     "zh": "立即"
   },
+  "Na janela de busca, Ctrl+B mostra ou esconde a barra de filtros. No explorador, Ctrl+B continua sendo a barra lateral.": {
+    "de": "Im Suchfenster blendet Strg+B die Filterleiste ein oder aus. Im Explorer bleibt Strg+B die Seitenleiste.",
+    "en": "In the search window, Ctrl+B shows or hides the filter bar. In the explorer, Ctrl+B stays the sidebar.",
+    "es": "En la ventana de búsqueda, Ctrl+B muestra u oculta la barra de filtros. En el explorador, Ctrl+B sigue siendo la barra lateral.",
+    "fr": "Dans la fenêtre de recherche, Ctrl+B affiche ou masque la barre de filtres. Dans l'explorateur, Ctrl+B reste la barre latérale.",
+    "it": "Nella finestra di ricerca, Ctrl+B mostra o nasconde la barra dei filtri. In Esplora file, Ctrl+B resta la barra laterale.",
+    "ja": "検索ウィンドウでは Ctrl+B でフィルターバーを表示／非表示にします。エクスプローラーでは Ctrl+B はサイドバーのままです。",
+    "pt": "Na janela de busca, Ctrl+B mostra ou esconde a barra de filtros. No explorador, Ctrl+B continua sendo a barra lateral.",
+    "ru": "В окне поиска Ctrl+B показывает или скрывает панель фильтров. В проводнике Ctrl+B по-прежнему переключает боковую панель.",
+    "zh": "在独立搜索窗口按 Ctrl+B 显示或隐藏筛选栏；主窗口的 Ctrl+B 仍是切换侧边栏。"
+  },
   "Nada": {
     "de": "Nichts",
     "en": "Nothing",
@@ -6687,6 +6797,17 @@
     "ru": "В режиме «Значки» звуковые файлы показывают форму волны вместо значка.",
     "zh": "在图标视图中，音频文件显示波形而不是图标。"
   },
+  "No topo": {
+    "de": "Ganz oben",
+    "en": "At the top",
+    "es": "Arriba del todo",
+    "fr": "En haut",
+    "it": "In cima",
+    "ja": "先頭に表示",
+    "pt": "No topo",
+    "ru": "В начале",
+    "zh": "排在最前"
+  },
   "Nome": {
     "de": "Name",
     "en": "Name",
@@ -6719,6 +6840,17 @@
     "pt": "Nomes e padrões ignorados",
     "ru": "Игнорируемые имена и шаблоны",
     "zh": "忽略的名称和模式"
+  },
+  "Nomes em chinês": {
+    "de": "Chinesische Namen",
+    "en": "Chinese names",
+    "es": "Nombres en chino",
+    "fr": "Noms en chinois",
+    "it": "Nomi in cinese",
+    "ja": "中国語の名前",
+    "pt": "Nomes em chinês",
+    "ru": "Китайские имена",
+    "zh": "中文名字"
   },
   "Normal": {
     "de": "Normal",
@@ -7808,6 +7940,17 @@
     "pt": "O que aparece em cada pasta e em que ordem.",
     "ru": "Что показывает каждая папка и в каком порядке.",
     "zh": "每个文件夹显示什么以及按什么顺序。"
+  },
+  "O que cair nestas regras vem antes do resto.": {
+    "de": "Was diesen Regeln entspricht, kommt vor allem anderen.",
+    "en": "What matches these rules comes before everything else.",
+    "es": "Lo que cumpla estas reglas va antes que el resto.",
+    "fr": "Ce qui correspond à ces règles passe avant le reste.",
+    "it": "Ciò che rientra in queste regole viene prima del resto.",
+    "ja": "これらのルールに合うものが先頭に来ます。",
+    "pt": "O que cair nestas regras vem antes do resto.",
+    "ru": "Подходящее под эти правила идёт впереди остального.",
+    "zh": "符合这些规则的结果排在最前面，其余按匹配度排在后面。"
   },
   "O que esconder": {
     "de": "Was ausgeblendet wird",
@@ -8964,6 +9107,17 @@
     "ru": "Программы",
     "zh": "程序"
   },
+  "Programas do menu Iniciar vêm antes de tudo.": {
+    "de": "Programme im Startmenü kommen vor allem anderen.",
+    "en": "Start Menu programs come before everything else.",
+    "es": "Los programas del menú Inicio van antes que todo lo demás.",
+    "fr": "Les programmes du menu Démarrer passent avant tout le reste.",
+    "it": "I programmi del menu Start vengono prima di tutto il resto.",
+    "ja": "スタート メニューのプログラムが何よりも先に来ます。",
+    "pt": "Programas do menu Iniciar vêm antes de tudo.",
+    "ru": "Программы меню «Пуск» идут впереди всего остального.",
+    "zh": "开始菜单里的程序排在最前。"
+  },
   "Projeto do After Effects": {
     "de": "After-Effects-Projekt",
     "en": "After Effects project",
@@ -10085,6 +10239,17 @@
     "pt": "Substituir",
     "ru": "Заменить",
     "zh": "替换"
+  },
+  "Sufixos": {
+    "de": "Endungen",
+    "en": "Suffixes",
+    "es": "Sufijos",
+    "fr": "Extensions",
+    "it": "Suffissi",
+    "ja": "拡張子",
+    "pt": "Sufixos",
+    "ru": "Расширения",
+    "zh": "后缀格式"
   },
   "Superfície": {
     "de": "Oberfläche",

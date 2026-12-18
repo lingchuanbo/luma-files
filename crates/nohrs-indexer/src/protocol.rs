@@ -15,7 +15,8 @@
 //!             u16 term count, then per term: u16 length, term (UTF-8)
 //!             u32 hits wanted
 //!           answered by "PFIS" u32 version, u32 count, then per hit:
-//!             u8 flags (1 = folder), u64 size, u32 last write,
+//!             u8 flags (1 = folder, 2 = hidden, 4 = system,
+//!             8 = the attribute bits above are filled), u64 size, u32 last write,
 //!             u16 path length, whole path (UTF-8, "C:\Users\…")
 //! subtree   "PFIX1 SUBTREE\n" then, as a body:
 //!             u16 path length, path (UTF-8, "C:\Users\…"), u16 levels
@@ -109,6 +110,13 @@ const TREE: &[u8; 4] = b"PFST";
 const STATUS_MAGIC: &[u8; 4] = b"PFSI";
 const ERROR: &[u8; 4] = b"PFER";
 const FOLDER: u8 = 1;
+/// The hit or one of its folders is hidden; effective for the whole path.
+const HIT_HIDDEN: u8 = 2;
+/// The hit or one of its folders is a system file; effective for the path.
+const HIT_SYSTEM: u8 = 4;
+/// The service filled [`HIT_HIDDEN`] and [`HIT_SYSTEM`]; a service from before
+/// these bits answers without it, and the app reads the attributes itself.
+const HIT_ATTRIBUTES: u8 = 8;
 const STATUS_READY: u8 = 1;
 const STATUS_REFRESHING: u8 = 2;
 // No real name is longer (255 UTF-16 units, at most 765 bytes of UTF-8).
@@ -155,6 +163,11 @@ struct Entry {
     len: u16,
     lower_len: u16,
     dir: bool,
+    /// Hidden or system itself, or in a folder that is: carried down the tree
+    /// so a search answers whether the whole path is hidden or system without
+    /// the app having to ask the file system for every hit.
+    hidden: bool,
+    system: bool,
     size: u64,
     modified: u32,
 }
@@ -199,6 +212,8 @@ impl Volume {
             lower_start: 0,
             lower_len: 0,
             dir: true,
+            hidden: false,
+            system: false,
             size: 0,
             modified: 0,
         });
@@ -213,7 +228,7 @@ impl Volume {
         let start = self.names.len() as u32;
         let len = name.len() as u16;
         std::sync::Arc::make_mut(&mut self.names).push_str(name);
-        self.insert(parent, start, len, dir, size, modified)
+        self.insert(parent, start, len, dir, false, false, size, modified)
     }
 
     /// Adds an entry whose name is already in the volume's buffer at `start`,
@@ -224,18 +239,23 @@ impl Volume {
         start: u32,
         len: u16,
         dir: bool,
+        hidden: bool,
+        system: bool,
         size: u64,
         modified: u32,
     ) -> u32 {
-        self.insert(parent, start, len, dir, size, modified)
+        self.insert(parent, start, len, dir, hidden, system, size, modified)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn insert(
         &mut self,
         parent: u32,
         start: u32,
         len: u16,
         dir: bool,
+        hidden: bool,
+        system: bool,
         size: u64,
         modified: u32,
     ) -> u32 {
@@ -252,6 +272,16 @@ impl Volume {
         let lower_start = self.lower.len() as u32;
         // Where its pinyin starts, whether it has any or not.
         let pinyin_start = self.pinyin.len() as u32;
+        // A folder's attributes decide its whole subtree: `C:\hidden\file`
+        // is hidden though the file itself is not. Parents are added before
+        // their children, so this is one lookup, not a walk.
+        let (parent_hidden, parent_system) = if parent == NO_PARENT {
+            (false, false)
+        } else {
+            self.entries
+                .get(parent as usize)
+                .map_or((false, false), |entry| (entry.hidden, entry.system))
+        };
         self.entries.push(Entry {
             parent,
             start,
@@ -259,6 +289,8 @@ impl Volume {
             lower_start,
             lower_len: lower_end as u16,
             dir,
+            hidden: hidden || parent_hidden,
+            system: system || parent_system,
             size,
             modified,
         });
@@ -633,6 +665,13 @@ pub struct Hit {
     pub size: u64,
     /// Last write, seconds since 1970.
     pub modified: u32,
+    /// It, or a folder above it, is hidden.
+    pub hidden: bool,
+    /// It, or a folder above it, is a system file.
+    pub system: bool,
+    /// Whether the two bits above were filled by the service. A service from
+    /// before them leaves this `false`, and the app reads attributes itself.
+    pub attributes: bool,
 }
 
 /// What the resident index service has published for searches.
@@ -733,7 +772,11 @@ pub fn write_hits(out: &mut impl Write, hits: &[Hit]) -> io::Result<()> {
     for hit in hits {
         let path = hit.path.as_bytes();
         let path = &path[..path.len().min(LONGEST_PATH)];
-        out.write_all(&[if hit.dir { FOLDER } else { 0 }])?;
+        let flags = (if hit.dir { FOLDER } else { 0 })
+            | (if hit.hidden { HIT_HIDDEN } else { 0 })
+            | (if hit.system { HIT_SYSTEM } else { 0 })
+            | (if hit.attributes { HIT_ATTRIBUTES } else { 0 });
+        out.write_all(&[flags])?;
         out.write_all(&hit.size.to_le_bytes())?;
         out.write_all(&hit.modified.to_le_bytes())?;
         out.write_all(&(path.len() as u16).to_le_bytes())?;
@@ -784,6 +827,9 @@ pub fn read_hits(input: &mut impl Read) -> io::Result<Vec<Hit>> {
             dir: flags & FOLDER != 0,
             size,
             modified,
+            hidden: flags & HIT_HIDDEN != 0,
+            system: flags & HIT_SYSTEM != 0,
+            attributes: flags & HIT_ATTRIBUTES != 0,
         });
     }
     Ok(hits)
@@ -1060,12 +1106,18 @@ mod tests {
                 dir: false,
                 size: 12,
                 modified: 7,
+                hidden: true,
+                system: false,
+                attributes: true,
             },
             Hit {
                 path: r"C:\pasta".to_string(),
                 dir: true,
                 size: 0,
                 modified: 0,
+                hidden: false,
+                system: true,
+                attributes: true,
             },
         ];
         let mut answer = Vec::new();

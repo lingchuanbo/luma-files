@@ -80,6 +80,7 @@ impl Tracked {
                 )),
             }
         }
+        let read_started = Instant::now();
         let (table, journal, needs_retry, slow_retry) = match restored {
             Some((table, cursor)) => {
                 if let Some((_, current)) = journal.as_mut() {
@@ -108,7 +109,10 @@ impl Tracked {
                 (table, journal, needs_retry, slow_retry)
             }
         };
+        let read_elapsed = read_started.elapsed();
+        let tree_started = Instant::now();
         let volume = Arc::new(mft::tree(&table, root, &policy));
+        let tree_elapsed = tree_started.elapsed();
         // Without the journal there is nothing to catch up on: the volume is
         // rebuilt from the drive every half hour, and a rebuild reads the
         // table again from the volume. Keeping it would hold a second copy of
@@ -119,8 +123,10 @@ impl Tracked {
             mft::Table::default()
         };
         service::log(&format!(
-            "{root}: {} names, {} journal tracking",
+            "{root}: {} names in {:.1}s read + {:.1}s tree, {} journal tracking",
             volume.len(),
+            read_elapsed.as_secs_f64(),
+            tree_elapsed.as_secs_f64(),
             if journal.is_some() { "with" } else { "without" }
         ));
         let retry = needs_retry.then(Instant::now);
@@ -154,10 +160,16 @@ impl Tracked {
         let Some((_, cursor)) = &self.journal else {
             return;
         };
+        let started = Instant::now();
         match persist::save(&self.root, *cursor, &self.table) {
             Ok(()) => {
                 self.dirty = false;
                 self.saved_at = Instant::now();
+                service::log(&format!(
+                    "{}: saved index in {} ms",
+                    self.root,
+                    started.elapsed().as_millis()
+                ));
             }
             Err(error) => {
                 service::log(&format!("{}: could not save the index: {error}", self.root));
@@ -224,7 +236,12 @@ fn catch_up(table: &mut mft::Table, journal: &Journal, cursor: &mut Cursor) -> i
                 })
             })
             .collect::<io::Result<std::collections::BTreeSet<u32>>>()?;
-        mft::updates::refresh(table, numbers, |number| journal.record(u64::from(number)))?
+        mft::updates::refresh_with_data(
+            table,
+            numbers,
+            |number| journal.record(u64::from(number)),
+            |attribute| journal.attribute_data(attribute),
+        )?
     };
     *cursor = next;
     Ok(changed)

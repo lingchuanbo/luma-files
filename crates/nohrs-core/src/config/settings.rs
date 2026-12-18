@@ -1454,10 +1454,19 @@ pub struct Search {
     pub show_apps: bool,
     /// Put those programs before every file, not after the best match.
     pub apps_first: bool,
+    /// Rank results whose name holds Han characters before the rest.
+    pub priority_chinese: bool,
+    /// Rank files with these suffixes (lowercase, without the dot) first.
+    pub priority_extensions: Vec<String>,
+    /// Remember the searches typed in the standalone window, for the list
+    /// beside its field.
+    pub history: bool,
     /// Rank the results that sit in the folders visited most first.
     pub remember_visits: bool,
     /// Show the list of filters at the left of the search window.
     pub filters_bar: bool,
+    /// Keep the standalone search window above other windows.
+    pub topmost: bool,
     /// The filters the search window's search box takes (`@`, then one of
     /// them), in the order its filter bar lists them.
     pub filters: Vec<SearchFilter>,
@@ -1471,8 +1480,16 @@ impl Default for Search {
             double_ctrl_interval: 300,
             show_apps: true,
             apps_first: false,
+            priority_chinese: true,
+            priority_extensions: vec![
+                "exe".to_string(),
+                "max".to_string(),
+                "txt".to_string(),
+            ],
+            history: true,
             remember_visits: true,
             filters_bar: true,
+            topmost: true,
             filters: SearchFilter::builtins(),
         }
     }
@@ -2397,8 +2414,12 @@ impl Config {
              double_ctrl_interval = 300    # longest pause between the two taps, in milliseconds\n\
              show_apps = true              # the Start Menu's programs among the results\n\
              apps_first = false            # those programs before every file, not after the best match\n\
+             priority_chinese = true       # names written in Han characters before the rest\n\
+             priority_extensions = [\"exe\", \"max\", \"txt\"] # files with these suffixes before the rest; empty = none\n\
+             history = true                # remember recent searches, offered beside the search field\n\
              remember_visits = true        # results in the folders visited most come first\n\
              filters_bar = true            # the list of filters at the left of the search window\n\
+             topmost = true                # keep the search window above other windows\n\
              filters = {filters} # picked with @ under the search box; one {{ name = \"视频\", search = \"ext:mp4;mov\", color = \"#8b5cf6\" }} each\n\
              \n\
              [launcher]\n\
@@ -3634,8 +3655,11 @@ fn read_search(table: &toml::Table, search: &mut Search, diagnostics: &mut Vec<D
         ("double_ctrl", &mut search.double_ctrl),
         ("show_apps", &mut search.show_apps),
         ("apps_first", &mut search.apps_first),
+        ("priority_chinese", &mut search.priority_chinese),
+        ("history", &mut search.history),
         ("remember_visits", &mut search.remember_visits),
         ("filters_bar", &mut search.filters_bar),
+        ("topmost", &mut search.topmost),
     ] {
         let Some(value) = table.get(key) else {
             continue;
@@ -3660,6 +3684,39 @@ fn read_search(table: &toml::Table, search: &mut Search, diagnostics: &mut Vec<D
                 "invalid search.double_ctrl_interval {value}; using {}",
                 search.double_ctrl_interval
             ))),
+        }
+    }
+    if let Some(value) = table.get("priority_extensions") {
+        match value.as_array() {
+            Some(items) => {
+                let mut extensions: Vec<String> = Vec::new();
+                for (index, item) in items.iter().enumerate() {
+                    let Some(text) = item.as_str() else {
+                        diagnostics.push(Diagnostic::warn(format!(
+                            "invalid search.priority_extensions[{index}] {item}; expected a string"
+                        )));
+                        continue;
+                    };
+                    let extension = text
+                        .trim()
+                        .trim_start_matches('*')
+                        .trim_start_matches('.')
+                        .to_lowercase();
+                    if extension.is_empty() || extension.chars().any(char::is_whitespace) {
+                        diagnostics.push(Diagnostic::warn(format!(
+                            "invalid search.priority_extensions[{index}] {item}; ignored"
+                        )));
+                        continue;
+                    }
+                    if !extensions.iter().any(|known| known == &extension) {
+                        extensions.push(extension);
+                    }
+                }
+                search.priority_extensions = extensions;
+            }
+            None => diagnostics.push(Diagnostic::warn(
+                "search.priority_extensions is not an array; ignoring",
+            )),
         }
     }
     if let Some(value) = table.get("filters") {
@@ -3707,8 +3764,12 @@ fn read_search(table: &toml::Table, search: &mut Search, diagnostics: &mut Vec<D
             "double_ctrl_interval",
             "show_apps",
             "apps_first",
+            "priority_chinese",
+            "priority_extensions",
+            "history",
             "remember_visits",
             "filters_bar",
+            "topmost",
             "filters",
         ],
         "search.",
@@ -4627,8 +4688,16 @@ mod tests {
         assert_eq!(config.search.double_ctrl_interval, 300);
         assert!(config.search.show_apps);
         assert!(!config.search.apps_first, "programs follow the best match");
+        assert!(config.search.priority_chinese, "Chinese names come first");
+        assert_eq!(
+            config.search.priority_extensions,
+            ["exe", "max", "txt"],
+            "programs, 3ds Max projects and text files come first"
+        );
+        assert!(config.search.history, "recent searches are remembered");
         assert!(config.search.remember_visits);
         assert!(config.search.filters_bar);
+        assert!(config.search.topmost);
         let names: Vec<&str> = config
             .search
             .filters
@@ -4668,8 +4737,12 @@ mod tests {
             double_ctrl_interval = 400
             show_apps = false
             apps_first = true
+            priority_chinese = false
+            priority_extensions = ["EXE", "*.max", ".txt", "txt", "psd"]
+            history = false
             remember_visits = false
             filters_bar = false
+            topmost = false
             filters = [
                 { name = " 我的视频 ", search = "ext:mp4;mkv", macro = "myvideo", color = " #10b981 ", key = "ctrl-alt-v", match_case = true, ignore_whitespace = true, sort = "size", descending = true },
                 { name = "不过滤", search = "", macro = "  " },
@@ -4684,8 +4757,16 @@ mod tests {
         assert_eq!(config.search.double_ctrl_interval, 400);
         assert!(!config.search.show_apps);
         assert!(config.search.apps_first);
+        assert!(!config.search.priority_chinese);
+        assert_eq!(
+            config.search.priority_extensions,
+            ["exe", "max", "txt", "psd"],
+            "suffixes are trimmed, lowercased and deduplicated"
+        );
+        assert!(!config.search.history);
         assert!(!config.search.remember_visits);
         assert!(!config.search.filters_bar);
+        assert!(!config.search.topmost);
 
         let filters = &config.search.filters;
         assert_eq!(filters.len(), 2);

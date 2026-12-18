@@ -457,6 +457,48 @@ fn system_entries_are_kept_when_only_hidden_ones_are_left_out() {
 }
 
 #[test]
+fn service_attributes_keep_hidden_and_system_hits_off_the_disk() {
+    let mut indexing = Indexing::default();
+    indexing.exclude.hidden = true;
+    indexing.exclude.system = true;
+    let filters = IndexFilters::from_config(&indexing);
+    let hits = vec![
+        nohrs_indexer::protocol::Hit {
+            path: "D:\\proj\\hidden\\x.txt".to_string(),
+            dir: false,
+            size: 1,
+            modified: 1,
+            hidden: true,
+            system: false,
+            attributes: true,
+        },
+        nohrs_indexer::protocol::Hit {
+            path: "D:\\proj\\ok.txt".to_string(),
+            dir: false,
+            size: 1,
+            modified: 1,
+            hidden: false,
+            system: false,
+            attributes: true,
+        },
+    ];
+    remember_service_attributes(&hits);
+    let asked = std::cell::Cell::new(0usize);
+    let mut lookup = |_path: &str| {
+        asked.set(asked.get() + 1);
+        None
+    };
+    let mut pass = filters.pass();
+    assert!(!pass.accepts_with("D:\\proj\\hidden\\x.txt", false, &mut lookup));
+    assert!(pass.accepts_with("D:\\proj\\ok.txt", false, &mut lookup));
+    assert_eq!(
+        asked.get(),
+        0,
+        "the service already answered the hidden and system bits"
+    );
+}
+
+#[test]
 fn a_failed_attribute_lookup_is_not_retried_for_every_hit() {
     let mut indexing = Indexing::default();
     indexing.exclude.hidden = true;

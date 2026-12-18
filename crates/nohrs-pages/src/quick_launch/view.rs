@@ -743,7 +743,7 @@ impl QuickLaunchView {
     /// is read-only (§11.1).
     fn toggle_lock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let locked = super::toggle_lock(cx);
-        super::set_topmost(window, locked);
+        crate::window_level::set_topmost(window, locked);
         cx.notify();
     }
 
