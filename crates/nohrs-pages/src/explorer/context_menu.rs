@@ -125,10 +125,14 @@ enum Command {
     /// Remove the clicked folder's empty directories, itself included when
     /// nothing is left in it.
     DeleteEmptyDirs,
+    /// Open the organize-files panel for the selected files.
+    OrganizeSelectedFiles,
+    /// Open the organize-files panel for the visible files of the folder.
+    OrganizeFolderFiles,
 }
 
 impl Command {
-    const ALL: [Command; 87] = [
+    const ALL: [Command; 89] = [
         Command::ViewList,
         Command::ViewGrid,
         Command::ViewTree,
@@ -216,6 +220,8 @@ impl Command {
         Command::SelectLastSevenDays,
         Command::SelectEmptyFiles,
         Command::DeleteEmptyDirs,
+        Command::OrganizeSelectedFiles,
+        Command::OrganizeFolderFiles,
     ];
 
     fn from_id(id: u32) -> Option<Self> {
@@ -492,6 +498,7 @@ impl MenuSurface {
                 MenuRow::BatchRename,
                 MenuRow::Workspaces,
                 MenuRow::Select,
+                MenuRow::Organize,
                 MenuRow::Compress,
                 MenuRow::Extract,
                 MenuRow::MoreOptions,
@@ -519,6 +526,7 @@ impl MenuSurface {
                 MenuRow::Refresh,
                 MenuRow::Paste,
                 MenuRow::NewFolder,
+                MenuRow::Organize,
                 MenuRow::OpenWith,
                 MenuRow::Search,
                 MenuRow::FolderProperties,
@@ -548,6 +556,8 @@ pub(crate) enum MenuRow {
     Extract,
     /// The "Select" flyout: whole-list and relative selection picks.
     Select,
+    /// Opens the organize-files panel.
+    Organize,
     /// Clean empty folders under the clicked folder; folder menus only.
     DeleteEmptyDirs,
     View,
@@ -559,7 +569,7 @@ pub(crate) enum MenuRow {
 }
 
 impl MenuRow {
-    pub(crate) const ALL: [Self; 21] = [
+    pub(crate) const ALL: [Self; 22] = [
         Self::Open,
         Self::NewTab,
         Self::NewTabOtherPane,
@@ -574,6 +584,7 @@ impl MenuRow {
         Self::Compress,
         Self::Extract,
         Self::Select,
+        Self::Organize,
         Self::DeleteEmptyDirs,
         Self::View,
         Self::Sort,
@@ -599,6 +610,7 @@ impl MenuRow {
             Self::Compress => "compress",
             Self::Extract => "extract",
             Self::Select => "select",
+            Self::Organize => "organize",
             Self::DeleteEmptyDirs => "delete_empty_dirs",
             Self::View => "view",
             Self::Sort => "sort",
@@ -625,6 +637,7 @@ impl MenuRow {
             Self::Compress => t!("Comprimir"),
             Self::Extract => t!("Extrair para uma pasta"),
             Self::Select => t!("Selecionar"),
+            Self::Organize => t!("Organizar arquivos"),
             Self::DeleteEmptyDirs => t!("Excluir diretórios vazios"),
             Self::View => t!("Exibir"),
             Self::Sort => t!("Classificar por"),
@@ -654,6 +667,7 @@ impl MenuRow {
             Self::Workspaces => "icons/tag.svg",
             Self::Compress | Self::Extract => "icons/archive.svg",
             Self::Select => "icons/check.svg",
+            Self::Organize => "icons/folder-down.svg",
             Self::DeleteEmptyDirs => "icons/trash-2.svg",
             Self::View => "icons/eye.svg",
             Self::Sort => "icons/arrow-up-down.svg",
@@ -687,6 +701,7 @@ impl MenuRow {
             | Self::FolderProperties
             | Self::SpaceMap
             | Self::NewTabOtherPane
+            | Self::Organize
             | Self::DeleteEmptyDirs => None,
         }
     }
@@ -702,7 +717,7 @@ impl MenuRow {
     fn group(self, surface: MenuSurface) -> u8 {
         match (surface, self) {
             (MenuSurface::Background, Self::View | Self::Sort | Self::Refresh) => 0,
-            (MenuSurface::Background, Self::Paste | Self::NewFolder) => 1,
+            (MenuSurface::Background, Self::Paste | Self::NewFolder | Self::Organize) => 1,
             (MenuSurface::Background, Self::OpenWith | Self::Search | Self::FolderProperties) => 2,
             (
                 MenuSurface::File | MenuSurface::Folder,
@@ -720,6 +735,7 @@ impl MenuRow {
                 | Self::SpaceMap
                 | Self::Workspaces
                 | Self::Select
+                | Self::Organize
                 | Self::DeleteEmptyDirs,
             ) => 1,
             (MenuSurface::File | MenuSurface::Folder, Self::Compress | Self::Extract) => 2,
@@ -746,6 +762,7 @@ pub(crate) fn preset_hidden(preset: config::MenuPreset) -> Option<[Vec<&'static 
                 "batch_rename",
                 "space_map",
                 "workspaces",
+                "organize",
                 "compress",
                 "extract",
             ],
@@ -755,10 +772,11 @@ pub(crate) fn preset_hidden(preset: config::MenuPreset) -> Option<[Vec<&'static 
                 "batch_rename",
                 "space_map",
                 "workspaces",
+                "organize",
                 "compress",
                 "extract",
             ],
-            vec!["view", "sort"],
+            vec!["view", "sort", "organize"],
         ),
         config::MenuPreset::Custom => return None,
     };
@@ -1144,6 +1162,11 @@ impl ExplorerPane {
             MenuRow::Select => {
                 Entry::submenu(t!("Selecionar"), self.select_entries()).with_icon("icons/check.svg")
             }
+            MenuRow::Organize if self.can_organize() => Entry::command(
+                Command::OrganizeSelectedFiles as u32,
+                t!("Organizar arquivos"),
+            )
+            .with_icon("icons/folder-down.svg"),
             MenuRow::DeleteEmptyDirs if data.one_folder && self.can_delete_empty_dirs() => {
                 Entry::command(
                     Command::DeleteEmptyDirs as u32,
@@ -1331,6 +1354,11 @@ impl ExplorerPane {
             MenuRow::NewFolder => Entry::command(Command::NewFolder as u32, t!("Nova pasta"))
                 .with_icon("icons/folder-plus.svg")
                 .with_shortcut(keys_of(Action::NewFolder)),
+            MenuRow::Organize if self.can_organize() => Entry::command(
+                Command::OrganizeFolderFiles as u32,
+                t!("Organizar arquivos"),
+            )
+            .with_icon("icons/folder-down.svg"),
             MenuRow::OpenWith => Entry::submenu(t!("Abrir com"), self.open_with_entries(false))
                 .with_icon("icons/external-link.svg"),
             MenuRow::Search => Entry::command(
@@ -2293,6 +2321,12 @@ impl ExplorerPane {
                 if let Some(folder) = folder {
                     self.delete_empty_dirs(folder, cx);
                 }
+            }
+            Command::OrganizeSelectedFiles => {
+                self.open_organize_files(super::organize::Scope::Selected, cx);
+            }
+            Command::OrganizeFolderFiles => {
+                self.open_organize_files(super::organize::Scope::Folder, cx);
             }
             Command::HashMd5 => self.copy_hashes(super::hash::Algorithm::Md5, cx),
             Command::HashSha1 => self.copy_hashes(super::hash::Algorithm::Sha1, cx),

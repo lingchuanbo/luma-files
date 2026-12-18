@@ -1175,6 +1175,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Aplicando…",
+        [
+            "Application…",
+            "Wird angewendet…",
+            "Applicazione…",
+            "Применение…",
+            "適用中…",
+            "正在应用…",
+        ],
+    ),
+    (
         "Aplicar",
         [
             "Appliquer",
@@ -2128,6 +2139,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Закреплённая шапка",
             "ヘッダーを固定",
             "固定表头",
+        ],
+    ),
+    (
+        "Calculando…",
+        [
+            "Calcul…",
+            "Wird berechnet…",
+            "Calcolo…",
+            "Вычисление…",
+            "計算中…",
+            "正在计算…",
         ],
     ),
     (
@@ -3931,6 +3953,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "フォーカスを失ったら隠す",
             "失去焦点时隐藏",
         ],
+    ),
+    (
+        "Escopo",
+        ["Portée", "Umfang", "Ambito", "Область", "対象", "范围"],
     ),
     (
         "Escuro",
@@ -5791,6 +5817,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Minhas regras",
+        [
+            "Mes règles",
+            "Meine Regeln",
+            "Le mie regole",
+            "Мои правила",
+            "マイ ルール",
+            "我的规则",
+        ],
+    ),
+    (
         "Minimizado",
         [
             "Réduit",
@@ -6292,6 +6329,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     ),
     ("Nenhum", ["Aucun", "Keine", "Nessuno", "Нет", "なし", "无"]),
     (
+        "Nenhum arquivo para organizar nesta pasta.",
+        [
+            "Aucun fichier à organiser dans ce dossier.",
+            "Keine Dateien zum Organisieren in diesem Ordner.",
+            "Nessun file da organizzare in questa cartella.",
+            "В этой папке нет файлов для упорядочивания.",
+            "このフォルダーに整理するファイルはありません。",
+            "当前没有可整理的文件。",
+        ],
+    ),
+    (
         "Nenhum arquivo selecionado",
         [
             "Aucun fichier sélectionné",
@@ -6711,6 +6759,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Novo…",
         ["Nouveau…", "Neu…", "Nuovo…", "Создать…", "新規…", "新建…"],
+    ),
+    (
+        "Numerar automaticamente",
+        [
+            "Numéroter automatiquement",
+            "Automatisch nummerieren",
+            "Numera automaticamente",
+            "Нумеровать автоматически",
+            "自動連番",
+            "自动编号",
+        ],
     ),
     (
         "Não confiável",
@@ -7932,6 +7991,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Organizados: {done} arquivos; {failed} falharam: {error}",
+        [
+            "Organisés : {done} fichiers ; {failed} en échec : {error}",
+            "Organisiert: {done} Dateien; {failed} fehlgeschlagen: {error}",
+            "Organizzati: {done} file; {failed} non riusciti: {error}",
+            "Упорядочено: {done} файлов; {failed} с ошибкой: {error}",
+            "整理完了：{done} ファイル、{failed} 件失敗：{error}",
+            "已整理 {done} 个文件；{failed} 个失败：{error}",
+        ],
+    ),
+    (
+        "Organizados: {n} arquivos em {folders} pastas",
+        [
+            "Organisés : {n} fichiers dans {folders} dossiers",
+            "Organisiert: {n} Dateien in {folders} Ordnern",
+            "Organizzati: {n} file in {folders} cartelle",
+            "Упорядочено: {n} файлов в {folders} папках",
+            "整理完了：{n} ファイルを {folders} 個のフォルダーへ",
+            "已整理 {n} 个文件到 {folders} 个文件夹",
+        ],
+    ),
+    (
+        "Organizados: {n} arquivos em {folders} pastas; {skipped} ignorados",
+        [
+            "Organisés : {n} fichiers dans {folders} dossiers ; {skipped} ignorés",
+            "Organisiert: {n} Dateien in {folders} Ordnern; {skipped} übersprungen",
+            "Organizzati: {n} file in {folders} cartelle; {skipped} saltati",
+            "Упорядочено: {n} файлов в {folders} папках; {skipped} пропущено",
+            "整理完了：{n} ファイルを {folders} 個のフォルダーへ、{skipped} 件スキップ",
+            "已整理 {n} 个文件到 {folders} 个文件夹；{skipped} 个跳过",
+        ],
+    ),
+    (
         "Organizar a pasta",
         [
             "Organiser le dossier",
@@ -7940,6 +8032,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Упорядочить папку",
             "フォルダーを整理",
             "整理文件夹",
+        ],
+    ),
+    (
+        "Organizar arquivos",
+        [
+            "Organiser les fichiers",
+            "Dateien organisieren",
+            "Organizza file",
+            "Упорядочить файлы",
+            "ファイルを整理",
+            "整理文件",
+        ],
+    ),
+    (
+        "Organizar por",
+        [
+            "Organiser par",
+            "Organisieren nach",
+            "Organizza per",
+            "Упорядочить по",
+            "整理方法",
+            "整理方式",
         ],
     ),
     (
@@ -8175,6 +8289,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Папка",
             "フォルダー",
             "文件夹",
+        ],
+    ),
+    (
+        "Pasta atual ({n} arquivos)",
+        [
+            "Dossier actuel ({n} fichiers)",
+            "Aktueller Ordner ({n} Dateien)",
+            "Cartella attuale ({n} file)",
+            "Текущая папка ({n} файлов)",
+            "現在のフォルダー（{n} ファイル）",
+            "当前文件夹（{n} 个文件）",
         ],
     ),
     (
@@ -8538,6 +8663,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Personnel", "Privat", "Personale", "Личное", "個人", "个人"],
     ),
     (
+        "Pode desfazer com Ctrl+Z",
+        [
+            "Annulable avec Ctrl+Z",
+            "Mit Ctrl+Z rückgängig zu machen",
+            "Puoi annullare con Ctrl+Z",
+            "Можно отменить через Ctrl+Z",
+            "Ctrl+Z で元に戻せます",
+            "可用 Ctrl+Z 撤销",
+        ],
+    ),
+    (
         "Por cima",
         ["Par-dessus", "Darüber", "Sopra", "Поверх", "重ねる", "覆盖"],
     ),
@@ -8550,6 +8686,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Поверх списка, не сдвигая его, или сдвигая список, чтобы освободить место и ничего не закрывать.",
             "リストの上に重ねて動かさないか、リストを押しのけて場所を空け、何も隠さないか。",
             "覆盖在列表上而不移动它，或推开列表腾出空间，不遮挡任何内容。",
+        ],
+    ),
+    (
+        "Por data de modificação",
+        [
+            "Par date de modification",
+            "Nach Änderungsdatum",
+            "Per data di modifica",
+            "По дате изменения",
+            "更新日時順",
+            "按修改日期",
+        ],
+    ),
+    (
+        "Por extensão",
+        [
+            "Par extension",
+            "Nach Erweiterung",
+            "Per estensione",
+            "По расширению",
+            "拡張子別",
+            "按扩展名",
         ],
     ),
     (
@@ -8898,6 +9056,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pular existentes",
+        [
+            "Ignorer les existants",
+            "Vorhandene überspringen",
+            "Salta esistenti",
+            "Пропускать существующие",
+            "既存をスキップ",
+            "跳过已存在",
+        ],
+    ),
+    (
         "Quadro",
         [
             "Tableau",
@@ -8939,6 +9108,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Любая буква",
             "任意の文字",
             "任意字母",
+        ],
+    ),
+    (
+        "Quando o nome já existe no destino",
+        [
+            "Quand le nom existe déjà à destination",
+            "Wenn der Name am Ziel bereits existiert",
+            "Quando il nome esiste già nella destinazione",
+            "Если такое имя уже есть в папке назначения",
+            "移動先に同じ名前がある場合",
+            "目标已存在同名文件时",
         ],
     ),
     (
@@ -9595,6 +9775,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Sem extensão",
+        [
+            "Sans extension",
+            "Ohne Endung",
+            "Senza estensione",
+            "Без расширения",
+            "拡張子なし",
+            "无扩展名",
+        ],
+    ),
+    (
         "Sem limite",
         [
             "Sans limite",
@@ -9720,6 +9911,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Somente arquivos visíveis nesta pasta; subpastas, itens ocultos e do sistema não são tocados.",
+        [
+            "Uniquement les fichiers visibles dans ce dossier ; les sous-dossiers et les éléments cachés ou système ne sont pas touchés.",
+            "Nur sichtbare Dateien in diesem Ordner; Unterordner sowie ausgeblendete und Systemelemente bleiben unberührt.",
+            "Solo i file visibili in questa cartella; sottocartelle, elementi nascosti e di sistema non vengono toccati.",
+            "Только видимые файлы в этой папке; вложенные папки, скрытые и системные элементы не затрагиваются.",
+            "このフォルダー内の表示中のファイルのみが対象です。サブフォルダー、隠し項目、システム項目は変更しません。",
+            "只处理当前列表中可见的普通文件；不碰子文件夹、隐藏/系统项。",
+        ],
+    ),
+    (
         "Somente leitura",
         [
             "Lecture seule",
@@ -9728,6 +9930,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Только чтение",
             "読み取り専用",
             "只读",
+        ],
+    ),
+    (
+        "Somente selecionados ({n} arquivos)",
+        [
+            "Sélection uniquement ({n} fichiers)",
+            "Nur ausgewählte ({n} Dateien)",
+            "Solo selezionati ({n} file)",
+            "Только выбранные ({n} файлов)",
+            "選択項目のみ（{n} ファイル）",
+            "仅选中的文件（{n} 个）",
         ],
     ),
     (
@@ -11111,6 +11324,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{n} arquivos serão movidos para {folders} pastas",
+        [
+            "{n} fichiers seront déplacés dans {folders} dossiers",
+            "{n} Dateien werden in {folders} Ordner verschoben",
+            "{n} file saranno spostati in {folders} cartelle",
+            "{n} файлов будут перемещены в {folders} папок",
+            "{n} ファイルを {folders} 個のフォルダーへ移動します",
+            "将移动 {n} 个文件到 {folders} 个文件夹",
+        ],
+    ),
+    (
         "{n} dia",
         [
             "{n} jour",
@@ -11207,6 +11431,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "{n} часов",
             "{n} 時間",
             "{n} 小时",
+        ],
+    ),
+    (
+        "{n} ignorados",
+        [
+            "{n} ignorés",
+            "{n} übersprungen",
+            "{n} saltati",
+            "{n} пропущено",
+            "{n} 件スキップ",
+            "{n} 个未移动",
         ],
     ),
     (

@@ -5061,3 +5061,306 @@ async fn f6_on_a_same_name_file_asks_for_overwrite_instead_of_spinning(cx: &mut 
         "no numbered copy was made behind the dialog's back"
     );
 }
+
+#[gpui::test]
+async fn organize_by_kind_moves_visible_files_into_kind_folders(cx: &mut TestAppContext) {
+    use super::organize::{Scheme, Scope};
+    use nohrs_core::t;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    for name in ["a.png", "b.txt", "c.xyz", "d.mp3"] {
+        std::fs::write(root.join(name), name).unwrap();
+    }
+    std::fs::create_dir(root.join("sub")).unwrap();
+    std::fs::write(root.join("sub").join("inside.txt"), "inside").unwrap();
+
+    let window = open_pane_at(cx, &root);
+    cx.run_until_parked();
+    window
+        .update(cx, |pane, _window, cx| {
+            pane.open_organize_files(Scope::Folder, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    let relative = |path: &std::path::Path| path.strip_prefix(&root).unwrap().to_path_buf();
+    let expected = [
+        (t!("Imagens"), "a.png"),
+        (t!("Documentos"), "b.txt"),
+        (t!("Outros"), "c.xyz"),
+        (t!("Áudio"), "d.mp3"),
+    ];
+    let destinations = window
+        .read_with(cx, |pane, _| {
+            let state = pane.organize.as_ref().expect("panel open");
+            assert!(state.loaded);
+            assert_eq!(state.scheme, Scheme::Kind);
+            assert_eq!(state.scope, Scope::Folder);
+            assert_eq!(
+                state.folder_files, 4,
+                "the subfolder and its file are not candidates"
+            );
+            state
+                .plan
+                .moves
+                .iter()
+                .map(|planned| relative(&planned.to))
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_eq!(destinations.len(), 4);
+    for (folder, name) in expected {
+        let wanted = std::path::Path::new(folder).join(name);
+        assert!(
+            destinations.contains(&wanted),
+            "missing {wanted:?} in {destinations:?}"
+        );
+    }
+
+    window
+        .update(cx, |pane, _window, cx| pane.apply_organize(cx))
+        .unwrap();
+    cx.run_until_parked();
+    for (folder, name) in expected {
+        assert!(root.join(folder).join(name).is_file(), "{name} landed");
+        assert!(!root.join(name).exists(), "{name} left the folder root");
+    }
+    assert!(
+        root.join("sub").join("inside.txt").is_file(),
+        "the subfolder is untouched"
+    );
+}
+
+#[gpui::test]
+async fn organize_selected_files_offers_skip_and_number_for_name_conflicts(
+    cx: &mut TestAppContext,
+) {
+    use super::organize::{ConflictPolicy, Scope};
+    use nohrs_core::t;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let images = root.join(t!("Imagens"));
+    std::fs::create_dir(&images).unwrap();
+    std::fs::write(images.join("a.png"), "OLD-A").unwrap();
+    std::fs::write(root.join("a.png"), "NEW-A").unwrap();
+    std::fs::write(root.join("b.png"), "NEW-B").unwrap();
+    std::fs::write(root.join("c.txt"), "KEEP").unwrap();
+
+    let window = open_pane_at(cx, &root);
+    cx.run_until_parked();
+    window
+        .update(cx, |pane, _window, cx| {
+            // Rows sort folders first: 图片 (0), a.png (1), b.png (2), c.txt (3).
+            pane.select_single(1);
+            pane.toggle_select(2);
+            pane.open_organize_files(Scope::Selected, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |pane, _window, cx| {
+            let state = pane.organize.as_ref().expect("panel open");
+            assert!(state.loaded);
+            assert_eq!(state.scope, Scope::Selected);
+            assert_eq!(state.selected_files, 2);
+            assert_eq!(state.folder_files, 3);
+            assert_eq!(
+                state
+                    .plan
+                    .skipped
+                    .iter()
+                    .map(|(name, _)| name.as_str())
+                    .collect::<Vec<_>>(),
+                ["a.png"],
+                "the occupied target is skipped by default"
+            );
+            assert_eq!(
+                state
+                    .plan
+                    .moves
+                    .iter()
+                    .map(|planned| planned
+                        .from
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .into_owned())
+                    .collect::<Vec<_>>(),
+                ["b.png"]
+            );
+            pane.set_organize_conflict(ConflictPolicy::Number, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let destinations = window
+        .read_with(cx, |pane, _| {
+            let state = pane.organize.as_ref().expect("panel open");
+            assert!(state.loaded);
+            assert_eq!(state.conflict, ConflictPolicy::Number);
+            assert!(state.plan.skipped.is_empty(), "{:?}", state.plan.skipped);
+            state
+                .plan
+                .moves
+                .iter()
+                .map(|planned| {
+                    (
+                        planned
+                            .from
+                            .file_name()
+                            .unwrap()
+                            .to_string_lossy()
+                            .into_owned(),
+                        planned.to.strip_prefix(&root).unwrap().to_path_buf(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_eq!(destinations.len(), 2);
+    assert_eq!(
+        destinations[0],
+        (
+            "a.png".to_string(),
+            std::path::Path::new(t!("Imagens")).join("a (2).png")
+        )
+    );
+    assert_eq!(
+        destinations[1],
+        (
+            "b.png".to_string(),
+            std::path::Path::new(t!("Imagens")).join("b.png")
+        )
+    );
+
+    window
+        .update(cx, |pane, _window, cx| pane.apply_organize(cx))
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(
+        std::fs::read_to_string(images.join("a.png")).unwrap(),
+        "OLD-A",
+        "the existing target is never overwritten"
+    );
+    assert_eq!(
+        std::fs::read_to_string(images.join("a (2).png")).unwrap(),
+        "NEW-A"
+    );
+    assert_eq!(
+        std::fs::read_to_string(images.join("b.png")).unwrap(),
+        "NEW-B"
+    );
+    assert!(!root.join("a.png").exists() && !root.join("b.png").exists());
+    assert_eq!(
+        std::fs::read_to_string(root.join("c.txt")).unwrap(),
+        "KEEP",
+        "an unselected file is left alone"
+    );
+}
+
+#[gpui::test]
+async fn organize_switches_scope_and_scheme_and_keeps_configured_rules_working(
+    cx: &mut TestAppContext,
+) {
+    use super::organize::{ConflictPolicy, Scheme, Scope};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    std::fs::write(root.join("a.png"), "A").unwrap();
+    std::fs::write(root.join("b.txt"), "B").unwrap();
+
+    let window = open_pane_at(cx, &root);
+    cx.run_until_parked();
+    window
+        .update(cx, |pane, _window, cx| {
+            pane.select_single(0);
+            pane.open_organize_files(Scope::Selected, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |pane, _window, cx| {
+            pane.set_organize_conflict(ConflictPolicy::Number, cx);
+            pane.set_organize_scope(Scope::Folder, cx);
+            // Two quick switches: only the last request may land.
+            pane.set_organize_scheme(Scheme::Extension, cx);
+            pane.set_organize_scheme(Scheme::Date, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
+    let now = time::OffsetDateTime::now_utc().to_offset(offset);
+    let month_folder = format!("{}/{:02}", now.year(), u8::from(now.month()));
+    window
+        .update(cx, |pane, _window, cx| {
+            let state = pane.organize.as_ref().expect("panel open");
+            assert!(state.loaded);
+            assert_eq!(state.scheme, Scheme::Date, "the newest request won");
+            assert_eq!(state.scope, Scope::Folder);
+            assert_eq!(state.conflict, ConflictPolicy::Number);
+            assert_eq!(state.folder_files, 2);
+            let wanted: Vec<_> = ["a.png", "b.txt"]
+                .iter()
+                .map(|name| root.join(&month_folder).join(name))
+                .collect();
+            let planned: Vec<_> = state
+                .plan
+                .moves
+                .iter()
+                .map(|planned| planned.to.clone())
+                .collect();
+            assert_eq!(
+                planned, wanted,
+                "both files go into the current local month"
+            );
+
+            pane.close_organize(_window, cx);
+            pane.organize_rules = vec![nohrs_core::config::OrganizeRule {
+                name: "Photos".into(),
+                enabled: true,
+                extensions: vec!["png".into()],
+                into: "Fotos/{year}/{month}".into(),
+                ..Default::default()
+            }];
+            pane.open_organize(_window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let rule_destinations = window
+        .read_with(cx, |pane, _| {
+            let state = pane.organize.as_ref().expect("panel open");
+            assert!(state.loaded);
+            assert_eq!(state.scheme, Scheme::MyRules);
+            assert_eq!(state.scope, Scope::Folder);
+            let files: Vec<_> = state
+                .plan
+                .moves
+                .iter()
+                .map(|planned| {
+                    planned
+                        .from
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect();
+            assert_eq!(files, ["a.png"], "the configured rule matches png only");
+            state
+                .plan
+                .moves
+                .iter()
+                .map(|planned| planned.to.clone())
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_eq!(rule_destinations.len(), 1);
+    assert_eq!(rule_destinations[0].file_name().unwrap(), "a.png");
+    let parent = rule_destinations[0].parent().unwrap();
+    assert!(
+        parent.starts_with(root.join("Fotos")),
+        "{:?}",
+        rule_destinations[0]
+    );
+}

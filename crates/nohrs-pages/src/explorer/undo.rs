@@ -55,6 +55,13 @@ pub(crate) enum Op {
         kind: TransferKind,
         pairs: Vec<(PathBuf, PathBuf)>,
     },
+    /// Files the organizer moved, and the folders it had to create for them.
+    /// Undo carries the files back, then takes those folders away while they
+    /// are still empty; redo creates them and moves the files again.
+    Organized {
+        pairs: Vec<(PathBuf, PathBuf)>,
+        created_dirs: Vec<PathBuf>,
+    },
     /// Items sent to the trash, by their original paths.
     Recycled { paths: Vec<PathBuf> },
 }
@@ -73,6 +80,7 @@ impl Op {
                 kind: TransferKind::Move,
                 ..
             } => Kind::Moved,
+            Self::Organized { .. } => Kind::Moved,
             Self::Recycled { .. } => Kind::Recycled,
         }
     }
@@ -204,6 +212,43 @@ pub(crate) fn run(op: &Op, undo: bool, ledger: &TrashLedger) -> Vec<String> {
                 };
                 if let Err(error) = result {
                     failures.push(format!("{}: {error}", source.display()));
+                }
+            }
+            failures
+        }
+        Op::Organized {
+            pairs,
+            created_dirs,
+        } => {
+            let mut failures = Vec::new();
+            if undo {
+                for (source, destination) in pairs {
+                    if let Err(error) = ops::move_path_no_replace(destination, source) {
+                        failures.push(format!("{}: {error}", destination.display()));
+                    }
+                }
+                for dir in created_dirs.iter().rev() {
+                    match std::fs::remove_dir(dir) {
+                        Ok(()) => {}
+                        Err(error)
+                            if matches!(
+                                error.kind(),
+                                std::io::ErrorKind::NotFound
+                                    | std::io::ErrorKind::DirectoryNotEmpty
+                            ) => {}
+                        Err(error) => failures.push(format!("{}: {error}", dir.display())),
+                    }
+                }
+            } else {
+                for dir in created_dirs {
+                    if let Err(error) = std::fs::create_dir_all(dir) {
+                        failures.push(format!("{}: {error}", dir.display()));
+                    }
+                }
+                for (source, destination) in pairs {
+                    if let Err(error) = ops::move_path_no_replace(source, destination) {
+                        failures.push(format!("{}: {error}", source.display()));
+                    }
                 }
             }
             failures
@@ -496,6 +541,33 @@ mod tests {
 
         assert!(run(&op, false, &ledger()).is_empty());
         assert!(destination.exists() && !source.exists(), "moved again");
+    }
+
+    #[test]
+    fn an_organizer_move_undoes_the_files_and_the_folders_it_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("month");
+        let destination = folder.join("a.txt");
+        let source = dir.path().join("a.txt");
+        std::fs::write(&source, "mine").unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::rename(&source, &destination).unwrap();
+        let op = Op::Organized {
+            pairs: vec![(source.clone(), destination.clone())],
+            created_dirs: vec![folder.clone()],
+        };
+        assert_eq!(op.kind(), Kind::Moved);
+
+        assert!(run(&op, true, &ledger()).is_empty());
+        assert!(source.exists() && !destination.exists(), "carried back");
+        assert!(
+            !folder.exists(),
+            "the folder the organizer made is gone again"
+        );
+
+        assert!(run(&op, false, &ledger()).is_empty());
+        assert!(destination.exists() && !source.exists(), "moved again");
+        assert!(folder.is_dir(), "the folder is recreated for the redo");
     }
 
     #[test]

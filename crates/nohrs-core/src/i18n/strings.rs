@@ -399,6 +399,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Apagado", "Deleted", "Eliminado"),
     ("Aparência", "Appearance", "Apariencia"),
     ("Aperte as teclas…", "Press the keys…", "Pulsa las teclas…"),
+    ("Aplicando…", "Applying…", "Aplicando…"),
     ("Aplicar", "Apply", "Aplicar"),
     (
         "Aplicar a todos os conflitos restantes (mais {remaining})",
@@ -710,6 +711,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Buscar un ajuste…",
     ),
     ("Cabeçalho fixo", "Fixed header", "Encabezado fijo"),
+    ("Calculando…", "Calculating…", "Calculando…"),
     ("Calcular hash", "Calculate hash", "Calcular hash"),
     ("Calcular um hash", "Hash a file", "Calcular un hash"),
     ("Camadas", "Layers", "Capas"),
@@ -1267,6 +1269,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Hide when focus is lost",
         "Ocultar al perder el foco",
     ),
+    ("Escopo", "Scope", "Alcance"),
     ("Escuro", "Dark", "Oscuro"),
     ("Espadas", "Swords", "Espadas"),
     ("Espaço", "Space", "Espacio"),
@@ -1817,6 +1820,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Milliseconds needs to be a number.",
         "Los milisegundos deben ser un número.",
     ),
+    ("Minhas regras", "My rules", "Mis reglas"),
     ("Minimizado", "Minimised", "Minimizado"),
     (
         "Minúsculos (até 16 KB)",
@@ -1983,6 +1987,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Nenhum", "None", "Ninguno"),
     (
+        "Nenhum arquivo para organizar nesta pasta.",
+        "No files to organize in this folder.",
+        "No hay archivos para organizar en esta carpeta.",
+    ),
+    (
         "Nenhum arquivo selecionado",
         "No file selected",
         "Ningún archivo seleccionado",
@@ -2124,6 +2133,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Nuevo elemento de carpeta",
     ),
     ("Novo…", "New…", "Nuevo…"),
+    (
+        "Numerar automaticamente",
+        "Number automatically",
+        "Numerar automáticamente",
+    ),
     ("Não confiável", "Not trusted", "No es de confianza"),
     (
         "Não deu certo: {error}",
@@ -2626,10 +2640,27 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Organizado: {n} elementos",
     ),
     (
+        "Organizados: {done} arquivos; {failed} falharam: {error}",
+        "Organized: {done} files; {failed} failed: {error}",
+        "Organizados: {done} archivos; {failed} fallaron: {error}",
+    ),
+    (
+        "Organizados: {n} arquivos em {folders} pastas",
+        "Organized: {n} files into {folders} folders",
+        "Organizados: {n} archivos en {folders} carpetas",
+    ),
+    (
+        "Organizados: {n} arquivos em {folders} pastas; {skipped} ignorados",
+        "Organized: {n} files into {folders} folders; {skipped} skipped",
+        "Organizados: {n} archivos en {folders} carpetas; {skipped} omitidos",
+    ),
+    (
         "Organizar a pasta",
         "Organize the folder",
         "Organizar la carpeta",
     ),
+    ("Organizar arquivos", "Organize files", "Organizar archivos"),
+    ("Organizar por", "Organize by", "Organizar por"),
     ("Organizar…", "Organize…", "Organizar…"),
     (
         "Os filtros da busca foram salvos.",
@@ -2712,6 +2743,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Hacia dónde divide la ventana Ctrl+\\.",
     ),
     ("Pasta", "Folder", "Carpeta"),
+    (
+        "Pasta atual ({n} arquivos)",
+        "Current folder ({n} files)",
+        "Carpeta actual ({n} archivos)",
+    ),
     (
         "Pasta de trabalho",
         "Working directory",
@@ -2822,12 +2858,23 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Pessoa", "Person", "Persona"),
     ("Pessoal", "Personal", "Personal"),
+    (
+        "Pode desfazer com Ctrl+Z",
+        "You can undo with Ctrl+Z",
+        "Puedes deshacer con Ctrl+Z",
+    ),
     ("Por cima", "Over", "Por encima"),
     (
         "Por cima da lista, sem mexer nela, ou empurrando a lista para abrir espaço, sem cobrir nada dela.",
         "Over the listing, leaving it where it is, or pushing it aside to make room, covering none of it.",
         "Por encima de la lista, sin moverla, o empujándola para hacer sitio, sin tapar nada de ella.",
     ),
+    (
+        "Por data de modificação",
+        "By modification date",
+        "Por fecha de modificación",
+    ),
+    ("Por extensão", "By extension", "Por extensión"),
     ("Por tamanho", "By size", "Por tamaño"),
     (
         "Por tamanho pinta cada bloco pela faixa em que ele cai; por tipo pinta pelo que ele contém.",
@@ -2920,6 +2967,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Próximo", "Next", "Siguiente"),
     ("Próximo painel", "Next pane", "Panel siguiente"),
     ("Pular", "Skip", "Omitir"),
+    ("Pular existentes", "Skip existing", "Omitir existentes"),
     ("Quadro", "Kanban board", "Tablero"),
     ("Quais pastas", "Which folders", "Qué carpetas"),
     (
@@ -2928,6 +2976,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Qué unidades, carpetas y nombres encuentra la búsqueda en todo el equipo.",
     ),
     ("Qualquer letra", "Any letter", "Cualquier letra"),
+    (
+        "Quando o nome já existe no destino",
+        "When the destination already has that name",
+        "Cuando el destino ya tiene ese nombre",
+    ),
     (
         "Quando o programa já está aberto",
         "When the program is already open",
@@ -3110,6 +3163,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Sin almacenamiento: la confirmación vale hasta cerrar el programa.",
     ),
     ("Sem data", "No date", "Sin fecha"),
+    ("Sem extensão", "No extension", "Sin extensión"),
     ("Sem limite", "No limit", "Sin límite"),
     (
         "Sem resposta do índice:",
@@ -3142,7 +3196,17 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Let go further in",
         "Suelta más adentro",
     ),
+    (
+        "Somente arquivos visíveis nesta pasta; subpastas, itens ocultos e do sistema não são tocados.",
+        "Only visible files in this folder; subfolders, hidden and system items are left alone.",
+        "Solo archivos visibles en esta carpeta; las subcarpetas y los elementos ocultos y del sistema no se tocan.",
+    ),
     ("Somente leitura", "Read-only", "Solo lectura"),
+    (
+        "Somente selecionados ({n} arquivos)",
+        "Selected only ({n} files)",
+        "Solo seleccionados ({n} archivos)",
+    ),
     ("Standard", "Standard", "Estándar"),
     ("Suave", "Smooth", "Suave"),
     (
@@ -3608,6 +3672,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "{n} files not found on disk",
         "{n} archivos no encontrados en el disco",
     ),
+    (
+        "{n} arquivos serão movidos para {folders} pastas",
+        "{n} files will move into {folders} folders",
+        "{n} archivos se moverán a {folders} carpetas",
+    ),
     ("{n} dia", "{n} day", "{n} día"),
     ("{n} dias", "{n} days", "{n} días"),
     (
@@ -3629,6 +3698,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("{n} hora", "{n} hour", "{n} hora"),
     ("{n} horas", "{n} hours", "{n} horas"),
+    ("{n} ignorados", "{n} skipped", "{n} omitidos"),
     ("{n} item", "{n} item", "{n} elemento"),
     ("{n} item colado", "{n} item pasted", "{n} elemento pegado"),
     (

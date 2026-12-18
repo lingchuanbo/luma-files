@@ -39,7 +39,8 @@ pub enum Action {
     ShelfAdd,
     /// Opens the shelf panel over the listing.
     OpenShelf,
-    /// Previews and applies the `[organize]` rules to the current folder.
+    /// Opens the organize-files panel for the current folder: built-in type /
+    /// date / extension schemes, or the `[organize]` rules when configured.
     OrganizeFolder,
     /// Draws the selected file in a process of its own (`LumaPreview.exe`).
     PreviewInProcess,

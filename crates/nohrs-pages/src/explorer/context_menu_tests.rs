@@ -691,3 +691,67 @@ async fn delete_empty_folders_from_the_menu_is_offered_for_a_folder_and_prunes_i
         "an empty folder is removed itself when nothing is left"
     );
 }
+
+#[test]
+fn organize_row_is_offered_on_files_and_empty_space_only() {
+    let menu = config::ContextMenu::default();
+    assert!(
+        super::menu_rows(MenuSurface::File, &menu).contains(&MenuRow::Organize),
+        "a file's menu can organize the selected files"
+    );
+    assert!(
+        super::menu_rows(MenuSurface::Background, &menu).contains(&MenuRow::Organize),
+        "empty space can organize the folder's visible files"
+    );
+    assert!(
+        !super::menu_rows(MenuSurface::Folder, &menu).contains(&MenuRow::Organize),
+        "a folder's own menu is not the organize-files entry"
+    );
+}
+
+#[gpui::test]
+fn organize_menu_items_open_the_panel_with_their_scope(cx: &mut TestAppContext) {
+    let window = explorer(cx);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.cwd = "C:/menu-test".into();
+            pane.filtered_entries = vec![entry("a.png", "file"), entry("b.txt", "file")];
+            pane.select_single(0);
+            pane.open_context_menu(Some(0), false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("file menu ready");
+            assert!(
+                item(menu, Command::OrganizeSelectedFiles).is_some(),
+                "the file menu offers 整理文件"
+            );
+            pane.choose_menu_item(Command::OrganizeSelectedFiles as u32, window, cx);
+            assert!(pane.context_menu.is_none());
+            let state = pane.organize.as_ref().expect("file menu opens the panel");
+            assert_eq!(state.scheme, super::super::organize::Scheme::Kind);
+            assert_eq!(state.scope, super::super::organize::Scope::Selected);
+            assert_eq!(state.selected_files, 1);
+
+            pane.close_organize(window, cx);
+            pane.open_context_menu(None, false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("background menu ready");
+            assert!(
+                item(menu, Command::OrganizeFolderFiles).is_some(),
+                "empty space offers 整理文件 for the folder"
+            );
+            pane.choose_menu_item(Command::OrganizeFolderFiles as u32, window, cx);
+            assert!(pane.context_menu.is_none());
+            let state = pane.organize.as_ref().expect("background opens the panel");
+            assert_eq!(state.scope, super::super::organize::Scope::Folder);
+            assert_eq!(state.folder_files, 2);
+
+            pane.close_organize(window, cx);
+            pane.cwd = "C:/".into();
+            pane.open_context_menu(None, false, window, cx);
+            let menu = pane.context_menu.as_ref().expect("root menu ready");
+            assert!(
+                item(menu, Command::OrganizeFolderFiles).is_none(),
+                "a drive root does not offer organizing its loose files"
+            );
+            pane.close_menu(cx);
+        })
+        .unwrap();
+}

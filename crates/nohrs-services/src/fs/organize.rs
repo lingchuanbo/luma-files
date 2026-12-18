@@ -52,6 +52,25 @@ pub struct Plan {
     pub skipped: Vec<(String, String)>,
 }
 
+/// What to do when the destination already holds an entry with that name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ConflictPolicy {
+    /// Leave the entry where it is and report the collision in `skipped`.
+    #[default]
+    Skip,
+    /// Put it beside the existing one under the next free `name (n)`.
+    Number,
+}
+
+/// Where a bucket scheme would place one candidate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bucket {
+    /// Target folder, relative to the folder being organized.
+    pub folder: String,
+    /// Label the preview groups the move under (category, month, extension).
+    pub label: String,
+}
+
 /// Reads the entries of `folder` (skipping `.` and `..`, which read_dir does
 /// not list anyway) into candidates. Missing metadata is skipped rather than
 /// failing the whole folder.
@@ -141,6 +160,107 @@ pub fn plan(
         });
     }
     Ok(plan)
+}
+
+/// Plans a built-in scheme: the caller chooses a [`Bucket`] for each entry
+/// (by kind, by local month, by extension) and this keeps the same safety
+/// rules as [`plan`]: targets stay inside `folder`, an entry already there is
+/// left alone, and nothing is overwritten.
+///
+/// With [`ConflictPolicy::Skip`] an occupied destination (or one another entry
+/// in the same batch already claimed) is reported in `skipped`; with
+/// [`ConflictPolicy::Number`] the entry lands under the next free
+/// `name (n)` beside it instead.
+pub fn plan_buckets<F>(
+    folder: &Path,
+    candidates: &[Candidate],
+    conflict: ConflictPolicy,
+    bucket: F,
+) -> Result<Plan, String>
+where
+    F: Fn(&Candidate) -> Bucket,
+{
+    let mut plan = Plan::default();
+    let mut taken: Vec<PathBuf> = Vec::new();
+    for candidate in candidates {
+        let bucket = bucket(candidate);
+        let target_dir = match safe_join(folder, &bucket.folder) {
+            Ok(dir) => dir,
+            Err(reason) => {
+                plan.skipped.push((candidate.name.clone(), reason));
+                continue;
+            }
+        };
+        if target_dir == candidate.path.parent().unwrap_or(folder) {
+            continue;
+        }
+        let base = target_dir.join(&candidate.name);
+        let target = match conflict {
+            ConflictPolicy::Skip => {
+                #[allow(clippy::disallowed_methods)]
+                if base.exists() {
+                    plan.skipped.push((
+                        candidate.name.clone(),
+                        format!("{} 已经存在", base.display()),
+                    ));
+                    continue;
+                }
+                if taken.iter().any(|path| same_path(path, &base)) {
+                    plan.skipped
+                        .push((candidate.name.clone(), "另一个条目也去这里".to_string()));
+                    continue;
+                }
+                base
+            }
+            ConflictPolicy::Number => numbered_destination(&target_dir, &candidate.name, &taken),
+        };
+        taken.push(target.clone());
+        let label = if bucket.label.trim().is_empty() {
+            bucket.folder
+        } else {
+            bucket.label
+        };
+        plan.moves.push(PlannedMove {
+            from: candidate.path.clone(),
+            to: target,
+            rule: label,
+        });
+    }
+    Ok(plan)
+}
+
+// The first of `name`, `stem (2).ext`, `stem (3).ext`, ... that neither exists
+// in `dir` nor is already claimed by this batch. Falls back to the plain name
+// when every number is taken; the move then fails without overwriting.
+fn numbered_destination(dir: &Path, name: &str, taken: &[PathBuf]) -> PathBuf {
+    let free = |path: &Path| {
+        #[allow(clippy::disallowed_methods)]
+        let exists = path.exists();
+        !exists && !taken.iter().any(|claimed| same_path(claimed, path))
+    };
+    let base = dir.join(name);
+    if free(&base) {
+        return base;
+    }
+    for number in 2..=10_000u32 {
+        let candidate = dir.join(numbered_name(name, number));
+        if free(&candidate) {
+            return candidate;
+        }
+    }
+    base
+}
+
+fn numbered_name(name: &str, number: u32) -> String {
+    let path = Path::new(name);
+    match (path.file_stem(), path.extension()) {
+        (Some(stem), Some(extension)) if !extension.is_empty() => format!(
+            "{} ({number}).{}",
+            stem.to_string_lossy(),
+            extension.to_string_lossy()
+        ),
+        _ => format!("{name} ({number})"),
+    }
 }
 
 /// Whether `candidate` satisfies every condition of `rule`.
@@ -495,6 +615,116 @@ mod tests {
             "{:?}",
             planned.moves[0].to
         );
+    }
+
+    #[test]
+    fn a_bucket_scheme_groups_by_its_labels_and_never_overwrites() {
+        let folder = folder();
+        std::fs::create_dir(folder.path().join("Imagens")).expect("target folder");
+        std::fs::write(folder.path().join("Imagens").join("a.png"), b"old").expect("existing");
+        let bucket = |candidate: &Candidate| Bucket {
+            folder: if candidate.name.ends_with(".png") {
+                "Imagens".into()
+            } else {
+                "Documentos".into()
+            },
+            label: "categories".into(),
+        };
+        let planned = plan_buckets(
+            folder.path(),
+            &[
+                candidate("a.png", 1, now()),
+                candidate("b.png", 1, now()),
+                candidate("c.txt", 1, now()),
+            ],
+            ConflictPolicy::Skip,
+            bucket,
+        )
+        .expect("plan");
+        let destinations: Vec<_> = planned
+            .moves
+            .iter()
+            .map(|planned| (planned.from.file_name().unwrap(), planned.to.clone()))
+            .collect();
+        assert_eq!(destinations.len(), 2);
+        assert!(destinations.iter().any(|(name, to)| {
+            *name == "b.png" && to.ends_with(Path::new("Imagens").join("b.png"))
+        }));
+        assert!(destinations.iter().any(|(name, to)| {
+            *name == "c.txt" && to.ends_with(Path::new("Documentos").join("c.txt"))
+        }));
+        assert_eq!(
+            planned.skipped.len(),
+            1,
+            "the occupied target is skipped, not overwritten"
+        );
+        assert_eq!(planned.skipped[0].0, "a.png");
+        assert!(planned.skipped[0].1.contains("已经存在"));
+        assert!(
+            planned
+                .moves
+                .iter()
+                .all(|planned| planned.rule == "categories")
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("Imagens").join("a.png")).unwrap(),
+            "old"
+        );
+    }
+
+    #[test]
+    fn numbering_a_bucket_collision_uses_the_next_free_name_in_the_batch() {
+        let folder = folder();
+        std::fs::create_dir(folder.path().join("Imagens")).expect("target folder");
+        std::fs::write(folder.path().join("Imagens").join("a.png"), b"old").expect("existing");
+        let bucket = |_: &Candidate| Bucket {
+            folder: "Imagens".into(),
+            label: "Imagens".into(),
+        };
+        let planned = plan_buckets(
+            folder.path(),
+            &[candidate("a.png", 1, now()), candidate("a.png", 2, now())],
+            ConflictPolicy::Number,
+            bucket,
+        )
+        .expect("plan");
+        assert!(planned.skipped.is_empty(), "{:?}", planned.skipped);
+        let names: Vec<_> = planned
+            .moves
+            .iter()
+            .map(|planned| {
+                planned
+                    .to
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["a (2).png", "a (3).png"]);
+        assert!(
+            planned.moves[1]
+                .to
+                .ends_with(Path::new("Imagens").join("a (3).png"))
+        );
+    }
+
+    #[test]
+    fn a_bucket_that_climbs_out_of_the_folder_is_refused() {
+        let folder = folder();
+        let planned = plan_buckets(
+            folder.path(),
+            &[candidate("a.txt", 1, now())],
+            ConflictPolicy::Skip,
+            |_| Bucket {
+                folder: "../fora".into(),
+                label: "fora".into(),
+            },
+        )
+        .expect("plan");
+        assert!(planned.moves.is_empty());
+        assert_eq!(planned.skipped.len(), 1);
+        assert!(planned.skipped[0].1.contains(".."));
     }
 
     fn now() -> u64 {

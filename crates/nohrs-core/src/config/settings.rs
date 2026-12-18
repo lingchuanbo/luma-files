@@ -2474,7 +2474,7 @@ impl Config {
              # \"custom\", and per surface the hidden rows and their order. Row\n\
              # names: open, new_tab, copy_path, open_with, search, properties,\n\
              # folder_properties, batch_rename, space_map, workspaces, compress,\n\
-             # extract, select, delete_empty_dirs, view, sort, refresh, paste,\n\
+             # extract, select, organize, delete_empty_dirs, view, sort, refresh, paste,\n\
              # new_folder, more_options.\n\
              [context_menu]\n\
              preset = \"full\"\n\

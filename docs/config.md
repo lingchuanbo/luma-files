@@ -67,7 +67,7 @@ file_type_colors = [
 [organize]
 # 文件夹整理规则：条件全部满足才命中，按顺序取第一条命中的规则。
 # into 是相对“当前文件夹”的子目录模板，可用 {ext} {year} {month} {kind}。
-# 命令面板里的“整理文件夹”只做预览，点“应用”才移动；移动可撤销。
+# 右键「整理文件…」和命令面板里的“整理文件夹”都只做预览，点“应用”才移动；移动可撤销。
 rules = [
   { name = "照片按月", extensions = ["jpg", "png"], into = "Fotos/{year}/{month}" },
   { name = "大文件", min_size_kib = 102400, into = "Grandes" },
@@ -86,6 +86,8 @@ rules = [
 ```
 
 `[keybindings]` と `[plugins]` は型として定義済みだが、値はまだ挙動に反映されない (hot reload は再起動扱い、§5)。スキーマには予約済みで、P3/P4 で形を拡張しても古いファイルは壊れない。
+
+右键菜单的「整理文件」不需要写配置就能用：面板里可选 **按类型**、**按修改日期**（本地时间，按 `年/月` 分）、**按扩展名**，或 **我的规则**（使用上面的 `[organize]` 规则）。只处理当前列表中可见的普通文件，不碰子文件夹、隐藏/系统项；先预览，点「应用」才移动，可用 Ctrl+Z 撤销（撤销时会一并移除本次新建且已变空的目录）。目标同名时默认跳过，也可在面板里改成自动编号。
 
 > **ランタイム反映状況**: `theme` / `ui` / `diagnostics` / `indexing.source` / `indexing.volumes` / `indexing.exclude` (`enabled` / `hidden` / `system` / `paths` / `globs` / `include_only` / `masks` / `system_folders` / `system_sets`) はランタイムに反映される。`[indexing]` の `source` と `volumes`、`[indexing.exclude]` は**検索時にヒットを絞り込む**形で適用され、インデックス自体は作り直さない (設定を変えると次の検索からすぐ効く)。`ui.file_type_colors` の `pattern` はセミコロンで区切った複数の、大文字と小文字を区別しないファイル名 glob に対応する (例: `*.webp;*.svg`)。上から最初に一致した色を一覧・グリッド・コンパクト表示のファイル名に適用する。`indexing.mode` / `search.backend` / `launcher` / `keybindings` / `plugins` は **parse + validate されるが、まだ挙動には反映されない** (各サブシステムが配線される後続フェーズで有効化)。schema / template に先行して載せているのは、ファイルとエディタ補完が形を先取りできるようにするため。編集しても今は効果がない点に注意。
 >

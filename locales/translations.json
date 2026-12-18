@@ -1187,6 +1187,17 @@
     "ru": "Нажмите клавиши…",
     "zh": "请按下按键…"
   },
+  "Aplicando…": {
+    "pt": "Aplicando…",
+    "en": "Applying…",
+    "es": "Aplicando…",
+    "fr": "Application…",
+    "de": "Wird angewendet…",
+    "it": "Applicazione…",
+    "ru": "Применение…",
+    "ja": "適用中…",
+    "zh": "正在应用…"
+  },
   "Aplicar": {
     "de": "Anwenden",
     "en": "Apply",
@@ -2187,6 +2198,17 @@
     "pt": "Cabeçalho fixo",
     "ru": "Закреплённая шапка",
     "zh": "固定表头"
+  },
+  "Calculando…": {
+    "pt": "Calculando…",
+    "en": "Calculating…",
+    "es": "Calculando…",
+    "fr": "Calcul…",
+    "de": "Wird berechnet…",
+    "it": "Calcolo…",
+    "ru": "Вычисление…",
+    "ja": "計算中…",
+    "zh": "正在计算…"
   },
   "Calcular hash": {
     "de": "Hash berechnen",
@@ -4090,6 +4112,17 @@
     "pt": "Esconder ao perder o foco",
     "ru": "Скрывать при потере фокуса",
     "zh": "失去焦点时隐藏"
+  },
+  "Escopo": {
+    "pt": "Escopo",
+    "en": "Scope",
+    "es": "Alcance",
+    "fr": "Portée",
+    "de": "Umfang",
+    "it": "Ambito",
+    "ru": "Область",
+    "ja": "対象",
+    "zh": "范围"
   },
   "Escuro": {
     "de": "Dunkel",
@@ -6137,6 +6170,17 @@
     "ru": "Миллисекунды должны быть числом.",
     "zh": "毫秒必须是一个数字。"
   },
+  "Minhas regras": {
+    "pt": "Minhas regras",
+    "en": "My rules",
+    "es": "Mis reglas",
+    "fr": "Mes règles",
+    "de": "Meine Regeln",
+    "it": "Le mie regole",
+    "ru": "Мои правила",
+    "ja": "マイ ルール",
+    "zh": "我的规则"
+  },
   "Minimizado": {
     "de": "Minimiert",
     "en": "Minimised",
@@ -6676,6 +6720,17 @@
     "ru": "Нет",
     "zh": "无"
   },
+  "Nenhum arquivo para organizar nesta pasta.": {
+    "pt": "Nenhum arquivo para organizar nesta pasta.",
+    "en": "No files to organize in this folder.",
+    "es": "No hay archivos para organizar en esta carpeta.",
+    "fr": "Aucun fichier à organiser dans ce dossier.",
+    "de": "Keine Dateien zum Organisieren in diesem Ordner.",
+    "it": "Nessun file da organizzare in questa cartella.",
+    "ru": "В этой папке нет файлов для упорядочивания.",
+    "ja": "このフォルダーに整理するファイルはありません。",
+    "zh": "当前没有可整理的文件。"
+  },
   "Nenhum arquivo selecionado": {
     "de": "Keine Datei ausgewählt",
     "en": "No file selected",
@@ -7137,6 +7192,17 @@
     "pt": "Novo…",
     "ru": "Создать…",
     "zh": "新建…"
+  },
+  "Numerar automaticamente": {
+    "pt": "Numerar automaticamente",
+    "en": "Number automatically",
+    "es": "Numerar automáticamente",
+    "fr": "Numéroter automatiquement",
+    "de": "Automatisch nummerieren",
+    "it": "Numera automaticamente",
+    "ru": "Нумеровать автоматически",
+    "ja": "自動連番",
+    "zh": "自动编号"
   },
   "Não confiável": {
     "de": "Nicht vertrauenswürdig",
@@ -8381,6 +8447,39 @@
     "ru": "Упорядочено: {n}",
     "zh": "已整理 {n} 项"
   },
+  "Organizados: {done} arquivos; {failed} falharam: {error}": {
+    "pt": "Organizados: {done} arquivos; {failed} falharam: {error}",
+    "en": "Organized: {done} files; {failed} failed: {error}",
+    "es": "Organizados: {done} archivos; {failed} fallaron: {error}",
+    "fr": "Organisés : {done} fichiers ; {failed} en échec : {error}",
+    "de": "Organisiert: {done} Dateien; {failed} fehlgeschlagen: {error}",
+    "it": "Organizzati: {done} file; {failed} non riusciti: {error}",
+    "ru": "Упорядочено: {done} файлов; {failed} с ошибкой: {error}",
+    "ja": "整理完了：{done} ファイル、{failed} 件失敗：{error}",
+    "zh": "已整理 {done} 个文件；{failed} 个失败：{error}"
+  },
+  "Organizados: {n} arquivos em {folders} pastas": {
+    "pt": "Organizados: {n} arquivos em {folders} pastas",
+    "en": "Organized: {n} files into {folders} folders",
+    "es": "Organizados: {n} archivos en {folders} carpetas",
+    "fr": "Organisés : {n} fichiers dans {folders} dossiers",
+    "de": "Organisiert: {n} Dateien in {folders} Ordnern",
+    "it": "Organizzati: {n} file in {folders} cartelle",
+    "ru": "Упорядочено: {n} файлов в {folders} папках",
+    "ja": "整理完了：{n} ファイルを {folders} 個のフォルダーへ",
+    "zh": "已整理 {n} 个文件到 {folders} 个文件夹"
+  },
+  "Organizados: {n} arquivos em {folders} pastas; {skipped} ignorados": {
+    "pt": "Organizados: {n} arquivos em {folders} pastas; {skipped} ignorados",
+    "en": "Organized: {n} files into {folders} folders; {skipped} skipped",
+    "es": "Organizados: {n} archivos en {folders} carpetas; {skipped} omitidos",
+    "fr": "Organisés : {n} fichiers dans {folders} dossiers ; {skipped} ignorés",
+    "de": "Organisiert: {n} Dateien in {folders} Ordnern; {skipped} übersprungen",
+    "it": "Organizzati: {n} file in {folders} cartelle; {skipped} saltati",
+    "ru": "Упорядочено: {n} файлов в {folders} папках; {skipped} пропущено",
+    "ja": "整理完了：{n} ファイルを {folders} 個のフォルダーへ、{skipped} 件スキップ",
+    "zh": "已整理 {n} 个文件到 {folders} 个文件夹；{skipped} 个跳过"
+  },
   "Organizar a pasta": {
     "de": "Ordner organisieren",
     "en": "Organize the folder",
@@ -8391,6 +8490,28 @@
     "pt": "Organizar a pasta",
     "ru": "Упорядочить папку",
     "zh": "整理文件夹"
+  },
+  "Organizar arquivos": {
+    "pt": "Organizar arquivos",
+    "en": "Organize files",
+    "es": "Organizar archivos",
+    "fr": "Organiser les fichiers",
+    "de": "Dateien organisieren",
+    "it": "Organizza file",
+    "ru": "Упорядочить файлы",
+    "ja": "ファイルを整理",
+    "zh": "整理文件"
+  },
+  "Organizar por": {
+    "pt": "Organizar por",
+    "en": "Organize by",
+    "es": "Organizar por",
+    "fr": "Organiser par",
+    "de": "Organisieren nach",
+    "it": "Organizza per",
+    "ru": "Упорядочить по",
+    "ja": "整理方法",
+    "zh": "整理方式"
   },
   "Organizar…": {
     "de": "Verwalten…",
@@ -8633,6 +8754,17 @@
     "pt": "Pasta",
     "ru": "Папка",
     "zh": "文件夹"
+  },
+  "Pasta atual ({n} arquivos)": {
+    "pt": "Pasta atual ({n} arquivos)",
+    "en": "Current folder ({n} files)",
+    "es": "Carpeta actual ({n} archivos)",
+    "fr": "Dossier actuel ({n} fichiers)",
+    "de": "Aktueller Ordner ({n} Dateien)",
+    "it": "Cartella attuale ({n} file)",
+    "ru": "Текущая папка ({n} файлов)",
+    "ja": "現在のフォルダー（{n} ファイル）",
+    "zh": "当前文件夹（{n} 个文件）"
   },
   "Pasta de trabalho": {
     "de": "Arbeitsverzeichnis",
@@ -9008,6 +9140,17 @@
     "ru": "Личное",
     "zh": "个人"
   },
+  "Pode desfazer com Ctrl+Z": {
+    "pt": "Pode desfazer com Ctrl+Z",
+    "en": "You can undo with Ctrl+Z",
+    "es": "Puedes deshacer con Ctrl+Z",
+    "fr": "Annulable avec Ctrl+Z",
+    "de": "Mit Ctrl+Z rückgängig zu machen",
+    "it": "Puoi annullare con Ctrl+Z",
+    "ru": "Можно отменить через Ctrl+Z",
+    "ja": "Ctrl+Z で元に戻せます",
+    "zh": "可用 Ctrl+Z 撤销"
+  },
   "Por cima": {
     "de": "Darüber",
     "en": "Over",
@@ -9029,6 +9172,28 @@
     "pt": "Por cima da lista, sem mexer nela, ou empurrando a lista para abrir espaço, sem cobrir nada dela.",
     "ru": "Поверх списка, не сдвигая его, или сдвигая список, чтобы освободить место и ничего не закрывать.",
     "zh": "覆盖在列表上而不移动它，或推开列表腾出空间，不遮挡任何内容。"
+  },
+  "Por data de modificação": {
+    "pt": "Por data de modificação",
+    "en": "By modification date",
+    "es": "Por fecha de modificación",
+    "fr": "Par date de modification",
+    "de": "Nach Änderungsdatum",
+    "it": "Per data di modifica",
+    "ru": "По дате изменения",
+    "ja": "更新日時順",
+    "zh": "按修改日期"
+  },
+  "Por extensão": {
+    "pt": "Por extensão",
+    "en": "By extension",
+    "es": "Por extensión",
+    "fr": "Par extension",
+    "de": "Nach Erweiterung",
+    "it": "Per estensione",
+    "ru": "По расширению",
+    "ja": "拡張子別",
+    "zh": "按扩展名"
   },
   "Por tamanho": {
     "de": "Nach Größe",
@@ -9382,6 +9547,17 @@
     "ru": "Пропустить",
     "zh": "跳过"
   },
+  "Pular existentes": {
+    "pt": "Pular existentes",
+    "en": "Skip existing",
+    "es": "Omitir existentes",
+    "fr": "Ignorer les existants",
+    "de": "Vorhandene überspringen",
+    "it": "Salta esistenti",
+    "ru": "Пропускать существующие",
+    "ja": "既存をスキップ",
+    "zh": "跳过已存在"
+  },
   "Quadro": {
     "de": "Kanban-Tafel",
     "en": "Kanban board",
@@ -9425,6 +9601,17 @@
     "pt": "Qualquer letra",
     "ru": "Любая буква",
     "zh": "任意字母"
+  },
+  "Quando o nome já existe no destino": {
+    "pt": "Quando o nome já existe no destino",
+    "en": "When the destination already has that name",
+    "es": "Cuando el destino ya tiene ese nombre",
+    "fr": "Quand le nom existe déjà à destination",
+    "de": "Wenn der Name am Ziel bereits existiert",
+    "it": "Quando il nome esiste già nella destinazione",
+    "ru": "Если такое имя уже есть в папке назначения",
+    "ja": "移動先に同じ名前がある場合",
+    "zh": "目标已存在同名文件时"
   },
   "Quando o programa já está aberto": {
     "de": "Wenn das Programm bereits läuft",
@@ -10152,6 +10339,17 @@
     "ru": "Без даты",
     "zh": "无日期"
   },
+  "Sem extensão": {
+    "pt": "Sem extensão",
+    "en": "No extension",
+    "es": "Sin extensión",
+    "fr": "Sans extension",
+    "de": "Ohne Endung",
+    "it": "Senza estensione",
+    "ru": "Без расширения",
+    "ja": "拡張子なし",
+    "zh": "无扩展名"
+  },
   "Sem limite": {
     "de": "Unbegrenzt",
     "en": "No limit",
@@ -10284,6 +10482,17 @@
     "ru": "Отпустите дальше от края",
     "zh": "再往里一点松开"
   },
+  "Somente arquivos visíveis nesta pasta; subpastas, itens ocultos e do sistema não são tocados.": {
+    "pt": "Somente arquivos visíveis nesta pasta; subpastas, itens ocultos e do sistema não são tocados.",
+    "en": "Only visible files in this folder; subfolders, hidden and system items are left alone.",
+    "es": "Solo archivos visibles en esta carpeta; las subcarpetas y los elementos ocultos y del sistema no se tocan.",
+    "fr": "Uniquement les fichiers visibles dans ce dossier ; les sous-dossiers et les éléments cachés ou système ne sont pas touchés.",
+    "de": "Nur sichtbare Dateien in diesem Ordner; Unterordner sowie ausgeblendete und Systemelemente bleiben unberührt.",
+    "it": "Solo i file visibili in questa cartella; sottocartelle, elementi nascosti e di sistema non vengono toccati.",
+    "ru": "Только видимые файлы в этой папке; вложенные папки, скрытые и системные элементы не затрагиваются.",
+    "ja": "このフォルダー内の表示中のファイルのみが対象です。サブフォルダー、隠し項目、システム項目は変更しません。",
+    "zh": "只处理当前列表中可见的普通文件；不碰子文件夹、隐藏/系统项。"
+  },
   "Somente leitura": {
     "de": "Nur lesen",
     "en": "Read-only",
@@ -10294,6 +10503,17 @@
     "pt": "Somente leitura",
     "ru": "Только чтение",
     "zh": "只读"
+  },
+  "Somente selecionados ({n} arquivos)": {
+    "pt": "Somente selecionados ({n} arquivos)",
+    "en": "Selected only ({n} files)",
+    "es": "Solo seleccionados ({n} archivos)",
+    "fr": "Sélection uniquement ({n} fichiers)",
+    "de": "Nur ausgewählte ({n} Dateien)",
+    "it": "Solo selezionati ({n} file)",
+    "ru": "Только выбранные ({n} файлов)",
+    "ja": "選択項目のみ（{n} ファイル）",
+    "zh": "仅选中的文件（{n} 个）"
   },
   "Standard": {
     "de": "Standard",
@@ -11802,6 +12022,17 @@
     "ru": "Файлов не найдено на диске: {n}",
     "zh": "磁盘上找不到 {n} 个文件"
   },
+  "{n} arquivos serão movidos para {folders} pastas": {
+    "pt": "{n} arquivos serão movidos para {folders} pastas",
+    "en": "{n} files will move into {folders} folders",
+    "es": "{n} archivos se moverán a {folders} carpetas",
+    "fr": "{n} fichiers seront déplacés dans {folders} dossiers",
+    "de": "{n} Dateien werden in {folders} Ordner verschoben",
+    "it": "{n} file saranno spostati in {folders} cartelle",
+    "ru": "{n} файлов будут перемещены в {folders} папок",
+    "ja": "{n} ファイルを {folders} 個のフォルダーへ移動します",
+    "zh": "将移动 {n} 个文件到 {folders} 个文件夹"
+  },
   "{n} dia": {
     "de": "{n} Tag",
     "en": "{n} day",
@@ -11900,6 +12131,17 @@
     "pt": "{n} horas",
     "ru": "{n} часов",
     "zh": "{n} 小时"
+  },
+  "{n} ignorados": {
+    "pt": "{n} ignorados",
+    "en": "{n} skipped",
+    "es": "{n} omitidos",
+    "fr": "{n} ignorés",
+    "de": "{n} übersprungen",
+    "it": "{n} saltati",
+    "ru": "{n} пропущено",
+    "ja": "{n} 件スキップ",
+    "zh": "{n} 个未移动"
   },
   "{n} item": {
     "de": "{n} Element",
