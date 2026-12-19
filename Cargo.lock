@@ -4512,6 +4512,7 @@ dependencies = [
  "clap_complete",
  "dirs 6.0.0",
  "nohrs-core",
+ "nohrs-plugins",
  "nohrs-services",
  "nohrs-store",
  "serde_json",
@@ -4618,6 +4619,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nohrs-plugins"
+version = "0.3.5"
+dependencies = [
+ "nohrs-tcbridge-proto",
+ "thiserror 2.0.17",
+ "tracing",
+ "windows 0.61.3",
+]
+
+[[package]]
 name = "nohrs-quickmain"
 version = "0.3.5"
 dependencies = [
@@ -4673,6 +4684,31 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.17",
  "tracing",
+]
+
+[[package]]
+name = "nohrs-tcbridge"
+version = "0.3.5"
+dependencies = [
+ "nohrs-plugins",
+ "nohrs-tcbridge-fixture",
+ "nohrs-tcbridge-proto",
+ "tempfile",
+ "tracing-subscriber",
+ "windows 0.61.3",
+]
+
+[[package]]
+name = "nohrs-tcbridge-fixture"
+version = "0.3.5"
+
+[[package]]
+name = "nohrs-tcbridge-proto"
+version = "0.3.5"
+dependencies = [
+ "serde",
+ "serde_json",
+ "windows 0.61.3",
 ]
 
 [[package]]

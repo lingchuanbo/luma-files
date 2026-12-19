@@ -75,17 +75,22 @@
 
 | crate | 类型 | 新增或改动 | 平台 | 说明 |
 |---|---|---|---|---|
-| `nohrs-tcbridge-proto` | lib | **新增** | 全平台可编译 | 管道帧格式和消息枚举。只依赖 `serde`、`serde_json`。主进程和桥接进程共用 |
-| `nohrs-plugins` | lib | **新增** | 全平台可编译；`tc/` 模块 `#[cfg(windows)]` | trait、注册表、检测字符串、配置、缓存、TcBackend |
+| `nohrs-tcbridge-proto` | lib | **新增** | 全平台可编译 | 管道帧格式和消息枚举；帧和消息只依赖 `serde`、`serde_json`。Windows 上还拥有重叠 I/O 的命名管道传输（`pipe` 模块，`windows` 依赖仅按 target 引入），主进程和桥接进程共用同一份管道实现 |
+| `nohrs-plugins` | lib | **新增** | 全平台可编译；`tc/` 全平台编译（非 Windows 为 stand-in），只有 Windows 固有的 `engine` / `win` 模块 `#[cfg(windows)]` | trait、注册表、检测字符串、配置、缓存、TcBackend |
 | `nohrs-tcbridge` | bin | **新增** | 只支持 Windows x64 | 产出 `luma-tcbridge.exe`。**不做** x86 构建（Q3） |
+| `nohrs-tcbridge-fixture` | cdylib | **新增（测试专用）** | 全平台可编译（只在 Windows 测试里被桥接进程加载） | 桥接测试用的 64 位 WDX 夹具插件：覆盖全部字段类型，并按文件名触发 crash / hang / stop / fail；**不随产品发布** |
+| `nohrs-cli` | bin | 改动（P0） | 全平台可编译（`plugin probe` 实际只在 Windows 可用） | 新增 `noh plugin probe`；为此依赖 `nohrs-plugins`（仍然不依赖 gpui） |
 | `nohrs-plugin-host` | lib | P4 新增 | 全平台 | 按 ADR 0005 实现，本文只规定它要实现的三个 world |
 | `nohrs-pages` | lib | 改动 | — | 接入点见 §7–§9、§12 |
 | `nohrs-core` | lib | 改动 | — | `paths.rs` 新增 `plugins_file()`、`plugins_dir()`、`tc_ini_dir()`；i18n 文案 |
 | `nohrs-services` | lib | 改动（P3） | — | 新增 `vfs.rs`：本地路径和插件路径之间的复制、移动 |
 
-- 依赖方向：`pages → plugins → (tcbridge-proto, core)`；`tcbridge → tcbridge-proto`。**禁止** `tcbridge` 依赖 `core` 及以上任何 crate：桥接进程要保持小巧、启动快，而且不能把 gpui 等依赖带进第三方 DLL 所在的进程。
-- 新 crate 不进入 `default-members`（与 GUI crate 同样处理），但 `nohrs-tcbridge-proto` 和 `nohrs-plugins` 中的纯逻辑模块必须在 Linux CI 上通过 `cargo test -p`。
-- `unsafe` 只允许出现在：`nohrs-tcbridge`（整个 crate 加 `#![allow(unsafe_code)]`，每处写 `// SAFETY:`），以及 `nohrs-pages` 中新增的 `plugin_slot.rs`（嵌入窗口用，逐项 allow）。
+- 依赖方向：`pages → plugins → (tcbridge-proto, core)`；`tcbridge → tcbridge-proto`；`nohrs-cli → nohrs-plugins`（P0 的 `noh plugin probe` 用）。**禁止** `tcbridge` 依赖 `core` 及以上任何 crate：桥接进程要保持小巧、启动快，而且不能把 gpui 等依赖带进第三方 DLL 所在的进程。
+- 新 crate 不进入 `default-members`（与 GUI crate 同样处理），但 `nohrs-tcbridge-proto` 和 `nohrs-plugins` 中的纯逻辑模块必须在 Linux CI 上通过 `cargo test -p`。P0 起 `nohrs-cli`（属于 `default-members`）为 `noh plugin probe` 依赖 `nohrs-plugins`，会被 `default-members` 的构建一并构建（CLI 仍然不依赖 gpui）。
+- `unsafe` 只允许出现在（2026-12-19 修订，原因见下）：`nohrs-tcbridge`（整个 crate 加 `#![allow(unsafe_code)]`，每处写 `// SAFETY:`）、`nohrs-tcbridge-proto` 的 Windows 用 `pipe` 模块、`nohrs-plugins/src/tc/win.rs`（Win32 的 Job Object、管道创建、令牌与 SDDL 配管——管道服务器和 Job Object 必须由主进程创建）、`nohrs-tcbridge-fixture`（测试插件），以及将来 `nohrs-pages` 中新增的 `plugin_slot.rs`（嵌入窗口用，逐项 allow）。每个 `unsafe` 块都必须带 `// SAFETY:` 注释；`nohrs-plugins` 的其余部分和 CLI 仍然没有 `unsafe`。
+- 上述 `unsafe` 范围是对原规则“只允许出现在 bridge crate”的修订。原因：主进程侧创建命名管道服务器和 Job Object、读取当前用户 SID 并校验管道客户端进程，无法避开 Win32 调用。
+
+> **实现与本文的差异（2026-12-19）**：P0 按实现修订了以下几处——`tc/` 改为全平台编译（仅 `engine` / `win` 为 Windows 专用）；`unsafe` 范围扩到 `nohrs-tcbridge-proto` 的 `pipe` 模块、`nohrs-plugins/src/tc/win.rs`、`nohrs-tcbridge-fixture` 与将来的 `plugin_slot.rs`（§2.1）；`nohrs-cli` 为 `noh plugin probe` 依赖 `nohrs-plugins`（§2.1）；管道安全描述符改为当前用户 + SYSTEM + Administrators，握手由桥接进程先发 `Hello` 并校验客户端 pid（§5.2）；`COMMANDER_PATH` / `COMMANDER_INI` 对真实插件是否足够尚未核实（§5.6）；`CONTENT_PASSTHROUGH` / `size-through-plugin` 替换未实现（§5.3，P1）；Spike S1 延后到 P2 开工前（§9.2、§15）。
 
 ---
 
@@ -229,11 +234,12 @@ literal := string | number
 - 崩溃处理：桥接进程意外退出时，所有正在进行的调用返回 `PluginError::Crashed`，`state` 变为 `Crashed { count }`。下次用到时自动重启，**10 分钟内崩溃 3 次就自动禁用**，设置页显示原因和“重新启用”按钮。
 
 ### 5.2 管道协议（`nohrs-tcbridge-proto`）
-- 管道名：`\\.\pipe\lumafiles-plugin-<主进程pid>-<插件id>-<随机64位>`。由主进程创建，安全描述符只允许当前用户 SID。管道名和一次性令牌通过命令行传给桥接进程，桥接进程连接后第一帧必须回送令牌，不匹配就断开。
+- 管道名：`\\.\pipe\lumafiles-plugin-<主进程pid>-<插件id>-<随机64位>`。由主进程创建。SDDL 为 `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{当前用户 SID})`：当前用户、SYSTEM 和 Administrators 都有完全访问权限（管道服务器需要这些）。管道名和一次性令牌通过命令行传给桥接进程。
+- 握手：桥接进程连接后先发 `Event::Hello { proto_version, token, pid }`；主进程校验一次性令牌、管道客户端 pid（`GetNamedPipeClientProcessId` 必须是自己启动的子进程；`Hello.pid` 同样要等于该 pid）和协议版本，全部一致才回 `Response id=0 Ok(Welcome)`；不一致就关闭管道并结束桥接进程。
 - 帧格式：`u32 总长度 | u8 帧类型 | u64 请求id | u32 json长度 | json | 二进制负载`。二进制负载只用于图片（BGRA）和文件头部字节，**禁止**把字节数组塞进 JSON。
 - 帧类型：`Request`（主→桥）、`Response`（桥→主）、`Callback`（桥→主，插件回调）、`CallbackReply`（主→桥）、`Event`（桥→主，单向通知，如日志、查看器窗口发来的按键）。
 - 并发：主进程可以连续发出多个请求；桥接进程内部按规则串行执行（§5.4），按请求 id 回应，回应可以乱序。
-- 版本：握手时双方交换 `proto_version`，不一致就拒绝连接并在设置页提示“桥接程序版本不匹配，请重新安装”。
+- 版本：桥接进程在 `Hello` 里带上 `proto_version`；与主进程的 `PROTO_VERSION` 不一致就拒绝连接，目前是 `PluginError::Other` 文案（设置页若要区分版本不匹配，需后续加错误类型）。
 - 体积上限：单帧最大 64 MB；目录列表超过 50 000 项时分批返回（`ListChunk`），每批 5 000 项。
 
 ### 5.3 函数映射与分期
@@ -259,6 +265,7 @@ literal := string | number
 
 - **常量和结构体布局一律以官方头文件为准**（`fsplugin.h`、`listplug.h`、`contplug.h`），在 `nohrs-tcbridge/src/sdk.rs` 中翻译成 Rust，每个常量注释出处。**禁止**凭记忆手写数值。
 - 某个函数插件没有导出，就把对应能力位置为 0；界面上对应入口置灰，**不要**调用后再处理报错。
+- `ContentGetSupportedFieldFlags` 返回的 `CONTENT_PASSTHROUGH`（`size-through-plugin` 替换）目前只在字段标志里解析并显示，宿主侧按插件返回值替换大小等字段的行为尚未实现，留到 P1。
 
 ### 5.4 线程与超时（桥接进程内）
 
@@ -291,7 +298,7 @@ literal := string | number
 ### 5.6 初始化参数与 ini 文件
 - `*SetDefaultParams` 结构里的 `DefaultIniName` 固定传 `{tc_ini_dir}\wincmd.ini`，其中 `tc_ini_dir = {config}\plugins\tc\`。**不要**创建这个 `wincmd.ini`（插件只取它所在的目录，用来放自己的 ini）。如果有插件确实要读写 `wincmd.ini`，就让它读写这个隔离文件，绝不碰用户真实的 TC 配置。
 - 版本号字段按对齐基准填写：WFX 2.1、WLX 2.13、WDX 2.12。
-- 环境变量：启动桥接进程时设置 `COMMANDER_PATH = {tc_ini_dir}` 和 `COMMANDER_INI = {tc_ini_dir}\wincmd.ini`，因为不少插件靠这两个变量找配置目录。**需要核实**：TC 实际设置的是哪几个变量；以真实插件的行为为准，未决时记入 PR 的“未决问题”。
+- 环境变量：启动桥接进程时设置 `COMMANDER_PATH = {tc_ini_dir}` 和 `COMMANDER_INI = {tc_ini_dir}\wincmd.ini`，因为不少插件靠这两个变量找配置目录。**需要核实**：TC 实际设置的是哪几个变量；以真实插件的行为为准，未决时记入 PR 的“未决问题”。这两个变量按上述设置，但是否足以让真实插件正常工作尚未用真实插件独立验证（未决，见 [`plugin-compat.md`](./plugin-compat.md) 的未决问题）。
 
 ### 5.7 编码
 - 只调用 W（UTF-16）函数。只导出 ANSI 版本的插件**拒绝加载**，设置页显示原因（Q4 随 Q3 一起确定：64 位插件按规定都提供 W 版本，不做 ANSI 兼容）。
@@ -469,11 +476,13 @@ columns = [
 - 用户按 `N` 一路切到最后，或者没有任何插件匹配时：关闭插件窗口，用 LumaFiles 的内置预览打开这个文件（内置预览是 gpui 窗口，和插件窗口相互独立）。
 
 ### 9.2 预览面板（Ctrl+Q 的对应物）：需要先做技术验证
+> 2026-12-19 记录：Spike S1 延后到 P2 开工前；P0 只交付桥接进程、协议与 CLI probe。
+
 目标：在 gpui 主窗口的预览面板区域里嵌入插件窗口。做法：
 1. `nohrs-pages/src/plugin_slot.rs` 在 gpui 主窗口的 HWND 下创建一个 `WS_CHILD` 的“插槽”窗口，每帧布局变化后用 `SetWindowPos` 让它对齐预览面板的位置和大小。
 2. 把插槽窗口的 HWND 交给桥接进程，作为 `ListLoadW` 的 `ParentWin`。这就成了**跨进程的父子窗口**。
 
-跨进程父子窗口会让两个线程的输入队列连在一起：任何一方卡住，另一方的输入也会卡住。因此 **P2 第一步必须做技术验证（Spike S1）**，逐项验证并记录结论：
+跨进程父子窗口会让两个线程的输入队列连在一起：任何一方卡住，另一方的输入也会卡住。因此 **P2 开工前必须做技术验证（Spike S1）**，逐项验证并记录结论：
 - a. 插件子窗口能画在 gpui 的 DirectX 内容**之上**，没有闪烁和黑块。
 - b. 预览面板拖动大小、切换左右位置、窗口最大化时，插件窗口能跟上。
 - c. 焦点：点击插件窗口能接收键盘输入，`Tab` / `Esc` 能回到 LumaFiles。
@@ -508,7 +517,7 @@ Spike 任何一项失败：预览面板**不嵌入窗口**，改为显示 `thumb
 ---
 
 ## 11. 跨平台
-- 整套 TC 兼容层只支持 Windows：所有代码放在 `#[cfg(windows)]` 下，其他平台的设置页不显示“添加 TC 插件”。
+- 整套 TC 兼容层只在 Windows 上可用：`tc/` 在所有平台编译（非 Windows 是拒绝一切的 stand-in），Windows 固有的 `engine` / `win` 模块放在 `#[cfg(windows)]` 下；其他平台的设置页不显示“添加 TC 插件”。
 - WASM 原生插件全平台可用；它们的 `Surface` 一律是 `Rendered`。
 
 ---
@@ -570,7 +579,7 @@ Spike 任何一项失败：预览面板**不嵌入窗口**，改为显示 `thumb
 
 | 阶段 | 内容 | 验收要点 |
 |---|---|---|
-| **P0 技术验证** | 桥接进程骨架、管道协议、握手、Job Object、崩溃后自动重启；加载一个真实的 64 位 WDX 并在命令行打印字段（新增 `noh plugin probe <dll>`）；Spike S1（§9.2） | probe 能打印字段和值；杀掉桥接进程后自动重启；S1 的 a–e 每项都有结论 |
+| **P0 技术验证** | 桥接进程骨架、管道协议、握手、Job Object、崩溃后自动重启；加载一个真实的 64 位 WDX 并在命令行打印字段（新增 `noh plugin probe <dll>`）；Spike S1 延后到 P2 开工前（2026-12-19 记录，P0 只交付桥接进程/协议/CLI probe） | probe 能打印字段和值；杀掉桥接进程后自动重启；S1 的 a–e 项结论在 P2 开工前补上 |
 | **P1 内容插件** | `nohrs-plugins` 的配置、注册表、检测字符串；TC 内容插件全套接入；列集；批量重命名占位符；搜索“插件”页；设置页的内容插件部分；从 TC 导入内容插件 | 至少 3 个真实 64 位 WDX 在列、重命名、搜索里都能用；延迟字段、按需字段的行为与 TC 一致 |
 | **P1.5** | 修改字段值 | |
 | **P2 查看器插件** | 查看器窗口（§9.1）、缩略图、设置页的查看器部分、导入查看器插件；预览面板嵌入（取决于 S1 结论） | 至少 3 个真实 WLX（含一个 WebView2 类插件）；`N` / `P` / 搜索 / 复制可用；插件卡死不影响主窗口 |

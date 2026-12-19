@@ -12,6 +12,8 @@ pub mod doctor;
 pub mod ledger;
 /// `log`: read back the rolling log file nohrs writes about itself.
 pub mod log;
+/// `plugin`: look at a plugin the way the file workspace loads it.
+pub mod plugin;
 /// `quick-launch` (`ql`): manage the Quick Launch entries from a terminal.
 pub mod quick_launch;
 /// `rm`: trash-by-default removal.
@@ -60,6 +62,10 @@ pub enum Command {
     /// operation took.
     #[command(subcommand)]
     Log(log::Command),
+    /// Look at a plugin: load it the way the file workspace does and print
+    /// what it offers.
+    #[command(subcommand)]
+    Plugin(plugin::Command),
     /// List, add, remove, start and check Quick Launch entries. Also available
     /// under the shorter name `ql`.
     #[command(subcommand, alias = "ql")]

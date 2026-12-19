@@ -1,0 +1,501 @@
+//! `plugin`: look at a Total Commander plugin from the terminal.
+//!
+//! So far that is [`probe`], which loads a content plugin through the same
+//! host path the file workspace will use and prints what it has to say: its
+//! detect string, its fields, and — for a file — the value of each of them.
+//! It is the command milestone P0 of the plugin system is checked with
+//! (design document §15).
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use clap::{Args, Subcommand};
+use nohrs_plugins::PluginState;
+use nohrs_plugins::content::{
+    ContentProvider, FieldDef, FieldKind, FieldResult, FieldValue, SortOrder, Substitute,
+};
+use nohrs_plugins::pe::{self, Machine};
+use nohrs_plugins::tc::{TcContentPlugin, TcOptions, Timeouts};
+
+/// What can be asked about a plugin.
+#[derive(Subcommand, Debug)]
+pub enum Command {
+    /// Load a content plugin in a bridge process and print its fields and,
+    /// for a file, its values.
+    Probe(ProbeArgs),
+}
+
+/// [`Command::Probe`]'s arguments.
+#[derive(Args, Debug)]
+pub struct ProbeArgs {
+    /// The plugin: a 64-bit Total Commander content plugin (.wdx64).
+    #[arg(value_name = "DLL")]
+    pub dll: PathBuf,
+    /// Also ask for the value of every field for this file.
+    #[arg(long, value_name = "FILE")]
+    pub file: Option<PathBuf>,
+    /// The bridge program, when it is not the one beside `noh`.
+    #[arg(long, value_name = "EXE")]
+    pub bridge: Option<PathBuf>,
+    /// Where plugins keep their settings. They are told about
+    /// `<DIR>\\wincmd.ini`; by default the config folder's `plugins\\tc`.
+    #[arg(long, value_name = "DIR")]
+    pub ini_dir: Option<PathBuf>,
+    /// End the bridge process once the plugin is loaded, to show it coming
+    /// back with a new one on the next call.
+    #[arg(long)]
+    pub kill_bridge: bool,
+}
+
+/// Run a `plugin` command against the real plugin host.
+pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
+    match command {
+        Command::Probe(args) => probe(args, output),
+    }
+}
+
+/// [`Command::Probe`]: what the plugin is, what it offers, and what it says
+/// about a file.
+pub fn probe(args: &ProbeArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let dll = full(&args.dll);
+    writeln!(output, "plugin    {}", dll.display())?;
+    let machine = match pe::machine(&dll) {
+        Ok(machine) => machine,
+        Err(error) => return refused(output, &why_not_a_plugin(&error)),
+    };
+    writeln!(output, "built for {}", built_for(machine))?;
+    if !machine.is_x64() {
+        let ask = if machine == Machine::X86 {
+            "; ask the plugin's author for a 64-bit build"
+        } else {
+            ""
+        };
+        return refused(output, &format!("only 64-bit plugins can be loaded{ask}"));
+    }
+    if !cfg!(windows) {
+        return refused(output, "Total Commander plugins are loaded on Windows only");
+    }
+    let settings = match &args.ini_dir {
+        Some(dir) => full(dir),
+        None => nohrs_core::config::paths::active_config_dir()
+            .join("plugins")
+            .join("tc"),
+    };
+    if let Err(error) = std::fs::create_dir_all(&settings) {
+        return refused(
+            output,
+            &format!("{} cannot be made: {error}", settings.display()),
+        );
+    }
+    let plugin = TcContentPlugin::open(
+        &dll,
+        TcOptions {
+            ini_name: settings.join("wincmd.ini"),
+            bridge: args.bridge.as_deref().map(full),
+            timeouts: Timeouts::default(),
+        },
+    );
+    let plugin = match plugin {
+        Ok(plugin) => plugin,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    let started = Instant::now();
+    let fields = match plugin.fields() {
+        Ok(fields) => fields,
+        Err(error) => return refused(output, &format!("it could not be loaded: {error}")),
+    };
+    writeln!(output, "loaded    in {} ms", started.elapsed().as_millis())?;
+    describe_bridge(output, &plugin)?;
+    writeln!(output, "settings  {}", settings.display())?;
+    writeln!(
+        output,
+        "detect    {}",
+        plugin
+            .detect_string()
+            .as_deref()
+            .unwrap_or("(none: every file)")
+    )?;
+    writeln!(output, "fields    {}", fields.len())?;
+    for (index, field) in fields.iter().enumerate() {
+        writeln!(output, "{}", describe_field(index, field))?;
+    }
+
+    if args.kill_bridge {
+        let Some(ended) = plugin.pid() else {
+            return refused(output, "there is no bridge process to end");
+        };
+        let status = match plugin.kill_bridge() {
+            Some(status) => status,
+            None => return refused(output, &format!("process {ended} was already gone")),
+        };
+        writeln!(
+            output,
+            "ended     pid {ended} ({status}), as if it had crashed"
+        )?;
+        describe_bridge(output, &plugin)?;
+        // The crash is booked as any other, so nothing is left of what the
+        // plugin said: the fields come from the new bridge or not at all.
+        let restarted = Instant::now();
+        let fields = match plugin.fields() {
+            Ok(fields) => fields,
+            Err(error) => return refused(output, &format!("it did not come back: {error}")),
+        };
+        let Some(pid) = plugin.pid() else {
+            return refused(output, "it answered, but there is no bridge process");
+        };
+        // Windows hands ids of ended processes out again at once, so this can
+        // happen; it just means the restart is not shown.
+        if pid == ended {
+            return refused(
+                output,
+                "the new bridge got the same process id as the old one",
+            );
+        }
+        writeln!(
+            output,
+            "restarted pid {pid} in place of pid {ended}, in {} ms, with {} fields again",
+            restarted.elapsed().as_millis(),
+            fields.len()
+        )?;
+    }
+
+    if let Some(file) = &args.file {
+        let file = full(file);
+        writeln!(output, "values of {}", file.display())?;
+        let mut every_value = true;
+        for (index, field) in fields.iter().enumerate() {
+            // The first unit as it is; the others by name, when there are any.
+            let (mut shown, obtained) = value_of(&plugin, &file, index, 0);
+            every_value &= obtained;
+            for (unit, name) in field.units.iter().enumerate().skip(1) {
+                let unit = u16::try_from(unit).unwrap_or(u16::MAX);
+                let (value, obtained) = value_of(&plugin, &file, index, unit);
+                every_value &= obtained;
+                shown.push_str(&format!(" ; {name}: {value}"));
+            }
+            writeln!(
+                output,
+                "{}",
+                format!("  {index:>3} {:<20} {shown}", field.name).trim_end()
+            )?;
+        }
+        if !every_value {
+            // The plugin loaded, but not every value could be had: the exit
+            // code says so, as the help promises.
+            return Ok(1);
+        }
+    }
+    Ok(0)
+}
+
+/// The value of one field for one file, asked for the way the file workspace
+/// asks: quickly first, and with time when the plugin asks to be asked again.
+/// The flag says whether the value was actually obtained.
+fn value_of(plugin: &TcContentPlugin, file: &Path, field: usize, unit: u16) -> (String, bool) {
+    let field = u16::try_from(field).unwrap_or(u16::MAX);
+    let quick = plugin.value(file, field, unit, false);
+    match quick {
+        FieldResult::Delayed | FieldResult::OnDemand => {
+            let slow = plugin.value(file, field, unit, true);
+            let shown = format!("{} -> {}", show(&quick), show(&slow));
+            (shown, obtained(&slow))
+        }
+        other => {
+            let ok = obtained(&other);
+            (show(&other), ok)
+        }
+    }
+}
+
+/// Whether an answer is a value rather than the absence of one.
+fn obtained(result: &FieldResult) -> bool {
+    !matches!(
+        result,
+        FieldResult::Err(_)
+            | FieldResult::FileError
+            | FieldResult::NoSuchField
+            | FieldResult::NotSupported
+    )
+}
+
+fn refused(output: &mut dyn Write, why: &str) -> io::Result<u8> {
+    writeln!(output, "refused   {why}")?;
+    Ok(1)
+}
+
+/// Why a file's header could not be read as that of a plugin.
+fn why_not_a_plugin(error: &io::Error) -> String {
+    match error.kind() {
+        io::ErrorKind::UnexpectedEof => "it is too short to be a plugin".to_owned(),
+        io::ErrorKind::InvalidData => "it is not a Windows executable, so not a plugin".to_owned(),
+        _ => format!("it cannot be read as a plugin: {error}"),
+    }
+}
+
+/// `path` as a full one, for whatever is handed to another process or written
+/// out; a path that cannot be made full is written as it was given.
+fn full(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// A `FILETIME` — the 100-nanosecond ticks since 1601-01-01 that a plugin
+/// returns for a date-time field — as a date and time in UTC.
+fn file_time(ticks: u64) -> String {
+    // The seconds from 1601-01-01 to 1970-01-01.
+    const TO_UNIX: u64 = 11_644_473_600;
+    let Some(seconds) = (ticks / 10_000_000).checked_sub(TO_UNIX) else {
+        return format!("{ticks} ticks");
+    };
+    let (year, month, day) = civil_from_days(i64::try_from(seconds / 86_400).unwrap_or(i64::MAX));
+    let clock = seconds % 86_400;
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
+        clock / 3600,
+        (clock % 3600) / 60,
+        clock % 60
+    )
+}
+
+/// The date of a day counted from 1970-01-01, as year, month and day.
+/// <http://howardhinnant.github.io/date_algorithms.html#civil.from.days>
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let counted = days + 719_468;
+    let era = counted.div_euclid(146_097);
+    let day_of_era = counted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_pointer = (5 * day_of_year + 2) / 153;
+    let day = u32::try_from(day_of_year - (153 * month_pointer + 2) / 5 + 1).unwrap_or(u32::MAX);
+    let month = if month_pointer < 10 {
+        month_pointer + 3
+    } else {
+        month_pointer - 9
+    };
+    (
+        if month <= 2 { year + 1 } else { year },
+        u32::try_from(month).unwrap_or(u32::MAX),
+        day,
+    )
+}
+
+fn built_for(machine: Machine) -> String {
+    match machine {
+        Machine::X64 => "x64".to_owned(),
+        Machine::X86 => "x86 (32-bit)".to_owned(),
+        Machine::Other(code) => format!("another architecture (machine {code:#06x})"),
+    }
+}
+
+fn describe_bridge(output: &mut dyn Write, plugin: &TcContentPlugin) -> io::Result<()> {
+    let state = match (plugin.pid(), plugin.plugin_state()) {
+        (Some(pid), PluginState::Ready) => format!("pid {pid}, ready"),
+        (_, PluginState::Crashed { count, .. }) => {
+            let times = if count == 1 { "time" } else { "times" };
+            format!("none; ended unexpectedly {count} {times}")
+        }
+        (_, state) => format!("none; {state:?}"),
+    };
+    writeln!(output, "bridge    {state}")
+}
+
+fn describe_field(index: usize, field: &FieldDef) -> String {
+    let kind = match field.kind {
+        FieldKind::Int32 => "int32",
+        FieldKind::Int64 => "int64",
+        FieldKind::Float => "float",
+        FieldKind::Date => "date",
+        FieldKind::Time => "time",
+        FieldKind::DateTime => "datetime",
+        FieldKind::Bool => "bool",
+        FieldKind::Choice => "choice",
+        FieldKind::Text => "text",
+        FieldKind::FullText => "fulltext",
+    };
+    let list = if field.kind == FieldKind::Choice {
+        &field.choices
+    } else {
+        &field.units
+    };
+    // Units are padded so that what else there is to say lines up.
+    let mut line = format!(
+        "  {index:>3} {:<20} {kind:<10} {:<30}",
+        field.name,
+        list.join("|")
+    );
+    let flags = &field.flags;
+    let mut marks = Vec::new();
+    if flags.edit {
+        marks.push("edit".to_owned());
+    }
+    if flags.field_edit {
+        marks.push("field-edit".to_owned());
+    }
+    if flags.field_search {
+        marks.push("field-search".to_owned());
+    }
+    if flags.search_page_only {
+        marks.push("search-only".to_owned());
+    }
+    if let Some(substitute) = flags.substitute {
+        let instead = match substitute {
+            Substitute::Size => "size",
+            Substitute::SizePassThrough => "size-through-plugin",
+            Substitute::DateTime => "date-time",
+            Substitute::Date => "date",
+            Substitute::Time => "time",
+            Substitute::Attributes => "attributes",
+            Substitute::AttributesText => "attributes-as-text",
+        };
+        marks.push(format!("instead of {instead}"));
+    }
+    if field.sort_order == SortOrder::Descending {
+        marks.push("descending".to_owned());
+    }
+    if !marks.is_empty() {
+        line.push_str(&format!("({})", marks.join(", ")));
+    }
+    line.trim_end().to_owned()
+}
+
+/// One answer to a value call, in a line.
+fn show(result: &FieldResult) -> String {
+    match result {
+        FieldResult::Value(FieldValue::Text(text) | FieldValue::FullText(text)) => text.clone(),
+        FieldResult::Value(FieldValue::Float {
+            value,
+            text: Some(text),
+        }) => {
+            format!("{value} ({text})")
+        }
+        FieldResult::Value(FieldValue::Float { value, text: None }) => value.to_string(),
+        FieldResult::Value(FieldValue::Date { year, month, day }) => {
+            format!("{year:04}-{month:02}-{day:02}")
+        }
+        FieldResult::Value(FieldValue::Time {
+            hour,
+            minute,
+            second,
+        }) => format!("{hour:02}:{minute:02}:{second:02}"),
+        FieldResult::Value(FieldValue::DateTime(ticks)) => file_time(*ticks),
+        FieldResult::Value(FieldValue::Int32(value)) => value.to_string(),
+        FieldResult::Value(FieldValue::Int64(value)) => value.to_string(),
+        FieldResult::Value(FieldValue::Bool(value)) => value.to_string(),
+        FieldResult::Empty => "(empty)".to_owned(),
+        FieldResult::Delayed => "delayed".to_owned(),
+        FieldResult::OnDemand => "on demand".to_owned(),
+        FieldResult::NoSuchField => "no such field".to_owned(),
+        FieldResult::FileError => "file error".to_owned(),
+        FieldResult::NotSupported => "not supported".to_owned(),
+        FieldResult::Err(error) => format!("error: {error}"),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::ffi::OsString;
+
+    use super::*;
+
+    #[test]
+    fn probe_takes_a_plugin_a_file_and_where_things_are() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "probe",
+                "size.wdx64",
+                "--file",
+                "note.txt",
+                "--bridge",
+                "bridge.exe",
+                "--ini-dir",
+                "cfg",
+                "--kill-bridge",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Probe(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin probe");
+        };
+        assert_eq!(args.dll, PathBuf::from("size.wdx64"));
+        assert_eq!(args.file.as_deref(), Some(Path::new("note.txt")));
+        assert_eq!(args.bridge.as_deref(), Some(Path::new("bridge.exe")));
+        assert_eq!(args.ini_dir.as_deref(), Some(Path::new("cfg")));
+        assert!(args.kill_bridge);
+    }
+
+    #[test]
+    fn fields_are_described_with_what_can_be_asked_of_them() {
+        let field = FieldDef {
+            name: "size".into(),
+            kind: FieldKind::Int64,
+            units: vec!["bytes".into(), "kbytes".into()],
+            choices: Vec::new(),
+            flags: nohrs_plugins::content::FieldFlags::default(),
+            sort_order: SortOrder::Descending,
+        };
+        assert_eq!(
+            describe_field(0, &field),
+            "    0 size                 int64      bytes|kbytes                  (descending)"
+        );
+        // A choice lists what may be chosen, and nothing trails the line.
+        assert_eq!(
+            describe_field(
+                12,
+                &FieldDef {
+                    name: "kind".into(),
+                    kind: FieldKind::Choice,
+                    units: Vec::new(),
+                    choices: vec!["File".into(), "Folder".into()],
+                    sort_order: SortOrder::Ascending,
+                    ..field
+                }
+            ),
+            "   12 kind                 choice     File|Folder"
+        );
+    }
+
+    #[test]
+    fn a_date_time_is_shown_as_a_date_and_time() {
+        assert_eq!(
+            file_time(116_444_736_000_000_000),
+            "1970-01-01 00:00:00 UTC"
+        );
+        assert_eq!(
+            file_time(130_000_000_000_000_000),
+            "2012-12-14 23:06:40 UTC"
+        );
+        assert_eq!(
+            file_time(132_962_880_000_000_000),
+            "2022-05-06 05:20:00 UTC"
+        );
+        assert_eq!(
+            file_time(133_513_920_000_000_000),
+            "2024-02-03 00:00:00 UTC"
+        );
+        // Before 1970 there is no count of seconds to go by here.
+        assert_eq!(file_time(0), "0 ticks");
+    }
+
+    #[test]
+    fn a_value_is_not_obtained_when_the_plugin_refuses_it() {
+        assert!(obtained(&FieldResult::Empty));
+        assert!(obtained(&FieldResult::Value(FieldValue::Int64(7))));
+        assert!(!obtained(&FieldResult::FileError));
+        assert!(!obtained(&FieldResult::NotSupported));
+        assert!(!obtained(&FieldResult::NoSuchField));
+        assert!(!obtained(&FieldResult::Err(
+            nohrs_plugins::PluginError::Crashed
+        )));
+    }
+}

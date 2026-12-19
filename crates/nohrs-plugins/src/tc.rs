@@ -1,0 +1,324 @@
+//! The Total Commander backend (design document §5).
+//!
+//! A Total Commander plugin is a plain DLL, written for one particular program
+//! and never meant to be safe to load anywhere else. So it is not loaded here.
+//! Each plugin gets a `luma-tcbridge` process of its own, which loads it and
+//! answers this program over a named pipe. A plugin that crashes takes its
+//! bridge down and nothing else; the next call starts a new one, until the
+//! plugin has crashed three times in ten minutes and is left alone.
+//!
+//! What the engine needs that is not Windows itself is in [`logic`], and
+//! tested everywhere; the process and pipe management is in [`engine`] and
+//! [`win`], for Windows only.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::content::{ContentProvider, ContentState, FieldDef, FieldResult, SortOrder};
+use crate::pe;
+use crate::{PluginError, PluginState};
+
+#[cfg(windows)]
+mod engine;
+#[cfg(any(windows, test))]
+mod logic;
+#[cfg(windows)]
+mod win;
+
+/// The name of the bridge program, as it is installed beside the main program.
+pub const BRIDGE_EXE: &str = "luma-tcbridge.exe";
+
+/// The environment variable that names the bridge program instead, for a
+/// development build that has it somewhere else.
+pub const BRIDGE_VARIABLE: &str = "LUMAFILES_TC_BRIDGE";
+
+/// Crashes further apart than this are counted separately (§5.1).
+pub const CRASH_WINDOW: Duration = Duration::from_secs(10 * 60);
+
+/// This many crashes inside [`CRASH_WINDOW`] leave the plugin disabled (§5.1).
+pub const CRASH_LIMIT: usize = 3;
+
+/// How long the host waits for the bridge (§5.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timeouts {
+    /// A value call that asked to be answered quickly.
+    pub fast_value: Duration,
+    /// A value call that was allowed to take long.
+    pub slow_value: Duration,
+    /// Everything else the plugin is asked.
+    pub call: Duration,
+    /// For the bridge to connect and prove who it is.
+    pub handshake: Duration,
+    /// Without a word from the bridge — not even a heartbeat — it is taken
+    /// for stuck and ended.
+    pub stall: Duration,
+    /// For the bridge to unload the plugin and leave when asked.
+    pub unload: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            fast_value: Duration::from_millis(500),
+            slow_value: Duration::from_secs(30),
+            call: Duration::from_secs(30),
+            handshake: Duration::from_secs(10),
+            stall: Duration::from_secs(60),
+            unload: Duration::from_secs(5),
+        }
+    }
+}
+
+/// Where a plugin's bridge program and its settings are.
+#[derive(Debug, Clone)]
+pub struct TcOptions {
+    /// The settings file the plugin is pointed at: `{config}\plugins\tc\wincmd.ini`
+    /// (§5.6). It is not created; plugins only take its folder for their own.
+    pub ini_name: PathBuf,
+    /// The bridge program, when it is not the one installed beside the main
+    /// program.
+    pub bridge: Option<PathBuf>,
+    /// How long to wait for the bridge.
+    pub timeouts: Timeouts,
+}
+
+impl TcOptions {
+    /// Options with everything but the settings file left at its default.
+    pub fn new(ini_name: impl Into<PathBuf>) -> Self {
+        Self {
+            ini_name: ini_name.into(),
+            bridge: None,
+            timeouts: Timeouts::default(),
+        }
+    }
+}
+
+/// A Total Commander content plugin, running in a bridge process of its own.
+///
+/// Nothing is started when it is opened; the bridge comes up on the first
+/// call, and again after every crash. All methods block and belong on a
+/// background thread. Dropping it asks the bridge to unload the plugin and
+/// leave.
+pub struct TcContentPlugin {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for TcContentPlugin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The state is left out: asking for it can mean waiting, and a
+        // `Debug` rendering should never do that.
+        f.debug_struct("TcContentPlugin")
+            .field("dll", &self.dll())
+            .finish()
+    }
+}
+
+#[cfg(windows)]
+use engine::Inner;
+
+/// The stand-in on platforms that have no Total Commander plugins: it answers
+/// the same questions, and says no to all of them.
+#[cfg(not(windows))]
+struct Inner {
+    dll: PathBuf,
+}
+
+impl TcContentPlugin {
+    /// Opens the content plugin at `dll`. Only the file's header is read, to
+    /// learn what it was built for: 32-bit plugins are refused here (§5.1),
+    /// and so is anything that is not an x64 DLL.
+    pub fn open(dll: impl Into<PathBuf>, options: TcOptions) -> Result<Self, PluginError> {
+        // Both paths go to another process, which has a working directory of
+        // its own: only a full path means the same thing there.
+        let dll = absolute(&dll.into())?;
+        let options = TcOptions {
+            ini_name: absolute(&options.ini_name)?,
+            ..options
+        };
+        let machine = pe::machine(&dll).map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => PluginError::NotFound,
+            _ => PluginError::Other(format!(
+                "{} cannot be read as a plugin: {error}",
+                dll.display()
+            )),
+        })?;
+        if !machine.is_x64() {
+            return Err(PluginError::NotSupported);
+        }
+        Ok(Self {
+            inner: Arc::new(Inner::new(dll, options)),
+        })
+    }
+
+    /// The plugin's file.
+    pub fn dll(&self) -> &Path {
+        self.inner.dll()
+    }
+
+    /// Where the plugin stands. Not called `state` because
+    /// [`ContentProvider::state`] already answers to that name.
+    pub fn plugin_state(&self) -> PluginState {
+        self.inner.plugin_state()
+    }
+
+    /// Lifts the disabled state after the plugin crashed too often. The next
+    /// call starts its bridge again.
+    pub fn re_enable(&self) {
+        self.inner.re_enable();
+    }
+
+    /// The bridge process's id, when one is running: the proof that a restart
+    /// really is a new process.
+    pub fn pid(&self) -> Option<u32> {
+        self.inner.pid()
+    }
+
+    /// Asks the bridge whether it is up, and how long that took.
+    pub fn ping(&self) -> Result<Duration, PluginError> {
+        self.inner.ping()
+    }
+
+    /// Ends the bridge process the way a crash does: the plugin is not
+    /// unloaded, and nothing is asked first. Returns how it ended; `None`
+    /// when there was no bridge to end.
+    ///
+    /// The end is booked like any other nobody asked for — three in ten
+    /// minutes leave the plugin disabled — and the next call starts a new
+    /// bridge. It is there to see that that is what happens.
+    pub fn kill_bridge(&self) -> Option<ExitStatus> {
+        self.inner.kill_bridge()
+    }
+
+    /// Asks the bridge to unload the plugin and leave, waits for it to go,
+    /// and returns how it ended. `None` when no bridge was running, or when it
+    /// had to be killed.
+    pub fn shutdown(&self) -> Option<ExitStatus> {
+        self.inner.shutdown()
+    }
+
+    /// How the last bridge process ended, when it has: by itself, by
+    /// crashing, or because it was ended.
+    pub fn exit_status(&self) -> Option<ExitStatus> {
+        self.inner.exit_status()
+    }
+}
+
+impl Drop for TcContentPlugin {
+    fn drop(&mut self) {
+        self.inner.shutdown();
+    }
+}
+
+impl ContentProvider for TcContentPlugin {
+    fn detect_string(&self) -> Option<String> {
+        self.inner.detect_string()
+    }
+
+    fn fields(&self) -> Result<Arc<[FieldDef]>, PluginError> {
+        self.inner.fields()
+    }
+
+    fn value(&self, file: &Path, field: u16, unit: u16, allow_slow: bool) -> FieldResult {
+        self.inner.value(file, field, unit, allow_slow)
+    }
+
+    fn stop(&self, file: &Path) {
+        self.inner.stop(file);
+    }
+
+    fn state(&self, event: ContentState, path: &Path) {
+        self.inner.send_state(event, path);
+    }
+
+    fn default_sort(&self, field: u16) -> SortOrder {
+        self.inner.default_sort(field)
+    }
+}
+
+/// The non-Windows answers.
+#[cfg(not(windows))]
+impl Inner {
+    fn new(dll: PathBuf, _options: TcOptions) -> Self {
+        Self { dll }
+    }
+
+    fn dll(&self) -> &Path {
+        &self.dll
+    }
+
+    fn plugin_state(&self) -> PluginState {
+        PluginState::Disabled
+    }
+
+    fn re_enable(&self) {}
+
+    fn pid(&self) -> Option<u32> {
+        None
+    }
+
+    fn ping(&self) -> Result<Duration, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn kill_bridge(&self) -> Option<ExitStatus> {
+        None
+    }
+
+    fn shutdown(&self) -> Option<ExitStatus> {
+        None
+    }
+
+    fn exit_status(&self) -> Option<ExitStatus> {
+        None
+    }
+
+    fn detect_string(&self) -> Option<String> {
+        None
+    }
+
+    fn fields(&self) -> Result<Arc<[FieldDef]>, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn value(&self, _file: &Path, _field: u16, _unit: u16, _allow_slow: bool) -> FieldResult {
+        FieldResult::Err(PluginError::NotSupported)
+    }
+
+    fn stop(&self, _file: &Path) {}
+
+    fn send_state(&self, _event: ContentState, _path: &Path) {}
+
+    fn default_sort(&self, _field: u16) -> SortOrder {
+        SortOrder::Ascending
+    }
+}
+
+/// `path` as a full path, counted from where this process stands.
+fn absolute(path: &Path) -> Result<PathBuf, PluginError> {
+    std::path::absolute(path).map_err(|error| {
+        PluginError::Other(format!(
+            "{} cannot be made a full path: {error}",
+            path.display()
+        ))
+    })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_relative_path_is_made_full_from_where_this_process_stands() {
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(
+            absolute(Path::new("plugin.wdx64")).unwrap(),
+            here.join("plugin.wdx64")
+        );
+        // A full path is left as it is.
+        let full = here.join("plugins").join("plugin.wdx64");
+        assert_eq!(absolute(&full).unwrap(), full);
+    }
+}

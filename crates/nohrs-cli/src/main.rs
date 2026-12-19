@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use nohrs_cli::{
-    Cli, Command, Invocation, RmCli, doctor, ledger, log, quick_launch, rm, shim, trash,
+    Cli, Command, Invocation, RmCli, doctor, ledger, log, plugin, quick_launch, rm, shim, trash,
 };
 use nohrs_core::telemetry::logging::{FileLogConfig, init_logging_with_file};
 
@@ -54,6 +54,7 @@ fn run_command(command: &Command) -> io::Result<u8> {
             run_trash(|session| session.purge(&args))
         }
         Command::Log(command) => run_log(command),
+        Command::Plugin(command) => plugin::run(command, &mut io::stdout().lock()),
         Command::QuickLaunch(command) => run_quick_launch(command),
         Command::Doctor => {
             let checks = doctor::check(&doctor::Environment::detect());

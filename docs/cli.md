@@ -14,7 +14,9 @@
 | [`noh trash list` / `purge` / `empty`](#3-noh-trash) | ゴミ箱の一覧・個別完全削除・全消去 |
 | [`noh shim`](#4-noh-shim) | `rm` を乗っ取る symlink の設置・解除 |
 | [`noh doctor`](#5-noh-doctor) | 設置状態と依存物の診断 |
-| [`noh completions`](#6-noh-completions) | シェル補完スクリプト |
+| [`noh log`](#6-noh-log) | ローリングログの読み返し (`show` / `path` / `clear`) |
+| [`noh completions`](#7-noh-completions) | シェル補完スクリプト |
+| [`noh plugin probe`](#8-noh-plugin) | Total Commander プラグインをブリッジプロセスに読み込ませ、フィールドと値を表示 (Windows のみ) |
 
 ---
 
@@ -122,7 +124,7 @@ noh trash empty                     # purge --all と同じ
 `purge` と `empty` は**元に戻せない**ので、既定で 1 件ずつ確認します。`-f` / `--force` で確認を
 省略できます。オペランドも `--all` も `--older-than` も無い `purge` は、事故防止のためエラーです。
 
-なお Linux / Windows では一覧が OS のゴミ箱全体を指すため (§7.2)、`--all` は**他のアプリが
+なお Linux / Windows では一覧が OS のゴミ箱全体を指すため (§9.2)、`--all` は**他のアプリが
 捨てたものも**完全削除します。ゴミ箱を空にするとはそういうことですが、意識しておいてください。
 
 ---
@@ -212,9 +214,66 @@ noh completions fish > ~/.config/fish/completions/noh.fish
 
 ---
 
-## 8. 実装メモ
+## 8. `noh plugin`
 
-### 8.1 ゴミ箱台帳 (`nohrs-store` の `trash` テーブル)
+**Windows のみ**。Total Commander のコンテントプラグイン (`.wdx64`) を、ホスト (将来 GUI が使う経路) と
+同じ経路で読み込み、それが何を返すかを端末に表示します。「同じ経路」というのが要点で、プラグインは
+`noh` のプロセスには読み込まれません。別プロセスのブリッジプログラム `luma-tcbridge.exe` が読み込み、
+名前付きパイプ越しに問い合わせます ([`LumaPlugin-设计与边界约定.md`](./LumaPlugin-设计与边界约定.md) §5)。
+プラグインが落ちても落ちるのはブリッジプロセスだけです。
+
+```sh
+# ブリッジプログラムは default-members に含まれないので、併せてビルドする
+cargo build --release -p nohrs-cli -p nohrs-tcbridge
+noh plugin probe "C:\TotalCmd\plugins\FileSize.wdx64" --file note.txt --kill-bridge
+```
+
+リリースのパッケージング (`release.yml`) はまだ `luma-tcbridge.exe` を同梱しておらず、これは P0 の
+開発ビルドで使うものです。
+
+| オプション | 動作 |
+|-----------|------|
+| `--file <FILE>` | 各フィールドの値をこのファイルについて問い合わせる。単位のあるフィールドは単位ごとに |
+| `--bridge <EXE>` | `noh` の隣に無いブリッジプログラムを指す (開発時)。環境変数 `LUMAFILES_TC_BRIDGE` でも可 |
+| `--ini-dir <DIR>` | プラグインに設定ファイルの場所として伝えるフォルダー。プラグインには `<DIR>\wincmd.ini` が設定ファイル (`DefaultIniName`) として渡り、`<DIR>` が無ければ作る。既定は設定フォルダーの `plugins\tc` |
+| `--kill-bridge` | 読み込み後にブリッジプロセスを終了させ、次の問い合わせで新しいプロセスが立ち上がる所を見せる |
+
+出力は 1 行 1 項目で、順に次のとおりです。`plugin    <DLL のフルパス>`、`built for x64` (ビルド対象)、
+`loaded    in <N> ms` (読み込みにかかった時間)、`bridge    pid <N>, ready` (ブリッジプロセスの id と状態)、
+`settings  <DIR>` (設定フォルダー)、`detect    <検出文字列>`、`fields    <件数>`、そしてフィールドごとに
+1 行 (`index name kind units/choices flags`) です。選択肢のあるフィールドは単位の代わりに選択肢を `|` で
+並べ、フラグには編集可 (`edit`)・検索可・既定の並び順 (`descending`)・代替 (`instead of …`) などが付きます。
+
+`--file` があれば、その後に `values of <file>` と、フィールドごとに 1 行の値が続きます。単位のある
+フィールドは単位ごとに ` ; <単位名>: <値>` の形で並びます。時間のかかる値は `delayed -> 3` のように、
+速い問い合わせへの答えと、時間をかけて聞き直した答えの両方を並べます。日時のフィールドは UTC で示します。
+
+`--kill-bridge` はフィールドの一覧の後、`--file` の値より前に働きます。
+`ended     pid <N> (exit code: …), as if it had crashed` (終了コードは Windows の `ExitStatus` の表示)、
+続いて `bridge    none; ended unexpectedly 1 time`、そして新しいブリッジでの
+`restarted pid <NEW> in place of pid <OLD>, in <X> ms, with <N> fields again` が出ます
+(`--file` の値は新しいブリッジから取ります)。
+
+終了コードは、プラグインを読み込めて、`--file` があればすべてのフィールドの値を得られたとき 0、それ以外は
+1 です。32 ビットのプラグイン、コンテントプラグインではない DLL、ブリッジプログラムが見つからない場合、
+読み込みに失敗した場合などは、拒否された時点までの出力 (読み込み前なら `plugin`、PE ヘッダを読めていれば
+`built for` まで) の最後に `refused   <理由>` の行が出て終わります。読み込みは通っても、値が 1 つでも
+エラー (`error: …`) として返った場合は 1 になります。
+
+`--kill-bridge` での終了は、本物のクラッシュと同じ道を通すためクラッシュとして数えられます。クラッシュは
+ホストのプロセスごとに数えるので、`noh plugin probe` は 1 回実行するたびに新しいホストが立ち、1 回の
+実行での kill は `ended unexpectedly 1 time` になります。10 分間に 3 回でプラグインが無効になる規則は
+ホストのセッション状態の話で、ホストのテストで確認しています。CLI を 3 回実行して到達するものでは
+ありません。
+
+`--ini-dir` の既定は設定フォルダーの `plugins\tc` です。`<DIR>` が無ければ作りますが、`wincmd.ini`
+自体は作りません。プラグイン自身はその中にだけ設定を書くべきですが、それはプラグインの作り手に依存します。
+
+---
+
+## 9. 実装メモ
+
+### 9.1 ゴミ箱台帳 (`nohrs-store` の `trash` テーブル)
 
 「戻す」ためには**どこから消したか**が要りますが、その情報の出どころは OS によって違います。
 
@@ -268,7 +327,7 @@ ctime を持たないプラットフォームでは全候補が同距離にな�
 行の順序も台帳の仕事です。削除時刻は `trashed_at` (ナノ秒) に持ちますが、同一時刻の
 タイブレークは行 id (単調増加) が行うため、`noh restore` の「直近の 1 件」は常に確定します。
 
-### 8.2 プラットフォームによる差
+### 9.2 プラットフォームによる差
 
 - **一覧の範囲**: Linux / Windows では OS のゴミ箱索引を読むので、**他のアプリが捨てたものも**
   一覧に出ます。macOS では nohrs が捨てたものだけです。
@@ -281,7 +340,7 @@ ctime を持たないプラットフォームでは全候補が同距離にな�
 - ゴミ箱から (Finder などで) 消えたアイテムの台帳行は、`noh trash list` が見つけられなかった時点で
   破棄されます。復元も完全削除もできない行を永遠に残さないためです。
 
-### 8.3 テスト
+### 9.3 テスト
 
 - 破壊的操作は `Store` / `Backend` trait 越しに行います。ヘッドレス CI にはデスクトップのゴミ箱が
   無く実際の `trash::delete` を呼べないため、テストは記録用のフェイク実装や、

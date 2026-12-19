@@ -26,6 +26,10 @@ nohrs-core = { path = "../nohrs-core" }
 # without any UI toolkit (it is part of `default-members`).
 nohrs-services = { path = "../nohrs-services" }
 nohrs-store = { path = "../nohrs-store" }
+# `noh plugin probe` loads a plugin through the host path (`nohrs-plugins`) the
+# file workspace will use. The host on its own pulls in no UI toolkit either;
+# the bridge program it starts is built separately (`cargo build -p nohrs-tcbridge`).
+nohrs-plugins = { path = "../nohrs-plugins" }
 clap.workspace = true
 clap_complete.workspace = true
 serde_json.workspace = true

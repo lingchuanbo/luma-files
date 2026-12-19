@@ -21,7 +21,7 @@
 2. **两个后端**：
    - `TcBackend`：加载 TC 原生插件，**只支持 64 位**（`.wfx64 / .wlx64 / .wdx64`，以及 PE 头为 x64 的旧扩展名），只调用 W（Unicode）函数；
    - `WasmBackend`：原生插件，沿用 ADR 0005 的运行时，WIT 改为 `lumafiles:plugin@0.2.0`，包含 `fs-plugin`、`viewer-plugin`、`content-plugin` 三个 world。`nohrs:plugin@0.1.0` 还没有实现，也没有用户，直接作废。
-3. **TC 插件在进程外运行**：每个 DLL 一个 `luma-tcbridge.exe` 进程，通过命名管道和主进程通信，用 Job Object 保证随主进程退出；崩溃后自动重启，10 分钟内崩溃 3 次就自动禁用。`unsafe` 只出现在桥接 crate 里，主程序保持 `deny`。
+3. **TC 插件在进程外运行**：每个 DLL 一个 `luma-tcbridge.exe` 进程，通过命名管道和主进程通信，用 Job Object 保证随主进程退出；崩溃后自动重启，10 分钟内崩溃 3 次就自动禁用。`unsafe` 的允许范围见设计文档 §2.1 的清单（桥接 crate、`nohrs-tcbridge-proto` 的 Windows `pipe` 模块、`nohrs-plugins/src/tc/win.rs`、测试夹具 `nohrs-tcbridge-fixture`，以及将来的 `nohrs-pages/src/plugin_slot.rs`）；除此之外主程序保持 `deny`。（2026-12-19 修订：原文为“`unsafe` 只出现在桥接 crate 里”。主机侧创建管道服务器和 Job Object 无法避开 Win32 调用，故修订。）
 4. **检测字符串采用 TC 语法**（`EXT=` / `SIZE` / `[n]` / `FIND` / `FORCE` / `MULTIMEDIA`），由宿主统一解析，两条路线共用。
 5. **查看器默认插件优先**（Q2）：只要有插件匹配就先用插件，所有插件都处理不了时才用内置预览；预览面板最多等待 300 ms，超时先显示内置预览。
 6. **配置跟着 LumaFiles 走**：新增 `plugins.toml` 和 `columns.toml`，放在当前配置目录（便携模式下在 `userdata/`）。TC 插件的 ini 隔离在 `{config}/plugins/tc/`，绝不读写用户真实的 TC 配置；插件凭据存进 Windows 凭据管理器。

@@ -12,6 +12,10 @@ members = [
   "crates/nohrs-launcher",
   "crates/nohrs-quickmain",
   "crates/nohrs-indexer",
+  "crates/nohrs-tcbridge-proto",
+  "crates/nohrs-tcbridge",
+  "crates/nohrs-tcbridge-fixture",
+  "crates/nohrs-plugins",
 ]
 # P4 以降に追加:
 #   "crates/nohrs-plugin-host",

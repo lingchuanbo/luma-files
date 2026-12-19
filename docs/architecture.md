@@ -129,7 +129,11 @@ expect_used  = "warn"
 | crate | 主な責務 | 依存 |
 |-------|---------|------|
 | **nohrs (bin)** | GUI エントリ、`nohrs config` サブコマンド、起動シーケンス | 全 crate |
-| **nohrs-cli (bin `noh`)** | ターミナル用エントリ (`rm` / `restore` / `trash` / `shim` / `doctor`)。GUI を開かない toolkit-free バイナリ。詳細は [`docs/cli.md`](./cli.md) | `core`, `services`, `store` |
+| **nohrs-cli (bin `noh`)** | ターミナル用エントリ (`rm` / `restore` / `trash` / `shim` / `doctor` / `plugin probe`)。GUI を開かない toolkit-free バイナリ。詳細は [`docs/cli.md`](./cli.md) | `core`, `services`, `store`, `plugins` (P0) |
+| **nohrs-plugins** (P0) | プラグイン宿主抽象（`ContentProvider` など）と TC バックエンド（エンジン / プロセス / パイプ / PE 判定） | `tcbridge-proto`, (Windows) `windows` |
+| **nohrs-tcbridge-proto** (P0) | ブリッジのフレーム形式・メッセージ・Windows 名前付きパイプ | `serde`, `serde_json`, (Windows) `windows` |
+| **nohrs-tcbridge** (P0, bin `luma-tcbridge`) | 別プロセスで TC プラグイン DLL を読み込むブリッジ | `tcbridge-proto`, (Windows) `windows` |
+| **nohrs-tcbridge-fixture** (P0, テスト専用) | ブリッジテスト用の WDX フィクスチャプラグイン | — |
 | **nohrs-pages** | explorer / settings / git / s3 などのページ | `ui`, `services`, `models`, `core`, (P2) `store` |
 | **nohrs-launcher** (P3) | ランチャー window、Command trait、結果リスト | `ui`, `services`, `core`, `store`, (P4) `plugin-host` |
 | **nohrs-plugin-host** (P4) | wasmtime + wasmtime-wasi + WIT host、permission ガード、専用 tokio runtime (隔離) | `core`, `store`, `services`, `models` |

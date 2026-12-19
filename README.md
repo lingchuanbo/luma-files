@@ -425,6 +425,7 @@ cargo build --release -p nohrs-cli
 | `noh doctor` | 检查 `noh rm` 依赖的各个部件是否就位 |
 | `noh shim install` / `uninstall` / `status` | 用符号链接把 `noh` 放到系统命令之前（`shim` 依赖符号链接，主要在 Linux/macOS 上使用；Windows 上把 `noh.exe` 所在目录加进 `PATH` 即可） |
 | `noh completions <shell>` | 生成 bash/zsh/fish 补全脚本 |
+| `noh plugin probe <dll>` | 仅 Windows：把 Total Commander 内容插件（`.wdx64`）载入桥接进程以检查其字段（加 `--file <文件>` 还打印该文件的字段值） |
 
 `noh rm` 的要点：`-f` 不等于"永久删除"（`rm -rf build/` 照样进回收站，真要删得写 `--permanent`）；`.`、`..` 与根目录一律拒绝；符号链接只删链接本身；失败的项目不影响其余项目继续处理，退出码为 1。
 
@@ -771,7 +772,7 @@ python scripts/i18n_index.py --check  # 索引过期则失败
 
 以下是仓库里已有设计文档、但**尚未实现**的部分，写在这里是为了不让它们被误认为现有功能：
 
-- **插件系统**：对齐 Total Commander 的 WFX/WLX/WDX 插件，以及后续的 WASM 原生插件（[`docs/LumaPlugin-设计与边界约定.md`](docs/LumaPlugin-设计与边界约定.md)、[`docs/plugin-overview.md`](docs/plugin-overview.md)）。当前 crate 列表里还没有 plugin host。
+- **插件系统**：对齐 Total Commander 的 WFX/WLX/WDX 插件，以及后续的 WASM 原生插件（[`docs/LumaPlugin-设计与边界约定.md`](docs/LumaPlugin-设计与边界约定.md)、[`docs/plugin-overview.md`](docs/plugin-overview.md)）。目前只做到 P0：`luma-tcbridge.exe` 桥接进程、`nohrs-plugins` 宿主抽象与 `noh plugin probe`（仅内容插件 WDX，实测见 [`plugin-compat.md`](docs/plugin-compat.md)）；GUI 里的列集、预览与插件文件系统尚未接入，WASM 宿主（`nohrs-plugin-host`）也还没有。
 - **Git / S3 页面**：只有占位视图。
 
 ---

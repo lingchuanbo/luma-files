@@ -1,0 +1,38 @@
+[package]
+name = "nohrs-tcbridge"
+description = "The bridge process that loads Total Commander plugins for LumaFiles, out of process."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[[bin]]
+name = "luma-tcbridge"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+nohrs-tcbridge-proto = { path = "../nohrs-tcbridge-proto" }
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Storage_FileSystem",
+  "Win32_Security",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_LibraryLoader",
+] }
+
+# The tests start the real bridge through the main program's side of it, and
+# load the fixture plugin into it. A development dependency, so the bridge
+# itself still depends on nothing beyond the protocol.
+[target.'cfg(windows)'.dev-dependencies]
+nohrs-plugins = { path = "../nohrs-plugins" }
+nohrs-tcbridge-fixture = { path = "../nohrs-tcbridge-fixture" }
+tempfile = "3"
+# So that what the host logs about a bridge, and what the bridge itself prints,
+# shows up when a test fails (`--nocapture`).
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

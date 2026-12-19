@@ -1,0 +1,20 @@
+[package]
+name = "nohrs-tcbridge-fixture"
+description = "A Total Commander content plugin written for the tests of the bridge: every field type, and file names that make it crash, hang, wait or fail."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[lib]
+name = "tcbridge_fixture_wdx"
+path = "src/tcbridge_fixture_wdx.rs"
+# The DLL is what the tests load into the bridge. The rlib exists only so that
+# the test crates can name this crate as a dependency, which is what gets the
+# DLL built before they run.
+crate-type = ["cdylib", "rlib"]
+
+# Deliberately not `[lints] workspace = true`: this is a stand-in for someone
+# else's plugin, built to be loaded and nothing else.

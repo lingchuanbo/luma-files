@@ -1,0 +1,887 @@
+//! The Windows side of the Total Commander backend: starting the bridge
+//! process, talking to it over its pipe, and keeping count of its crashes.
+//!
+//! Two threads belong to each bridge. The caller's own thread writes a request
+//! and waits for its answer. A reader thread reads whatever the bridge sends
+//! and hands each answer to the call waiting for it; when nothing has come
+//! from the bridge for longer than it is allowed to stay silent, it ends the
+//! bridge (§5.4); and when the pipe ends, it fails every waiting call and
+//! books the crash.
+
+use std::collections::HashMap;
+use std::io::{self, BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use nohrs_tcbridge_proto::pipe::{PipeReader, PipeWriter, pipe_end};
+use nohrs_tcbridge_proto::{
+    Answer, Event, Frame, FrameKind, FrameReader, HANDSHAKE_ID, Payload, Request, read_frame,
+    write_frame,
+};
+use std::os::windows::process::CommandExt;
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
+use super::logic::{
+    CrashLog, DISABLED, RETIRING, admit_hello, bridge_executable, field_def, field_result,
+    new_token, path_text, pipe_name_for, refused,
+};
+use super::win;
+use super::{CRASH_LIMIT, TcOptions};
+use crate::content::{ContentState, FieldDef, FieldResult, SortOrder};
+use crate::{PluginError, PluginState};
+
+/// Where the logs of this module go.
+const TARGET: &str = "lumafiles::plugin";
+
+/// How long the reader thread reads before it looks at the clock. A bridge
+/// that has gone silent is noticed that much later than it might have been.
+const TICK: Duration = Duration::from_secs(1);
+
+/// A lock another thread panicked while holding is still a lock: what it
+/// guards may be half-updated, but the program has worse problems then, and
+/// a second panic over it would only hide the first.
+pub(super) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn io_error(error: io::Error) -> PluginError {
+    PluginError::Io(error.to_string())
+}
+
+/// One plugin's bridge, over as many restarts as it takes.
+pub(super) struct Inner {
+    dll: PathBuf,
+    options: TcOptions,
+    life: Arc<Mutex<Life>>,
+}
+
+/// What is true of the plugin right now.
+#[derive(Default)]
+struct Life {
+    /// The bridge that was started last, running or just ended.
+    running: Option<Arc<Running>>,
+    crashes: CrashLog,
+    disabled: bool,
+    /// What the plugin answered `ContentGetDetectString`, once it is loaded.
+    detect: Option<String>,
+    /// The plugin's fields, asked for once per bridge.
+    fields: Option<Arc<[FieldDef]>>,
+    last_exit: Option<ExitStatus>,
+}
+
+/// One bridge process and the pipe to it.
+struct Running {
+    child: Arc<Mutex<Child>>,
+    writer: Mutex<PipeWriter>,
+    /// The calls waiting for an answer, by request id.
+    pending: Arc<Mutex<HashMap<u64, Pending>>>,
+    live: Arc<Live>,
+    next_id: AtomicU64,
+}
+
+struct Pending {
+    answer: Sender<io::Result<Answer>>,
+    /// Whether an answer comes from the thread that runs plugin calls; only
+    /// those prove that thread is not stuck.
+    from_call_thread: bool,
+}
+
+/// What the caller's thread and the reader thread share about whether the
+/// bridge is still there.
+struct Live {
+    alive: AtomicBool,
+    /// Set once the end of the bridge has been booked, or deliberately not.
+    retired: AtomicBool,
+    /// Set by whoever books the crash, so one end is counted once even when
+    /// both the reader thread and the starting call see it.
+    booked: AtomicBool,
+    /// Set before the bridge is made to end on purpose, so that it is not
+    /// booked as a crash.
+    stopping: AtomicBool,
+    /// Set before the bridge is made to end on purpose and booked all the
+    /// same, so that its end is not announced as news.
+    forced: AtomicBool,
+    /// When the thread that runs plugin calls last showed signs of life.
+    last_seen: Mutex<Instant>,
+}
+
+impl Live {
+    fn new() -> Self {
+        Self {
+            alive: AtomicBool::new(true),
+            retired: AtomicBool::new(false),
+            booked: AtomicBool::new(false),
+            stopping: AtomicBool::new(false),
+            forced: AtomicBool::new(false),
+            last_seen: Mutex::new(Instant::now()),
+        }
+    }
+
+    /// The thread that runs plugin calls has shown signs of life.
+    fn touch(&self) {
+        *locked(&self.last_seen) = Instant::now();
+    }
+
+    fn is_alive(&self) -> bool {
+        self.alive.load(Ordering::SeqCst)
+    }
+}
+
+impl Inner {
+    pub(super) fn new(dll: PathBuf, options: TcOptions) -> Self {
+        Self {
+            dll,
+            options,
+            life: Arc::new(Mutex::new(Life::default())),
+        }
+    }
+
+    pub(super) fn dll(&self) -> &Path {
+        &self.dll
+    }
+
+    pub(super) fn plugin_state(&self) -> PluginState {
+        // A bridge that just ended may not be booked yet; the answer should
+        // be about what came of it, so that is waited for.
+        let unbooked = locked(&self.life)
+            .running
+            .as_ref()
+            .filter(|running| !running.live.is_alive())
+            .filter(|running| !running.live.retired.load(Ordering::SeqCst))
+            .cloned();
+        if let Some(unbooked) = unbooked {
+            wait_for_retired(&unbooked.live);
+        }
+        let life = locked(&self.life);
+        if life
+            .running
+            .as_ref()
+            .is_some_and(|running| running.live.is_alive())
+        {
+            return PluginState::Ready;
+        }
+        if life.disabled {
+            return PluginState::Disabled;
+        }
+        if life.crashes.is_empty() {
+            return PluginState::Starting;
+        }
+        PluginState::Crashed {
+            count: u32::try_from(life.crashes.count()).unwrap_or(u32::MAX),
+            last: life.crashes.last(),
+        }
+    }
+
+    pub(super) fn exit_status(&self) -> Option<ExitStatus> {
+        locked(&self.life).last_exit
+    }
+
+    pub(super) fn re_enable(&self) {
+        let mut life = locked(&self.life);
+        life.crashes.clear();
+        life.disabled = false;
+    }
+
+    pub(super) fn pid(&self) -> Option<u32> {
+        self.running().map(|running| running.pid())
+    }
+
+    pub(super) fn ping(&self) -> Result<Duration, PluginError> {
+        let started = Instant::now();
+        let running = self.ensure_running()?;
+        match running.call(&Request::Ping, "Ping", self.options.timeouts.call, false)? {
+            Payload::Pong => Ok(started.elapsed()),
+            _ => Err(PluginError::Other(
+                "the bridge answered a ping with something else".into(),
+            )),
+        }
+    }
+
+    pub(super) fn shutdown(&self) -> Option<ExitStatus> {
+        let running = locked(&self.life).running.take()?;
+        if !running.live.is_alive() {
+            return locked(&self.life).last_exit;
+        }
+        running.live.stopping.store(true, Ordering::SeqCst);
+        if let Err(error) = running.call(
+            &Request::Unload,
+            "ContentPluginUnloading",
+            self.options.timeouts.unload,
+            true,
+        ) {
+            tracing::debug!(target: TARGET, "unload: {error}");
+        }
+        running
+            .wait_for_exit(self.options.timeouts.unload)
+            .inspect(|status| {
+                let mut life = locked(&self.life);
+                life.detect = None;
+                life.fields = None;
+                life.last_exit = Some(*status);
+            })
+    }
+
+    /// Ends the bridge the way a crash does — without asking it to unload,
+    /// without warning — and returns how it ended, once that has been booked.
+    ///
+    /// It is the reader thread that notices the end and books it; that is
+    /// waited for, so that whatever is asked of the plugin next is answered
+    /// about what came of it.
+    pub(super) fn kill_bridge(&self) -> Option<ExitStatus> {
+        let running = self.running()?;
+        running.live.forced.store(true, Ordering::SeqCst);
+        let mut child = locked(&running.child);
+        if let Err(error) = child.kill() {
+            // One that ended by itself a moment earlier is as good as ended.
+            tracing::debug!(target: TARGET, "ending the bridge: {error}");
+        }
+        drop(child);
+        wait_for_retired(&running.live);
+        locked(&self.life).last_exit
+    }
+
+    pub(super) fn detect_string(&self) -> Option<String> {
+        if let Some(detect) = locked(&self.life).detect.clone() {
+            return Some(detect);
+        }
+        // Loading is what asks the plugin; the error has nowhere to go here,
+        // but it is worth a line in the log rather than vanishing.
+        if let Err(error) = self.ensure_running() {
+            tracing::debug!(target: TARGET, "asking the plugin for its detect string: {error}");
+            return None;
+        }
+        locked(&self.life).detect.clone()
+    }
+
+    pub(super) fn fields(&self) -> Result<Arc<[FieldDef]>, PluginError> {
+        if let Some(fields) = locked(&self.life).fields.clone() {
+            return Ok(fields);
+        }
+        let running = self.ensure_running()?;
+        match running.call(
+            &Request::ContentFields,
+            "ContentGetSupportedField",
+            self.options.timeouts.call,
+            true,
+        )? {
+            Payload::Fields(fields) => {
+                let fields: Arc<[FieldDef]> = fields.iter().map(field_def).collect();
+                let mut life = locked(&self.life);
+                // Only while this bridge is still the current one: whatever
+                // came after it asks the plugin again.
+                if life
+                    .running
+                    .as_ref()
+                    .is_some_and(|current| Arc::ptr_eq(current, &running))
+                {
+                    life.fields = Some(Arc::clone(&fields));
+                }
+                Ok(fields)
+            }
+            _ => Err(PluginError::Other(
+                "the bridge answered a request for fields with something else".into(),
+            )),
+        }
+    }
+
+    pub(super) fn value(
+        &self,
+        file: &Path,
+        field: u16,
+        unit: u16,
+        allow_slow: bool,
+    ) -> FieldResult {
+        let Ok(file) = path_text(file) else {
+            return FieldResult::Err(PluginError::Other(format!(
+                "{} cannot be sent to the plugin",
+                file.display()
+            )));
+        };
+        let request = Request::ContentValue {
+            file,
+            field: i32::from(field),
+            unit: i32::from(unit),
+            allow_slow,
+        };
+        let timeout = if allow_slow {
+            self.options.timeouts.slow_value
+        } else {
+            self.options.timeouts.fast_value
+        };
+        let running = match self.ensure_running() {
+            Ok(running) => running,
+            Err(error) => return FieldResult::Err(error),
+        };
+        let answer = running.call(&request, "ContentGetValue", timeout, true);
+        match answer {
+            Ok(Payload::Value(value)) => field_result(value),
+            Ok(_) => FieldResult::Err(PluginError::Other(
+                "the bridge answered a value call with something else".into(),
+            )),
+            // A quick call that took too long is what the plugin asked to be
+            // asked again with time (§5.4). A timeout while starting or
+            // handshaking is a failure to start, not a slow field.
+            Err(PluginError::Timeout { call, .. }) if !allow_slow && call == "ContentGetValue" => {
+                FieldResult::Delayed
+            }
+            Err(error) => FieldResult::Err(error),
+        }
+    }
+
+    pub(super) fn stop(&self, file: &Path) {
+        // Nothing running means nothing computing a value.
+        let Some(running) = self.running() else {
+            return;
+        };
+        let Ok(file) = path_text(file) else {
+            return;
+        };
+        if let Err(error) = running.call(
+            &Request::ContentStop { file },
+            "ContentStopGetValue",
+            self.options.timeouts.call,
+            false,
+        ) {
+            tracing::debug!(target: TARGET, "could not stop a value call: {error}");
+        }
+    }
+
+    pub(super) fn send_state(&self, event: ContentState, path: &Path) {
+        let state = match event {
+            ContentState::ReadNewDir => nohrs_tcbridge_proto::ContentState::ReadNewDir,
+            ContentState::RefreshPressed => nohrs_tcbridge_proto::ContentState::RefreshPressed,
+            ContentState::ShowHint => nohrs_tcbridge_proto::ContentState::ShowHint,
+        };
+        let Ok(path) = path_text(path) else {
+            return;
+        };
+        let request = Request::ContentState { state, path };
+        let sent = self.ensure_running().and_then(|running| {
+            running.call(
+                &request,
+                "ContentSendStateInformation",
+                self.options.timeouts.call,
+                true,
+            )
+        });
+        if let Err(error) = sent {
+            tracing::debug!(target: TARGET, "could not tell the plugin the state: {error}");
+        }
+    }
+
+    pub(super) fn default_sort(&self, field: u16) -> SortOrder {
+        locked(&self.life)
+            .fields
+            .as_ref()
+            .and_then(|fields| fields.get(usize::from(field)))
+            .map_or(SortOrder::Ascending, |definition| definition.sort_order)
+    }
+
+    /// The bridge that is running now, if one is.
+    fn running(&self) -> Option<Arc<Running>> {
+        locked(&self.life)
+            .running
+            .as_ref()
+            .filter(|running| running.live.is_alive())
+            .cloned()
+    }
+
+    /// The bridge that is running now, started if it has to be.
+    fn ensure_running(&self) -> Result<Arc<Running>, PluginError> {
+        loop {
+            let mut life = locked(&self.life);
+            if let Some(running) = life
+                .running
+                .as_ref()
+                .filter(|running| running.live.is_alive())
+            {
+                return Ok(Arc::clone(running));
+            }
+            if let Some(ended) = life.running.take()
+                && !ended.live.retired.load(Ordering::SeqCst)
+            {
+                // Its reader thread books the crash under this same lock, so
+                // the lock is let go until that has happened: otherwise the
+                // third crash could go uncounted.
+                drop(life);
+                wait_for_retired(&ended.live);
+                continue;
+            }
+            if life.disabled {
+                return Err(PluginError::Other(DISABLED.into()));
+            }
+            return self.start(&mut life);
+        }
+    }
+
+    /// Starts a bridge, brings it through the handshake, and has it load the
+    /// plugin.
+    fn start(&self, life: &mut Life) -> Result<Arc<Running>, PluginError> {
+        // A missing bridge program is not held against the plugin; a bridge
+        // that ran and then ended, or never answered, is.
+        let running = match self.launch() {
+            Ok(running) => running,
+            Err(error @ (PluginError::Crashed | PluginError::Timeout { .. })) => {
+                life.book_crash();
+                return Err(error);
+            }
+            Err(error) => return Err(error),
+        };
+        let load = match (path_text(&self.dll), path_text(&self.options.ini_name)) {
+            (Ok(dll), Ok(ini_name)) => Request::LoadContent { dll, ini_name },
+            (Err(error), _) | (_, Err(error)) => {
+                running.stop();
+                return Err(error);
+            }
+        };
+        match running.call(
+            &load,
+            "ContentSetDefaultParams",
+            self.options.timeouts.call,
+            true,
+        ) {
+            Ok(Payload::Loaded { detect }) => {
+                life.detect = detect;
+                life.fields = None;
+                life.running = Some(Arc::clone(&running));
+                Ok(running)
+            }
+            Ok(_) => {
+                running.stop();
+                life.detect = None;
+                Err(PluginError::Other(
+                    "the bridge answered the loading with something else".into(),
+                ))
+            }
+            Err(error @ (PluginError::Crashed | PluginError::Timeout { .. })) => {
+                running.stop();
+                // The reader thread may have booked this same end already;
+                // whoever gets `booked` first counts it, the other leaves it.
+                if !running.live.booked.swap(true, Ordering::SeqCst) {
+                    life.book_crash();
+                }
+                if let Some(status) = exit_status(&running.child) {
+                    life.last_exit = Some(status);
+                }
+                Err(error)
+            }
+            Err(error) => {
+                // The plugin was refused outright — not a content plugin, or
+                // not one that can be called. That is not a crash.
+                running.stop();
+                Err(error)
+            }
+        }
+    }
+
+    /// Starts the bridge program and brings the connection through the
+    /// handshake (§5.2).
+    fn launch(&self) -> Result<Arc<Running>, PluginError> {
+        let bridge = bridge_executable(self.options.bridge.as_deref()).map_err(io_error)?;
+        let name = pipe_name_for(&self.dll);
+        let token = new_token();
+        let server = win::create_pipe_server(&name).map_err(io_error)?;
+        let mut command = Command::new(&bridge);
+        command
+            .arg("--pipe")
+            .arg(&name)
+            .arg("--token")
+            .arg(&token)
+            // Plugins look for their settings through these two (§5.6).
+            .env("COMMANDER_INI", &self.options.ini_name);
+        if let Some(folder) = self.options.ini_name.parent() {
+            command.env("COMMANDER_PATH", folder);
+        }
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            // The bridge is a console program; without this a console window
+            // would flash up each time one starts.
+            .creation_flags(CREATE_NO_WINDOW.0);
+        let mut spawned = command.spawn().map_err(|error| {
+            PluginError::Io(format!("could not start {}: {error}", bridge.display()))
+        })?;
+        let stderr = spawned.stderr.take();
+        let child = Arc::new(Mutex::new(spawned));
+        let pid = locked(&child).id();
+        if let Some(stderr) = stderr {
+            // Only a log is lost if the thread cannot be started.
+            if let Err(error) = thread::Builder::new()
+                .name("plugin-bridge-log".into())
+                .spawn(move || forward(stderr))
+            {
+                tracing::debug!(target: TARGET, "could not follow the bridge's output: {error}");
+            }
+        }
+        let connected = win::job()
+            .map_err(|error| PluginError::Io(error.to_string()))
+            .and_then(|job| job.assign(&locked(&child)).map_err(io_error))
+            .and_then(|()| {
+                win::accept(&server, Arc::clone(&child), self.options.timeouts.handshake).map_err(
+                    |error| match error {
+                        win::Unconnected::TimedOut => PluginError::Timeout {
+                            call: "connect",
+                            after: self.options.timeouts.handshake,
+                        },
+                        win::Unconnected::Left(status) => {
+                            tracing::debug!(target: TARGET, "the bridge left before it connected: {status}");
+                            PluginError::Crashed
+                        }
+                        win::Unconnected::Io(error) => io_error(error),
+                    },
+                )
+            });
+        if let Err(error) = connected {
+            end(&child);
+            return Err(error);
+        }
+        let (mut reader, writer) = match pipe_end(server) {
+            Ok(halves) => halves,
+            Err(error) => {
+                end(&child);
+                return Err(io_error(error));
+            }
+        };
+        let running = Arc::new(Running {
+            child: Arc::clone(&child),
+            writer: Mutex::new(writer),
+            pending: Arc::new(Mutex::new(HashMap::new())),
+            live: Arc::new(Live::new()),
+            next_id: AtomicU64::new(1),
+        });
+        let admitted = match handshake(&mut reader, self.options.timeouts.handshake) {
+            Ok(hello) => admit_hello(&hello, &token, pid),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = admitted {
+            running.stop();
+            return Err(error);
+        }
+        let welcome = Frame::from_json(
+            FrameKind::Response,
+            HANDSHAKE_ID,
+            &Answer::Ok {
+                value: Payload::Welcome,
+            },
+        )
+        .map_err(|error| {
+            running.stop();
+            io_error(error)
+        })?;
+        if let Err(error) = running.write(&welcome) {
+            tracing::debug!(target: TARGET, "welcoming the bridge: {error}");
+            running.stop();
+            return Err(PluginError::Crashed);
+        }
+        running.live.touch();
+        // From here on a read may wait for as long as the bridge lives; the
+        // reader thread keeps its own clock.
+        reader.wait_at_most(Some(TICK));
+        // The reader thread keeps a partly arrived frame across its ticks, so
+        // a frame that arrives in pieces is still read whole.
+        let frames = FrameReader::new(reader);
+        let reading = thread::Builder::new()
+            .name("plugin-bridge-reader".into())
+            .spawn({
+                let running = Arc::clone(&running);
+                let life = Arc::clone(&self.life);
+                let dll = self.dll.clone();
+                let stall = self.options.timeouts.stall;
+                move || read_answers(frames, running, life, dll, stall)
+            });
+        if let Err(error) = reading {
+            running.stop();
+            return Err(io_error(error));
+        }
+        Ok(running)
+    }
+}
+
+/// Reads the bridge's first frame within `timeout`, and says what it was.
+fn handshake(reader: &mut PipeReader, timeout: Duration) -> Result<Event, PluginError> {
+    reader.wait_at_most(Some(timeout));
+    match read_frame(reader) {
+        Ok(Some(frame)) if frame.kind == FrameKind::Event => frame
+            .body::<Event>()
+            .map_err(|error| PluginError::Other(format!("bad greeting: {error}"))),
+        Ok(Some(_)) => Err(PluginError::Other(
+            "the bridge's first frame was not a greeting".into(),
+        )),
+        Ok(None) => Err(PluginError::Crashed),
+        Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(PluginError::Timeout {
+            call: "handshake",
+            after: timeout,
+        }),
+        Err(_) => Err(PluginError::Crashed),
+    }
+}
+
+impl Life {
+    /// Another end of the bridge that nobody asked for.
+    fn book_crash(&mut self) {
+        self.crashes.record();
+        self.detect = None;
+        self.fields = None;
+        if self.crashes.count() >= CRASH_LIMIT {
+            self.disabled = true;
+        }
+    }
+}
+
+impl Running {
+    fn pid(&self) -> u32 {
+        locked(&self.child).id()
+    }
+
+    fn write(&self, frame: &Frame) -> io::Result<()> {
+        let mut writer = locked(&self.writer);
+        write_frame(&mut *writer, frame)
+    }
+
+    /// Sends `request` and waits `timeout` for its answer.
+    fn call(
+        &self,
+        request: &Request,
+        name: &'static str,
+        timeout: Duration,
+        from_call_thread: bool,
+    ) -> Result<Payload, PluginError> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let (answer, answers) = mpsc::channel();
+        let frame = Frame::from_json(FrameKind::Request, id, request).map_err(io_error)?;
+        locked(&self.pending).insert(
+            id,
+            Pending {
+                answer,
+                from_call_thread,
+            },
+        );
+        // A write that fails means the pipe is gone, and with it the bridge.
+        if self.write(&frame).is_err() {
+            locked(&self.pending).remove(&id);
+            return Err(PluginError::Crashed);
+        }
+        match answers.recv_timeout(timeout) {
+            Ok(Ok(Answer::Ok { value })) => Ok(value),
+            Ok(Ok(Answer::Err { error })) => Err(refused(error)),
+            // The reader thread ends every waiting call this way once the
+            // pipe is gone.
+            Ok(Err(error)) if error.kind() == io::ErrorKind::BrokenPipe => {
+                Err(PluginError::Crashed)
+            }
+            Ok(Err(_)) => Err(PluginError::Other(
+                "the bridge sent an answer that cannot be read".into(),
+            )),
+            Err(RecvTimeoutError::Timeout) => Err(PluginError::Timeout {
+                call: name,
+                after: timeout,
+            }),
+            Err(RecvTimeoutError::Disconnected) => Err(PluginError::Crashed),
+        }
+    }
+
+    /// Ends the bridge without asking, and reaps it.
+    fn stop(&self) {
+        self.live.stopping.store(true, Ordering::SeqCst);
+        let mut child = locked(&self.child);
+        if let Err(error) = child.kill() {
+            tracing::debug!(target: TARGET, "ending the bridge: {error}");
+        }
+        drop(child.wait());
+    }
+
+    /// Waits for the bridge to leave by itself, and ends it if it does not.
+    fn wait_for_exit(&self, timeout: Duration) -> Option<ExitStatus> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let mut child = locked(&self.child);
+            match child.try_wait() {
+                Ok(Some(status)) => return Some(status),
+                Ok(None) if Instant::now() < deadline => {}
+                Ok(None) => {
+                    tracing::warn!(
+                        target: TARGET,
+                        "the bridge did not leave when asked; ending it"
+                    );
+                    if let Err(error) = child.kill() {
+                        tracing::warn!(target: TARGET, "ending the bridge: {error}");
+                        return None;
+                    }
+                    return child.wait().ok();
+                }
+                Err(error) => {
+                    tracing::warn!(target: TARGET, "waiting for the bridge: {error}");
+                    return None;
+                }
+            }
+            drop(child);
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// Ends a bridge that has not got as far as being one of [`Running`] yet, and
+/// reaps it.
+fn end(child: &Mutex<Child>) {
+    let mut child = locked(child);
+    if let Err(error) = child.kill() {
+        tracing::debug!(target: TARGET, "ending the bridge: {error}");
+    }
+    drop(child.wait());
+}
+
+/// Waits for the reader thread to be done with a bridge that has ended.
+fn wait_for_retired(live: &Live) {
+    let deadline = Instant::now() + RETIRING;
+    while !live.retired.load(Ordering::SeqCst) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The reader thread: hands out answers until the pipe ends or the bridge has
+/// been silent too long, then books what it came to.
+fn read_answers(
+    mut frames: FrameReader<PipeReader>,
+    running: Arc<Running>,
+    life: Arc<Mutex<Life>>,
+    dll: PathBuf,
+    stall: Duration,
+) {
+    loop {
+        match frames.read_frame() {
+            Ok(Some(frame)) => dispatch(&running, frame),
+            Ok(None) if frames.at_end() => break,
+            Ok(None) => {
+                let quiet = locked(&running.live.last_seen).elapsed();
+                if quiet < stall {
+                    continue;
+                }
+                // Nothing from the thread that runs plugin calls for this
+                // long means it is stuck in one. The pipe is over once the
+                // process is, and the next read books it as a crash.
+                tracing::warn!(target: TARGET, "the bridge stopped answering; ending it");
+                let mut child = locked(&running.child);
+                if let Err(error) = child.kill() {
+                    tracing::debug!(target: TARGET, "ending the bridge: {error}");
+                }
+                drop(child);
+            }
+            Err(error) => {
+                // The stream is not one this side can follow any more: a
+                // malformed or over-long frame, or a pipe that broke inside
+                // one. The bridge is no use after that, and left alone it
+                // would sit there unowned while the next call starts another.
+                tracing::warn!(
+                    target: TARGET,
+                    "{}: ending the bridge after a broken frame: {error}",
+                    dll.display()
+                );
+                let mut child = locked(&running.child);
+                if let Err(error) = child.kill() {
+                    tracing::debug!(target: TARGET, "ending the bridge: {error}");
+                }
+                drop(child);
+                break;
+            }
+        }
+    }
+    retire(&running, &life, &dll);
+}
+
+/// Hands one frame from the bridge to whoever is waiting for it.
+fn dispatch(running: &Running, frame: Frame) {
+    match frame.kind {
+        FrameKind::Response => {
+            let entry = locked(&running.pending).remove(&frame.id);
+            // No entry: the call gave up before the answer came.
+            let Some(entry) = entry else {
+                return;
+            };
+            if entry.from_call_thread {
+                running.live.touch();
+            }
+            // A receiver that gave up has dropped its end, which is what
+            // giving up means.
+            drop(entry.answer.send(frame.body()));
+        }
+        FrameKind::Event => match frame.body::<Event>() {
+            Ok(Event::Heartbeat) => running.live.touch(),
+            Ok(Event::Log { level, message }) => {
+                tracing::debug!(target: TARGET, "bridge ({level:?}): {message}");
+            }
+            Ok(Event::Hello { .. }) | Err(_) => {}
+        },
+        _ => {}
+    }
+}
+
+/// The bridge is gone: tell every waiting call, and book it.
+fn retire(running: &Running, life: &Mutex<Life>, dll: &Path) {
+    let live = &running.live;
+    live.alive.store(false, Ordering::SeqCst);
+    let gone = || io::Error::new(io::ErrorKind::BrokenPipe, "the bridge is gone");
+    let waiting: Vec<Pending> = locked(&running.pending)
+        .drain()
+        .map(|(_, pending)| pending)
+        .collect();
+    for pending in waiting {
+        drop(pending.answer.send(Err(gone())));
+    }
+    // A bridge that was made to end is not a crash, and there is nothing to
+    // learn from how it ended. One that ended on its own is counted once,
+    // even when the starting call also saw it go.
+    if !live.stopping.load(Ordering::SeqCst) {
+        let exit = exit_status(&running.child);
+        let first = !live.booked.swap(true, Ordering::SeqCst);
+        let mut life = locked(life);
+        if first {
+            life.book_crash();
+        }
+        life.last_exit = exit;
+        let how = exit.map_or_else(|| "status unknown".to_owned(), |status| status.to_string());
+        if live.forced.load(Ordering::SeqCst) {
+            tracing::debug!(
+                target: TARGET,
+                "{}: the bridge process was ended on purpose ({how})",
+                dll.display()
+            );
+        } else {
+            tracing::warn!(
+                target: TARGET,
+                "{}: the bridge process ended unexpectedly ({how})",
+                dll.display()
+            );
+        }
+    }
+    live.retired.store(true, Ordering::SeqCst);
+}
+
+/// The process's exit status, or `None` if it is not known within a moment.
+fn exit_status(child: &Mutex<Child>) -> Option<ExitStatus> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let mut child = locked(child);
+        match child.try_wait() {
+            Ok(Some(status)) => return Some(status),
+            Ok(None) if Instant::now() < deadline => {}
+            _ => return None,
+        }
+        drop(child);
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Passes what the bridge writes to its error output on to the log.
+fn forward(stderr: std::process::ChildStderr) -> io::Result<()> {
+    for line in BufReader::new(stderr).lines() {
+        let line = line?;
+        tracing::debug!(target: TARGET, "bridge: {line}");
+    }
+    Ok(())
+}

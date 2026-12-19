@@ -423,6 +423,7 @@ cargo build --release -p nohrs-cli
 | `noh doctor` | Check that everything `noh rm` depends on is in place |
 | `noh shim install` / `uninstall` / `status` | Put `noh` in front of a system command with symlinks (mainly Linux/macOS; on Windows just add `noh.exe`'s folder to `PATH`) |
 | `noh completions <shell>` | Generate bash/zsh/fish completion |
+| `noh plugin probe <dll>` | Windows only: load a Total Commander content plugin (`.wdx64`) in the bridge process for inspection (its fields, and with `--file <file>` its values) |
 
 `noh rm` in particular: `-f` does **not** mean permanent (`rm -rf build/` still lands in the trash; real deletion needs `--permanent`), `.`, `..` and the filesystem root are refused, a symlink is removed as a link, a failing item does not stop the rest, and any failure exits with code 1.
 
@@ -769,7 +770,7 @@ Not shipped in the installer; build it with `cargo build --release -p nohrs-cli`
 
 These have design documents in the repository but are **not** implemented. They are listed so they are not mistaken for current features:
 
-- **Plugins**: Total Commander's WFX/WLX/WDX plugins, and later native WASM plugins ([`docs/LumaPlugin-设计与边界约定.md`](docs/LumaPlugin-设计与边界约定.md), [`docs/plugin-overview.md`](docs/plugin-overview.md)). There is no plugin host crate yet.
+- **Plugins**: Total Commander's WFX/WLX/WDX plugins, and later native WASM plugins ([`docs/LumaPlugin-设计与边界约定.md`](docs/LumaPlugin-设计与边界约定.md), [`docs/plugin-overview.md`](docs/plugin-overview.md)). Only P0 exists so far: the `luma-tcbridge.exe` bridge process, the `nohrs-plugins` host abstraction and `noh plugin probe` (content plugins / WDX only; see [`plugin-compat.md`](docs/plugin-compat.md)). Columns, preview and plugin filesystems in the GUI are not wired up yet, and the WASM host (`nohrs-plugin-host`) does not exist yet.
 - **Git / S3 pages**: placeholder views only.
 
 ---

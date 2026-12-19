@@ -597,7 +597,7 @@ EXT="PSD" | EXT="PSB"
 | `noh plugin test --file <样本>` | 不打开界面，打印内容插件的全部字段值，以及查看器插件 `content()` 的摘要 |
 | `noh plugin test --fs --list "\\"` | 在命令行调用文件系统插件列目录 |
 | `noh plugin dev` | 开发模式安装到正在运行的 LumaFiles，重新 build 后自动重载；开发模式下的插件在设置页带“开发”标记 |
-| `noh plugin probe <dll>` | 检查 TC 原生插件：位数、导出了哪些函数、检测字符串、字段列表（见 §11） |
+| `noh plugin probe <dll>` | 检查 TC 原生插件：位数、检测字符串、字段列表；加 `--file <文件>` 还打印这个文件的每个字段值（见 §11） |
 
 - 日志：`log()` 的输出写到 `{日志目录}/plugins/<插件id>.log`，设置页的“查看日志”按钮可以直接打开。
 - 插件 panic 时，宿主会记录 panic 信息，这次调用按 `other` 错误处理，插件实例会被重建。连续 3 次 panic 后插件会被禁用。
@@ -651,7 +651,7 @@ LICENSE
 
 ### 11.3 自测
 ```bash
-noh plugin probe D:\plugins\myplugin.wdx64          # 位数、导出函数、检测字符串、字段列表
+noh plugin probe D:\plugins\myplugin.wdx64          # 位数、检测字符串、字段列表
 noh plugin probe D:\plugins\myplugin.wdx64 --file sample.mp4   # 再打印这个文件的每个字段值
 ```
 结果可以和 WDX Test 64（<https://totalcmd.net/plugins/wdxtest64>）在 TC 环境下的输出对照。

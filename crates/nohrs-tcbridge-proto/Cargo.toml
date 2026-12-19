@@ -1,0 +1,35 @@
+[package]
+name = "nohrs-tcbridge-proto"
+description = "The named-pipe protocol between LumaFiles and the bridge that loads Total Commander plugins."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[lib]
+name = "nohrs_tcbridge_proto"
+path = "src/nohrs_tcbridge_proto.rs"
+
+# Nothing beyond these two for the frames and the messages: the bridge process
+# links this crate and has to stay small and quick to start, without nohrs-core
+# or anything above it.
+[dependencies]
+serde.workspace     = true
+serde_json.workspace = true
+
+# Only for carrying the frames over a pipe on Windows (see `src/pipe.rs`), which
+# both sides need and neither could do with std's synchronous file I/O.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+] }
+
+[lints]
+workspace = true
