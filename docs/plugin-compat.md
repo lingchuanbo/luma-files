@@ -19,8 +19,8 @@
 | SVNdetails | | | | | | | | — | — | | |
 | MSWord_WDX（<https://github.com/CoderX40/MSWord_WDX>） | | | | | | | | | — | | |
 | MediaInfo WDX | | | | | | | | — | — | | |
-| DirSizeCalc.wdx64 | 未读取/— | 未计算 | 8 个字段（大小/压缩大小/压缩率/目录数/文件数/空/含文件/含子目录） | 文件为即时；目录为 delayed→慢速重试 | — | — | — | — | ✅ 可加载、可取字段与值（P0 probe） | P0_COMMIT_PLACEHOLDER | 文件与目录取值、`--kill-bridge` 后重启（新 pid、字段数 8）均通过 |
-| WinScriptsAdv.wdx64 | 未读取/— | 未计算 | 7 个字段（Created/Modified/Accessed/Encoding\Line Endings/Encoding/Line Endings/Signature） | 快速返回 delayed；慢速取值时桥接进程退出（0x0EEDFADE），三次后 disabled | — | — | — | — | ❌ 取值不可用（P0 未排查） | P0_COMMIT_PLACEHOLDER | 加载与字段枚举正常；每次慢速 ContentGetValue 均导致桥接进程退出（0x0EEDFADE，疑似插件未处理异常），3 次后自动禁用；未确认是否与测试文件或环境有关，留待 P1 排查 |
+| DirSizeCalc.wdx64 | 未读取/— | 未计算 | 8 个字段（大小/压缩大小/压缩率/目录数/文件数/空/含文件/含子目录） | 文件为即时；目录为 delayed→慢速重试 | — | — | — | — | ✅ 可加载、可取字段与值（P0 probe） | `62017d8` | 文件与目录取值、`--kill-bridge` 后重启（新 pid、字段数 8）均通过 |
+| WinScriptsAdv.wdx64 | 未读取/— | 未计算 | 7 个字段（Created/Modified/Accessed/Encoding\Line Endings/Encoding/Line Endings/Signature） | 快速返回 delayed；慢速取值时桥接进程退出（0x0EEDFADE），三次后 disabled | — | — | — | — | ❌ 取值不可用（P0 未排查） | `62017d8` | 加载与字段枚举正常；每次慢速 ContentGetValue 均导致桥接进程退出（0x0EEDFADE，疑似插件未处理异常），3 次后自动禁用；未确认是否与测试文件或环境有关，留待 P1 排查 |
 
 > P0 未接入列、批量重命名、搜索和修改值，这两行的对应列均为 `—`。
 
