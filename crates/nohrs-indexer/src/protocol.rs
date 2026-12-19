@@ -233,6 +233,8 @@ impl Volume {
 
     /// Adds an entry whose name is already in the volume's buffer at `start`,
     /// `len` bytes long: one read from a table the volume shares.
+    // One parameter per field of the entry, as in `insert` below.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn push_shared(
         &mut self,
         parent: u32,

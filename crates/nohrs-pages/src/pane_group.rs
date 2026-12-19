@@ -2849,6 +2849,8 @@ mod tests {
     }
 
     #[test]
+    // The fixture writes its file on the test thread; there is no UI thread here.
+    #[allow(clippy::disallowed_methods)]
     fn a_folder_drag_is_one_directory_and_nothing_else() {
         let root = tempfile::tempdir().expect("temp root");
         let folder = root.path().join("folder");
@@ -2856,9 +2858,12 @@ mod tests {
         let file = root.path().join("file.txt");
         std::fs::write(&file, "x").expect("file");
 
-        assert_eq!(single_folder(&[folder.clone()]), Some(folder.clone()));
         assert_eq!(
-            single_folder(&[file.clone()]),
+            single_folder(std::slice::from_ref(&folder)),
+            Some(folder.clone())
+        );
+        assert_eq!(
+            single_folder(std::slice::from_ref(&file)),
             None,
             "a file is not a folder to open"
         );

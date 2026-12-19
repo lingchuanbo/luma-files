@@ -2,7 +2,6 @@ use gpui::{Pixels, Point};
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum SortKey {
     Name,
     Size,
@@ -36,8 +35,6 @@ pub enum SearchType {
 pub struct SearchMatch {
     pub line_number: usize,
     pub line_content: String,
-    pub match_start: usize,
-    pub match_end: usize,
 }
 
 #[derive(Clone)]

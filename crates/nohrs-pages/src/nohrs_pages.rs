@@ -110,17 +110,6 @@ impl PageKind {
         }
     }
 
-    /// Returns the asset path of the icon representing this page.
-    pub fn icon_path(&self) -> &'static str {
-        match self {
-            PageKind::Explorer => "icons/folder.svg",
-
-            PageKind::Git => "icons/github.svg",
-            PageKind::S3 => "icons/database.svg",
-            PageKind::Settings => "icons/settings.svg",
-        }
-    }
-
     /// Returns all page kinds in display order.
     pub fn all() -> Vec<PageKind> {
         vec![

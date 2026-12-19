@@ -43,7 +43,6 @@ futures-util = { version = "0.3", default-features = false }
 # `test-support` gates `TestAppContext` and the `#[gpui::test]` macro. It is a
 # dev-dependency so the gpui test backend only links into the test build.
 gpui = { version = "0.2", features = ["test-support"] }
-tempfile = "3"
 
 # For `tests/wayland_portal.rs`, which stands a mock GlobalShortcuts portal up on
 # a private bus. `async-io` matches the reactor ashpd runs on.

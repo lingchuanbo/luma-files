@@ -69,8 +69,6 @@ pub const MIN_COLUMN_WIDTH: f32 = 80.0;
 /// total table width (left + right row padding).
 pub const TABLE_HORIZONTAL_PADDING: f32 = 48.0;
 
-/// Height of the header row in the explorer table (logical pixels).
-pub const HEADER_ROW_HEIGHT: f32 = 48.0;
 /// Height of a regular entry row in the explorer table (logical pixels).
 pub const BASE_ROW_HEIGHT: f32 = 32.0;
 /// Height of a match snippet row under an expanded result (logical pixels).

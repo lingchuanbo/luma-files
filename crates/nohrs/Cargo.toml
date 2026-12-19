@@ -22,7 +22,6 @@ path = "src/preview_main.rs"
 
 [dependencies]
 nohrs-core     = { path = "../nohrs-core" }
-nohrs-models   = { path = "../nohrs-models" }
 nohrs-services = { path = "../nohrs-services", features = ["gui"] }
 nohrs-ui       = { path = "../nohrs-ui" }
 nohrs-pages    = { path = "../nohrs-pages" }

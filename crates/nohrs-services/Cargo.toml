@@ -26,7 +26,6 @@ nohrs-core   = { path = "../nohrs-core" }
 nohrs-models = { path = "../nohrs-models" }
 nohrs-store  = { path = "../nohrs-store" }
 anyhow.workspace  = true
-serde.workspace   = true
 thiserror.workspace = true
 tracing.workspace = true
 time.workspace    = true
@@ -73,9 +72,6 @@ windows = { version = "0.61", features = [
 [dev-dependencies]
 tempfile = "3"
 criterion.workspace = true
-# `command` items carry their shell and script in a `toml::Table`, which the
-# tests build directly instead of going through a configuration file (§17.2 C).
-toml = "0.9"
 
 # `harness = false` hands `main` to criterion instead of libtest.
 [[bench]]

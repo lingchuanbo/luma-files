@@ -196,12 +196,6 @@ impl SearchField {
         cx.notify();
     }
 
-    /// Restyles the field, for a theme change.
-    pub fn set_style(&mut self, style: FieldStyle, cx: &mut Context<Self>) {
-        self.style = style;
-        cx.notify();
-    }
-
     /// Announces a change, unless a composition is still in progress.
     ///
     /// Preedit text is a reading, not a query — searching for the half-typed

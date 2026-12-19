@@ -1483,11 +1483,7 @@ impl Default for Search {
             show_apps: true,
             apps_first: false,
             priority_chinese: true,
-            priority_extensions: vec![
-                "exe".to_string(),
-                "max".to_string(),
-                "txt".to_string(),
-            ],
+            priority_extensions: vec!["exe".to_string(), "max".to_string(), "txt".to_string()],
             history: true,
             remember_visits: true,
             filters_bar: true,

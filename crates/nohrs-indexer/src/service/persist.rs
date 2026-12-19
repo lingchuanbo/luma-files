@@ -127,13 +127,6 @@ fn load_at(path: &Path) -> io::Result<Option<(Cursor, mft::Table)>> {
     })
 }
 
-/// Drops the file for volume `root`, after a rebuild that could not be tracked
-/// (nothing would be able to catch it up anyway).
-#[allow(dead_code)]
-pub(super) fn forget(root: &str) {
-    let _ = fs::remove_file(file_for(root));
-}
-
 fn parse(bytes: &[u8]) -> io::Result<(Cursor, mft::Table)> {
     if bytes.get(..MAGIC.len()) != Some(MAGIC) {
         return Err(invalid("not an index file"));

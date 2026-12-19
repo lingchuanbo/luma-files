@@ -274,17 +274,6 @@
     "ru": "Самая длинная пауза между двумя нажатиями.",
     "zh": "两次按下之间允许的最长停顿。"
   },
-  "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.": {
-    "de": "Die Ablage speichert Pfade, keine Kopien: Die Dateien bleiben, wo sie sind.",
-    "en": "The shelf keeps paths, not copies: the files stay where they are.",
-    "es": "La estante guarda rutas, no copias: los archivos siguen donde están.",
-    "fr": "L'étagère garde des chemins, pas des copies : les fichiers restent où ils sont.",
-    "it": "Lo scaffale conserva percorsi, non copie: i file restano dove sono.",
-    "ja": "シェルフはコピーではなくパスを保存します。ファイルは元の場所に残ります。",
-    "pt": "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
-    "ru": "Полка хранит пути, а не копии: файлы остаются на месте.",
-    "zh": "暂存架保存的是路径而不是副本，文件仍在原处。"
-  },
   "A tarefa precisa de um id.": {
     "de": "Die Aufgabe benötigt eine Id.",
     "en": "The task needs an id.",
@@ -801,17 +790,6 @@
     "pt": "Adicionar",
     "ru": "Добавить",
     "zh": "添加"
-  },
-  "Adicionar ao espaço de trabalho": {
-    "de": "Zum Arbeitsbereich hinzufügen",
-    "en": "Add to workspace",
-    "es": "Añadir al espacio de trabajo",
-    "fr": "Ajouter à l'espace de travail",
-    "it": "Aggiungi allo spazio di lavoro",
-    "ja": "ワークスペースに追加",
-    "pt": "Adicionar ao espaço de trabalho",
-    "ru": "Добавить в рабочее пространство",
-    "zh": "添加到工作空间"
   },
   "Adicionar filtro…": {
     "de": "Filter hinzufügen…",
@@ -1374,17 +1352,6 @@
     "ru": "Файлы за сегодня",
     "zh": "今天的文件"
   },
-  "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.": {
-    "de": "Dateien in einem Archiv öffnen sich noch nicht: Entpacken Sie den Ordner, um sie zu öffnen.",
-    "en": "Files inside an archive do not open yet: unpack the folder to open them.",
-    "es": "Los archivos dentro de un comprimido aún no se abren: extrae la carpeta para abrirlos.",
-    "fr": "Les fichiers d'une archive ne s'ouvrent pas encore : décompressez le dossier pour les ouvrir.",
-    "it": "I file dentro un archivio non si aprono ancora: estrai la cartella per aprirli.",
-    "ja": "アーカイブ内のファイルはまだ開けません。展開してから開いてください。",
-    "pt": "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
-    "ru": "Файлы внутри архива пока не открываются: распакуйте папку, чтобы их открыть.",
-    "zh": "压缩包内的文件暂不能打开：请先解压该文件夹后再打开。"
-  },
   "Arquivos dos últimos 7 dias": {
     "de": "Dateien der letzten 7 Tage",
     "en": "Files from the last 7 days",
@@ -1539,17 +1506,6 @@
     "ru": "Вкладки колонкой рядом со списком, как в Zen. В узком виде — только значки.",
     "zh": "标签以竖列显示在列表旁，类似 Zen。列窄时只显示图标。"
   },
-  "As abas numa coluna à esquerda, como no Zen. Estreita, mostra só os ícones.": {
-    "de": "Tabs in einer Spalte links, wie in Zen. Schmal zeigt sie nur die Symbole.",
-    "en": "Tabs in a column on the left, as in Zen. Narrow, it shows only the icons.",
-    "es": "Las pestañas en una columna a la izquierda, como en Zen. Estrecha, muestra solo los iconos.",
-    "fr": "Les onglets dans une colonne à gauche, comme dans Zen. Étroite, elle n'affiche que les icônes.",
-    "it": "Le schede in una colonna a sinistra, come in Zen. Stretta, mostra solo le icone.",
-    "ja": "タブを左の列に並べます (Zen と同様)。狭くするとアイコンだけになります。",
-    "pt": "As abas numa coluna à esquerda, como no Zen. Estreita, mostra só os ícones.",
-    "ru": "Вкладки в колонке слева, как в Zen. Узкая колонка показывает только значки.",
-    "zh": "标签页位于左侧一列，如 Zen。变窄时只显示图标。"
-  },
   "As configurações gerais ficam aqui; aparência e busca usam arquivos separados. Alterações manuais são aplicadas na hora.": {
     "de": "Allgemeine Einstellungen bleiben hier; Darstellung und Suche verwenden eigene Dateien. Manuelle Änderungen gelten sofort.",
     "en": "General settings stay here; appearance and search use separate files. Manual edits apply immediately.",
@@ -1637,17 +1593,6 @@
     "pt": "As tarefas seguintes ainda executam mesmo que esta falhe.",
     "ru": "Следующие задачи выполняются, даже если эта завершится ошибкой.",
     "zh": "即使此任务失败,后续任务仍会执行。"
-  },
-  "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.": {
-    "de": "Laufwerke, Ordner und Namen, die die Suche auslässt, stehen unter Suchindex.",
-    "en": "The drives, folders and names the search leaves out are in Search index.",
-    "es": "Las unidades, las carpetas y los nombres que la búsqueda deja fuera están en Índice de búsqueda.",
-    "fr": "Les disques, les dossiers et les noms exclus de la recherche se trouvent dans Index de recherche.",
-    "it": "Le unità, le cartelle e i nomi esclusi dalla ricerca sono in Indice di ricerca.",
-    "ja": "検索から除外するドライブ、フォルダー、名前は「検索インデックス」にあります。",
-    "pt": "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
-    "ru": "Диски, папки и имена, которые поиск исключает, находятся в разделе «Индекс поиска».",
-    "zh": "搜索会排除的驱动器、文件夹和名称位于“搜索索引”中。"
   },
   "As unidades, as pastas e os nomes que a busca deixa de fora ficam nas abas Unidades, Exclusões e Avançado.": {
     "de": "Die Laufwerke, Ordner und Namen, die die Suche auslässt, stehen in den Registerkarten Laufwerke, Ausschlüsse und Erweitert.",
@@ -2353,17 +2298,6 @@
     "ru": "Щёлкните и нажмите сочетание, которое открывает быстрый запуск из любой программы; Esc отменяет.",
     "zh": "点击后按下可从任何程序打开快速启动的组合键；Esc 取消。"
   },
-  "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, e um termo com \\ procura no caminho.": {
-    "de": "Klicken Sie auf die Lupe in der unteren Leiste oder drücken Sie Strg+Umschalt+F in einem beliebigen Programm und tippen Sie einen Teil des Namens. Mehrere Begriffe filtern zusammen, * und ? funktionieren, und ein Begriff mit \\ sucht im Pfad.",
-    "en": "Click the magnifier in the bottom bar or press Ctrl+Shift+F in any program and type any part of the name. Several terms narrow together, * and ? work, and a term with \\ searches the path.",
-    "es": "Haz clic en la lupa de la barra inferior o pulsa Ctrl+Shift+F en cualquier programa y escribe cualquier parte del nombre. Varios términos filtran juntos, * y ? funcionan, y un término con \\ busca en la ruta.",
-    "fr": "Cliquez sur la loupe de la barre du bas ou appuyez sur Ctrl+Shift+F dans n'importe quel programme et tapez une partie du nom. Plusieurs termes filtrent ensemble, * et ? fonctionnent, et un terme avec \\ cherche dans le chemin.",
-    "it": "Fai clic sulla lente nella barra inferiore o premi Ctrl+Shift+F in qualsiasi programma e digita una parte del nome. Più termini filtrano insieme, * e ? funzionano, e un termine con \\ cerca nel percorso.",
-    "ja": "下部バーの虫めがねをクリックするか、どのプログラムからでも Ctrl+Shift+F を押し、名前の一部を入力します。複数の語はすべてに一致するものに絞り込み、* と ? が使え、\\ を含む語はパスを検索します。",
-    "pt": "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, e um termo com \\ procura no caminho.",
-    "ru": "Нажмите на лупу на нижней панели или нажмите Ctrl+Shift+F в любой программе и введите любую часть имени. Несколько слов фильтруют вместе, * и ? работают, а слово с \\ ищет в пути.",
-    "zh": "单击底栏的放大镜，或在任意程序中按 Ctrl+Shift+F，然后输入名称的任意部分。多个词同时筛选，支持 * 和 ?，含 \\ 的词会搜索路径。"
-  },
   "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, um termo com \\ procura no caminho e regex:expressão usa uma expressão regular.": {
     "de": "Klicken Sie auf die Lupe in der unteren Leiste oder drücken Sie Ctrl+Shift+F in einem beliebigen Programm und tippen Sie einen Teil des Namens. Mehrere Begriffe filtern zusammen, * und ? funktionieren, ein Begriff mit \\ durchsucht den Pfad und regex:Ausdruck nutzt einen regulären Ausdruck.",
     "en": "Click the magnifier on the bottom bar or press Ctrl+Shift+F in any program and type any part of the name. Several terms filter together, * and ? work, a term with \\ searches the path, and regex:expression uses a regular expression.",
@@ -2407,17 +2341,6 @@
     "pt": "Colunas",
     "ru": "Колонки",
     "zh": "分栏"
-  },
-  "Colunas da lista": {
-    "de": "Listenspalten",
-    "en": "List columns",
-    "es": "Columnas de la lista",
-    "fr": "Colonnes de la liste",
-    "it": "Colonne dell'elenco",
-    "ja": "リストの列",
-    "pt": "Colunas da lista",
-    "ru": "Столбцы списка",
-    "zh": "列表列数"
   },
   "Comando": {
     "de": "Befehl",
@@ -2991,17 +2914,6 @@
     "ru": "Цвет фона",
     "zh": "背景颜色"
   },
-  "Cor do cartão": {
-    "de": "Kartenfarbe",
-    "en": "Card color",
-    "es": "Color de tarjeta",
-    "fr": "Couleur de la carte",
-    "it": "Colore della scheda",
-    "ja": "カードの色",
-    "pt": "Cor do cartão",
-    "ru": "Цвет карточки",
-    "zh": "卡片颜色"
-  },
   "Cor do item": {
     "de": "Elementfarbe",
     "en": "Item color",
@@ -3486,17 +3398,6 @@
     "ru": "Подсказка с именем при наведении мыши",
     "zh": "鼠标悬停时显示名称提示"
   },
-  "Dicas: Ctrl+Shift+F busca no computador inteiro em qualquer programa, parar o mouse sobre um som toca ele, e Configurações › Atalhos muda qualquer tecla.": {
-    "de": "Tipps: Strg+Umschalt+F durchsucht den ganzen Computer aus jedem Programm, die Maus auf einem Ton ruhen lassen spielt ihn ab, und Einstellungen › Tastenkürzel ändert jede Taste.",
-    "en": "Tips: Ctrl+Shift+F searches the whole computer from any program, resting the mouse on a sound plays it, and Settings › Shortcuts changes any key.",
-    "es": "Consejos: Ctrl+Shift+F busca en todo el equipo desde cualquier programa, dejar el ratón sobre un sonido lo reproduce, y Configuración › Atajos cambia cualquier tecla.",
-    "fr": "Astuces : Ctrl+Shift+F cherche dans tout l'ordinateur depuis n'importe quel programme, laisser la souris sur un son le joue, et Paramètres › Raccourcis change n'importe quelle touche.",
-    "it": "Suggerimenti: Ctrl+Shift+F cerca in tutto il computer da qualsiasi programma, tenere il mouse su un suono lo riproduce, e Impostazioni › Scorciatoie cambia qualsiasi tasto.",
-    "ja": "ヒント: どのプログラムからでも Ctrl+Shift+F でコンピューター全体を検索、サウンドにマウスを置くと再生、設定 › ショートカットキーで任意のキーを変更できます。",
-    "pt": "Dicas: Ctrl+Shift+F busca no computador inteiro em qualquer programa, parar o mouse sobre um som toca ele, e Configurações › Atalhos muda qualquer tecla.",
-    "ru": "Советы: Ctrl+Shift+F ищет по всему компьютеру из любой программы, задержка мыши на звуке включает его, а Настройки › Сочетания клавиш меняют любую клавишу.",
-    "zh": "提示：在任意程序中按 Ctrl+Shift+F 即可搜索整台电脑，鼠标停在音频上即可播放，在 设置 › 快捷键 中可以更改任何按键。"
-  },
   "Dicas: Espaço mostra o arquivo grande, os botões laterais do mouse voltam e avançam, Ctrl+Shift+F busca no computador inteiro em qualquer programa, e Configurações › Atalhos muda qualquer tecla.": {
     "de": "Tipps: Leertaste zeigt die Datei groß, die Seitentasten der Maus gehen zurück und vor, Strg+Umschalt+F durchsucht den ganzen Computer aus jedem Programm, und Einstellungen › Tastenkürzel ändert jede Taste.",
     "en": "Tips: Space shows the file large, the mouse's side buttons go back and forward, Ctrl+Shift+F searches the whole computer from any program, and Settings › Shortcuts changes any key.",
@@ -3552,17 +3453,6 @@
     "ru": "Введите три убывающих размера в ГБ и четыре цвета #rrggbb.",
     "zh": "请输入三个递减的 GB 大小和四个 #rrggbb 颜色。"
   },
-  "Digite um comando…": {
-    "de": "Befehl eingeben…",
-    "en": "Type a command…",
-    "es": "Escriba un comando…",
-    "fr": "Tapez une commande…",
-    "it": "Digita un comando…",
-    "ja": "コマンドを入力…",
-    "pt": "Digite um comando…",
-    "ru": "Введите команду…",
-    "zh": "输入命令…"
-  },
   "Diminuir o zoom": {
     "de": "Verkleinern",
     "en": "Zoom out",
@@ -3606,17 +3496,6 @@
     "pt": "Dividir em cima e embaixo",
     "ru": "Разделить сверху и снизу",
     "zh": "上下拆分"
-  },
-  "Dividir lado a lado": {
-    "de": "Nebeneinander teilen",
-    "en": "Split side by side",
-    "es": "Dividir en paralelo",
-    "fr": "Diviser côte à côte",
-    "it": "Dividi affiancati",
-    "ja": "左右に分割",
-    "pt": "Dividir lado a lado",
-    "ru": "Разделить рядом",
-    "zh": "左右拆分"
   },
   "Dividir ou fechar lado a lado": {
     "de": "Nebeneinander teilen oder schließen",
@@ -3859,17 +3738,6 @@
     "pt": "Empurrando",
     "ru": "Сдвигая",
     "zh": "推开"
-  },
-  "Encontrar qualquer arquivo do computador pelo nome.": {
-    "de": "Jede Datei auf dem Computer über den Namen finden.",
-    "en": "Find any file on the computer by name.",
-    "es": "Encontrar cualquier archivo del equipo por su nombre.",
-    "fr": "Trouver n'importe quel fichier de l'ordinateur par son nom.",
-    "it": "Trovare qualsiasi file del computer per nome.",
-    "ja": "コンピューター内のあらゆるファイルを名前で探します。",
-    "pt": "Encontrar qualquer arquivo do computador pelo nome.",
-    "ru": "Найти любой файл на компьютере по имени.",
-    "zh": "按名称查找电脑上的任何文件。"
   },
   "Encontrar qualquer arquivo do computador pelo nome: a janela de busca, seus filtros e o índice.": {
     "de": "Jede Datei des Computers über den Namen finden: das Suchfenster, seine Filter und der Index.",
@@ -4453,17 +4321,6 @@
     "pt": "Excluir para sempre",
     "ru": "Удалить навсегда",
     "zh": "永久删除"
-  },
-  "Excluir tag": {
-    "de": "Tag löschen",
-    "en": "Delete tag",
-    "es": "Eliminar etiqueta",
-    "fr": "Supprimer l'étiquette",
-    "it": "Elimina tag",
-    "ja": "タグを削除",
-    "pt": "Excluir tag",
-    "ru": "Удалить тег",
-    "zh": "删除标签"
   },
   "Excluir {count} itens para sempre?": {
     "de": "{count} Elemente endgültig löschen?",
@@ -6665,17 +6522,6 @@
     "ru": "Ничего",
     "zh": "不操作"
   },
-  "Nada a mover nesta pasta.": {
-    "de": "In diesem Ordner gibt es nichts zu verschieben.",
-    "en": "Nothing to move in this folder.",
-    "es": "Nada que mover en esta carpeta.",
-    "fr": "Rien à déplacer dans ce dossier.",
-    "it": "Niente da spostare in questa cartella.",
-    "ja": "このフォルダーに移動する項目はありません。",
-    "pt": "Nada a mover nesta pasta.",
-    "ru": "В этой папке нечего перемещать.",
-    "zh": "此文件夹中没有要移动的项。"
-  },
   "Nada para desfazer.": {
     "de": "Nichts rückgängig zu machen.",
     "en": "Nothing to undo.",
@@ -6885,17 +6731,6 @@
     "ru": "Правил пока нет.",
     "zh": "还没有任何规则。"
   },
-  "Nenhuma regra configurada: defina [organize] rules no config.toml.": {
-    "de": "Keine Regeln eingerichtet: [organize] rules in config.toml setzen.",
-    "en": "No rules configured: set [organize] rules in config.toml.",
-    "es": "No hay reglas configuradas: define [organize] rules en config.toml.",
-    "fr": "Aucune règle configurée : définissez [organize] rules dans config.toml.",
-    "it": "Nessuna regola configurata: imposta [organize] rules in config.toml.",
-    "ja": "ルールがありません。config.toml の [organize] rules を設定してください。",
-    "pt": "Nenhuma regra configurada: defina [organize] rules no config.toml.",
-    "ru": "Правила не настроены: задайте [organize] rules в config.toml.",
-    "zh": "未配置规则：请在 config.toml 中设置 [organize] rules。"
-  },
   "Nenhuma regra para importar.": {
     "de": "Keine Regeln zum Importieren.",
     "en": "No rules to import.",
@@ -7082,28 +6917,6 @@
     "pt": "Nova regra",
     "ru": "Новое правило",
     "zh": "新增规则"
-  },
-  "Nova tag": {
-    "de": "Neuer Tag",
-    "en": "New tag",
-    "es": "Nueva etiqueta",
-    "fr": "Nouvelle étiquette",
-    "it": "Nuovo tag",
-    "ja": "新しいタグ",
-    "pt": "Nova tag",
-    "ru": "Новый тег",
-    "zh": "新标签"
-  },
-  "Nova tag…": {
-    "de": "Neuer Tag…",
-    "en": "New tag…",
-    "es": "Nueva etiqueta…",
-    "fr": "Nouvelle étiquette…",
-    "it": "Nuovo tag…",
-    "ja": "新しいタグ…",
-    "pt": "Nova tag…",
-    "ru": "Новый тег…",
-    "zh": "新标签…"
   },
   "Nova tarefa": {
     "de": "Neue Aufgabe",
@@ -8128,17 +7941,6 @@
     "ru": "Что показывает каждая папка и в каком порядке.",
     "zh": "每个文件夹显示什么以及按什么顺序。"
   },
-  "O que cair nestas regras vem antes do resto.": {
-    "de": "Was diesen Regeln entspricht, kommt vor allem anderen.",
-    "en": "What matches these rules comes before everything else.",
-    "es": "Lo que cumpla estas reglas va antes que el resto.",
-    "fr": "Ce qui correspond à ces règles passe avant le reste.",
-    "it": "Ciò che rientra in queste regole viene prima del resto.",
-    "ja": "これらのルールに合うものが先頭に来ます。",
-    "pt": "O que cair nestas regras vem antes do resto.",
-    "ru": "Подходящее под эти правила идёт впереди остального.",
-    "zh": "符合这些规则的结果排在最前面，其余按匹配度排在后面。"
-  },
   "O que esconder": {
     "de": "Was ausgeblendet wird",
     "en": "What to hide",
@@ -8183,17 +7985,6 @@
     "ru": "Служба индексации приняла запрос.",
     "zh": "索引服务已接受重建请求"
   },
-  "O serviço de indexação guarda os nomes e responde às buscas.": {
-    "de": "Der Indizierungsdienst hält die Namen und beantwortet die Suchen.",
-    "en": "The indexing service keeps the names and answers the searches.",
-    "es": "El servicio de indexación guarda los nombres y responde a las búsquedas.",
-    "fr": "Le service d'indexation garde les noms et répond aux recherches.",
-    "it": "Il servizio di indicizzazione conserva i nomi e risponde alle ricerche.",
-    "ja": "インデックスサービスが名前を保持し、検索に応答します。",
-    "pt": "O serviço de indexação guarda os nomes e responde às buscas.",
-    "ru": "Служба индексации хранит имена и отвечает на запросы.",
-    "zh": "索引服务保存文件名并响应搜索。"
-  },
   "O serviço está instalado mas parado.": {
     "de": "Der Dienst ist installiert, aber angehalten.",
     "en": "The service is installed but stopped.",
@@ -8237,17 +8028,6 @@
     "pt": "O teste falhou: {error}",
     "ru": "Тест не удался: {error}",
     "zh": "测试失败：{error}"
-  },
-  "O ícone que o próprio arquivo tem no Windows (o programa, a miniatura), um ícone padrão de arquivo ou de pasta, ou nenhum.": {
-    "de": "Das Symbol, das die Datei unter Windows selbst hat (ihr Programm, ihr Vorschaubild), ein Standardsymbol für Dateien oder Ordner, oder keines.",
-    "en": "The icon the file itself has on Windows (its program, its thumbnail), a standard file or folder icon, or none at all.",
-    "es": "El icono que el propio archivo tiene en Windows (su programa, su miniatura), un icono estándar de archivo o carpeta, o ninguno.",
-    "fr": "L’icône que le fichier a sous Windows (son programme, sa vignette), une icône standard de fichier ou de dossier, ou aucune.",
-    "it": "L'icona che il file ha in Windows (il suo programma, la sua anteprima), un'icona standard di file o cartella, oppure nessuna.",
-    "ja": "Windows 上でそのファイル自身が持つアイコン（プログラム、サムネイル）、標準のファイル／フォルダーのアイコン、またはアイコンなしを選びます。",
-    "pt": "O ícone que o próprio arquivo tem no Windows (o programa, a miniatura), um ícone padrão de arquivo ou de pasta, ou nenhum.",
-    "ru": "Значок, который файл имеет в Windows (программы, миниатюры), стандартный значок файла или папки, либо никакого.",
-    "zh": "文件在 Windows 中自带的图标（程序图标、缩略图）、标准的文件/文件夹图标，或完全不显示。"
   },
   "O índice": {
     "de": "Der Index",
@@ -8436,17 +8216,6 @@
     "ru": "Сортировка по умолчанию",
     "zh": "默认排序"
   },
-  "Organizado: {n} itens": {
-    "de": "Organisiert: {n} Elemente",
-    "en": "Organized: {n} items",
-    "es": "Organizado: {n} elementos",
-    "fr": "Organisé : {n} éléments",
-    "it": "Organizzato: {n} elementi",
-    "ja": "{n} 件を整理しました",
-    "pt": "Organizado: {n} itens",
-    "ru": "Упорядочено: {n}",
-    "zh": "已整理 {n} 项"
-  },
   "Organizados: {done} arquivos; {failed} falharam: {error}": {
     "pt": "Organizados: {done} arquivos; {failed} falharam: {error}",
     "en": "Organized: {done} files; {failed} failed: {error}",
@@ -8557,39 +8326,6 @@
     "ru": "Имена на дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; со службой она хранит имена и перечитывает их каждые 30 минут, а без неё индекс этого процесса перестраивается раз в 6 часов. Ничего не покидает компьютер.",
     "zh": "驱动器上的名称保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；有索引服务时由它保存名称并每 30 分钟重读一次，没有服务时本进程的索引每 6 小时重建一次。任何内容都不会离开电脑。"
   },
-  "Os nomes de todas as unidades fixas ficam guardados neste computador e são relidos em segundo plano quando a busca abre e o índice tem mais de 10 minutos. Nada sai do computador.": {
-    "de": "Die Namen aller festen Laufwerke werden auf diesem Computer gespeichert und im Hintergrund neu gelesen, wenn die Suche öffnet und der Index älter als 10 Minuten ist. Nichts verlässt den Computer.",
-    "en": "The names on every fixed drive are stored on this computer and read again in the background when the search opens and the index is more than 10 minutes old. Nothing leaves the computer.",
-    "es": "Los nombres de todas las unidades fijas se guardan en este equipo y se vuelven a leer en segundo plano cuando se abre la búsqueda y el índice tiene más de 10 minutos. Nada sale del equipo.",
-    "fr": "Les noms de tous les disques fixes sont conservés sur cet ordinateur et relus en arrière-plan quand la recherche s'ouvre et que l'index a plus de 10 minutes. Rien ne quitte l'ordinateur.",
-    "it": "I nomi di tutte le unità fisse sono conservati su questo computer e riletti in background quando la ricerca si apre e l'indice ha più di 10 minuti. Niente lascia il computer.",
-    "ja": "すべての固定ドライブの名前をこのコンピューターに保存し、検索を開いたときにインデックスが 10 分より古ければバックグラウンドで読み直します。外部には何も送りません。",
-    "pt": "Os nomes de todas as unidades fixas ficam guardados neste computador e são relidos em segundo plano quando a busca abre e o índice tem mais de 10 minutos. Nada sai do computador.",
-    "ru": "Имена со всех встроенных дисков хранятся на этом компьютере и перечитываются в фоне, когда открывается поиск, а индексу больше 10 минут. Ничего не покидает компьютер.",
-    "zh": "所有固定磁盘的名称保存在这台电脑上，打开搜索且索引超过 10 分钟时会在后台重新读取。任何数据都不会离开电脑。"
-  },
-  "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; com o serviço, ele guarda os nomes e os relê a cada 30 minutos, e sem o serviço o índice deste processo é refeito quando passa de 6 horas. Nada sai do computador.": {
-    "de": "Die Namen aller festen Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; mit dem Dienst hält er die Namen und liest sie alle 30 Minuten neu, ohne ihn wird der Index dieses Prozesses nach 6 Stunden neu gebaut. Nichts verlässt den Computer.",
-    "en": "The names on every fixed drive are kept on this computer. While the program is open, whatever is created or renamed goes in at once; with the service it keeps the names and reads them again every 30 minutes, and without it the index in this process is built again once it is over 6 hours old. Nothing leaves the computer.",
-    "es": "Los nombres de todas las unidades fijas se guardan en este equipo. Con el programa abierto, lo que se crea o renombra entra al instante; con el servicio, este guarda los nombres y los relee cada 30 minutos, y sin él el índice de este proceso se rehace cuando pasa de 6 horas. Nada sale del equipo.",
-    "fr": "Les noms de tous les disques fixes sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; avec le service, il garde les noms et les relit toutes les 30 minutes, et sans lui l'index de ce processus est refait au-delà de 6 heures. Rien ne quitte l'ordinateur.",
-    "it": "I nomi di tutte le unità fisse restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; con il servizio, questo conserva i nomi e li rilegge ogni 30 minuti, e senza di esso l'indice di questo processo viene rifatto oltre le 6 ore. Nulla lascia il computer.",
-    "ja": "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐ反映されます。サービスがある場合は 30 分ごとに読み直し、ない場合はこのプロセスの索引を 6 時間ごとに作り直します。データが外部に出ることはありません。",
-    "pt": "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; com o serviço, ele guarda os nomes e os relê a cada 30 minutos, e sem o serviço o índice deste processo é refeito quando passa de 6 horas. Nada sai do computador.",
-    "ru": "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; со службой она хранит имена и перечитывает их каждые 30 минут, а без неё индекс этого процесса перестраивается раз в 6 часов. Ничего не покидает компьютер.",
-    "zh": "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；有索引服务时由它保存名称并每 30 分钟重读一次，没有服务时本进程的索引每 6 小时重建一次。任何内容都不会离开电脑。"
-  },
-  "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; o índice é relido em segundo plano quando passa de 6 horas (30 minutos com a indexação instantânea). Nada sai do computador.": {
-    "de": "Die Namen aller festen Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; der Index wird im Hintergrund neu gelesen, wenn er älter als 6 Stunden ist (30 Minuten mit sofortiger Indexierung). Nichts verlässt den Computer.",
-    "en": "The names on every fixed drive are kept on this computer. While the program is open, whatever is created or renamed goes in at once; the index is read again in the background once it is over 6 hours old (30 minutes with instant indexing). Nothing leaves the computer.",
-    "es": "Los nombres de todas las unidades fijas se guardan en este equipo. Con el programa abierto, lo que se crea o renombra entra al instante; el índice se vuelve a leer en segundo plano cuando pasa de 6 horas (30 minutos con la indexación instantánea). Nada sale del equipo.",
-    "fr": "Les noms de tous les disques fixes sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; l'index est relu en arrière-plan quand il a plus de 6 heures (30 minutes avec l'indexation instantanée). Rien ne quitte l'ordinateur.",
-    "it": "I nomi di tutte le unità fisse restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; l'indice viene riletto in background quando supera le 6 ore (30 minuti con l'indicizzazione istantanea). Nulla lascia il computer.",
-    "ja": "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐに反映されます。インデックスは 6 時間（インスタントインデックスでは 30 分）を過ぎるとバックグラウンドで読み直されます。データがコンピューターの外に出ることはありません。",
-    "pt": "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; o índice é relido em segundo plano quando passa de 6 horas (30 minutos com a indexação instantânea). Nada sai do computador.",
-    "ru": "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; индекс перечитывается в фоне, когда ему больше 6 часов (30 минут с мгновенной индексацией). Ничего не покидает компьютер.",
-    "zh": "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；索引超过 6 小时（即时索引为 30 分钟）后会在后台重新读取。任何内容都不会离开电脑。"
-  },
   "Os programas do menu Iniciar aparecem logo depois do melhor resultado.": {
     "de": "Die Programme des Startmenüs erscheinen direkt nach dem besten Treffer.",
     "en": "The Start Menu's programs appear right after the best match.",
@@ -8600,17 +8336,6 @@
     "pt": "Os programas do menu Iniciar aparecem logo depois do melhor resultado.",
     "ru": "Программы из меню «Пуск» показываются сразу после лучшего совпадения.",
     "zh": "开始菜单里的程序，排在最佳匹配之后。"
-  },
-  "Os programas vêm antes dos saltos e do melhor resultado.": {
-    "de": "Die Programme stehen vor den Sprüngen und dem besten Treffer.",
-    "en": "The programs come before the jumps and the best match.",
-    "es": "Los programas van antes de los saltos y del mejor resultado.",
-    "fr": "Les programmes passent avant les sauts et le meilleur résultat.",
-    "it": "I programmi vengono prima dei salti e del risultato migliore.",
-    "ja": "アプリを、ジャンプと最良の一致よりも前に表示します。",
-    "pt": "Os programas vêm antes dos saltos e do melhor resultado.",
-    "ru": "Программы идут перед переходами и лучшим совпадением.",
-    "zh": "应用放在跳转和最佳匹配之前。"
   },
   "Os quatro passos do primeiro uso: idioma, tema, explorador padrão e integrações.": {
     "de": "Die vier Schritte beim ersten Start: Sprache, Design, Standard-Dateimanager und Integrationen.",
@@ -9579,17 +9304,6 @@
     "pt": "Quais pastas",
     "ru": "Какие папки",
     "zh": "排除哪些文件夹"
-  },
-  "Quais unidades, pastas e nomes a busca em todo o computador encontra.": {
-    "de": "Welche Laufwerke, Ordner und Namen die Suche im ganzen Computer findet.",
-    "en": "Which drives, folders and names the whole-computer search finds.",
-    "es": "Qué unidades, carpetas y nombres encuentra la búsqueda en todo el equipo.",
-    "fr": "Quels disques, dossiers et noms la recherche dans tout l'ordinateur trouve.",
-    "it": "Quali unità, cartelle e nomi trova la ricerca in tutto il computer.",
-    "ja": "コンピューター全体の検索で見つかるドライブ、フォルダー、名前。",
-    "pt": "Quais unidades, pastas e nomes a busca em todo o computador encontra.",
-    "ru": "Какие диски, папки и имена находит поиск по всему компьютеру.",
-    "zh": "整台电脑搜索会找到哪些驱动器、文件夹和名称。"
   },
   "Qualquer letra": {
     "de": "Beliebiger Buchstabe",
@@ -10669,17 +10383,6 @@
     "ru": "Здесь можно изменить только имя; остальные поля изменяются на странице настроек.",
     "zh": "此处只能修改名称；其他字段请在设置页面中编辑。"
   },
-  "Tags": {
-    "de": "Tags",
-    "en": "Tags",
-    "es": "Etiquetas",
-    "fr": "Étiquettes",
-    "it": "Tag",
-    "ja": "タグ",
-    "pt": "Tags",
-    "ru": "Теги",
-    "zh": "标签"
-  },
   "Tamanho": {
     "de": "Größe",
     "en": "Size",
@@ -11020,17 +10723,6 @@
     "pt": "Tudo",
     "ru": "Все",
     "zh": "全部"
-  },
-  "Tudo desta página fica nele, e editá-lo à mão vale na hora.": {
-    "de": "Alles auf dieser Seite steht darin, und Bearbeiten von Hand gilt sofort.",
-    "en": "Everything on this page lives in it, and editing it by hand applies at once.",
-    "es": "Todo lo de esta página está en él, y editarlo a mano se aplica al instante.",
-    "fr": "Tout ce qui est sur cette page s'y trouve, et le modifier à la main s'applique tout de suite.",
-    "it": "Tutto ciò che è in questa pagina sta lì, e modificarlo a mano vale subito.",
-    "ja": "このページの設定はすべてここにあり、手で編集するとすぐ反映されます。",
-    "pt": "Tudo desta página fica nele, e editá-lo à mão vale na hora.",
-    "ru": "Всё с этой страницы хранится в нём, и ручная правка применяется сразу.",
-    "zh": "此页的所有设置都在其中，手动编辑会立即生效。"
   },
   "Tudo pronto": {
     "de": "Alles bereit",
@@ -12308,17 +12000,6 @@
     "ru": "Вырезано элементов: {n}",
     "zh": "已剪切 {n} 个项目"
   },
-  "{n} itens serão movidos": {
-    "de": "{n} Elemente werden verschoben",
-    "en": "{n} items will be moved",
-    "es": "Se moverán {n} elementos",
-    "fr": "{n} éléments seront déplacés",
-    "it": "{n} elementi verranno spostati",
-    "ja": "{n} 件を移動します",
-    "pt": "{n} itens serão movidos",
-    "ru": "Будет перемещено элементов: {n}",
-    "zh": "将移动 {n} 项"
-  },
   "{n} itens, atualizado {ago}": {
     "de": "{n} Elemente, aktualisiert {ago}",
     "en": "{n} items, updated {ago}",
@@ -12494,28 +12175,6 @@
     "pt": "{n} triângulos · arraste para girar, roda para aproximar, duplo clique volta",
     "ru": "Треугольников: {n} · тяните для вращения, колесо — масштаб, двойной щелчок — сброс",
     "zh": "{n} 个三角形 · 拖动旋转，滚轮缩放，双击复位"
-  },
-  "{n} 个索引条目，已就绪": {
-    "de": "{n} indexierte Einträge, bereit",
-    "en": "{n} indexed entries, ready",
-    "es": "{n} elementos indexados, listo",
-    "fr": "{n} éléments indexés, prêt",
-    "it": "{n} voci indicizzate, pronto",
-    "ja": "{n} 件をインデックス済み、準備完了",
-    "pt": "{n} 个索引条目，已就绪",
-    "ru": "{n} записей в индексе, готово",
-    "zh": "{n} 个索引条目，已就绪"
-  },
-  "{n} 个索引条目，正在重建": {
-    "de": "{n} indexierte Einträge, Neuaufbau läuft",
-    "en": "{n} indexed entries, rebuilding",
-    "es": "{n} elementos indexados, reconstruyendo",
-    "fr": "{n} éléments indexés, reconstruction en cours",
-    "it": "{n} voci indicizzate, ricostruzione in corso",
-    "ja": "{n} 件をインデックス済み、再構築中",
-    "pt": "{n} 个索引条目，正在重建",
-    "ru": "{n} записей в индексе, перестроение",
-    "zh": "{n} 个索引条目，正在重建"
   },
   "{path} já existe e não dá para numerar o nome": {
     "de": "{path} ist belegt und der Name kann nicht nummeriert werden",
@@ -12879,27 +12538,5 @@
     "pt": "打开所在位置",
     "ru": "Открыть расположение",
     "zh": "打开所在位置"
-  },
-  "无法读取索引服务状态：": {
-    "de": "Der Status des Indizierungsdienstes konnte nicht gelesen werden:",
-    "en": "Could not read index service status:",
-    "es": "No se pudo leer el estado del servicio de indexación:",
-    "fr": "Impossible de lire l’état du service d’indexation :",
-    "it": "Impossibile leggere lo stato del servizio di indicizzazione:",
-    "ja": "インデックスサービスの状態を読み取れませんでした:",
-    "pt": "无法读取索引服务状态：",
-    "ru": "Не удалось прочитать состояние службы индексации:",
-    "zh": "无法读取索引服务状态："
-  },
-  "索引服务正在建立索引…": {
-    "de": "Der Indizierungsdienst erstellt den Index…",
-    "en": "The index service is building its index…",
-    "es": "El servicio de indexación está creando el índice…",
-    "fr": "Le service d’indexation crée l’index…",
-    "it": "Il servizio di indicizzazione sta creando l’indice…",
-    "ja": "インデックスサービスが作成中…",
-    "pt": "索引服务正在建立索引…",
-    "ru": "Служба индексации создаёт индекс…",
-    "zh": "索引服务正在建立索引…"
   }
 }

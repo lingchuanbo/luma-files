@@ -1541,27 +1541,6 @@ impl ExplorerPage {
         (pane.selection.len(), pane.filtered_entries.len())
     }
 
-    /// Folders and files in the active tab, for the footer: `(folders, files
-    /// shown, files in the folder)`. Shown is after the filter or search.
-    pub fn listing_counts(&self, cx: &App) -> (usize, usize, usize) {
-        let pane = self.group.active_pane().read(cx);
-        let is_file = |entry: &&nohrs_services::fs::listing::FileEntryDto| entry.kind != "dir";
-        let folders = pane
-            .filtered_entries
-            .iter()
-            .filter(|entry| entry.kind == "dir")
-            .count();
-        let shown = pane.filtered_entries.iter().filter(is_file).count();
-        // Search results come from other folders too: compared with this
-        // folder's files they read as "1121 of 272".
-        let total = if pane.search_results.is_some() {
-            shown
-        } else {
-            pane.entries.iter().filter(is_file).count()
-        };
-        (folders, shown, total)
-    }
-
     /// Listing zoom of the active tab, for the footer's zoom control.
     pub fn zoom(&self, cx: &App) -> f32 {
         self.group.active_pane().read(cx).zoom

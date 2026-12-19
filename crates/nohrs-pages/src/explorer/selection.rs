@@ -43,7 +43,7 @@ fn local_date(modified: u64, offset: time::UtcOffset) -> Option<time::Date> {
     Some(moment.to_offset(offset).date())
 }
 
-fn paths<'a>(entries: &'a [FileEntryDto], keep: impl Fn(&FileEntryDto) -> bool) -> Vec<String> {
+fn paths(entries: &[FileEntryDto], keep: impl Fn(&FileEntryDto) -> bool) -> Vec<String> {
     entries
         .iter()
         .filter(|entry| is_file(entry) && keep(entry))

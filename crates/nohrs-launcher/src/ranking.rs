@@ -49,15 +49,6 @@ impl ItemKind {
             ItemKind::QuickLaunch => nohrs_core::t!("Inicialização rápida"),
         }
     }
-
-    /// Asset path of the row's leading icon.
-    pub fn icon_path(self) -> &'static str {
-        match self {
-            ItemKind::File => "icons/file.svg",
-            ItemKind::Folder => "icons/folder.svg",
-            ItemKind::QuickLaunch => "icons/pin.svg",
-        }
-    }
 }
 
 /// One row in the result list, ready to render.

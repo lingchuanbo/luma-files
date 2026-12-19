@@ -20,7 +20,6 @@
 //! (`explorer.file_dialog_auto_jump`); after that the person's own navigation is
 //! left alone.
 
-use gpui::Window;
 use nohrs_core::config::settings::BarSize;
 
 /// One folder the bar offers: its path and the name drawn on the chip.
@@ -110,9 +109,6 @@ pub fn take_query() -> Option<(u64, String)> {
 pub fn set_results(id: u64, results: Vec<Found>) {
     platform::set_results(id, results);
 }
-
-/// No-op on other platforms.
-pub fn _silence(_window: &Window) {}
 
 #[cfg(not(windows))]
 mod platform {

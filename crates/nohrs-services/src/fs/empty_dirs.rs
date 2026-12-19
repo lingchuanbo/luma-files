@@ -141,6 +141,9 @@ fn is_reparse_point(_: &fs::Metadata) -> bool {
 
 #[cfg(test)]
 mod tests {
+    // The fixtures write files; there is no worker thread here.
+    #![allow(clippy::disallowed_methods)]
+
     use super::*;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};

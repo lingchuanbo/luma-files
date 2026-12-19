@@ -2,7 +2,6 @@ use nohrs_core::config;
 use nohrs_services::fs::listing::FileEntryDto;
 use nohrs_services::fs::trash::Ledger as TrashLedger;
 use nohrs_services::search::{SearchScope, SearchService};
-use nohrs_services::syntax::SyntaxService;
 use nohrs_ui::components::file_list::FileListDelegate;
 
 use gpui::{
@@ -267,9 +266,6 @@ pub struct ExplorerPane {
     pub search_generation: u64,
     /// Paths of search-result files whose match snippets are expanded.
     pub expanded_search_files: std::collections::HashSet<String>,
-    // Syntax
-    /// Service providing syntax highlighting for previews.
-    pub syntax_service: Arc<SyntaxService>,
     // Preview State
     /// Path of the image currently shown in the preview pane.
     pub preview_image_path: Option<String>,
@@ -783,7 +779,6 @@ impl ExplorerPane {
             is_performing_search: false,
             search_generation: 0,
             expanded_search_files: std::collections::HashSet::new(),
-            syntax_service: Arc::new(SyntaxService::new()),
             preview_editor: None,
             preview_image_path: None,
             preview_markdown: None,

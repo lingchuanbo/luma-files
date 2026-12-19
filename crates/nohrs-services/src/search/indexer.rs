@@ -441,11 +441,6 @@ impl IndexManager {
         }
         Ok(())
     }
-
-    /// Re-indexes (or removes if missing) the single file at `path`.
-    pub fn update_file(&self, path: &Path) -> Result<()> {
-        self.process_changes(&[path.to_path_buf()])
-    }
 }
 
 impl super::backend::SearchBackend for IndexManager {

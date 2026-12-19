@@ -73,19 +73,7 @@ impl PreviewEditor {
         });
     }
 
-    /// Applies custom highlight ranges to the editor (currently a no-op).
-    pub fn set_highlights(
-        &mut self,
-        _highlights: Vec<(std::ops::Range<usize>, HighlightStyle)>,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) {
-        // TODO: Implement custom highlighting matching ranges to InputState's highlighting mechanism
-        // InputState uses tree-sitter based highlighting usually, or DiagnosticSet for errors.
-        // For search results, we might need a different approach or see if `search` functionality covers it.
-    }
-
-    /// Scrolls the editor so the byte `offset` is brought into view.
+    /// Scrolls the editor so the byte `offset` is brought in view.
     pub fn scroll_to(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
         // `InputState::scroll_to` is private; moving the cursor to the offset triggers the
         // same scroll-into-view logic through the public `set_cursor_position` API.

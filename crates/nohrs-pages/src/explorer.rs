@@ -99,39 +99,6 @@ pub struct IndexedSearchHit {
     pub modified: u32,
 }
 
-/// Search the resident index used by Explorer's whole-computer search.
-///
-/// The service returns at most `limit` hits. `truncated` is conservative: a
-/// result set exactly at the limit may have more matches beyond it.
-pub fn search_indexed(query: &str, limit: u32) -> Result<(Vec<IndexedSearchHit>, bool), String> {
-    let terms = query_terms(query);
-    if terms.is_empty() {
-        return Ok((Vec::new(), false));
-    }
-    // Do not gate on `searchable()`: it caches a negative result for the whole
-    // process, so an app started before the service becomes ready would keep
-    // reporting it unavailable even after the service starts. The query itself
-    // is the authoritative availability check.
-    let hits = everything::mft::search(&terms, limit)
-        .map_err(|error| format!("轻寻文件 索引服务暂不可用：{error}"))?;
-    let truncated = hits.len() >= limit as usize;
-    Ok((
-        hits.into_iter()
-            .map(|hit| IndexedSearchHit {
-                path: hit.path,
-                is_dir: hit.dir,
-                size: hit.size,
-                modified: hit.modified,
-            })
-            .collect(),
-        truncated,
-    ))
-}
-
-fn query_terms(query: &str) -> Vec<String> {
-    query.split_whitespace().map(str::to_lowercase).collect()
-}
-
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, Div, IntoElement, Render, Stateful, Window, div, px, rgb};
 use nohrs_ui::theme::theme;
@@ -213,21 +180,6 @@ pub(crate) fn action_button(
         })
         .when(!enabled, |this| this.opacity(0.45))
         .child(label)
-}
-
-#[cfg(test)]
-mod indexed_search_tests {
-    use super::query_terms;
-
-    #[test]
-    fn query_terms_ignore_extra_spaces_and_fold_case() {
-        assert_eq!(query_terms("  Project   README "), ["project", "readme"]);
-    }
-
-    #[test]
-    fn whitespace_only_query_has_no_terms() {
-        assert!(query_terms(" \t\n ").is_empty());
-    }
 }
 
 #[cfg(test)]

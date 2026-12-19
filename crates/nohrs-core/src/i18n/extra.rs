@@ -283,17 +283,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
-        [
-            "L'étagère garde des chemins, pas des copies : les fichiers restent où ils sont.",
-            "Die Ablage speichert Pfade, keine Kopien: Die Dateien bleiben, wo sie sind.",
-            "Lo scaffale conserva percorsi, non copie: i file restano dove sono.",
-            "Полка хранит пути, а не копии: файлы остаются на месте.",
-            "シェルフはコピーではなくパスを保存します。ファイルは元の場所に残ります。",
-            "暂存架保存的是路径而不是副本，文件仍在原处。",
-        ],
-    ),
-    (
         "A tarefa precisa de um id.",
         [
             "La tâche a besoin d'un identifiant.",
@@ -794,17 +783,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Добавить",
             "追加",
             "添加",
-        ],
-    ),
-    (
-        "Adicionar ao espaço de trabalho",
-        [
-            "Ajouter à l'espace de travail",
-            "Zum Arbeitsbereich hinzufügen",
-            "Aggiungi allo spazio di lavoro",
-            "Добавить в рабочее пространство",
-            "ワークスペースに追加",
-            "添加到工作空间",
         ],
     ),
     (
@@ -1348,17 +1326,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
-        [
-            "Les fichiers d'une archive ne s'ouvrent pas encore : décompressez le dossier pour les ouvrir.",
-            "Dateien in einem Archiv öffnen sich noch nicht: Entpacken Sie den Ordner, um sie zu öffnen.",
-            "I file dentro un archivio non si aprono ancora: estrai la cartella per aprirli.",
-            "Файлы внутри архива пока не открываются: распакуйте папку, чтобы их открыть.",
-            "アーカイブ内のファイルはまだ開けません。展開してから開いてください。",
-            "压缩包内的文件暂不能打开：请先解压该文件夹后再打开。",
-        ],
-    ),
-    (
         "Arquivos dos últimos 7 dias",
         [
             "Fichiers des 7 derniers jours",
@@ -1513,17 +1480,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "As abas numa coluna à esquerda, como no Zen. Estreita, mostra só os ícones.",
-        [
-            "Les onglets dans une colonne à gauche, comme dans Zen. Étroite, elle n'affiche que les icônes.",
-            "Tabs in einer Spalte links, wie in Zen. Schmal zeigt sie nur die Symbole.",
-            "Le schede in una colonna a sinistra, come in Zen. Stretta, mostra solo le icone.",
-            "Вкладки в колонке слева, как в Zen. Узкая колонка показывает только значки.",
-            "タブを左の列に並べます (Zen と同様)。狭くするとアイコンだけになります。",
-            "标签页位于左侧一列，如 Zen。变窄时只显示图标。",
-        ],
-    ),
-    (
         "As configurações gerais ficam aqui; aparência e busca usam arquivos separados. Alterações manuais são aplicadas na hora.",
         [
             "Les paramètres généraux restent ici ; l’apparence et la recherche utilisent des fichiers séparés. Les modifications manuelles s’appliquent immédiatement.",
@@ -1609,17 +1565,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Следующие задачи выполняются, даже если эта завершится ошибкой.",
             "このタスクが失敗しても、後続のタスクは実行されます。",
             "即使此任务失败,后续任务仍会执行。",
-        ],
-    ),
-    (
-        "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
-        [
-            "Les disques, les dossiers et les noms exclus de la recherche se trouvent dans Index de recherche.",
-            "Laufwerke, Ordner und Namen, die die Suche auslässt, stehen unter Suchindex.",
-            "Le unità, le cartelle e i nomi esclusi dalla ricerca sono in Indice di ricerca.",
-            "Диски, папки и имена, которые поиск исключает, находятся в разделе «Индекс поиска».",
-            "検索から除外するドライブ、フォルダー、名前は「検索インデックス」にあります。",
-            "搜索会排除的驱动器、文件夹和名称位于“搜索索引”中。",
         ],
     ),
     (
@@ -2275,17 +2220,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, e um termo com \\ procura no caminho.",
-        [
-            "Cliquez sur la loupe de la barre du bas ou appuyez sur Ctrl+Shift+F dans n'importe quel programme et tapez une partie du nom. Plusieurs termes filtrent ensemble, * et ? fonctionnent, et un terme avec \\ cherche dans le chemin.",
-            "Klicken Sie auf die Lupe in der unteren Leiste oder drücken Sie Strg+Umschalt+F in einem beliebigen Programm und tippen Sie einen Teil des Namens. Mehrere Begriffe filtern zusammen, * und ? funktionieren, und ein Begriff mit \\ sucht im Pfad.",
-            "Fai clic sulla lente nella barra inferiore o premi Ctrl+Shift+F in qualsiasi programma e digita una parte del nome. Più termini filtrano insieme, * e ? funzionano, e un termine con \\ cerca nel percorso.",
-            "Нажмите на лупу на нижней панели или нажмите Ctrl+Shift+F в любой программе и введите любую часть имени. Несколько слов фильтруют вместе, * и ? работают, а слово с \\ ищет в пути.",
-            "下部バーの虫めがねをクリックするか、どのプログラムからでも Ctrl+Shift+F を押し、名前の一部を入力します。複数の語はすべてに一致するものに絞り込み、* と ? が使え、\\ を含む語はパスを検索します。",
-            "单击底栏的放大镜，或在任意程序中按 Ctrl+Shift+F，然后输入名称的任意部分。多个词同时筛选，支持 * 和 ?，含 \\ 的词会搜索路径。",
-        ],
-    ),
-    (
         "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, um termo com \\ procura no caminho e regex:expressão usa uma expressão regular.",
         [
             "Cliquez sur la loupe de la barre du bas ou appuyez sur Ctrl+Shift+F dans n'importe quel programme et tapez une partie du nom. Plusieurs termes filtrent ensemble, * et ? fonctionnent, un terme avec \\ cherche dans le chemin et regex:expression utilise une expression régulière.",
@@ -2321,17 +2255,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Colunas",
         ["Colonnes", "Spalten", "Colonne", "Колонки", "列", "分栏"],
-    ),
-    (
-        "Colunas da lista",
-        [
-            "Colonnes de la liste",
-            "Listenspalten",
-            "Colonne dell'elenco",
-            "Столбцы списка",
-            "リストの列",
-            "列表列数",
-        ],
     ),
     (
         "Comando",
@@ -2896,17 +2819,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Cor do cartão",
-        [
-            "Couleur de la carte",
-            "Kartenfarbe",
-            "Colore della scheda",
-            "Цвет карточки",
-            "カードの色",
-            "卡片颜色",
-        ],
-    ),
-    (
         "Cor do item",
         [
             "Couleur de l’élément",
@@ -3356,17 +3268,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Dicas: Ctrl+Shift+F busca no computador inteiro em qualquer programa, parar o mouse sobre um som toca ele, e Configurações › Atalhos muda qualquer tecla.",
-        [
-            "Astuces : Ctrl+Shift+F cherche dans tout l'ordinateur depuis n'importe quel programme, laisser la souris sur un son le joue, et Paramètres › Raccourcis change n'importe quelle touche.",
-            "Tipps: Strg+Umschalt+F durchsucht den ganzen Computer aus jedem Programm, die Maus auf einem Ton ruhen lassen spielt ihn ab, und Einstellungen › Tastenkürzel ändert jede Taste.",
-            "Suggerimenti: Ctrl+Shift+F cerca in tutto il computer da qualsiasi programma, tenere il mouse su un suono lo riproduce, e Impostazioni › Scorciatoie cambia qualsiasi tasto.",
-            "Советы: Ctrl+Shift+F ищет по всему компьютеру из любой программы, задержка мыши на звуке включает его, а Настройки › Сочетания клавиш меняют любую клавишу.",
-            "ヒント: どのプログラムからでも Ctrl+Shift+F でコンピューター全体を検索、サウンドにマウスを置くと再生、設定 › ショートカットキーで任意のキーを変更できます。",
-            "提示：在任意程序中按 Ctrl+Shift+F 即可搜索整台电脑，鼠标停在音频上即可播放，在 设置 › 快捷键 中可以更改任何按键。",
-        ],
-    ),
-    (
         "Dicas: Espaço mostra o arquivo grande, os botões laterais do mouse voltam e avançam, Ctrl+Shift+F busca no computador inteiro em qualquer programa, e Configurações › Atalhos muda qualquer tecla.",
         [
             "Astuces : Espace affiche le fichier en grand, les boutons latéraux de la souris reculent et avancent, Ctrl+Shift+F cherche dans tout l'ordinateur depuis n'importe quel programme, et Paramètres › Raccourcis change n'importe quelle touche.",
@@ -3422,17 +3323,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Digite um comando…",
-        [
-            "Tapez une commande…",
-            "Befehl eingeben…",
-            "Digita un comando…",
-            "Введите команду…",
-            "コマンドを入力…",
-            "输入命令…",
-        ],
-    ),
-    (
         "Diminuir o zoom",
         [
             "Zoom arrière",
@@ -3467,17 +3357,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Разделить сверху и снизу",
             "上下に分割",
             "上下拆分",
-        ],
-    ),
-    (
-        "Dividir lado a lado",
-        [
-            "Diviser côte à côte",
-            "Nebeneinander teilen",
-            "Dividi affiancati",
-            "Разделить рядом",
-            "左右に分割",
-            "左右拆分",
         ],
     ),
     (
@@ -3699,17 +3578,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Сдвигая",
             "押しのける",
             "推开",
-        ],
-    ),
-    (
-        "Encontrar qualquer arquivo do computador pelo nome.",
-        [
-            "Trouver n'importe quel fichier de l'ordinateur par son nom.",
-            "Jede Datei auf dem Computer über den Namen finden.",
-            "Trovare qualsiasi file del computer per nome.",
-            "Найти любой файл на компьютере по имени.",
-            "コンピューター内のあらゆるファイルを名前で探します。",
-            "按名称查找电脑上的任何文件。",
         ],
     ),
     (
@@ -4244,17 +4112,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Удалить навсегда",
             "完全に削除",
             "永久删除",
-        ],
-    ),
-    (
-        "Excluir tag",
-        [
-            "Supprimer l'étiquette",
-            "Tag löschen",
-            "Elimina tag",
-            "Удалить тег",
-            "タグを削除",
-            "删除标签",
         ],
     ),
     (
@@ -6284,17 +6141,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Rien", "Nichts", "Niente", "Ничего", "なし", "不操作"],
     ),
     (
-        "Nada a mover nesta pasta.",
-        [
-            "Rien à déplacer dans ce dossier.",
-            "In diesem Ordner gibt es nichts zu verschieben.",
-            "Niente da spostare in questa cartella.",
-            "В этой папке нечего перемещать.",
-            "このフォルダーに移動する項目はありません。",
-            "此文件夹中没有要移动的项。",
-        ],
-    ),
-    (
         "Nada para desfazer.",
         [
             "Rien à annuler.",
@@ -6487,17 +6333,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Nenhuma regra configurada: defina [organize] rules no config.toml.",
-        [
-            "Aucune règle configurée : définissez [organize] rules dans config.toml.",
-            "Keine Regeln eingerichtet: [organize] rules in config.toml setzen.",
-            "Nessuna regola configurata: imposta [organize] rules in config.toml.",
-            "Правила не настроены: задайте [organize] rules в config.toml.",
-            "ルールがありません。config.toml の [organize] rules を設定してください。",
-            "未配置规则：请在 config.toml 中设置 [organize] rules。",
-        ],
-    ),
-    (
         "Nenhuma regra para importar.",
         [
             "Aucune règle à importer.",
@@ -6665,28 +6500,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Новое правило",
             "新しいルール",
             "新增规则",
-        ],
-    ),
-    (
-        "Nova tag",
-        [
-            "Nouvelle étiquette",
-            "Neuer Tag",
-            "Nuovo tag",
-            "Новый тег",
-            "新しいタグ",
-            "新标签",
-        ],
-    ),
-    (
-        "Nova tag…",
-        [
-            "Nouvelle étiquette…",
-            "Neuer Tag…",
-            "Nuovo tag…",
-            "Новый тег…",
-            "新しいタグ…",
-            "新标签…",
         ],
     ),
     (
@@ -7689,17 +7502,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "O que cair nestas regras vem antes do resto.",
-        [
-            "Ce qui correspond à ces règles passe avant le reste.",
-            "Was diesen Regeln entspricht, kommt vor allem anderen.",
-            "Ciò che rientra in queste regole viene prima del resto.",
-            "Подходящее под эти правила идёт впереди остального.",
-            "これらのルールに合うものが先頭に来ます。",
-            "符合这些规则的结果排在最前面，其余按匹配度排在后面。",
-        ],
-    ),
-    (
         "O que esconder",
         [
             "Ce qu'il faut masquer",
@@ -7744,17 +7546,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "O serviço de indexação guarda os nomes e responde às buscas.",
-        [
-            "Le service d'indexation garde les noms et répond aux recherches.",
-            "Der Indizierungsdienst hält die Namen und beantwortet die Suchen.",
-            "Il servizio di indicizzazione conserva i nomi e risponde alle ricerche.",
-            "Служба индексации хранит имена и отвечает на запросы.",
-            "インデックスサービスが名前を保持し、検索に応答します。",
-            "索引服务保存文件名并响应搜索。",
-        ],
-    ),
-    (
         "O serviço está instalado mas parado.",
         [
             "Le service est installé mais arrêté.",
@@ -7796,17 +7587,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Тест не удался: {error}",
             "テストに失敗しました: {error}",
             "测试失败：{error}",
-        ],
-    ),
-    (
-        "O ícone que o próprio arquivo tem no Windows (o programa, a miniatura), um ícone padrão de arquivo ou de pasta, ou nenhum.",
-        [
-            "L’icône que le fichier a sous Windows (son programme, sa vignette), une icône standard de fichier ou de dossier, ou aucune.",
-            "Das Symbol, das die Datei unter Windows selbst hat (ihr Programm, ihr Vorschaubild), ein Standardsymbol für Dateien oder Ordner, oder keines.",
-            "L'icona che il file ha in Windows (il suo programma, la sua anteprima), un'icona standard di file o cartella, oppure nessuna.",
-            "Значок, который файл имеет в Windows (программы, миниатюры), стандартный значок файла или папки, либо никакого.",
-            "Windows 上でそのファイル自身が持つアイコン（プログラム、サムネイル）、標準のファイル／フォルダーのアイコン、またはアイコンなしを選びます。",
-            "文件在 Windows 中自带的图标（程序图标、缩略图）、标准的文件/文件夹图标，或完全不显示。",
         ],
     ),
     (
@@ -7980,17 +7760,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Organizado: {n} itens",
-        [
-            "Organisé : {n} éléments",
-            "Organisiert: {n} Elemente",
-            "Organizzato: {n} elementi",
-            "Упорядочено: {n}",
-            "{n} 件を整理しました",
-            "已整理 {n} 项",
-        ],
-    ),
-    (
         "Organizados: {done} arquivos; {failed} falharam: {error}",
         [
             "Organisés : {done} fichiers ; {failed} en échec : {error}",
@@ -8101,39 +7870,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Os nomes de todas as unidades fixas ficam guardados neste computador e são relidos em segundo plano quando a busca abre e o índice tem mais de 10 minutos. Nada sai do computador.",
-        [
-            "Les noms de tous les disques fixes sont conservés sur cet ordinateur et relus en arrière-plan quand la recherche s'ouvre et que l'index a plus de 10 minutes. Rien ne quitte l'ordinateur.",
-            "Die Namen aller festen Laufwerke werden auf diesem Computer gespeichert und im Hintergrund neu gelesen, wenn die Suche öffnet und der Index älter als 10 Minuten ist. Nichts verlässt den Computer.",
-            "I nomi di tutte le unità fisse sono conservati su questo computer e riletti in background quando la ricerca si apre e l'indice ha più di 10 minuti. Niente lascia il computer.",
-            "Имена со всех встроенных дисков хранятся на этом компьютере и перечитываются в фоне, когда открывается поиск, а индексу больше 10 минут. Ничего не покидает компьютер.",
-            "すべての固定ドライブの名前をこのコンピューターに保存し、検索を開いたときにインデックスが 10 分より古ければバックグラウンドで読み直します。外部には何も送りません。",
-            "所有固定磁盘的名称保存在这台电脑上，打开搜索且索引超过 10 分钟时会在后台重新读取。任何数据都不会离开电脑。",
-        ],
-    ),
-    (
-        "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; com o serviço, ele guarda os nomes e os relê a cada 30 minutos, e sem o serviço o índice deste processo é refeito quando passa de 6 horas. Nada sai do computador.",
-        [
-            "Les noms de tous les disques fixes sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; avec le service, il garde les noms et les relit toutes les 30 minutes, et sans lui l'index de ce processus est refait au-delà de 6 heures. Rien ne quitte l'ordinateur.",
-            "Die Namen aller festen Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; mit dem Dienst hält er die Namen und liest sie alle 30 Minuten neu, ohne ihn wird der Index dieses Prozesses nach 6 Stunden neu gebaut. Nichts verlässt den Computer.",
-            "I nomi di tutte le unità fisse restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; con il servizio, questo conserva i nomi e li rilegge ogni 30 minuti, e senza di esso l'indice di questo processo viene rifatto oltre le 6 ore. Nulla lascia il computer.",
-            "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; со службой она хранит имена и перечитывает их каждые 30 минут, а без неё индекс этого процесса перестраивается раз в 6 часов. Ничего не покидает компьютер.",
-            "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐ反映されます。サービスがある場合は 30 分ごとに読み直し、ない場合はこのプロセスの索引を 6 時間ごとに作り直します。データが外部に出ることはありません。",
-            "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；有索引服务时由它保存名称并每 30 分钟重读一次，没有服务时本进程的索引每 6 小时重建一次。任何内容都不会离开电脑。",
-        ],
-    ),
-    (
-        "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; o índice é relido em segundo plano quando passa de 6 horas (30 minutos com a indexação instantânea). Nada sai do computador.",
-        [
-            "Les noms de tous les disques fixes sont gardés sur cet ordinateur. Programme ouvert, ce qui est créé ou renommé entre aussitôt ; l'index est relu en arrière-plan quand il a plus de 6 heures (30 minutes avec l'indexation instantanée). Rien ne quitte l'ordinateur.",
-            "Die Namen aller festen Laufwerke bleiben auf diesem Computer. Solange das Programm offen ist, kommt alles Neue oder Umbenannte sofort hinein; der Index wird im Hintergrund neu gelesen, wenn er älter als 6 Stunden ist (30 Minuten mit sofortiger Indexierung). Nichts verlässt den Computer.",
-            "I nomi di tutte le unità fisse restano su questo computer. A programma aperto, ciò che viene creato o rinominato entra subito; l'indice viene riletto in background quando supera le 6 ore (30 minuti con l'indicizzazione istantanea). Nulla lascia il computer.",
-            "Имена на всех несъёмных дисках хранятся на этом компьютере. Пока программа открыта, всё созданное или переименованное попадает в индекс сразу; индекс перечитывается в фоне, когда ему больше 6 часов (30 минут с мгновенной индексацией). Ничего не покидает компьютер.",
-            "すべての固定ドライブの名前はこのコンピューターに保存されます。プログラムを開いている間は、作成や名前変更がすぐに反映されます。インデックスは 6 時間（インスタントインデックスでは 30 分）を過ぎるとバックグラウンドで読み直されます。データがコンピューターの外に出ることはありません。",
-            "所有固定磁盘上的名称都保存在这台电脑上。程序打开时，新建或重命名的内容会立即加入；索引超过 6 小时（即时索引为 30 分钟）后会在后台重新读取。任何内容都不会离开电脑。",
-        ],
-    ),
-    (
         "Os programas do menu Iniciar aparecem logo depois do melhor resultado.",
         [
             "Les programmes du menu Démarrer apparaissent juste après le meilleur résultat.",
@@ -8142,17 +7878,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Программы из меню «Пуск» показываются сразу после лучшего совпадения.",
             "スタート メニューのアプリを、最良の一致の直後に表示します。",
             "开始菜单里的程序，排在最佳匹配之后。",
-        ],
-    ),
-    (
-        "Os programas vêm antes dos saltos e do melhor resultado.",
-        [
-            "Les programmes passent avant les sauts et le meilleur résultat.",
-            "Die Programme stehen vor den Sprüngen und dem besten Treffer.",
-            "I programmi vengono prima dei salti e del risultato migliore.",
-            "Программы идут перед переходами и лучшим совпадением.",
-            "アプリを、ジャンプと最良の一致よりも前に表示します。",
-            "应用放在跳转和最佳匹配之前。",
         ],
     ),
     (
@@ -9086,17 +8811,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Какие папки",
             "対象のフォルダー",
             "排除哪些文件夹",
-        ],
-    ),
-    (
-        "Quais unidades, pastas e nomes a busca em todo o computador encontra.",
-        [
-            "Quels disques, dossiers et noms la recherche dans tout l'ordinateur trouve.",
-            "Welche Laufwerke, Ordner und Namen die Suche im ganzen Computer findet.",
-            "Quali unità, cartelle e nomi trova la ricerca in tutto il computer.",
-            "Какие диски, папки и имена находит поиск по всему компьютеру.",
-            "コンピューター全体の検索で見つかるドライブ、フォルダー、名前。",
-            "整台电脑搜索会找到哪些驱动器、文件夹和名称。",
         ],
     ),
     (
@@ -10091,10 +9805,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "Tags",
-        ["Étiquettes", "Tags", "Tag", "Теги", "タグ", "标签"],
-    ),
-    (
         "Tamanho",
         ["Taille", "Größe", "Dimensione", "Размер", "サイズ", "大小"],
     ),
@@ -10380,17 +10090,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     ("Tudo", ["Tout", "Alle", "Tutto", "Все", "すべて", "全部"]),
-    (
-        "Tudo desta página fica nele, e editá-lo à mão vale na hora.",
-        [
-            "Tout ce qui est sur cette page s'y trouve, et le modifier à la main s'applique tout de suite.",
-            "Alles auf dieser Seite steht darin, und Bearbeiten von Hand gilt sofort.",
-            "Tutto ciò che è in questa pagina sta lì, e modificarlo a mano vale subito.",
-            "Всё с этой страницы хранится в нём, и ручная правка применяется сразу.",
-            "このページの設定はすべてここにあり、手で編集するとすぐ反映されます。",
-            "此页的所有设置都在其中，手动编辑会立即生效。",
-        ],
-    ),
     (
         "Tudo pronto",
         [
@@ -11610,17 +11309,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        "{n} itens serão movidos",
-        [
-            "{n} éléments seront déplacés",
-            "{n} Elemente werden verschoben",
-            "{n} elementi verranno spostati",
-            "Будет перемещено элементов: {n}",
-            "{n} 件を移動します",
-            "将移动 {n} 项",
-        ],
-    ),
-    (
         "{n} itens, atualizado {ago}",
         [
             "{n} éléments, mis à jour {ago}",
@@ -11794,28 +11482,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Треугольников: {n} · тяните для вращения, колесо — масштаб, двойной щелчок — сброс",
             "三角形 {n} 個 · ドラッグで回転、ホイールでズーム、ダブルクリックでリセット",
             "{n} 个三角形 · 拖动旋转，滚轮缩放，双击复位",
-        ],
-    ),
-    (
-        "{n} 个索引条目，已就绪",
-        [
-            "{n} éléments indexés, prêt",
-            "{n} indexierte Einträge, bereit",
-            "{n} voci indicizzate, pronto",
-            "{n} записей в индексе, готово",
-            "{n} 件をインデックス済み、準備完了",
-            "{n} 个索引条目，已就绪",
-        ],
-    ),
-    (
-        "{n} 个索引条目，正在重建",
-        [
-            "{n} éléments indexés, reconstruction en cours",
-            "{n} indexierte Einträge, Neuaufbau läuft",
-            "{n} voci indicizzate, ricostruzione in corso",
-            "{n} записей в индексе, перестроение",
-            "{n} 件をインデックス済み、再構築中",
-            "{n} 个索引条目，正在重建",
         ],
     ),
     (
@@ -12137,28 +11803,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Открыть расположение",
             "保存場所を開く",
             "打开所在位置",
-        ],
-    ),
-    (
-        "无法读取索引服务状态：",
-        [
-            "Impossible de lire l’état du service d’indexation :",
-            "Der Status des Indizierungsdienstes konnte nicht gelesen werden:",
-            "Impossibile leggere lo stato del servizio di indicizzazione:",
-            "Не удалось прочитать состояние службы индексации:",
-            "インデックスサービスの状態を読み取れませんでした:",
-            "无法读取索引服务状态：",
-        ],
-    ),
-    (
-        "索引服务正在建立索引…",
-        [
-            "Le service d’indexation crée l’index…",
-            "Der Indizierungsdienst erstellt den Index…",
-            "Il servizio di indicizzazione sta creando l’indice…",
-            "Служба индексации создаёт индекс…",
-            "インデックスサービスが作成中…",
-            "索引服务正在建立索引…",
         ],
     ),
 ];

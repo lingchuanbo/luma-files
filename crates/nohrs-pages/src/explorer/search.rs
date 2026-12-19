@@ -164,8 +164,6 @@ pub fn group_results(results: Vec<SearchResult>) -> Vec<SearchFileResult> {
             entry.matches.push(SearchMatch {
                 line_number: res.line_number,
                 line_content: res.line_content,
-                match_start: 0,
-                match_end: 0,
             });
         }
     }

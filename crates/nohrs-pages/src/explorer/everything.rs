@@ -1286,17 +1286,12 @@ impl Query {
         // name that already holds every typed word in its own text (and is
         // not a mere contains) needs neither reading built: a two-letter
         // query answers thousands of hits and most of them are literal.
-        let all_hold = self
-            .terms
-            .iter()
-            .all(|term| match term {
-                Term::Name(part) => self.holds(name, part),
-                _ => true,
-            });
+        let all_hold = self.terms.iter().all(|term| match term {
+            Term::Name(part) => self.holds(name, part),
+            _ => true,
+        });
         let want_pinyin = self.pinyin && !name.is_ascii() && (!all_hold || literal >= 2);
-        let initials = want_pinyin
-            .then(|| pinyin_initials(&lower))
-            .flatten();
+        let initials = want_pinyin.then(|| pinyin_initials(&lower)).flatten();
         let full_pinyin = want_pinyin.then(|| super::pinyin::full(&lower)).flatten();
         let names_match = self.terms.iter().all(|term| match term {
             Term::Name(part) => {
@@ -1444,11 +1439,8 @@ impl Query {
                 Term::Name(part) => self.holds(name, part),
                 _ => true,
             });
-        let want_pinyin =
-            self.pinyin && !name.is_ascii() && (fuzzy || !all_hold || literal >= 2);
-        let initials = want_pinyin
-            .then(|| pinyin_initials(lower))
-            .flatten();
+        let want_pinyin = self.pinyin && !name.is_ascii() && (fuzzy || !all_hold || literal >= 2);
+        let initials = want_pinyin.then(|| pinyin_initials(lower)).flatten();
         let full_pinyin = want_pinyin.then(|| segment.pinyin(entry));
         let names_match = self.terms.iter().all(|term| match term {
             Term::Name(part) if fuzzy => {
@@ -1514,12 +1506,9 @@ impl Query {
             self.terms
                 .iter()
                 .filter_map(|term| match term {
-                    Term::Name(part) if part.is_ascii() => pinyin_match_class(
-                        lower,
-                        part,
-                        initials.as_deref(),
-                        full_pinyin.as_deref(),
-                    ),
+                    Term::Name(part) if part.is_ascii() => {
+                        pinyin_match_class(lower, part, initials.as_deref(), full_pinyin)
+                    }
                     _ => None,
                 })
                 .min()
@@ -2155,8 +2144,7 @@ pub(crate) mod mft {
     pub(crate) fn index_ready() -> bool {
         #[cfg(windows)]
         {
-            service_status(nohrs_indexer::client::index_status())
-                .is_none_or(|status| status.ready)
+            service_status(nohrs_indexer::client::index_status()).is_none_or(|status| status.ready)
         }
         #[cfg(not(windows))]
         false

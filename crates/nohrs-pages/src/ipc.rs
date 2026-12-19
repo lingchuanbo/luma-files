@@ -362,8 +362,6 @@ fn answer(
     writeln!(stream, "{reply}")
 }
 
-// Runs on the ipc thread (see `serve`), never the UI thread.
-#[allow(clippy::disallowed_methods)]
 fn write_endpoint(endpoint: &Endpoint, window_file: Option<&Path>) -> std::io::Result<()> {
     let Some(file) = endpoint_file() else {
         return Err(std::io::Error::other("LOCALAPPDATA is not set"));
@@ -383,6 +381,8 @@ fn write_endpoint(endpoint: &Endpoint, window_file: Option<&Path>) -> std::io::R
     Ok(())
 }
 
+// Runs on the ipc thread (see `serve`), never the UI thread.
+#[allow(clippy::disallowed_methods)]
 fn write_endpoint_file(file: &Path, text: &str) -> std::io::Result<()> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;

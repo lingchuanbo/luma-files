@@ -165,11 +165,6 @@ impl TransferProgress {
         self.total.store(bytes, Ordering::Relaxed);
     }
 
-    /// Adds to the expected bytes, for a batch counted as it goes.
-    pub fn add_total(&self, bytes: u64) {
-        self.total.fetch_add(bytes, Ordering::Relaxed);
-    }
-
     /// Notes the entry the worker just started.
     pub fn set_detail(&self, detail: impl Into<String>) {
         if let Ok(mut current) = self.detail.lock() {

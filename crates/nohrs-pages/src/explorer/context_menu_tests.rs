@@ -1,3 +1,6 @@
+// Fixtures write files directly; the synchronous-fs ban targets app code.
+#![allow(clippy::disallowed_methods)]
+
 use super::*;
 use crate::shell_menu::ItemKind;
 use gpui::{TestAppContext, WindowHandle};

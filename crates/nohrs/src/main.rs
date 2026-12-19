@@ -50,7 +50,7 @@ fn main() {
         match folder {
             Ok(folder) => match file {
                 Some(file) => {
-                    if let Err(error) = std::fs::write(file, folder) {
+                    if let Err(error) = write_current_path(file, &folder) {
                         eprintln!("LumaFiles: could not write {}: {error}", file.display());
                         std::process::exit(1);
                     }
@@ -125,6 +125,13 @@ fn main() {
     // Here, after the event loop, rather than in a gpui quit hook: the window
     // is gone and nothing of the app is left for the installer to wait on.
     nohrs_pages::updater::install_pending_on_exit();
+}
+
+/// The `current-path --file` answer, written where a script can read it. A
+/// command-line mode: no window was opened and the process ends right after.
+#[allow(clippy::disallowed_methods)]
+fn write_current_path(file: &std::path::Path, folder: &str) -> std::io::Result<()> {
+    std::fs::write(file, folder)
 }
 
 /// A window program has no console of its own, so a `config` command typed

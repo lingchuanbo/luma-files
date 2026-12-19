@@ -19,27 +19,3 @@ pub struct FileEntryDto {
     /// Last modification time as a Unix timestamp in seconds.
     pub modified: u64,
 }
-
-/// A filesystem entry with a strongly typed [`FileKind`].
-#[derive(Debug, Clone)]
-pub struct FileEntry {
-    /// File or directory name (final path component).
-    pub name: String,
-    /// Full path to the entry.
-    pub path: String,
-    /// Kind of filesystem entry.
-    pub kind: FileKind,
-    /// Size in bytes.
-    pub size: u64,
-}
-
-/// The kind of a filesystem entry.
-#[derive(Debug, Clone)]
-pub enum FileKind {
-    /// A regular file.
-    File,
-    /// A directory.
-    Dir,
-    /// A symbolic link.
-    Link,
-}

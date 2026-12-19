@@ -27,10 +27,10 @@ use std::time::Duration;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, AppContext, Bounds, ClipboardItem, Context, Div, Entity, FontWeight,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, Pixels, Render,
-    Point, ScrollStrategy, SharedString, Subscription, Task, UniformListScrollHandle, WeakEntity,
-    Window, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, img, point, px, rgb, rgba,
-    size, uniform_list,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, Pixels, Point, Render,
+    ScrollStrategy, SharedString, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
+    WindowBounds, WindowHandle, WindowKind, WindowOptions, div, img, point, px, rgb, rgba, size,
+    uniform_list,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{Icon, IconName, Root};
@@ -1437,14 +1437,9 @@ impl SearchWindow {
         } else if entries.is_empty() {
             rows.push(MenuRow::entry("暂无搜索记录", false, 0));
         } else {
-            rows.extend(
-                entries
-                    .iter()
-                    .enumerate()
-                    .map(|(index, entry)| {
-                        MenuRow::entry(entry.clone(), true, HISTORY_FIRST + index as u32)
-                    }),
-            );
+            rows.extend(entries.iter().enumerate().map(|(index, entry)| {
+                MenuRow::entry(entry.clone(), true, HISTORY_FIRST + index as u32)
+            }));
             rows.push(MenuRow::rule());
             rows.push(MenuRow::entry("清除搜索历史", true, HISTORY_CLEAR));
         }
@@ -4145,7 +4140,7 @@ impl Priority {
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(extension))
         {
-                return true;
+            return true;
         }
         false
     }
@@ -4563,13 +4558,13 @@ mod tests {
     use std::sync::Arc;
 
     use super::{
-        ACCELERATOR_DIGITS, ACCELERATOR_LETTERS, DEFAULT_NAME_WIDTH, DEFAULT_SIZE_WIDTH, HALF_LIFE,
-        MIN_NAME_WIDTH, MOST_PLACES, MergedHits, Prefs, Remembered, RememberedStore,
-        ResizeColumn, SavedSort, SearchResult, SortKey, VisitStore, Visits, accelerator,
-        accelerator_index, accelerator_label, clear_history, clear_visits, format_bytes,
-        history_entries, is_image, keep_history, prefs, prefs_off, read_kept, read_remembered,
-        record_history, remember_visit, store_at, visits as remembered_visits, write_remembered,
-        Files, History, HistoryStore, Priority,
+        ACCELERATOR_DIGITS, ACCELERATOR_LETTERS, DEFAULT_NAME_WIDTH, DEFAULT_SIZE_WIDTH, Files,
+        HALF_LIFE, History, HistoryStore, MIN_NAME_WIDTH, MOST_PLACES, MergedHits, Prefs, Priority,
+        Remembered, RememberedStore, ResizeColumn, SavedSort, SearchResult, SortKey, VisitStore,
+        Visits, accelerator, accelerator_index, accelerator_label, clear_history, clear_visits,
+        format_bytes, history_entries, is_image, keep_history, prefs, prefs_off, read_kept,
+        read_remembered, record_history, remember_visit, store_at, visits as remembered_visits,
+        write_remembered,
     };
     use crate::explorer::IndexedSearchHit;
     use crate::explorer::everything::WholeComputerHit;
@@ -4849,7 +4844,9 @@ mod tests {
         ];
         let search = harness(cx, &paths);
 
-        search.search.update(cx, |view, cx| view.toggle_selection(1, cx));
+        search
+            .search
+            .update(cx, |view, cx| view.toggle_selection(1, cx));
         search.search.read_with(cx, |view, _| {
             assert_eq!(view.selected, Some(1));
             assert_eq!(view.selection.len(), 2);
@@ -4861,7 +4858,9 @@ mod tests {
 
         // Shift-clicking the folder takes the range from the anchor (row 1):
         // the first row drops out and the folder comes in.
-        search.search.update(cx, |view, cx| view.extend_selection(3, cx));
+        search
+            .search
+            .update(cx, |view, cx| view.extend_selection(3, cx));
         search.search.read_with(cx, |view, _| {
             assert_eq!(view.selected, Some(3));
             assert_eq!(view.selection.len(), 3);
@@ -4873,7 +4872,9 @@ mod tests {
 
         // Ctrl-clicking the lead row off keeps it as the lead and the anchor,
         // but it no longer travels with the selection.
-        search.search.update(cx, |view, cx| view.toggle_selection(3, cx));
+        search
+            .search
+            .update(cx, |view, cx| view.toggle_selection(3, cx));
         search.search.read_with(cx, |view, _| {
             assert_eq!(view.selected, Some(3));
             assert_eq!(view.selection.len(), 2);
@@ -4889,10 +4890,12 @@ mod tests {
 
         // A program picked with the files is not handed to the Shell, while
         // the picked files still are.
+        search.search.update(cx, |view, _| {
+            view.results.push(SearchResult::program(program("Note")))
+        });
         search
             .search
-            .update(cx, |view, _| view.results.push(SearchResult::program(program("Note"))));
-        search.search.update(cx, |view, cx| view.toggle_selection(4, cx));
+            .update(cx, |view, cx| view.toggle_selection(4, cx));
         search.search.read_with(cx, |view, _| {
             assert_eq!(view.selected, Some(4));
             assert_eq!(
@@ -5363,8 +5366,8 @@ mod tests {
             view.apply_hits(
                 hits(&[
                     ("C:/old-word.txt", (2 << 8) | 2),
-                    ("C:/recent-late.txt", (3 << 8) | 0),
-                    ("C:/recent-word.txt", (2 << 8) | 0),
+                    ("C:/recent-late.txt", 3 << 8),
+                    ("C:/recent-word.txt", 2 << 8),
                     ("C:/old-late.txt", (3 << 8) | 2),
                 ]),
                 None,

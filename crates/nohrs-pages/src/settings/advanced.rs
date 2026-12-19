@@ -92,8 +92,10 @@ fn is_editable(kind: &TaskKind) -> bool {
 }
 
 /// Where the autorun file stands.
+#[derive(Default)]
 enum Load {
     /// Not asked for yet.
+    #[default]
     Idle,
     /// A background read is in flight.
     Loading,
@@ -106,12 +108,6 @@ enum Load {
     },
     /// The file exists but is not valid TOML, or declares a newer schema.
     ParseFailed(String),
-}
-
-impl Default for Load {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 /// What the next render's `ensure_inputs` should turn into a [`Form`], once it
@@ -752,10 +748,10 @@ fn field(
 pub(super) fn apply(page: &mut SettingsPage, action: Action, cx: &mut Context<SettingsPage>) {
     match action {
         Action::ToggleTaskEnabled(id) => {
-            if let Load::Loaded { tasks, .. } = &mut page.advanced.load {
-                if let Some(task) = tasks.iter_mut().find(|task| task.id == id) {
-                    task.enabled = !task.enabled;
-                }
+            if let Load::Loaded { tasks, .. } = &mut page.advanced.load
+                && let Some(task) = tasks.iter_mut().find(|task| task.id == id)
+            {
+                task.enabled = !task.enabled;
             }
             persist(page, cx);
         }
@@ -1076,12 +1072,12 @@ fn delete_task(page: &mut SettingsPage, id: String, cx: &mut Context<SettingsPag
 }
 
 fn move_task(page: &mut SettingsPage, id: &str, delta: isize, cx: &mut Context<SettingsPage>) {
-    if let Load::Loaded { tasks, .. } = &mut page.advanced.load {
-        if let Some(index) = tasks.iter().position(|task| task.id == id) {
-            let new_index = index as isize + delta;
-            if new_index >= 0 && (new_index as usize) < tasks.len() {
-                tasks.swap(index, new_index as usize);
-            }
+    if let Load::Loaded { tasks, .. } = &mut page.advanced.load
+        && let Some(index) = tasks.iter().position(|task| task.id == id)
+    {
+        let new_index = index as isize + delta;
+        if new_index >= 0 && (new_index as usize) < tasks.len() {
+            tasks.swap(index, new_index as usize);
         }
     }
     persist(page, cx);

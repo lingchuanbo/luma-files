@@ -117,11 +117,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La pausa más larga entre una pulsación y la otra.",
     ),
     (
-        "A prateleira guarda caminhos, não cópias: os arquivos continuam onde estão.",
-        "The shelf keeps paths, not copies: the files stay where they are.",
-        "La estante guarda rutas, no copias: los archivos siguen donde están.",
-    ),
-    (
         "A tarefa precisa de um id.",
         "The task needs an id.",
         "La tarea necesita un id.",
@@ -296,11 +291,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Abrir todos", "Open all", "Abrir todos"),
     ("Acesso rápido", "Quick access", "Acceso rápido"),
     ("Adicionar", "Add", "Añadir"),
-    (
-        "Adicionar ao espaço de trabalho",
-        "Add to workspace",
-        "Añadir al espacio de trabajo",
-    ),
     ("Adicionar filtro…", "Add filter…", "Añadir filtro…"),
     (
         "Adicionar local de rede",
@@ -449,11 +439,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Arquivos de hoje", "Today's files", "Archivos de hoy"),
     (
-        "Arquivos dentro de um compactado ainda não abrem: descompacte a pasta para abri-los.",
-        "Files inside an archive do not open yet: unpack the folder to open them.",
-        "Los archivos dentro de un comprimido aún no se abren: extrae la carpeta para abrirlos.",
-    ),
-    (
         "Arquivos dos últimos 7 dias",
         "Files from the last 7 days",
         "Archivos de los últimos 7 días",
@@ -520,11 +505,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Pestañas en una columna junto a la lista, como en Zen. Estrecha, muestra solo los iconos.",
     ),
     (
-        "As abas numa coluna à esquerda, como no Zen. Estreita, mostra só os ícones.",
-        "Tabs in a column on the left, as in Zen. Narrow, it shows only the icons.",
-        "Las pestañas en una columna a la izquierda, como en Zen. Estrecha, muestra solo los iconos.",
-    ),
-    (
         "As configurações gerais ficam aqui; aparência e busca usam arquivos separados. Alterações manuais são aplicadas na hora.",
         "General settings stay here; appearance and search use separate files. Manual edits apply immediately.",
         "La configuración general queda aquí; apariencia y búsqueda usan archivos separados. Los cambios manuales se aplican al instante.",
@@ -563,11 +543,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "As tarefas seguintes ainda executam mesmo que esta falhe.",
         "The following tasks still run even if this one fails.",
         "Las siguientes tareas se ejecutan aunque esta falle.",
-    ),
-    (
-        "As unidades, as pastas e os nomes que a busca deixa de fora ficam em Índice de busca.",
-        "The drives, folders and names the search leaves out are in Search index.",
-        "Las unidades, las carpetas y los nombres que la búsqueda deja fuera están en Índice de búsqueda.",
     ),
     (
         "As unidades, as pastas e os nomes que a busca deixa de fora ficam nas abas Unidades, Exclusões e Avançado.",
@@ -742,11 +717,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Haz clic y pulsa la combinación que abre la inicialización rápida desde cualquier programa; Esc cancela.",
     ),
     (
-        "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, e um termo com \\ procura no caminho.",
-        "Click the magnifier in the bottom bar or press Ctrl+Shift+F in any program and type any part of the name. Several terms narrow together, * and ? work, and a term with \\ searches the path.",
-        "Haz clic en la lupa de la barra inferior o pulsa Ctrl+Shift+F en cualquier programa y escribe cualquier parte del nombre. Varios términos filtran juntos, * y ? funcionan, y un término con \\ busca en la ruta.",
-    ),
-    (
         "Clique na lupa da barra de baixo ou aperte Ctrl+Shift+F em qualquer programa e digite qualquer parte do nome. Vários termos filtram juntos, * e ? funcionam, um termo com \\ procura no caminho e regex:expressão usa uma expressão regular.",
         "Click the magnifier on the bottom bar or press Ctrl+Shift+F in any program and type any part of the name. Several terms filter together, * and ? work, a term with \\ searches the path, and regex:expression uses a regular expression.",
         "Haga clic en la lupa de la barra inferior o pulse Ctrl+Shift+F en cualquier programa y escriba cualquier parte del nombre. Varios términos filtran juntos, * y ? funcionan, un término con \\ busca en la ruta y regex:expresión usa una expresión regular.",
@@ -758,7 +728,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Colar", "Paste", "Pegar"),
     ("Colunas", "Columns", "Columnas"),
-    ("Colunas da lista", "List columns", "Columnas de la lista"),
     ("Comando", "Command", "Comando"),
     (
         "Comandos não podem ser executados como administrador",
@@ -927,7 +896,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Cor de destaque", "Accent colour", "Color de acento"),
     ("Cor de fundo", "Background colour", "Color de fondo"),
-    ("Cor do cartão", "Card color", "Color de tarjeta"),
     ("Cor do item", "Item color", "Color del elemento"),
     ("Cor dos blocos", "Block colours", "Color de los bloques"),
     (
@@ -1069,11 +1037,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Consejo con el nombre al pasar el ratón",
     ),
     (
-        "Dicas: Ctrl+Shift+F busca no computador inteiro em qualquer programa, parar o mouse sobre um som toca ele, e Configurações › Atalhos muda qualquer tecla.",
-        "Tips: Ctrl+Shift+F searches the whole computer from any program, resting the mouse on a sound plays it, and Settings › Shortcuts changes any key.",
-        "Consejos: Ctrl+Shift+F busca en todo el equipo desde cualquier programa, dejar el ratón sobre un sonido lo reproduce, y Configuración › Atajos cambia cualquier tecla.",
-    ),
-    (
         "Dicas: Espaço mostra o arquivo grande, os botões laterais do mouse voltam e avançam, Ctrl+Shift+F busca no computador inteiro em qualquer programa, e Configurações › Atalhos muda qualquer tecla.",
         "Tips: Space shows the file large, the mouse's side buttons go back and forward, Ctrl+Shift+F searches the whole computer from any program, and Settings › Shortcuts changes any key.",
         "Consejos: Espacio muestra el archivo en grande, los botones laterales del ratón van atrás y adelante, Ctrl+Shift+F busca en todo el equipo desde cualquier programa, y Configuración › Atajos cambia cualquier tecla.",
@@ -1098,11 +1061,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Type three descending sizes in GB and four #rrggbb colours.",
         "Escribe tres tamaños decrecientes en GB y cuatro colores #rrggbb.",
     ),
-    (
-        "Digite um comando…",
-        "Type a command…",
-        "Escriba un comando…",
-    ),
     ("Diminuir o zoom", "Zoom out", "Reducir el zoom"),
     ("Direita", "Right", "Derecha"),
     (
@@ -1114,11 +1072,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Dividir em cima e embaixo",
         "Split top and bottom",
         "Dividir arriba y abajo",
-    ),
-    (
-        "Dividir lado a lado",
-        "Split side by side",
-        "Dividir en paralelo",
     ),
     (
         "Dividir ou fechar lado a lado",
@@ -1166,11 +1119,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Em conflito", "In conflict", "En conflicto"),
     ("Embaixo", "Bottom", "Abajo"),
     ("Empurrando", "Pushing", "Empujando"),
-    (
-        "Encontrar qualquer arquivo do computador pelo nome.",
-        "Find any file on the computer by name.",
-        "Encontrar cualquier archivo del equipo por su nombre.",
-    ),
     (
         "Encontrar qualquer arquivo do computador pelo nome: a janela de busca, seus filtros e o índice.",
         "Find any file on the computer by name: the search window, its filters and the index.",
@@ -1360,7 +1308,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Delete permanently",
         "Eliminar para siempre",
     ),
-    ("Excluir tag", "Delete tag", "Eliminar etiqueta"),
     (
         "Excluir {count} itens para sempre?",
         "Permanently delete {count} items?",
@@ -1966,11 +1913,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Nada", "Nothing", "Nada"),
     (
-        "Nada a mover nesta pasta.",
-        "Nothing to move in this folder.",
-        "Nada que mover en esta carpeta.",
-    ),
-    (
         "Nada para desfazer.",
         "Nothing to undo.",
         "Nada que deshacer.",
@@ -2058,11 +2000,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Todavía no hay reglas.",
     ),
     (
-        "Nenhuma regra configurada: defina [organize] rules no config.toml.",
-        "No rules configured: set [organize] rules in config.toml.",
-        "No hay reglas configuradas: define [organize] rules en config.toml.",
-    ),
-    (
         "Nenhuma regra para importar.",
         "No rules to import.",
         "No hay reglas para importar.",
@@ -2111,8 +2048,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Nova divisão", "New split", "Nueva división"),
     ("Nova pasta", "New folder", "Nueva carpeta"),
     ("Nova regra", "New rule", "Nueva regla"),
-    ("Nova tag", "New tag", "Nueva etiqueta"),
-    ("Nova tag…", "New tag…", "Nueva etiqueta…"),
     ("Nova tarefa", "New task", "Nueva tarea"),
     ("Novo", "New", "Nuevo"),
     (
@@ -2538,11 +2473,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "What each folder shows and in which order.",
         "Qué muestra cada carpeta y en qué orden.",
     ),
-    (
-        "O que cair nestas regras vem antes do resto.",
-        "What matches these rules comes before everything else.",
-        "Lo que cumpla estas reglas va antes que el resto.",
-    ),
     ("O que esconder", "What to hide", "Qué ocultar"),
     (
         "O que fazer ao clicar duas vezes num espaço vazio da lista.",
@@ -2558,11 +2488,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "O serviço de indexação aceitou o pedido.",
         "The index service accepted the request.",
         "El servicio de indexación aceptó la solicitud.",
-    ),
-    (
-        "O serviço de indexação guarda os nomes e responde às buscas.",
-        "The indexing service keeps the names and answers the searches.",
-        "El servicio de indexación guarda los nombres y responde a las búsquedas.",
     ),
     (
         "O serviço está instalado mas parado.",
@@ -2583,11 +2508,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "O teste falhou: {error}",
         "The test failed: {error}",
         "La prueba falló: {error}",
-    ),
-    (
-        "O ícone que o próprio arquivo tem no Windows (o programa, a miniatura), um ícone padrão de arquivo ou de pasta, ou nenhum.",
-        "The icon the file itself has on Windows (its program, its thumbnail), a standard file or folder icon, or none at all.",
-        "El icono que el propio archivo tiene en Windows (su programa, su miniatura), un icono estándar de archivo o carpeta, o ninguno.",
     ),
     ("O índice", "The index", "El índice"),
     (
@@ -2635,11 +2555,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Ordenar por tamanho", "Sort by size", "Ordenar por tamaño"),
     ("Ordenação padrão", "Default sort", "Orden predeterminado"),
     (
-        "Organizado: {n} itens",
-        "Organized: {n} items",
-        "Organizado: {n} elementos",
-    ),
-    (
         "Organizados: {done} arquivos; {failed} falharam: {error}",
         "Organized: {done} files; {failed} failed: {error}",
         "Organizados: {done} archivos; {failed} fallaron: {error}",
@@ -2678,29 +2593,9 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Los nombres de las unidades se guardan en este equipo. Con el programa abierto, lo que se crea o renombra entra al instante; con el servicio, este guarda los nombres y los relee cada 30 minutos, y sin él el índice de este proceso se rehace cuando pasa de 6 horas. Nada sale del equipo.",
     ),
     (
-        "Os nomes de todas as unidades fixas ficam guardados neste computador e são relidos em segundo plano quando a busca abre e o índice tem mais de 10 minutos. Nada sai do computador.",
-        "The names on every fixed drive are stored on this computer and read again in the background when the search opens and the index is more than 10 minutes old. Nothing leaves the computer.",
-        "Los nombres de todas las unidades fijas se guardan en este equipo y se vuelven a leer en segundo plano cuando se abre la búsqueda y el índice tiene más de 10 minutos. Nada sale del equipo.",
-    ),
-    (
-        "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; com o serviço, ele guarda os nomes e os relê a cada 30 minutos, e sem o serviço o índice deste processo é refeito quando passa de 6 horas. Nada sai do computador.",
-        "The names on every fixed drive are kept on this computer. While the program is open, whatever is created or renamed goes in at once; with the service it keeps the names and reads them again every 30 minutes, and without it the index in this process is built again once it is over 6 hours old. Nothing leaves the computer.",
-        "Los nombres de todas las unidades fijas se guardan en este equipo. Con el programa abierto, lo que se crea o renombra entra al instante; con el servicio, este guarda los nombres y los relee cada 30 minutos, y sin él el índice de este proceso se rehace cuando pasa de 6 horas. Nada sale del equipo.",
-    ),
-    (
-        "Os nomes de todas as unidades fixas ficam guardados neste computador. Com o programa aberto, o que é criado ou renomeado entra na hora; o índice é relido em segundo plano quando passa de 6 horas (30 minutos com a indexação instantânea). Nada sai do computador.",
-        "The names on every fixed drive are kept on this computer. While the program is open, whatever is created or renamed goes in at once; the index is read again in the background once it is over 6 hours old (30 minutes with instant indexing). Nothing leaves the computer.",
-        "Los nombres de todas las unidades fijas se guardan en este equipo. Con el programa abierto, lo que se crea o renombra entra al instante; el índice se vuelve a leer en segundo plano cuando pasa de 6 horas (30 minutos con la indexación instantánea). Nada sale del equipo.",
-    ),
-    (
         "Os programas do menu Iniciar aparecem logo depois do melhor resultado.",
         "The Start Menu's programs appear right after the best match.",
         "Los programas del menú Inicio aparecen justo después del mejor resultado.",
-    ),
-    (
-        "Os programas vêm antes dos saltos e do melhor resultado.",
-        "The programs come before the jumps and the best match.",
-        "Los programas van antes de los saltos y del mejor resultado.",
     ),
     (
         "Os quatro passos do primeiro uso: idioma, tema, explorador padrão e integrações.",
@@ -2970,11 +2865,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Pular existentes", "Skip existing", "Omitir existentes"),
     ("Quadro", "Kanban board", "Tablero"),
     ("Quais pastas", "Which folders", "Qué carpetas"),
-    (
-        "Quais unidades, pastas e nomes a busca em todo o computador encontra.",
-        "Which drives, folders and names the whole-computer search finds.",
-        "Qué unidades, carpetas y nombres encuentra la búsqueda en todo el equipo.",
-    ),
     ("Qualquer letra", "Any letter", "Cualquier letra"),
     (
         "Quando o nome já existe no destino",
@@ -3245,7 +3135,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Only the name can be changed here; edit the other fields on the settings page.",
         "Solo se puede cambiar el nombre aquí; edita los demás campos en la página de configuración.",
     ),
-    ("Tags", "Tags", "Etiquetas"),
     ("Tamanho", "Size", "Tamaño"),
     (
         "Tamanho (GB), do maior para o menor",
@@ -3345,11 +3234,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Intercambiar los dos paneles",
     ),
     ("Tudo", "All", "Todo"),
-    (
-        "Tudo desta página fica nele, e editá-lo à mão vale na hora.",
-        "Everything on this page lives in it, and editing it by hand applies at once.",
-        "Todo lo de esta página está en él, y editarlo a mano se aplica al instante.",
-    ),
     ("Tudo pronto", "All set", "Todo listo"),
     ("Turquesa", "Teal", "Turquesa"),
     ("URL", "URL", "URL"),
@@ -3755,11 +3639,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "{n} elementos cortados",
     ),
     (
-        "{n} itens serão movidos",
-        "{n} items will be moved",
-        "Se moverán {n} elementos",
-    ),
-    (
         "{n} itens, atualizado {ago}",
         "{n} items, updated {ago}",
         "{n} elementos, actualizado {ago}",
@@ -3798,16 +3677,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "{n} triângulos · arraste para girar, roda para aproximar, duplo clique volta",
         "{n} triangles · drag to rotate, wheel to zoom, double-click to reset",
         "{n} triángulos · arrastra para girar, rueda para acercar, doble clic para volver",
-    ),
-    (
-        "{n} 个索引条目，已就绪",
-        "{n} indexed entries, ready",
-        "{n} elementos indexados, listo",
-    ),
-    (
-        "{n} 个索引条目，正在重建",
-        "{n} indexed entries, rebuilding",
-        "{n} elementos indexados, reconstruyendo",
     ),
     (
         "{path} já existe e não dá para numerar o nome",
@@ -3910,14 +3779,4 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Esta versión del servicio no informa cantidades. Actualiza el servicio de indexación.",
     ),
     ("打开所在位置", "Open containing folder", "Abrir ubicación"),
-    (
-        "无法读取索引服务状态：",
-        "Could not read index service status:",
-        "No se pudo leer el estado del servicio de indexación:",
-    ),
-    (
-        "索引服务正在建立索引…",
-        "The index service is building its index…",
-        "El servicio de indexación está creando el índice…",
-    ),
 ];
