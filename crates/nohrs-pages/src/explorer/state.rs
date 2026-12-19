@@ -217,6 +217,19 @@ pub struct ExplorerPane {
     pub(crate) property_values: std::collections::HashMap<(usize, String), String>,
     /// A (column, path) being read right now, so one frame asks once.
     pub(crate) property_pending: std::collections::HashSet<(usize, String)>,
+    /// The content plugin columns shown after the property columns, in order.
+    pub(crate) plugin_columns: Vec<super::plugin_column::PluginColumn>,
+    /// Values of the plugin columns, by (column, path).
+    pub(crate) plugin_values:
+        std::collections::HashMap<(usize, String), super::plugin_column::PluginCell>,
+    /// Cells whose quick value is being read right now.
+    pub(crate) plugin_pending: std::collections::HashSet<(usize, String)>,
+    /// Cells whose plugin asked to be asked again with time allowed, and that
+    /// slower read is on its way.
+    pub(crate) plugin_slow_pending: std::collections::HashSet<(usize, String)>,
+    /// The plugin column the listing is ordered by, with its direction; `None`
+    /// while one of the listing's own columns is the sort key.
+    pub(crate) plugin_sort: Option<(usize, bool)>,
     // The width each column had before it was hidden from the header's menu
     // (0 while it is shown). A hidden column is one of width 0, so every
     // layout that sums or reads the widths already leaves it out.
@@ -755,6 +768,11 @@ impl ExplorerPane {
             property_columns: Vec::new(),
             property_values: std::collections::HashMap::new(),
             property_pending: std::collections::HashSet::new(),
+            plugin_columns: Vec::new(),
+            plugin_values: std::collections::HashMap::new(),
+            plugin_pending: std::collections::HashSet::new(),
+            plugin_slow_pending: std::collections::HashSet::new(),
+            plugin_sort: None,
             resizing_column: None,
             focus_handle,
             focus_requested: false,
@@ -1380,6 +1398,7 @@ impl ExplorerPane {
             + self.col_modified_width
             + self.col_path_width
             + super::property_column::WIDTH * self.property_columns.len() as f32
+            + super::plugin_column::WIDTH * self.plugin_columns.len() as f32
             + self.col_action_width
             + config::TABLE_HORIZONTAL_PADDING
     }
@@ -1441,6 +1460,16 @@ impl ExplorerPane {
                 folders_by_name: self.folders_by_name,
             },
         );
+        let plugin_sort = self.plugin_sort;
+        if let Some((column, ascending)) = plugin_sort {
+            super::plugin_column::sort_entries(
+                &mut self.filtered_entries,
+                column,
+                ascending,
+                self.folder_order,
+                &self.plugin_values,
+            );
+        }
         if self.view_mode == ViewMode::Tree {
             // Groups would pull a folder's children away from it.
             self.group_runs.clear();
@@ -1533,6 +1562,7 @@ impl ExplorerPane {
         {
             self.sort_key = self.default_sort_key;
             self.sort_asc = self.default_sort_asc;
+            self.plugin_sort = None;
             changed = true;
         }
         if self.show_hidden != ui.show_hidden {
@@ -1557,6 +1587,24 @@ impl ExplorerPane {
             self.property_columns = property_columns;
             self.property_values.clear();
             self.property_pending.clear();
+            self.update_item_sizes();
+            changed = true;
+        }
+        // Same for the plugin columns: a different set is different values,
+        // and a sort key naming a column that is gone falls back to the
+        // listing's own.
+        let plugin_columns = super::plugin_column::parse(&ui.plugin_columns);
+        if self.plugin_columns != plugin_columns {
+            self.plugin_columns = plugin_columns;
+            self.plugin_values.clear();
+            self.plugin_pending.clear();
+            self.plugin_slow_pending.clear();
+            if self
+                .plugin_sort
+                .is_some_and(|(column, _)| column >= self.plugin_columns.len())
+            {
+                self.plugin_sort = None;
+            }
             self.update_item_sizes();
             changed = true;
         }
@@ -1759,11 +1807,13 @@ impl ExplorerPane {
     pub(crate) fn set_sort(&mut self, key: SortKey, ascending: bool, cx: &mut Context<Self>) {
         self.sort_key = key;
         self.sort_asc = ascending;
+        self.plugin_sort = None;
         self.apply_filter();
         self.remember_folder_view(cx);
     }
 
     pub(crate) fn set_sort_key(&mut self, key: SortKey, cx: &mut Context<Self>) {
+        self.plugin_sort = None;
         if self.sort_key == key {
             self.sort_asc = !self.sort_asc;
         } else {
@@ -1772,6 +1822,64 @@ impl ExplorerPane {
         }
         self.apply_filter();
         self.remember_folder_view(cx);
+    }
+
+    /// Sorts the listing by one of its plugin columns; clicking the same
+    /// heading again turns the direction round. The values are read in the
+    /// background; until they arrive (and for rows whose value is not in yet)
+    /// the rows keep the listing's own order and move as answers come.
+    pub(crate) fn set_plugin_sort(&mut self, column: usize, cx: &mut Context<Self>) {
+        if column >= self.plugin_columns.len() {
+            return;
+        }
+        self.plugin_sort = match self.plugin_sort {
+            Some((current, ascending)) if current == column => Some((column, !ascending)),
+            _ => Some((column, true)),
+        };
+        self.apply_filter();
+        cx.notify();
+    }
+
+    /// Puts the rows in plugin order again once more values arrived. The rows
+    /// themselves are the same, so the selection and the columns view stay.
+    pub(crate) fn resort_by_plugin_column(&mut self, cx: &mut Context<Self>) {
+        if self.search_results.is_some() {
+            return;
+        }
+        let Some((column, ascending)) = self.plugin_sort else {
+            return;
+        };
+        entries::sort_entries_with(
+            &mut self.filtered_entries,
+            entries::SortSettings {
+                key: self.sort_key,
+                ascending: self.sort_asc,
+                folders: self.folder_order,
+                method: self.sort_method,
+                folders_by_name: self.folders_by_name,
+            },
+        );
+        super::plugin_column::sort_entries(
+            &mut self.filtered_entries,
+            column,
+            ascending,
+            self.folder_order,
+            &self.plugin_values,
+        );
+        if self.view_mode == ViewMode::Tree {
+            self.group_runs.clear();
+            self.splice_tree();
+        } else {
+            self.group_runs = super::grouping::group_entries(
+                &mut self.filtered_entries,
+                self.group_by,
+                &super::grouping::Clock::now(),
+            );
+        }
+        self.prune_selection();
+        self.sync_columns_root();
+        self.update_item_sizes();
+        cx.notify();
     }
 
     /// Applies the `[space_map]` config section: how the treemap colours its
@@ -1813,6 +1921,9 @@ impl ExplorerPane {
             return;
         }
         self.view_folder = Some(key);
+        // A new folder opens in its own saved (or default) order, not in the
+        // plugin column the folder before it was sorted by.
+        self.plugin_sort = None;
         match super::folder_views::FolderViews::get(&self.cwd, cx) {
             Some(view) => {
                 self.sort_key = view.sort.into();
@@ -1839,7 +1950,9 @@ impl ExplorerPane {
     /// Remembers how `cwd` looks now, after the user changed it.
     fn remember_folder_view(&self, cx: &mut Context<Self>) {
         // Before a folder was entered there is nothing to attach it to.
-        if self.view_folder.is_none() {
+        // A sort by a plugin column is not kept across folders: the folder's
+        // remembered view keeps its own sort.
+        if self.view_folder.is_none() || self.plugin_sort.is_some() {
             return;
         }
         super::folder_views::FolderViews::remember(

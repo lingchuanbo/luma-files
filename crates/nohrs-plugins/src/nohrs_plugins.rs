@@ -10,11 +10,13 @@
 //! This is milestone P0, the technical proof: the bridge process, the pipe
 //! protocol, the handshake, the job object and restarting after a crash.
 //! [`config`] holds the minimal `plugins.toml` the settings page's content
-//! plugin list needs; the registry and the detect-string parser follow with P1.
+//! plugin list needs. [`host`] is the registry the explorer's plugin columns
+//! share: one bridge per plugin, kept across calls.
 #![warn(clippy::undocumented_unsafe_blocks)]
 
 pub mod config;
 pub mod content;
+pub mod host;
 pub mod pe;
 pub mod tc;
 
@@ -24,6 +26,7 @@ pub use content::{
     ContentProvider, ContentState, FieldDef, FieldFlags, FieldKind, FieldResult, FieldValue,
     SortOrder, Substitute,
 };
+pub use host::ContentHost;
 
 /// Why a plugin call did not come off (design document §3.1).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

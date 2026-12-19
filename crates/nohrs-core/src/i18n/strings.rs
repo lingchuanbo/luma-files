@@ -1852,6 +1852,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Show programs in the results",
         "Mostrar programas en los resultados",
     ),
+    (
+        "Mostrar como colunas:",
+        "Show as columns:",
+        "Mostrar como columnas:",
+    ),
     ("Mostrar células", "Show cells", "Mostrar celdas"),
     (
         "Mostrar estado de sincronização",

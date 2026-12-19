@@ -12,18 +12,20 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, ElementId, PathPromptOptions, SharedString, Stateful, WeakEntity, div, px, rgb,
+    AnyElement, Context, Div, ElementId, PathPromptOptions, SharedString, Stateful, WeakEntity,
+    div, px, rgb,
 };
 use nohrs_core::config::paths;
 use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
 use nohrs_plugins::config::{self as plugins_file, ContentPlugin, PluginsFile};
-use nohrs_plugins::content::ContentProvider;
+use nohrs_plugins::content::{FieldDef, FieldKind};
+use nohrs_plugins::host::ContentHost;
 use nohrs_plugins::pe::{self, Machine};
-use nohrs_plugins::tc::{TcContentPlugin, TcOptions};
 use nohrs_ui::theme::theme;
 
 use super::{Group, Row, SettingsPage};
@@ -39,6 +41,8 @@ pub(super) enum Action {
     Toggle { id: String, enabled: bool },
     /// Take the plugin with this id out of `plugins.toml`.
     Remove(String),
+    /// Show or hide one field of the plugin as a file-list column.
+    Column { plugin: String, field: String },
 }
 
 /// What the section shows. `RefCell` because the page's group builders take
@@ -61,7 +65,7 @@ struct State {
     /// Ids whose fields are being read right now.
     reading: Vec<String>,
     /// What reading the fields of a plugin came to, by id.
-    readings: HashMap<String, Result<String, String>>,
+    readings: HashMap<String, Result<Arc<[FieldDef]>, String>>,
 }
 
 /// Entering the section: forget what was read and read `plugins.toml` again,
@@ -86,20 +90,34 @@ fn load(page: &SettingsPage, cx: &mut Context<SettingsPage>) {
             .background_spawn(async { plugins_file::load(&paths::plugins_file()) })
             .await;
         this.update(cx, |page, cx| {
-            let mut state = page.plugins.state.borrow_mut();
-            state.loading = false;
-            state.loaded = true;
-            match outcome {
-                Ok(file) => {
-                    state.config = file;
-                    state.trouble = None;
+            let ids: Vec<String> = {
+                let mut state = page.plugins.state.borrow_mut();
+                state.loading = false;
+                state.loaded = true;
+                match outcome {
+                    Ok(file) => {
+                        let ids = file
+                            .content
+                            .iter()
+                            .map(|plugin| plugin.id.clone())
+                            .collect();
+                        state.config = file;
+                        state.trouble = None;
+                        ids
+                    }
+                    Err(error) => {
+                        state.config = PluginsFile::default();
+                        state.trouble = Some(error.to_string());
+                        Vec::new()
+                    }
                 }
-                Err(error) => {
-                    state.config = PluginsFile::default();
-                    state.trouble = Some(error.to_string());
-                }
-            }
+            };
             cx.notify();
+            // The columns the settings page offers need the field names, so
+            // every listed plugin is asked for them once, off the UI thread.
+            for id in ids {
+                page.plugin_read(id, false, cx);
+            }
         })
         .log_err();
     })
@@ -132,11 +150,12 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
     }
     for plugin in &plugins {
         let id = plugin.id.clone();
-        let status = if state.reading.contains(&id) {
+        let reading = state.reading.contains(&id);
+        let status = if reading {
             t!("Lendo os campos…").to_string()
         } else if let Some(result) = state.readings.get(&id) {
             match result {
-                Ok(summary) => summary.clone(),
+                Ok(fields) => fields_summary(fields),
                 Err(error) => tf!("Não foi possível ler o plugin: {error}", error = error),
             }
         } else {
@@ -148,7 +167,6 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
             format!("{} · {status}", plugin.path.display())
         };
         let enabled = plugin.enabled;
-        let reading = state.reading.contains(&id);
         let mut buttons = div().flex().items_center().gap(px(8.0)).flex_wrap();
         buttons = buttons.child(url_button(
             format!("plugin-toggle-{id}"),
@@ -182,7 +200,65 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
             !reading,
             cx,
         ));
-        content_rows.push(Row::hint(plugin.id.clone(), hint, buttons.into_any_element()).wide());
+        // The fields a plugin offers are also what its file-list columns can
+        // show: each one is a chip that adds or takes away that column.
+        let fields = state
+            .readings
+            .get(&id)
+            .and_then(|result| result.as_ref().ok());
+        let chips: Vec<AnyElement> = fields
+            .map(|fields| {
+                fields
+                    .iter()
+                    .filter(|field| {
+                        field.kind != FieldKind::FullText
+                            && !field.flags.search_page_only
+                            && !field.name.trim().is_empty()
+                    })
+                    .enumerate()
+                    .map(|(index, field)| {
+                        let field_name = field.name.trim().to_string();
+                        let selected =
+                            column_selected(&page.config.ui.plugin_columns, &id, &field_name);
+                        chip_button(
+                            format!("plugin-column-{id}-{index}"),
+                            field_name.clone(),
+                            selected,
+                            Action::Column {
+                                plugin: id.clone(),
+                                field: field_name,
+                            },
+                            !reading,
+                            cx,
+                        )
+                        .into_any_element()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut control = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(8.0))
+            .child(buttons);
+        if !chips.is_empty() {
+            control = control.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .flex_wrap()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(theme::fg_secondary()))
+                            .child(t!("Mostrar como colunas:")),
+                    )
+                    .children(chips),
+            );
+        }
+        content_rows.push(Row::hint(plugin.id.clone(), hint, control.into_any_element()).wide());
     }
     content_rows.push(
         Row::hint(
@@ -276,14 +352,71 @@ fn url_button(
         .child(label.into())
 }
 
+/// A field chip of the column picker: highlighted while the field is one of
+/// the listing's columns.
+fn chip_button(
+    id: String,
+    label: impl Into<SharedString>,
+    selected: bool,
+    action: Action,
+    enabled: bool,
+    cx: &mut Context<SettingsPage>,
+) -> Stateful<Div> {
+    div()
+        .id(ElementId::Name(SharedString::from(id)))
+        .h(px(26.0))
+        .px(px(10.0))
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .rounded(px(6.0))
+        .text_xs()
+        .whitespace_nowrap()
+        .border_1()
+        .border_color(rgb(if selected {
+            theme::accent()
+        } else {
+            theme::border_hover()
+        }))
+        .bg(rgb(if selected {
+            theme::accent_subtle()
+        } else {
+            theme::bg()
+        }))
+        .text_color(rgb(if selected {
+            theme::fg()
+        } else {
+            theme::fg_secondary()
+        }))
+        .when(enabled, |this| {
+            this.cursor_pointer()
+                .hover(|style| style.bg(rgb(theme::bg_hover())))
+                .on_click(cx.listener(move |page, _event, _window, cx| {
+                    page.plugin_action(action.clone(), cx);
+                }))
+        })
+        .when(!enabled, |this| this.opacity(0.45))
+        .child(label.into())
+}
+
 impl SettingsPage {
     fn plugin_action(&mut self, action: Action, cx: &mut Context<Self>) {
         match action {
             Action::Add => self.plugin_add(cx),
-            Action::Read(id) => self.plugin_read(id, cx),
+            Action::Read(id) => self.plugin_read(id, true, cx),
             Action::Toggle { id, enabled } => self.plugin_toggle(&id, enabled, cx),
             Action::Remove(id) => self.plugin_remove(&id, cx),
+            Action::Column { plugin, field } => self.plugin_column_toggle(&plugin, &field, cx),
         }
+    }
+
+    /// Adds or takes away the file-list column of one plugin field, by writing
+    /// `[ui] plugin_columns`; the config watcher brings it into the listing
+    /// and back here.
+    fn plugin_column_toggle(&mut self, plugin: &str, field: &str, cx: &mut Context<Self>) {
+        let key = format!("{plugin}:{field}");
+        let next = toggle_plugin_column(&self.config.ui.plugin_columns, &key);
+        self.write("ui", "plugin_columns", plugin_columns_value(&next), cx);
     }
 
     /// Picks a plugin file, checks its header off the UI thread and adds it to
@@ -314,7 +447,7 @@ impl SettingsPage {
                         state.trouble = None;
                     }
                     cx.notify();
-                    page.plugin_read(id, cx);
+                    page.plugin_read(id, false, cx);
                 }
                 Err(message) => {
                     page.status = Some((message, true));
@@ -327,7 +460,10 @@ impl SettingsPage {
     }
 
     /// Reads a plugin's fields in a bridge process, on a background thread.
-    fn plugin_read(&mut self, id: String, cx: &mut Context<Self>) {
+    /// `retry` clears a plugin left disabled after crashing too often, which
+    /// is what the button does; the automatic first read leaves that state
+    /// alone.
+    fn plugin_read(&mut self, id: String, retry: bool, cx: &mut Context<Self>) {
         let plugin = match self.plugins.state.borrow().config.content_plugin(&id) {
             Some(plugin) => plugin.clone(),
             None => return,
@@ -344,7 +480,7 @@ impl SettingsPage {
         cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
             let asked = id.clone();
             let outcome = cx
-                .background_spawn(async move { read_fields(&plugin, &asked) })
+                .background_spawn(async move { read_fields(&plugin, &asked, retry) })
                 .await;
             this.update(cx, |page, cx| {
                 let mut state = page.plugins.state.borrow_mut();
@@ -465,24 +601,66 @@ fn add_from_path(path: &Path) -> Result<(PluginsFile, String), String> {
     Ok((file, id))
 }
 
-/// Loads the plugin in a bridge process and asks it for its fields.
-fn read_fields(plugin: &ContentPlugin, id: &str) -> Result<String, String> {
-    let path = absolute(&plugin.path);
-    let settings = paths::tc_ini_dir();
-    std::fs::create_dir_all(&settings).map_err(|error| error.to_string())?;
-    // One ini name per plugin, beside the others in the isolated folder (§5.6).
-    let options = TcOptions::new(settings.join(format!("{id}.ini")));
-    let opened = TcContentPlugin::open(&path, options).map_err(|error| error.to_string())?;
-    let fields = opened.fields().map_err(|error| error.to_string())?;
-    let names: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
-    // Dropping `opened` asks the bridge to unload the plugin and leave; that
-    // waits a moment on this background thread, which is where it belongs.
-    drop(opened);
-    Ok(tf!(
+/// The line under a plugin's path once its fields are known.
+fn fields_summary(fields: &[FieldDef]) -> String {
+    let names: Vec<&str> = fields.iter().map(|field| field.name.trim()).collect();
+    tf!(
         "Campos carregados ({count}): {names}",
         count = fields.len(),
         names = names.join(", ")
-    ))
+    )
+}
+
+/// Whether `plugin`'s `field` is one of the columns `[ui] plugin_columns`
+/// lists, compared apart from spaces around the separator.
+fn column_selected(columns: &[String], plugin: &str, field: &str) -> bool {
+    columns.iter().any(|column| {
+        column
+            .trim()
+            .split_once(':')
+            .is_some_and(|(id, name)| id.trim() == plugin && name.trim() == field)
+    })
+}
+
+/// Adds `key` (`"plugin-id:Field Name"`) to the columns, or takes it away.
+fn toggle_plugin_column(current: &[String], key: &str) -> Vec<String> {
+    let mut columns: Vec<String> = current
+        .iter()
+        .map(|column| column.trim().to_string())
+        .filter(|column| !column.is_empty())
+        .collect();
+    if let Some(index) = columns.iter().position(|column| column == key) {
+        columns.remove(index);
+    } else {
+        columns.push(key.to_string());
+    }
+    columns
+}
+
+/// A list of columns as the TOML array `[ui] plugin_columns` takes.
+fn plugin_columns_value(columns: &[String]) -> String {
+    let values = columns
+        .iter()
+        .map(|column| serde_json::to_string(column).unwrap_or_else(|_| "\"\"".into()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("[{values}]")
+}
+
+/// Reads the fields of the plugin through the shared host, off the UI thread.
+fn read_fields(plugin: &ContentPlugin, id: &str, retry: bool) -> Result<Arc<[FieldDef]>, String> {
+    let path = absolute(&plugin.path);
+    let settings = paths::tc_ini_dir();
+    // One ini name per plugin, beside the others in the isolated folder (§5.6).
+    let ini = settings.join(format!("{id}.ini"));
+    let host = ContentHost::shared();
+    if retry {
+        host.retry_fields(id, &path, &ini)
+            .map_err(|error| error.to_string())
+    } else {
+        host.fields(id, &path, &ini)
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// A plugin path made full: relative paths are relative to `plugins.toml`.
@@ -501,6 +679,35 @@ fn absolute(path: &Path) -> PathBuf {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_field_chip_adds_and_takes_away_its_column() {
+        let mut columns = toggle_plugin_column(&[], "dirsizecalc:Size");
+        assert_eq!(columns, ["dirsizecalc:Size"]);
+        columns = toggle_plugin_column(&columns, "dirsizecalc:File Count");
+        assert_eq!(columns, ["dirsizecalc:Size", "dirsizecalc:File Count"]);
+        // A second click on the same field takes the column away again.
+        columns = toggle_plugin_column(&columns, "dirsizecalc:Size");
+        assert_eq!(columns, ["dirsizecalc:File Count"]);
+        // Spaces around existing entries are tidied on the way.
+        assert_eq!(
+            toggle_plugin_column(&[" dirsizecalc:Size ".into(), "".into()], "other:Field"),
+            ["dirsizecalc:Size", "other:Field"]
+        );
+    }
+
+    #[test]
+    fn columns_are_written_as_a_toml_array_and_matched_apart_from_spaces() {
+        assert_eq!(
+            plugin_columns_value(&["dirsizecalc:File Count".into(), "x:y".into()]),
+            r#"["dirsizecalc:File Count", "x:y"]"#
+        );
+        assert_eq!(plugin_columns_value(&[]), "[]");
+        let columns = [" dirsizecalc : Size ".to_string()];
+        assert!(column_selected(&columns, "dirsizecalc", "Size"));
+        assert!(!column_selected(&columns, "dirsizecalc", "File Count"));
+        assert!(!column_selected(&columns, "other", "Size"));
+    }
 
     /// The section builds its cards before anything was loaded and names the
     /// plugin kinds the design document lists.

@@ -59,6 +59,10 @@ icon_pack = "default"
 property_column = ""
 # 多列：每个属性一列；设置后覆盖 property_column。
 property_columns = []
+# 内容插件列：每项为 "<插件 id>:<字段名>"，如 "dirsizecalc:Size"；
+# 启用的内容插件（plugins.toml）才会给值。也可在「设置 → 插件」里
+# 点字段芯片开关；点列头按该列排序。空 = 不显示插件列。
+plugin_columns = []
 file_type_colors = [
   { pattern = "*.webp;*.svg", color = "#ff8800" },
   { pattern = "README*", color = "#22aaff" },

@@ -211,6 +211,48 @@ fn render_table_with_header(
                     .detach();
                 }
             }
+            // The plugin columns read the rows on screen, quickly first; while
+            // the listing is sorted by one of them every row is needed for the
+            // order, so the whole folder is asked for.
+            if !view.plugin_columns.is_empty() {
+                let mut wanted: Vec<(usize, String)> = Vec::new();
+                {
+                    let mut consider = |column: usize, path: &str| {
+                        let key = (column, path.to_string());
+                        if view.plugin_values.contains_key(&key)
+                            || view.plugin_pending.contains(&key)
+                            || view.plugin_slow_pending.contains(&key)
+                        {
+                            return;
+                        }
+                        wanted.push(key);
+                    };
+                    for visible in visible_range.clone() {
+                        let index = match (header_fixed, visible) {
+                            (true, index) => index,
+                            (false, 0) => continue,
+                            (false, index) => index - 1,
+                        };
+                        if let Some(ListRow::Entry(data)) = rows.get(index)
+                            && let Some(entry) = view.filtered_entries.get(*data)
+                        {
+                            for column in 0..view.plugin_columns.len() {
+                                consider(column, &entry.path);
+                            }
+                        }
+                    }
+                    if view.plugin_sort.is_some() {
+                        for entry in &view.filtered_entries {
+                            for column in 0..view.plugin_columns.len() {
+                                consider(column, &entry.path);
+                            }
+                        }
+                    }
+                }
+                if !wanted.is_empty() {
+                    view.request_plugin_values(wanted, false, cx);
+                }
+            }
             visible_range
                 .filter_map(|ix| {
                     // Row 0 is the header unless it is fixed above the list.
@@ -386,7 +428,80 @@ fn render_header_row(
                         .text_color(rgb(theme::fg_secondary()))
                         .child(label)
                 }))
+                .children(
+                    page.plugin_columns
+                        .iter()
+                        .enumerate()
+                        .map(|(column, spec)| {
+                            plugin_column_header(page, column, spec.label(), cx).into_any_element()
+                        }),
+                )
                 .child(div().w(px(col_action)).flex_shrink_0()),
+        )
+}
+
+/// Heading of one plugin column: the field's name, and the sort arrow while
+/// the listing is ordered by it. Clicking it sorts by the column, clicking
+/// again turns the direction round.
+fn plugin_column_header(
+    page: &ExplorerPane,
+    column: usize,
+    label: &str,
+    cx: &mut Context<ExplorerPane>,
+) -> impl IntoElement + use<> {
+    let active = page
+        .plugin_sort
+        .and_then(|(sorted, ascending)| (sorted == column).then_some(ascending));
+    let group = SharedString::from(format!("plugin-column-heading-{column}"));
+    div()
+        .id(("plugin-column-heading", column))
+        .group(group.clone())
+        .w(px(crate::explorer::plugin_column::WIDTH))
+        .h_full()
+        .flex_shrink_0()
+        .relative()
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                .right(px(SEPARATOR_WIDTH))
+                .group_hover(group.clone(), |style| style.bg(rgb(theme::bg_hover()))),
+        )
+        .child(
+            div()
+                .id(("plugin-sort-header", column))
+                .h_full()
+                .pl(px(super::row::CELL_INSET))
+                .flex()
+                .items_center()
+                .gap_1()
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_plugin_sort(column, cx);
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(if active.is_some() {
+                            rgb(theme::fg())
+                        } else {
+                            rgb(theme::fg_secondary())
+                        })
+                        .group_hover(group, |style| style.text_color(rgb(theme::fg())))
+                        .child(label.to_string()),
+                )
+                .when_some(active, |this, ascending| {
+                    let icon = if ascending {
+                        IconName::ChevronUp
+                    } else {
+                        IconName::ChevronDown
+                    };
+                    this.child(Icon::new(icon).size_3().text_color(rgb(theme::accent())))
+                }),
         )
 }
 
@@ -505,7 +620,9 @@ fn render_column_header(
     flex: bool,
     cx: &mut Context<ExplorerPane>,
 ) -> gpui::Div {
-    let is_active = page.sort_key == key;
+    // While a plugin column is the sort key the listing's own headings are
+    // quiet: two arrows at once would say the rows are in two orders.
+    let is_active = page.sort_key == key && page.plugin_sort.is_none();
     let label_str = label.to_string();
     let sort_icon = if page.sort_asc {
         IconName::ChevronUp

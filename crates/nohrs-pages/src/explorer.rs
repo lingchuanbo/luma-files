@@ -42,6 +42,8 @@ mod picture;
 pub(crate) mod pinyin;
 pub(crate) mod place_menu;
 mod places;
+/// Extra columns fed by content plugins (`[ui] plugin_columns`).
+pub(crate) mod plugin_column;
 mod preview;
 pub(crate) mod preview_listing;
 pub(crate) mod property_column;

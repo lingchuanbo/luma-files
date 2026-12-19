@@ -1610,6 +1610,14 @@
           "minimum": 0,
           "type": "integer"
         },
+        "plugin_columns": {
+          "default": [],
+          "description": "Content plugin fields shown as extra columns, as `\"<plugin-id>:<field\nname>\"` (for example `\"dirsizecalc:Size\"`); empty = none. Only fields\nof enabled content plugins in `plugins.toml` give values.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "preview_autoplay": {
           "default": false,
           "description": "Whether a video or sound starts playing as soon as the preview opens it.",
@@ -2013,6 +2021,7 @@
         "list_row_height": "standard",
         "max_column_width": 0,
         "name_lines": 0,
+        "plugin_columns": [],
         "preview_autoplay": false,
         "property_column": "",
         "property_columns": [],

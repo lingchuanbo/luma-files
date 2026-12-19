@@ -401,6 +401,10 @@ pub struct Ui {
     /// Several canonical Shell properties, one column each. When set it wins
     /// over `property_column`.
     pub property_columns: Vec<String>,
+    /// Content plugin fields shown as extra columns, as `"<plugin-id>:<field
+    /// name>"` (for example `"dirsizecalc:Size"`); empty = none. Only fields
+    /// of enabled content plugins in `plugins.toml` give values.
+    pub plugin_columns: Vec<String>,
     /// How tall a row of the Details list is.
     pub list_row_height: ListRowHeight,
     /// Whether alternating rows of the Details list get a faint background.
@@ -544,6 +548,7 @@ impl Default for Ui {
             fixed_header: true,
             property_column: String::new(),
             property_columns: Vec::new(),
+            plugin_columns: Vec::new(),
             list_row_height: ListRowHeight::Standard,
             zebra_rows: false,
             selection_outline: false,
@@ -2319,6 +2324,7 @@ impl Config {
              fixed_header = true             # the column headings stay on top while the list scrolls\n\
              property_column = \"\"           # one Shell property as an extra column, e.g. \"System.DateCreated\"; empty = none\n\
              property_columns = []           # several, one column each; overrides property_column when set\n\
+             plugin_columns = []             # content plugin fields as extra columns, \"plugin-id:Field Name\"; empty = none\n\
              list_row_height = \"standard\"   # Details rows: \"compact\" | \"standard\" | \"relaxed\"\n\
              zebra_rows = false              # alternating backgrounds in Details\n\
              selection_outline = false       # an accent outline around the selected rows\n\
@@ -2816,6 +2822,21 @@ fn read_ui(table: &toml::Table, ui: &mut Ui, diagnostics: &mut Vec<Diagnostic>) 
             ))),
         }
     }
+    if let Some(value) = table.get("plugin_columns") {
+        match value.as_array() {
+            Some(columns) => {
+                ui.plugin_columns = columns
+                    .iter()
+                    .filter_map(|column| column.as_str())
+                    .map(|column| column.trim().to_string())
+                    .filter(|column| !column.is_empty())
+                    .collect();
+            }
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid ui.plugin_columns {value}; expected an array of \"plugin-id:Field Name\" strings"
+            ))),
+        }
+    }
     if let Some(value) = table.get("list_row_height") {
         match value.as_str().and_then(ListRowHeight::parse) {
             Some(height) => ui.list_row_height = height,
@@ -3064,6 +3085,7 @@ fn read_ui(table: &toml::Table, ui: &mut Ui, diagnostics: &mut Vec<Diagnostic>) 
             "fixed_header",
             "property_column",
             "property_columns",
+            "plugin_columns",
             "list_row_height",
             "zebra_rows",
             "selection_outline",
@@ -5395,6 +5417,26 @@ mod tests {
         );
         assert_eq!(config.ui.property_column, "System.Size");
         assert_eq!(config.ui.property_columns, Vec::<String>::new());
+        assert_eq!(diagnostics.len(), 1);
+    }
+
+    #[test]
+    fn ui_reads_content_plugin_columns() {
+        let toml = r#"
+            [ui]
+            plugin_columns = ["dirsizecalc:Size", " dirsizecalc:File Count ", "", 7]
+        "#;
+        let (config, diagnostics) = Config::from_toml_str(toml);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            config.ui.plugin_columns,
+            ["dirsizecalc:Size", "dirsizecalc:File Count"]
+        );
+        assert_eq!(Config::default().ui.plugin_columns, Vec::<String>::new());
+
+        // Not an array: a warning, and no plugin columns.
+        let (config, diagnostics) = Config::from_toml_str("[ui]\nplugin_columns = 3\n");
+        assert_eq!(config.ui.plugin_columns, Vec::<String>::new());
         assert_eq!(diagnostics.len(), 1);
     }
 

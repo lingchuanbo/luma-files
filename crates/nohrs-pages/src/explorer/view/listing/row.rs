@@ -515,6 +515,27 @@ pub fn render(
                                 .text_ellipsis()
                                 .whitespace_nowrap()
                                 .child(page.property_values.get(&key).cloned().unwrap_or_default())
+                        }))
+                        .children(page.plugin_columns.iter().enumerate().map(|(column, _)| {
+                            let key = (column, item.path.clone());
+                            let text = match page.plugin_values.get(&key) {
+                                Some(cell) => cell.text().to_string(),
+                                None => crate::explorer::plugin_column::pending_text(
+                                    &key,
+                                    &page.plugin_slow_pending,
+                                )
+                                .to_string(),
+                            };
+                            div()
+                                .w(px(crate::explorer::plugin_column::WIDTH))
+                                .pl(px(CELL_INSET))
+                                .flex_shrink_0()
+                                .text_sm()
+                                .text_color(rgb(type_color.unwrap_or_else(theme::fg_secondary)))
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .child(text)
                         })),
                 ),
         )

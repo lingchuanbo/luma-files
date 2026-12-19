@@ -6302,6 +6302,17 @@
     "ru": "Показывать программы в результатах",
     "zh": "结果里显示应用"
   },
+  "Mostrar como colunas:": {
+    "de": "Als Spalten anzeigen:",
+    "en": "Show as columns:",
+    "es": "Mostrar como columnas:",
+    "fr": "Afficher comme colonnes :",
+    "it": "Mostra come colonne:",
+    "ja": "列として表示：",
+    "pt": "Mostrar como colunas:",
+    "ru": "Показать как столбцы:",
+    "zh": "显示为列："
+  },
   "Mostrar células": {
     "de": "Zellen anzeigen",
     "en": "Show cells",

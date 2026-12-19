@@ -5942,6 +5942,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Mostrar como colunas:",
+        [
+            "Afficher comme colonnes :",
+            "Als Spalten anzeigen:",
+            "Mostra come colonne:",
+            "Показать как столбцы:",
+            "列として表示：",
+            "显示为列：",
+        ],
+    ),
+    (
         "Mostrar células",
         [
             "Afficher les cellules",
