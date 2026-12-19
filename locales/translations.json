@@ -186,6 +186,17 @@
     "ru": "Шрифт всей программы. По умолчанию — системный.",
     "zh": "整个程序的字体。默认使用系统字体。"
   },
+  "A importação do Total Commander e a instalação de pacotes de plugin chegam na etapa P1.": {
+    "de": "Der Import aus Total Commander und das Installieren von Plugin-Paketen kommen mit Stufe P1.",
+    "en": "Importing from Total Commander and installing plugin packages arrive with stage P1.",
+    "es": "La importación desde Total Commander y la instalación de paquetes de plugin llegan en la etapa P1.",
+    "fr": "L'import depuis Total Commander et l'installation de paquets de plugin arrivent à l'étape P1.",
+    "it": "L'import da Total Commander e l'installazione di pacchetti plugin arrivano con la fase P1.",
+    "ja": "Total Commander からのインポートとプラグイン パッケージのインストールは、段階 P1 で対応します。",
+    "pt": "A importação do Total Commander e a instalação de pacotes de plugin chegam na etapa P1.",
+    "ru": "Импорт из Total Commander и установка пакетов плагинов появятся на этапе P1.",
+    "zh": "从 Total Commander 导入与安装插件包将在内容插件阶段（P1）提供。"
+  },
   "A janela de busca": {
     "de": "Das Suchfenster",
     "en": "The search window",
@@ -846,6 +857,17 @@
     "ru": "Добавить папку…",
     "zh": "添加文件夹…"
   },
+  "Adicionar plugin de conteúdo…": {
+    "de": "Inhalt-Plugin hinzufügen…",
+    "en": "Add content plugin…",
+    "es": "Añadir complemento de contenido…",
+    "fr": "Ajouter un plugin de contenu…",
+    "it": "Aggiungi plugin di contenuto…",
+    "ja": "コンテンツプラグインを追加…",
+    "pt": "Adicionar plugin de conteúdo…",
+    "ru": "Добавить плагин содержимого…",
+    "zh": "添加内容插件…"
+  },
   "Adicionar regra de cor": {
     "de": "Farberregel hinzufügen",
     "en": "Add color rule",
@@ -1166,14 +1188,14 @@
     "zh": "请按下按键…"
   },
   "Aplicando…": {
-    "pt": "Aplicando…",
+    "de": "Wird angewendet…",
     "en": "Applying…",
     "es": "Aplicando…",
     "fr": "Application…",
-    "de": "Wird angewendet…",
     "it": "Applicazione…",
-    "ru": "Применение…",
     "ja": "適用中…",
+    "pt": "Aplicando…",
+    "ru": "Применение…",
     "zh": "正在应用…"
   },
   "Aplicar": {
@@ -2145,14 +2167,14 @@
     "zh": "固定表头"
   },
   "Calculando…": {
-    "pt": "Calculando…",
+    "de": "Wird berechnet…",
     "en": "Calculating…",
     "es": "Calculando…",
     "fr": "Calcul…",
-    "de": "Wird berechnet…",
     "it": "Calcolo…",
-    "ru": "Вычисление…",
     "ja": "計算中…",
+    "pt": "Calculando…",
+    "ru": "Вычисление…",
     "zh": "正在计算…"
   },
   "Calcular hash": {
@@ -2198,6 +2220,17 @@
     "pt": "Caminho",
     "ru": "Путь",
     "zh": "路径"
+  },
+  "Campos carregados ({count}): {names}": {
+    "de": "Felder geladen ({count}): {names}",
+    "en": "Fields loaded ({count}): {names}",
+    "es": "Campos cargados ({count}): {names}",
+    "fr": "Champs chargés ({count}) : {names}",
+    "it": "Campi caricati ({count}): {names}",
+    "ja": "項目を読み込みました（{count}）：{names}",
+    "pt": "Campos carregados ({count}): {names}",
+    "ru": "Загружено полей ({count}): {names}",
+    "zh": "已加载 {count} 个字段：{names}"
   },
   "Cancelar": {
     "de": "Abbrechen",
@@ -2693,6 +2726,17 @@
     "pt": "Conteúdo",
     "ru": "Содержимое",
     "zh": "内容"
+  },
+  "Conteúdo (WDX)": {
+    "de": "Inhalt (WDX)",
+    "en": "Content (WDX)",
+    "es": "Contenido (WDX)",
+    "fr": "Contenu (WDX)",
+    "it": "Contenuto (WDX)",
+    "ja": "コンテンツ（WDX）",
+    "pt": "Conteúdo (WDX)",
+    "ru": "Содержимое (WDX)",
+    "zh": "内容插件（WDX）"
   },
   "Continuar": {
     "de": "Fortsetzen",
@@ -3684,6 +3728,17 @@
     "ru": "Редактор QuickMain открыт.",
     "zh": "已打开 QuickMain 编辑器。"
   },
+  "Em breve": {
+    "de": "Demnächst",
+    "en": "Coming soon",
+    "es": "Próximamente",
+    "fr": "Bientôt",
+    "it": "Prossimamente",
+    "ja": "準備中",
+    "pt": "Em breve",
+    "ru": "Скоро",
+    "zh": "即将支持"
+  },
   "Em cima": {
     "de": "Oben",
     "en": "Top",
@@ -3860,6 +3915,17 @@
     "ru": "Выберите, открываются ли папки Windows здесь. Это можно отменить в любой момент, и для других пользователей ничего не меняется.",
     "zh": "选择 Windows 的文件夹是否在这里打开。随时可以撤消，电脑上的其他用户不受影响。"
   },
+  "Escolha um plugin de conteúdo de 64 bits (.wdx64 ou .wdx com cabeçalho PE x64).": {
+    "de": "Ein 64-Bit-Inhalt-Plugin wählen (.wdx64 oder .wdx mit x64-PE-Kopf).",
+    "en": "Choose a 64-bit content plugin (.wdx64, or .wdx whose PE header says x64).",
+    "es": "Elige un complemento de contenido de 64 bits (.wdx64 o .wdx con cabecera PE x64).",
+    "fr": "Choisissez un plugin de contenu 64 bits (.wdx64 ou .wdx dont l'en-tête PE indique x64).",
+    "it": "Scegli un plugin di contenuto a 64 bit (.wdx64 o .wdx con intestazione PE x64).",
+    "ja": "64 ビットのコンテンツプラグインを選択（.wdx64、または PE ヘッダーが x64 の .wdx）。",
+    "pt": "Escolha um plugin de conteúdo de 64 bits (.wdx64 ou .wdx com cabeçalho PE x64).",
+    "ru": "Выберите 64-битный плагин содержимого (.wdx64 или .wdx с заголовком PE x64).",
+    "zh": "选择一个 64 位内容插件（.wdx64，或 PE 头为 x64 的 .wdx）。"
+  },
   "Escolhendo para {browser} ({title})": {
     "de": "Auswahl für {browser} ({title})",
     "en": "Choosing for {browser} ({title})",
@@ -3982,14 +4048,14 @@
     "zh": "失去焦点时隐藏"
   },
   "Escopo": {
-    "pt": "Escopo",
+    "de": "Umfang",
     "en": "Scope",
     "es": "Alcance",
     "fr": "Portée",
-    "de": "Umfang",
     "it": "Ambito",
-    "ru": "Область",
     "ja": "対象",
+    "pt": "Escopo",
+    "ru": "Область",
     "zh": "范围"
   },
   "Escuro": {
@@ -4542,6 +4608,17 @@
     "ru": "Расширения",
     "zh": "扩展名"
   },
+  "Extensões: adicione plugins de conteúdo (WDX) e veja o que cada um oferece.": {
+    "de": "Erweiterungen: Inhalt-Plugins (WDX) hinzufügen und sehen, was jedes anbietet.",
+    "en": "Extensions: add content plugins (WDX) and see what each one offers.",
+    "es": "Extensiones: añade complementos de contenido (WDX) y mira qué ofrece cada uno.",
+    "fr": "Extensions : ajoutez des plugins de contenu (WDX) et voyez ce que chacun propose.",
+    "it": "Estensioni: aggiungi plugin di contenuto (WDX) e scopri cosa offre ciascuno.",
+    "ja": "拡張機能：コンテンツプラグイン（WDX）を追加し、それぞれが提供する内容を確認します。",
+    "pt": "Extensões: adicione plugins de conteúdo (WDX) e veja o que cada um oferece.",
+    "ru": "Расширения: добавляйте плагины содержимого (WDX) и смотрите, что умеет каждый.",
+    "zh": "扩展：添加内容插件（WDX），查看每个插件能提供什么。"
+  },
   "Extrair para uma pasta": {
     "de": "In einen Ordner entpacken",
     "en": "Extract into a folder",
@@ -5003,6 +5080,17 @@
     "pt": "Importar",
     "ru": "Импорт",
     "zh": "导入"
+  },
+  "Importar do Total Commander…": {
+    "de": "Aus Total Commander importieren…",
+    "en": "Import from Total Commander…",
+    "es": "Importar desde Total Commander…",
+    "fr": "Importer depuis Total Commander…",
+    "it": "Importa da Total Commander…",
+    "ja": "Total Commander からインポート…",
+    "pt": "Importar do Total Commander…",
+    "ru": "Импортировать из Total Commander…",
+    "zh": "从 Total Commander 导入…"
   },
   "Importar do autorun.cfg do TC": {
     "de": "Aus der autorun.cfg des TC importieren",
@@ -5509,6 +5597,17 @@
     "pt": "Lendo o índice…",
     "ru": "Чтение индекса…",
     "zh": "正在读取索引…"
+  },
+  "Lendo os campos…": {
+    "de": "Felder werden gelesen…",
+    "en": "Reading the fields…",
+    "es": "Leyendo los campos…",
+    "fr": "Lecture des champs…",
+    "it": "Lettura dei campi…",
+    "ja": "項目を読み取り中…",
+    "pt": "Lendo os campos…",
+    "ru": "Чтение полей…",
+    "zh": "正在读取字段…"
   },
   "Lenta": {
     "de": "Langsam",
@@ -6028,14 +6127,14 @@
     "zh": "毫秒必须是一个数字。"
   },
   "Minhas regras": {
-    "pt": "Minhas regras",
+    "de": "Meine Regeln",
     "en": "My rules",
     "es": "Mis reglas",
     "fr": "Mes règles",
-    "de": "Meine Regeln",
     "it": "Le mie regole",
-    "ru": "Мои правила",
     "ja": "マイ ルール",
+    "pt": "Minhas regras",
+    "ru": "Мои правила",
     "zh": "我的规则"
   },
   "Minimizado": {
@@ -6158,6 +6257,17 @@
     "pt": "Mostrado na barra de título. Deixe vazio para usar o nome padrão; pressione Enter ou saia do campo para salvar.",
     "ru": "Отображается в заголовке окна. Оставьте поле пустым, чтобы использовать имя по умолчанию; нажмите Enter или выйдите из поля для сохранения.",
     "zh": "显示在标题栏中。留空使用默认名称；按 Enter 或离开输入框后保存。"
+  },
+  "Mostram informações dos arquivos: colunas personalizadas, busca e renomeação. Só plugins de 64 bits.": {
+    "de": "Zeigen Dateiinformationen: eigene Spalten, Suche und Umbenennen. Nur 64-Bit-Plugins.",
+    "en": "Show information about files: custom columns, search and renaming. 64-bit plugins only.",
+    "es": "Muestran información de los archivos: columnas personalizadas, búsqueda y renombrado. Solo complementos de 64 bits.",
+    "fr": "Affichent des informations sur les fichiers : colonnes personnalisées, recherche et renommage. Plugins 64 bits uniquement.",
+    "it": "Mostrano informazioni sui file: colonne personalizzate, ricerca e rinomina. Solo plugin a 64 bit.",
+    "ja": "ファイルの情報（独自の列、検索、名前の変更）を表示します。64 ビットのプラグインのみ。",
+    "pt": "Mostram informações dos arquivos: colunas personalizadas, busca e renomeação. Só plugins de 64 bits.",
+    "ru": "Показывают сведения о файлах: свои столбцы, поиск и переименование. Только 64-битные плагины.",
+    "zh": "显示文件信息，用于自定义列、文件搜索和重命名。只支持 64 位插件。"
   },
   "Mostrar a janela": {
     "de": "Fenster anzeigen",
@@ -6567,14 +6677,14 @@
     "zh": "无"
   },
   "Nenhum arquivo para organizar nesta pasta.": {
-    "pt": "Nenhum arquivo para organizar nesta pasta.",
+    "de": "Keine Dateien zum Organisieren in diesem Ordner.",
     "en": "No files to organize in this folder.",
     "es": "No hay archivos para organizar en esta carpeta.",
     "fr": "Aucun fichier à organiser dans ce dossier.",
-    "de": "Keine Dateien zum Organisieren in diesem Ordner.",
     "it": "Nessun file da organizzare in questa cartella.",
-    "ru": "В этой папке нет файлов для упорядочивания.",
     "ja": "このフォルダーに整理するファイルはありません。",
+    "pt": "Nenhum arquivo para organizar nesta pasta.",
+    "ru": "В этой папке нет файлов для упорядочивания.",
     "zh": "当前没有可整理的文件。"
   },
   "Nenhum arquivo selecionado": {
@@ -6664,6 +6774,17 @@
     "pt": "Nenhum item neste grupo.",
     "ru": "В этой группе нет элементов.",
     "zh": "此分组中没有条目。"
+  },
+  "Nenhum plugin de conteúdo ainda.": {
+    "de": "Noch keine Inhalt-Plugins.",
+    "en": "No content plugins yet.",
+    "es": "Aún no hay complementos de contenido.",
+    "fr": "Aucun plugin de contenu pour l'instant.",
+    "it": "Ancora nessun plugin di contenuto.",
+    "ja": "コンテンツプラグインはまだありません。",
+    "pt": "Nenhum plugin de conteúdo ainda.",
+    "ru": "Плагинов содержимого пока нет.",
+    "zh": "还没有内容插件。"
   },
   "Nenhuma": {
     "de": "Keine",
@@ -7007,14 +7128,14 @@
     "zh": "新建…"
   },
   "Numerar automaticamente": {
-    "pt": "Numerar automaticamente",
+    "de": "Automatisch nummerieren",
     "en": "Number automatically",
     "es": "Numerar automáticamente",
     "fr": "Numéroter automatiquement",
-    "de": "Automatisch nummerieren",
     "it": "Numera automaticamente",
-    "ru": "Нумеровать автоматически",
     "ja": "自動連番",
+    "pt": "Numerar automaticamente",
+    "ru": "Нумеровать автоматически",
     "zh": "自动编号"
   },
   "Não confiável": {
@@ -7369,6 +7490,17 @@
     "ru": "Не удалось прочитать файл: {error}",
     "zh": "无法读取该文件:{error}"
   },
+  "Não foi possível ler o plugin: {error}": {
+    "de": "Plugin konnte nicht gelesen werden: {error}",
+    "en": "Could not read the plugin: {error}",
+    "es": "No se pudo leer el complemento: {error}",
+    "fr": "Impossible de lire le plugin : {error}",
+    "it": "Impossibile leggere il plugin: {error}",
+    "ja": "プラグインを読み取れませんでした：{error}",
+    "pt": "Não foi possível ler o plugin: {error}",
+    "ru": "Не удалось прочитать плагин: {error}",
+    "zh": "无法读取插件：{error}"
+  },
   "Não foi possível ler quicklaunch.toml: {error}": {
     "de": "quicklaunch.toml konnte nicht gelesen werden: {error}",
     "en": "Could not read quicklaunch.toml: {error}",
@@ -7544,6 +7676,17 @@
     "pt": "Não foi possível salvar os atalhos: {error}",
     "ru": "Не удалось сохранить сочетания клавиш: {error}",
     "zh": "无法保存快捷键：{error}"
+  },
+  "Não foi possível salvar plugins.toml: {error}": {
+    "de": "plugins.toml konnte nicht gespeichert werden: {error}",
+    "en": "Could not save plugins.toml: {error}",
+    "es": "No se pudo guardar plugins.toml: {error}",
+    "fr": "Impossible d'enregistrer plugins.toml : {error}",
+    "it": "Impossibile salvare plugins.toml: {error}",
+    "ja": "plugins.toml を保存できませんでした：{error}",
+    "pt": "Não foi possível salvar plugins.toml: {error}",
+    "ru": "Не удалось сохранить plugins.toml: {error}",
+    "zh": "无法保存 plugins.toml：{error}"
   },
   "Não foi possível salvar {section}.{key}: {error}": {
     "de": "{section}.{key} konnte nicht gespeichert werden: {error}",
@@ -8217,36 +8360,36 @@
     "zh": "默认排序"
   },
   "Organizados: {done} arquivos; {failed} falharam: {error}": {
-    "pt": "Organizados: {done} arquivos; {failed} falharam: {error}",
+    "de": "Organisiert: {done} Dateien; {failed} fehlgeschlagen: {error}",
     "en": "Organized: {done} files; {failed} failed: {error}",
     "es": "Organizados: {done} archivos; {failed} fallaron: {error}",
     "fr": "Organisés : {done} fichiers ; {failed} en échec : {error}",
-    "de": "Organisiert: {done} Dateien; {failed} fehlgeschlagen: {error}",
     "it": "Organizzati: {done} file; {failed} non riusciti: {error}",
-    "ru": "Упорядочено: {done} файлов; {failed} с ошибкой: {error}",
     "ja": "整理完了：{done} ファイル、{failed} 件失敗：{error}",
+    "pt": "Organizados: {done} arquivos; {failed} falharam: {error}",
+    "ru": "Упорядочено: {done} файлов; {failed} с ошибкой: {error}",
     "zh": "已整理 {done} 个文件；{failed} 个失败：{error}"
   },
   "Organizados: {n} arquivos em {folders} pastas": {
-    "pt": "Organizados: {n} arquivos em {folders} pastas",
+    "de": "Organisiert: {n} Dateien in {folders} Ordnern",
     "en": "Organized: {n} files into {folders} folders",
     "es": "Organizados: {n} archivos en {folders} carpetas",
     "fr": "Organisés : {n} fichiers dans {folders} dossiers",
-    "de": "Organisiert: {n} Dateien in {folders} Ordnern",
     "it": "Organizzati: {n} file in {folders} cartelle",
-    "ru": "Упорядочено: {n} файлов в {folders} папках",
     "ja": "整理完了：{n} ファイルを {folders} 個のフォルダーへ",
+    "pt": "Organizados: {n} arquivos em {folders} pastas",
+    "ru": "Упорядочено: {n} файлов в {folders} папках",
     "zh": "已整理 {n} 个文件到 {folders} 个文件夹"
   },
   "Organizados: {n} arquivos em {folders} pastas; {skipped} ignorados": {
-    "pt": "Organizados: {n} arquivos em {folders} pastas; {skipped} ignorados",
+    "de": "Organisiert: {n} Dateien in {folders} Ordnern; {skipped} übersprungen",
     "en": "Organized: {n} files into {folders} folders; {skipped} skipped",
     "es": "Organizados: {n} archivos en {folders} carpetas; {skipped} omitidos",
     "fr": "Organisés : {n} fichiers dans {folders} dossiers ; {skipped} ignorés",
-    "de": "Organisiert: {n} Dateien in {folders} Ordnern; {skipped} übersprungen",
     "it": "Organizzati: {n} file in {folders} cartelle; {skipped} saltati",
-    "ru": "Упорядочено: {n} файлов в {folders} папках; {skipped} пропущено",
     "ja": "整理完了：{n} ファイルを {folders} 個のフォルダーへ、{skipped} 件スキップ",
+    "pt": "Organizados: {n} arquivos em {folders} pastas; {skipped} ignorados",
+    "ru": "Упорядочено: {n} файлов в {folders} папках; {skipped} пропущено",
     "zh": "已整理 {n} 个文件到 {folders} 个文件夹；{skipped} 个跳过"
   },
   "Organizar a pasta": {
@@ -8261,25 +8404,25 @@
     "zh": "整理文件夹"
   },
   "Organizar arquivos": {
-    "pt": "Organizar arquivos",
+    "de": "Dateien organisieren",
     "en": "Organize files",
     "es": "Organizar archivos",
     "fr": "Organiser les fichiers",
-    "de": "Dateien organisieren",
     "it": "Organizza file",
-    "ru": "Упорядочить файлы",
     "ja": "ファイルを整理",
+    "pt": "Organizar arquivos",
+    "ru": "Упорядочить файлы",
     "zh": "整理文件"
   },
   "Organizar por": {
-    "pt": "Organizar por",
+    "de": "Organisieren nach",
     "en": "Organize by",
     "es": "Organizar por",
     "fr": "Organiser par",
-    "de": "Organisieren nach",
     "it": "Organizza per",
-    "ru": "Упорядочить по",
     "ja": "整理方法",
+    "pt": "Organizar por",
+    "ru": "Упорядочить по",
     "zh": "整理方式"
   },
   "Organizar…": {
@@ -8381,6 +8524,17 @@
     "ru": "Другое",
     "zh": "其他"
   },
+  "Outros tipos de plugin": {
+    "de": "Andere Plugin-Arten",
+    "en": "Other plugin kinds",
+    "es": "Otros tipos de complemento",
+    "fr": "Autres types de plugins",
+    "it": "Altri tipi di plugin",
+    "ja": "その他のプラグインの種類",
+    "pt": "Outros tipos de plugin",
+    "ru": "Другие виды плагинов",
+    "zh": "其它类型的插件"
+  },
   "Ouvir passando o mouse": {
     "de": "Beim Überfahren anhören",
     "en": "Listen on hover",
@@ -8458,6 +8612,17 @@
     "ru": "Палитра команд",
     "zh": "命令面板"
   },
+  "Para acessar discos, dispositivos e serviços de rede especiais; chega na etapa do sistema de arquivos (P3).": {
+    "de": "Für den Zugriff auf besondere Laufwerke, Geräte und Netzdienste; kommt mit der Dateisystem-Stufe (P3).",
+    "en": "For reaching special drives, devices and network services; arrives with the file system stage (P3).",
+    "es": "Para acceder a discos, dispositivos y servicios de red especiales; llega en la etapa del sistema de archivos (P3).",
+    "fr": "Pour accéder à des lecteurs, périphériques et services réseau particuliers ; arrive à l'étape système de fichiers (P3).",
+    "it": "Per accedere a dischi, dispositivi e servizi di rete speciali; arriva con la fase file system (P3).",
+    "ja": "特殊なドライブ、デバイス、ネットワーク サービスにアクセスするためのものです。ファイルシステムの段階（P3）で対応します。",
+    "pt": "Para acessar discos, dispositivos e serviços de rede especiais; chega na etapa do sistema de arquivos (P3).",
+    "ru": "Для доступа к особым дискам, устройствам и сетевым службам; появится на этапе файловой системы (P3).",
+    "zh": "用来访问特殊的磁盘分区、外部设备或网络服务；将在文件系统阶段（P3）支持。"
+  },
   "Para onde Ctrl+\\ divide a janela.": {
     "de": "In welche Richtung Strg+\\ das Fenster teilt.",
     "en": "Which way Ctrl+\\ splits the window.",
@@ -8468,6 +8633,17 @@
     "pt": "Para onde Ctrl+\\ divide a janela.",
     "ru": "В какую сторону Ctrl+\\ делит окно.",
     "zh": "Ctrl+\\ 拆分窗口的方向。"
+  },
+  "Para ver imagens, planilhas, bancos de dados e outros formatos; chega na etapa do visualizador (P2).": {
+    "de": "Zum Ansehen von Bildern, Tabellen, Datenbanken und anderen Formaten; kommt mit der Betrachter-Stufe (P2).",
+    "en": "For viewing images, spreadsheets, databases and other formats; arrives with the viewer stage (P2).",
+    "es": "Para ver imágenes, hojas de cálculo, bases de datos y otros formatos; llega en la etapa del visor (P2).",
+    "fr": "Pour afficher images, tableurs, bases de données et autres formats ; arrive à l'étape visionneuse (P2).",
+    "it": "Per vedere immagini, fogli di calcolo, database e altri formati; arriva con la fase visualizzatore (P2).",
+    "ja": "画像、表計算、データベースなどの形式を表示するためのものです。ビューアーの段階（P2）で対応します。",
+    "pt": "Para ver imagens, planilhas, bancos de dados e outros formatos; chega na etapa do visualizador (P2).",
+    "ru": "Для просмотра изображений, таблиц, баз данных и других форматов; появится на этапе просмотрщика (P2).",
+    "zh": "用来查看图片、电子表格、数据库等特殊格式的文件；将在查看器阶段（P2）支持。"
   },
   "Pasta": {
     "de": "Ordner",
@@ -8481,14 +8657,14 @@
     "zh": "文件夹"
   },
   "Pasta atual ({n} arquivos)": {
-    "pt": "Pasta atual ({n} arquivos)",
+    "de": "Aktueller Ordner ({n} Dateien)",
     "en": "Current folder ({n} files)",
     "es": "Carpeta actual ({n} archivos)",
     "fr": "Dossier actuel ({n} fichiers)",
-    "de": "Aktueller Ordner ({n} Dateien)",
     "it": "Cartella attuale ({n} file)",
-    "ru": "Текущая папка ({n} файлов)",
     "ja": "現在のフォルダー（{n} ファイル）",
+    "pt": "Pasta atual ({n} arquivos)",
+    "ru": "Текущая папка ({n} файлов)",
     "zh": "当前文件夹（{n} 个文件）"
   },
   "Pasta de trabalho": {
@@ -8865,15 +9041,26 @@
     "ru": "Личное",
     "zh": "个人"
   },
+  "Plugins": {
+    "de": "Plugins",
+    "en": "Plugins",
+    "es": "Plugins",
+    "fr": "Plugins",
+    "it": "Plugin",
+    "ja": "プラグイン",
+    "pt": "Plugins",
+    "ru": "Плагины",
+    "zh": "插件"
+  },
   "Pode desfazer com Ctrl+Z": {
-    "pt": "Pode desfazer com Ctrl+Z",
+    "de": "Mit Ctrl+Z rückgängig zu machen",
     "en": "You can undo with Ctrl+Z",
     "es": "Puedes deshacer con Ctrl+Z",
     "fr": "Annulable avec Ctrl+Z",
-    "de": "Mit Ctrl+Z rückgängig zu machen",
     "it": "Puoi annullare con Ctrl+Z",
-    "ru": "Можно отменить через Ctrl+Z",
     "ja": "Ctrl+Z で元に戻せます",
+    "pt": "Pode desfazer com Ctrl+Z",
+    "ru": "Можно отменить через Ctrl+Z",
     "zh": "可用 Ctrl+Z 撤销"
   },
   "Por cima": {
@@ -8899,25 +9086,25 @@
     "zh": "覆盖在列表上而不移动它，或推开列表腾出空间，不遮挡任何内容。"
   },
   "Por data de modificação": {
-    "pt": "Por data de modificação",
+    "de": "Nach Änderungsdatum",
     "en": "By modification date",
     "es": "Por fecha de modificación",
     "fr": "Par date de modification",
-    "de": "Nach Änderungsdatum",
     "it": "Per data di modifica",
-    "ru": "По дате изменения",
     "ja": "更新日時順",
+    "pt": "Por data de modificação",
+    "ru": "По дате изменения",
     "zh": "按修改日期"
   },
   "Por extensão": {
-    "pt": "Por extensão",
+    "de": "Nach Erweiterung",
     "en": "By extension",
     "es": "Por extensión",
     "fr": "Par extension",
-    "de": "Nach Erweiterung",
     "it": "Per estensione",
-    "ru": "По расширению",
     "ja": "拡張子別",
+    "pt": "Por extensão",
+    "ru": "По расширению",
     "zh": "按扩展名"
   },
   "Por tamanho": {
@@ -9273,14 +9460,14 @@
     "zh": "跳过"
   },
   "Pular existentes": {
-    "pt": "Pular existentes",
+    "de": "Vorhandene überspringen",
     "en": "Skip existing",
     "es": "Omitir existentes",
     "fr": "Ignorer les existants",
-    "de": "Vorhandene überspringen",
     "it": "Salta esistenti",
-    "ru": "Пропускать существующие",
     "ja": "既存をスキップ",
+    "pt": "Pular existentes",
+    "ru": "Пропускать существующие",
     "zh": "跳过已存在"
   },
   "Quadro": {
@@ -9317,14 +9504,14 @@
     "zh": "任意字母"
   },
   "Quando o nome já existe no destino": {
-    "pt": "Quando o nome já existe no destino",
+    "de": "Wenn der Name am Ziel bereits existiert",
     "en": "When the destination already has that name",
     "es": "Cuando el destino ya tiene ese nombre",
     "fr": "Quand le nom existe déjà à destination",
-    "de": "Wenn der Name am Ziel bereits existiert",
     "it": "Quando il nome esiste già nella destinazione",
-    "ru": "Если такое имя уже есть в папке назначения",
     "ja": "移動先に同じ名前がある場合",
+    "pt": "Quando o nome já existe no destino",
+    "ru": "Если такое имя уже есть в папке назначения",
     "zh": "目标已存在同名文件时"
   },
   "Quando o programa já está aberto": {
@@ -10054,14 +10241,14 @@
     "zh": "无日期"
   },
   "Sem extensão": {
-    "pt": "Sem extensão",
+    "de": "Ohne Endung",
     "en": "No extension",
     "es": "Sin extensión",
     "fr": "Sans extension",
-    "de": "Ohne Endung",
     "it": "Senza estensione",
-    "ru": "Без расширения",
     "ja": "拡張子なし",
+    "pt": "Sem extensão",
+    "ru": "Без расширения",
     "zh": "无扩展名"
   },
   "Sem limite": {
@@ -10163,6 +10350,17 @@
     "ru": "Простое",
     "zh": "精简"
   },
+  "Sistema de arquivos (WFX)": {
+    "de": "Dateisystem (WFX)",
+    "en": "File system (WFX)",
+    "es": "Sistema de archivos (WFX)",
+    "fr": "Système de fichiers (WFX)",
+    "it": "File system (WFX)",
+    "ja": "ファイルシステム（WFX）",
+    "pt": "Sistema de arquivos (WFX)",
+    "ru": "Файловая система (WFX)",
+    "zh": "文件系统插件（WFX）"
+  },
   "Sob o cursor": {
     "de": "Unter dem Zeiger",
     "en": "Under the cursor",
@@ -10197,14 +10395,14 @@
     "zh": "再往里一点松开"
   },
   "Somente arquivos visíveis nesta pasta; subpastas, itens ocultos e do sistema não são tocados.": {
-    "pt": "Somente arquivos visíveis nesta pasta; subpastas, itens ocultos e do sistema não são tocados.",
+    "de": "Nur sichtbare Dateien in diesem Ordner; Unterordner sowie ausgeblendete und Systemelemente bleiben unberührt.",
     "en": "Only visible files in this folder; subfolders, hidden and system items are left alone.",
     "es": "Solo archivos visibles en esta carpeta; las subcarpetas y los elementos ocultos y del sistema no se tocan.",
     "fr": "Uniquement les fichiers visibles dans ce dossier ; les sous-dossiers et les éléments cachés ou système ne sont pas touchés.",
-    "de": "Nur sichtbare Dateien in diesem Ordner; Unterordner sowie ausgeblendete und Systemelemente bleiben unberührt.",
     "it": "Solo i file visibili in questa cartella; sottocartelle, elementi nascosti e di sistema non vengono toccati.",
-    "ru": "Только видимые файлы в этой папке; вложенные папки, скрытые и системные элементы не затрагиваются.",
     "ja": "このフォルダー内の表示中のファイルのみが対象です。サブフォルダー、隠し項目、システム項目は変更しません。",
+    "pt": "Somente arquivos visíveis nesta pasta; subpastas, itens ocultos e do sistema não são tocados.",
+    "ru": "Только видимые файлы в этой папке; вложенные папки, скрытые и системные элементы не затрагиваются.",
     "zh": "只处理当前列表中可见的普通文件；不碰子文件夹、隐藏/系统项。"
   },
   "Somente leitura": {
@@ -10219,14 +10417,14 @@
     "zh": "只读"
   },
   "Somente selecionados ({n} arquivos)": {
-    "pt": "Somente selecionados ({n} arquivos)",
+    "de": "Nur ausgewählte ({n} Dateien)",
     "en": "Selected only ({n} files)",
     "es": "Solo seleccionados ({n} archivos)",
     "fr": "Sélection uniquement ({n} fichiers)",
-    "de": "Nur ausgewählte ({n} Dateien)",
     "it": "Solo selezionati ({n} file)",
-    "ru": "Только выбранные ({n} файлов)",
     "ja": "選択項目のみ（{n} ファイル）",
+    "pt": "Somente selecionados ({n} arquivos)",
+    "ru": "Только выбранные ({n} файлов)",
     "zh": "仅选中的文件（{n} 个）"
   },
   "Standard": {
@@ -10382,6 +10580,17 @@
     "pt": "Só o nome pode ser alterado aqui; edite os outros campos na página de configurações.",
     "ru": "Здесь можно изменить только имя; остальные поля изменяются на странице настроек.",
     "zh": "此处只能修改名称；其他字段请在设置页面中编辑。"
+  },
+  "Só plugins de 64 bits podem ser adicionados: {path}": {
+    "de": "Nur 64-Bit-Plugins können hinzugefügt werden: {path}",
+    "en": "Only 64-bit plugins can be added: {path}",
+    "es": "Solo se pueden añadir complementos de 64 bits: {path}",
+    "fr": "Seuls les plugins 64 bits peuvent être ajoutés : {path}",
+    "it": "Si possono aggiungere solo plugin a 64 bit: {path}",
+    "ja": "追加できるのは 64 ビットのプラグインのみです：{path}",
+    "pt": "Só plugins de 64 bits podem ser adicionados: {path}",
+    "ru": "Можно добавить только 64-битные плагины: {path}",
+    "zh": "只能添加 64 位插件：{path}"
   },
   "Tamanho": {
     "de": "Größe",
@@ -10944,15 +11153,26 @@
     "ru": "Использовать LumaFiles как проводник по умолчанию",
     "zh": "将 轻寻文件 设为默认文件管理器"
   },
+  "Use \"Adicionar plugin de conteúdo…\" para escolher um arquivo .wdx64. Ele é usado no lugar, sem cópia.": {
+    "de": "Mit „Inhalt-Plugin hinzufügen…“ eine .wdx64-Datei wählen. Sie wird an Ort und Stelle verwendet, nicht kopiert.",
+    "en": "Use \"Add content plugin…\" to pick a .wdx64 file. It is used in place, not copied.",
+    "es": "Usa \"Añadir complemento de contenido…\" para elegir un archivo .wdx64. Se usa en su sitio, sin copiarlo.",
+    "fr": "Utilisez « Ajouter un plugin de contenu… » pour choisir un fichier .wdx64. Il est utilisé sur place, sans copie.",
+    "it": "Usa \"Aggiungi plugin di contenuto…\" per scegliere un file .wdx64. Viene usato sul posto, senza copia.",
+    "ja": "「コンテンツプラグインを追加…」から .wdx64 ファイルを選びます。コピーせず、その場で使います。",
+    "pt": "Use \"Adicionar plugin de conteúdo…\" para escolher um arquivo .wdx64. Ele é usado no lugar, sem cópia.",
+    "ru": "Нажмите «Добавить плагин содержимого…» и выберите файл .wdx64. Он используется на месте, без копирования.",
+    "zh": "点“添加内容插件…”选择 .wdx64 文件。原地引用，不复制。"
+  },
   "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.": {
-    "pt": "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
+    "de": "Verwende die Symbole von Windows und Programmen (mit Miniaturansichten) oder die integrierten Symbole von LumaFiles in allen Bereichen; oder keine.",
     "en": "Use the Windows and program icons (with thumbnails) or LumaFiles' built-in icons across every pane; or none.",
     "es": "Usa los iconos de Windows y de los programas (con miniaturas) o los iconos internos de LumaFiles en todos los paneles; o ninguno.",
     "fr": "Utilisez les icônes de Windows et des programmes (avec miniatures) ou les icônes intégrées de LumaFiles dans tous les panneaux ; ou aucune.",
-    "de": "Verwende die Symbole von Windows und Programmen (mit Miniaturansichten) oder die integrierten Symbole von LumaFiles in allen Bereichen; oder keine.",
     "it": "Usa le icone di Windows e dei programmi (con anteprime) o le icone integrate di LumaFiles in tutti i riquadri; oppure nessuna.",
-    "ru": "Использовать значки Windows и программ (с миниатюрами) или встроенные значки LumaFiles во всех панелях; либо не показывать значки.",
     "ja": "Windows やプログラムのアイコン（サムネイル付き）、または LumaFiles 内蔵のアイコンをすべてのペインで統一して使います。なしも選べます。",
+    "pt": "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
+    "ru": "Использовать значки Windows и программ (с миниатюрами) или встроенные значки LumaFiles во всех панелях; либо не показывать значки.",
     "zh": "所有左右栏统一使用同一种风格：系统自带（Windows/程序图标与缩略图）、内置图标（LumaFiles 自带的文件夹/文件图标），或不显示图标。"
   },
   "Use um arquivo real para ver a prévia e testar a abertura.": {
@@ -11031,6 +11251,17 @@
     "pt": "Velocidade da animação",
     "ru": "Скорость анимации",
     "zh": "动画速度"
+  },
+  "Ver campos": {
+    "de": "Felder anzeigen",
+    "en": "Show fields",
+    "es": "Ver campos",
+    "fr": "Voir les champs",
+    "it": "Mostra campi",
+    "ja": "項目を表示",
+    "pt": "Ver campos",
+    "ru": "Показать поля",
+    "zh": "查看字段"
   },
   "Ver formatado": {
     "de": "Formatiert anzeigen",
@@ -11152,6 +11383,17 @@
     "pt": "Visualizador",
     "ru": "Предпросмотр",
     "zh": "预览"
+  },
+  "Visualizador (WLX)": {
+    "de": "Betrachter (WLX)",
+    "en": "Viewer (WLX)",
+    "es": "Visor (WLX)",
+    "fr": "Visionneuse (WLX)",
+    "it": "Visualizzatore (WLX)",
+    "ja": "ビューアー（WLX）",
+    "pt": "Visualizador (WLX)",
+    "ru": "Просмотрщик (WLX)",
+    "zh": "查看器插件（WLX）"
   },
   "Visualizador e ícones": {
     "de": "Vorschau und Symbole",
@@ -11726,14 +11968,14 @@
     "zh": "磁盘上找不到 {n} 个文件"
   },
   "{n} arquivos serão movidos para {folders} pastas": {
-    "pt": "{n} arquivos serão movidos para {folders} pastas",
+    "de": "{n} Dateien werden in {folders} Ordner verschoben",
     "en": "{n} files will move into {folders} folders",
     "es": "{n} archivos se moverán a {folders} carpetas",
     "fr": "{n} fichiers seront déplacés dans {folders} dossiers",
-    "de": "{n} Dateien werden in {folders} Ordner verschoben",
     "it": "{n} file saranno spostati in {folders} cartelle",
-    "ru": "{n} файлов будут перемещены в {folders} папок",
     "ja": "{n} ファイルを {folders} 個のフォルダーへ移動します",
+    "pt": "{n} arquivos serão movidos para {folders} pastas",
+    "ru": "{n} файлов будут перемещены в {folders} папок",
     "zh": "将移动 {n} 个文件到 {folders} 个文件夹"
   },
   "{n} dia": {
@@ -11836,14 +12078,14 @@
     "zh": "{n} 小时"
   },
   "{n} ignorados": {
-    "pt": "{n} ignorados",
+    "de": "{n} übersprungen",
     "en": "{n} skipped",
     "es": "{n} omitidos",
     "fr": "{n} ignorés",
-    "de": "{n} übersprungen",
     "it": "{n} saltati",
-    "ru": "{n} пропущено",
     "ja": "{n} 件スキップ",
+    "pt": "{n} ignorados",
+    "ru": "{n} пропущено",
     "zh": "{n} 个未移动"
   },
   "{n} item": {
@@ -12408,14 +12650,14 @@
     "zh": "文件图标"
   },
   "Ícones internos": {
-    "pt": "Ícones internos",
+    "de": "Integrierte Symbole",
     "en": "Built-in icons",
     "es": "Iconos internos",
     "fr": "Icônes intégrées",
-    "de": "Integrierte Symbole",
     "it": "Icone integrate",
-    "ru": "Встроенные значки",
     "ja": "内蔵アイコン",
+    "pt": "Ícones internos",
+    "ru": "Встроенные значки",
     "zh": "内置图标"
   },
   "Índice": {

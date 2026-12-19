@@ -21,6 +21,9 @@ nohrs-store    = { path = "../nohrs-store" }
 # `%LumaFiles%` path and a `%S` argument mean the same thing in a menu entry
 # and in an association rule (docs/内链外链程序打开方式-设计文档.md §6, §10).
 nohrs-quickmain = { path = "../nohrs-quickmain" }
+# The "Plugins" settings page reads `plugins.toml` and asks the plugin host to
+# load a content plugin (in a bridge process, on a background thread).
+nohrs-plugins  = { path = "../nohrs-plugins" }
 nohrs-ui       = { path = "../nohrs-ui" }
 gpui = "0.2"
 gpui-component = "0.5"

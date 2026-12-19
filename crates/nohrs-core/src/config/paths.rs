@@ -208,6 +208,25 @@ pub fn quick_main_file() -> PathBuf {
     active_config_dir().join("quickmain.toml")
 }
 
+/// Full path to `plugins.toml`, the list of plugins the user added
+/// (docs/LumaPlugin-设计与边界约定.md §6).
+pub fn plugins_file() -> PathBuf {
+    active_config_dir().join("plugins.toml")
+}
+
+/// Where plugin packages are unpacked; a plugin may also be referenced by an
+/// absolute path anywhere on disk.
+pub fn plugins_dir() -> PathBuf {
+    data_dir().join("plugins")
+}
+
+/// The isolated settings folder Total Commander plugins are pointed at
+/// (`{config}\plugins\tc`, §5.6). Never the user's real Total Commander
+/// profile.
+pub fn tc_ini_dir() -> PathBuf {
+    active_config_dir().join("plugins").join("tc")
+}
+
 /// Where extracted quick-launch icons are cached.
 /// Under the cache directory, not the data directory: the files are derived
 /// from what is already on disk (`path` + size + mtime), so losing them costs

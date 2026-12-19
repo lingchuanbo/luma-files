@@ -526,6 +526,8 @@ Spike 任何一项失败：预览面板**不嵌入窗口**，改为显示 `thumb
 
 `SettingsSection` 新增 `Plugins`，排在 `Integrations` 之后，内容放在 `settings/plugins.rs`。
 
+> 2026-12-19 实现进度：入口与内容插件（WDX）的最小管理已可用——`plugins.toml` 的 `[[content]]` 列表、`添加内容插件…`（选 .wdx64 或 PE 头为 x64 的 .wdx，原地引用）、启用/停用、`查看字段`（后台线程经桥接进程读取）、移除；`查看字段` 显示字段数与字段名。`Visualizador (WLX)` / `Sistema de arquivos (WFX)`、从 Total Commander 导入、安装插件包目前只是占位（分别等 P2、P3、P1）；列表的崩溃计数/禁用状态与列集等其余 P1 内容尚未接入设置页。
+
 ```text
 插件
 ├─ 文件系统插件（WFX）  用来访问特殊的磁盘分区、外部设备或网络服务。        [配置]

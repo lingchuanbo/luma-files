@@ -458,6 +458,7 @@ impl RootView {
                     Some("search") => crate::settings::SettingsSection::Search,
                     Some("shortcuts") => crate::settings::SettingsSection::Shortcuts,
                     Some("appearance") => crate::settings::SettingsSection::Appearance,
+                    Some("plugins") => crate::settings::SettingsSection::Plugins,
                     _ => crate::settings::SettingsSection::General,
                 };
                 self.open_settings(section, cx);

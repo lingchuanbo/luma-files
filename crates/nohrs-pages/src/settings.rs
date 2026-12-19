@@ -58,6 +58,8 @@ pub enum SettingsSection {
     Search,
     /// Opening folders from Windows and other programs here.
     Integrations,
+    /// Extensions: the content plugins (WDX) the user added.
+    Plugins,
     /// The quick-launch window: its chord, layout and groups.
     QuickLaunch,
     /// The keyboard shortcuts, for reference.
@@ -73,7 +75,7 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::General,
         Self::Tabs,
         Self::Appearance,
@@ -83,6 +85,7 @@ impl SettingsSection {
         Self::Media,
         Self::Search,
         Self::Integrations,
+        Self::Plugins,
         Self::QuickLaunch,
         Self::Shortcuts,
         Self::ContextMenu,
@@ -102,6 +105,7 @@ impl SettingsSection {
             Self::Media => t!("Mídia"),
             Self::Search => t!("Busca"),
             Self::Integrations => t!("Integração com o Windows"),
+            Self::Plugins => t!("Plugins"),
             Self::QuickLaunch => t!("Inicialização rápida"),
             Self::Shortcuts => t!("Atalhos"),
             Self::ContextMenu => t!("Menu de contexto"),
@@ -129,6 +133,9 @@ impl SettingsSection {
             ),
             Self::Integrations => {
                 t!("Abrir no LumaFiles as pastas do Windows e de outros programas.")
+            }
+            Self::Plugins => {
+                t!("Extensões: adicione plugins de conteúdo (WDX) e veja o que cada um oferece.")
             }
             Self::QuickLaunch => {
                 t!("Atalho global, aparência e os grupos da inicialização rápida.")
@@ -160,6 +167,7 @@ impl SettingsSection {
             Self::Media => "icons/music.svg",
             Self::Search => "icons/search.svg",
             Self::Integrations => "icons/app-window.svg",
+            Self::Plugins => "icons/puzzle.svg",
             Self::QuickLaunch => "icons/pin.svg",
             Self::Shortcuts => "icons/case-sensitive.svg",
             Self::ContextMenu => "icons/menu.svg",
@@ -418,6 +426,8 @@ pub struct SettingsPage {
     advanced: advanced::Section,
     /// The "Abrir com" section: the `[explorer.open_with]` rules.
     open_with: open_with::Section,
+    /// The "Plugins" section: the content plugins listed in `plugins.toml`.
+    plugins: plugins::Section,
     // The surface the right-click menu section is arranging (file, folder or
     // the empty space).
     menu_surface: MenuSurface,
@@ -495,6 +505,7 @@ impl SettingsPage {
             filter_dialog: None,
             advanced: advanced::Section::default(),
             open_with: open_with::Section::default(),
+            plugins: plugins::Section::default(),
             menu_surface: MenuSurface::File,
         };
         page.refresh_default_explorer(cx);
@@ -868,6 +879,10 @@ impl SettingsPage {
             if status.external.is_none() && status.source != Source::Own {
                 everything::probe(cx);
             }
+        }
+        // Coming back to the plugin list shows the file as it is on disk now.
+        if section == SettingsSection::Plugins {
+            plugins::enter(self, cx);
         }
         cx.notify();
     }
@@ -1550,6 +1565,7 @@ impl SettingsPage {
             SettingsSection::Media => self.media(cx),
             SettingsSection::Search => search::groups(self, cx),
             SettingsSection::Integrations => self.integrations(cx),
+            SettingsSection::Plugins => plugins::groups(self, cx),
             SettingsSection::QuickLaunch => self.quick_launch(cx),
             SettingsSection::Shortcuts => self.shortcuts(cx),
             SettingsSection::ContextMenu => self.context_menu(cx),
@@ -5001,6 +5017,7 @@ fn pointer_events(page: Entity<SettingsPage>, part: WheelPart) -> AnyElement {
 
 mod advanced;
 mod open_with;
+mod plugins;
 mod quick_launch;
 mod search;
 mod speed_test;

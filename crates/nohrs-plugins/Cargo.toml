@@ -14,7 +14,9 @@ path = "src/nohrs_plugins.rs"
 
 [dependencies]
 nohrs-tcbridge-proto = { path = "../nohrs-tcbridge-proto" }
+serde.workspace = true
 thiserror.workspace = true
+toml = "0.9"
 tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]

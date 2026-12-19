@@ -4592,6 +4592,7 @@ dependencies = [
  "nohrs-core",
  "nohrs-indexer",
  "nohrs-models",
+ "nohrs-plugins",
  "nohrs-quickmain",
  "nohrs-services",
  "nohrs-store",
@@ -4623,7 +4624,9 @@ name = "nohrs-plugins"
 version = "0.3.5"
 dependencies = [
  "nohrs-tcbridge-proto",
+ "serde",
  "thiserror 2.0.17",
+ "toml 0.9.8",
  "tracing",
  "windows 0.61.3",
 ]

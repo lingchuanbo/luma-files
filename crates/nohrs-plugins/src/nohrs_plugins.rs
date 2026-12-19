@@ -8,11 +8,12 @@
 //! here may be called on the UI thread (§3).
 //!
 //! This is milestone P0, the technical proof: the bridge process, the pipe
-//! protocol, the handshake, the job object and restarting after a crash. The
-//! registry, the configuration file and the detect-string parser follow with
-//! P1.
+//! protocol, the handshake, the job object and restarting after a crash.
+//! [`config`] holds the minimal `plugins.toml` the settings page's content
+//! plugin list needs; the registry and the detect-string parser follow with P1.
 #![warn(clippy::undocumented_unsafe_blocks)]
 
+pub mod config;
 pub mod content;
 pub mod pe;
 pub mod tc;

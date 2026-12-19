@@ -238,8 +238,20 @@ fn the_search_section_shows_its_five_tabs(cx: &mut TestAppContext) {
     use super::search::Tab;
     let page = cx.new(SettingsPage::new);
     page.update(cx, |page, cx| {
-        // One section where there were two: the search and its index.
-        assert_eq!(SettingsSection::ALL.len(), 15);
+        // One section where there were two: the search and its index; the
+        // plugin entry joined after Windows integration.
+        assert_eq!(SettingsSection::ALL.len(), 16);
+        let plugins = SettingsSection::ALL
+            .iter()
+            .position(|section| *section == SettingsSection::Plugins);
+        let integrations = SettingsSection::ALL
+            .iter()
+            .position(|section| *section == SettingsSection::Integrations);
+        assert_eq!(
+            plugins,
+            integrations.map(|index| index + 1),
+            "the plugin entry sits right after Windows integration (§12)"
+        );
         let labels = |page: &SettingsPage, cx: &mut Context<SettingsPage>| {
             page.groups(SettingsSection::Search, cx)
                 .iter()

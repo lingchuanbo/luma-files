@@ -77,6 +77,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La fuente de todo el programa. El valor predeterminado es la del sistema.",
     ),
     (
+        "A importação do Total Commander e a instalação de pacotes de plugin chegam na etapa P1.",
+        "Importing from Total Commander and installing plugin packages arrive with stage P1.",
+        "La importación desde Total Commander y la instalación de paquetes de plugin llegan en la etapa P1.",
+    ),
+    (
         "A janela de busca",
         "The search window",
         "La ventana de búsqueda",
@@ -308,6 +313,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Añadir carpetas o archivos",
     ),
     ("Adicionar pasta…", "Add folder…", "Añadir carpeta…"),
+    (
+        "Adicionar plugin de conteúdo…",
+        "Add content plugin…",
+        "Añadir complemento de contenido…",
+    ),
     (
         "Adicionar regra de cor",
         "Add color rule",
@@ -691,6 +701,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Calcular um hash", "Hash a file", "Calcular un hash"),
     ("Camadas", "Layers", "Capas"),
     ("Caminho", "Path", "Ruta"),
+    (
+        "Campos carregados ({count}): {names}",
+        "Fields loaded ({count}): {names}",
+        "Campos cargados ({count}): {names}",
+    ),
     ("Cancelar", "Cancel", "Cancelar"),
     ("Canto da lista", "List corner", "Esquina de la lista"),
     ("Carregando…", "Loading…", "Cargando…"),
@@ -832,6 +847,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Conflictos con las reglas actuales: {extensions}",
     ),
     ("Conteúdo", "Content", "Contenido"),
+    ("Conteúdo (WDX)", "Content (WDX)", "Contenido (WDX)"),
     ("Continuar", "Resume", "Continuar"),
     (
         "Continuar em segundo plano",
@@ -1114,6 +1130,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "QuickMain editor opened.",
         "Editor de QuickMain abierto.",
     ),
+    ("Em breve", "Coming soon", "Próximamente"),
     ("Em cima", "Top", "Arriba"),
     ("Em cima e embaixo", "Top and bottom", "Arriba y abajo"),
     ("Em conflito", "In conflict", "En conflicto"),
@@ -1173,6 +1190,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Escolha se as pastas do Windows abrem aqui. Dá para desfazer a qualquer momento, e nada muda para os outros usuários do computador.",
         "Choose whether Windows folders open here. You can undo it at any time, and nothing changes for the computer's other users.",
         "Elige si las carpetas de Windows se abren aquí. Puedes deshacerlo en cualquier momento, y nada cambia para los demás usuarios del equipo.",
+    ),
+    (
+        "Escolha um plugin de conteúdo de 64 bits (.wdx64 ou .wdx com cabeçalho PE x64).",
+        "Choose a 64-bit content plugin (.wdx64, or .wdx whose PE header says x64).",
+        "Elige un complemento de contenido de 64 bits (.wdx64 o .wdx con cabecera PE x64).",
     ),
     (
         "Escolhendo para {browser} ({title})",
@@ -1373,6 +1395,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Exportar", "Export", "Exportar"),
     ("Extensões", "Extensions", "Extensiones"),
     (
+        "Extensões: adicione plugins de conteúdo (WDX) e veja o que cada um oferece.",
+        "Extensions: add content plugins (WDX) and see what each one offers.",
+        "Extensiones: añade complementos de contenido (WDX) y mira qué ofrece cada uno.",
+    ),
+    (
         "Extrair para uma pasta",
         "Extract into a folder",
         "Extraer en una carpeta",
@@ -1494,6 +1521,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Imagens", "Images", "Imágenes"),
     ("Importante", "Important", "Importante"),
     ("Importar", "Import", "Importar"),
+    (
+        "Importar do Total Commander…",
+        "Import from Total Commander…",
+        "Importar desde Total Commander…",
+    ),
     (
         "Importar do autorun.cfg do TC",
         "Import from TC's autorun.cfg",
@@ -1648,6 +1680,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Reading the index…",
         "Leyendo el índice…",
     ),
+    (
+        "Lendo os campos…",
+        "Reading the fields…",
+        "Leyendo los campos…",
+    ),
     ("Lenta", "Slow", "Lenta"),
     (
         "Letras, números e símbolos precisam de Ctrl ou Alt: sozinhos, eles digitam no filtro.",
@@ -1798,6 +1835,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Mostrado na barra de título. Deixe vazio para usar o nome padrão; pressione Enter ou saia do campo para salvar.",
         "Shown in the title bar. Leave it empty to use the default name; press Enter or leave the field to save.",
         "Se muestra en la barra de título. Déjalo vacío para usar el nombre predeterminado; pulsa Intro o sal del campo para guardar.",
+    ),
+    (
+        "Mostram informações dos arquivos: colunas personalizadas, busca e renomeação. Só plugins de 64 bits.",
+        "Show information about files: custom columns, search and renaming. 64-bit plugins only.",
+        "Muestran información de los archivos: columnas personalizadas, búsqueda y renombrado. Solo complementos de 64 bits.",
     ),
     ("Mostrar a janela", "Show the window", "Mostrar la ventana"),
     (
@@ -1972,6 +2014,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Nenhum item neste grupo.",
         "No items in this group.",
         "No hay elementos en este grupo.",
+    ),
+    (
+        "Nenhum plugin de conteúdo ainda.",
+        "No content plugins yet.",
+        "Aún no hay complementos de contenido.",
     ),
     ("Nenhuma", "None", "Ninguna"),
     (
@@ -2226,6 +2273,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo leer el archivo: {error}",
     ),
     (
+        "Não foi possível ler o plugin: {error}",
+        "Could not read the plugin: {error}",
+        "No se pudo leer el complemento: {error}",
+    ),
+    (
         "Não foi possível ler quicklaunch.toml: {error}",
         "Could not read quicklaunch.toml: {error}",
         "No se pudo leer quicklaunch.toml: {error}",
@@ -2304,6 +2356,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível salvar os atalhos: {error}",
         "Could not save the shortcuts: {error}",
         "No se pudieron guardar los atajos: {error}",
+    ),
+    (
+        "Não foi possível salvar plugins.toml: {error}",
+        "Could not save plugins.toml: {error}",
+        "No se pudo guardar plugins.toml: {error}",
     ),
     (
         "Não foi possível salvar {section}.{key}: {error}",
@@ -2610,6 +2667,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Outras buscas", "Other searches", "Otras búsquedas"),
     ("Outros", "Other", "Otros"),
     (
+        "Outros tipos de plugin",
+        "Other plugin kinds",
+        "Otros tipos de complemento",
+    ),
+    (
         "Ouvir passando o mouse",
         "Listen on hover",
         "Escuchar al pasar el ratón",
@@ -2633,9 +2695,19 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Paleta de comandos",
     ),
     (
+        "Para acessar discos, dispositivos e serviços de rede especiais; chega na etapa do sistema de arquivos (P3).",
+        "For reaching special drives, devices and network services; arrives with the file system stage (P3).",
+        "Para acceder a discos, dispositivos y servicios de red especiales; llega en la etapa del sistema de archivos (P3).",
+    ),
+    (
         "Para onde Ctrl+\\ divide a janela.",
         "Which way Ctrl+\\ splits the window.",
         "Hacia dónde divide la ventana Ctrl+\\.",
+    ),
+    (
+        "Para ver imagens, planilhas, bancos de dados e outros formatos; chega na etapa do visualizador (P2).",
+        "For viewing images, spreadsheets, databases and other formats; arrives with the viewer stage (P2).",
+        "Para ver imágenes, hojas de cálculo, bases de datos y otros formatos; llega en la etapa del visor (P2).",
     ),
     ("Pasta", "Folder", "Carpeta"),
     (
@@ -2753,6 +2825,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Pessoa", "Person", "Persona"),
     ("Pessoal", "Personal", "Personal"),
+    ("Plugins", "Plugins", "Plugins"),
     (
         "Pode desfazer com Ctrl+Z",
         "You can undo with Ctrl+Z",
@@ -3079,6 +3152,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Sequências", "Sequences", "Secuencias"),
     ("Shell", "Shell", "Shell"),
     ("Simples", "Simple", "Sencillo"),
+    (
+        "Sistema de arquivos (WFX)",
+        "File system (WFX)",
+        "Sistema de archivos (WFX)",
+    ),
     ("Sob o cursor", "Under the cursor", "Bajo el cursor"),
     ("Sobre", "About", "Acerca de"),
     (
@@ -3134,6 +3212,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Só o nome pode ser alterado aqui; edite os outros campos na página de configurações.",
         "Only the name can be changed here; edit the other fields on the settings page.",
         "Solo se puede cambiar el nombre aquí; edita los demás campos en la página de configuración.",
+    ),
+    (
+        "Só plugins de 64 bits podem ser adicionados: {path}",
+        "Only 64-bit plugins can be added: {path}",
+        "Solo se pueden añadir complementos de 64 bits: {path}",
     ),
     ("Tamanho", "Size", "Tamaño"),
     (
@@ -3315,6 +3398,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Usar LumaFiles como explorador predeterminado",
     ),
     (
+        "Use \"Adicionar plugin de conteúdo…\" para escolher um arquivo .wdx64. Ele é usado no lugar, sem cópia.",
+        "Use \"Add content plugin…\" to pick a .wdx64 file. It is used in place, not copied.",
+        "Usa \"Añadir complemento de contenido…\" para elegir un archivo .wdx64. Se usa en su sitio, sin copiarlo.",
+    ),
+    (
         "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
         "Use the Windows and program icons (with thumbnails) or LumaFiles' built-in icons across every pane; or none.",
         "Usa los iconos de Windows y de los programas (con miniaturas) o los iconos internos de LumaFiles en todos los paneles; o ninguno.",
@@ -3342,6 +3430,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Animation speed",
         "Velocidad de la animación",
     ),
+    ("Ver campos", "Show fields", "Ver campos"),
     ("Ver formatado", "Show formatted", "Ver con formato"),
     ("Verde", "Green", "Verde"),
     ("Verde-água", "Teal", "Verde azulado"),
@@ -3369,6 +3458,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Versión, actualizaciones y el archivo de configuración.",
     ),
     ("Visualizador", "Preview", "Vista previa"),
+    ("Visualizador (WLX)", "Viewer (WLX)", "Visor (WLX)"),
     (
         "Visualizador e ícones",
         "Preview and icons",

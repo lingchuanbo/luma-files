@@ -195,6 +195,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "A importação do Total Commander e a instalação de pacotes de plugin chegam na etapa P1.",
+        [
+            "L'import depuis Total Commander et l'installation de paquets de plugin arrivent à l'étape P1.",
+            "Der Import aus Total Commander und das Installieren von Plugin-Paketen kommen mit Stufe P1.",
+            "L'import da Total Commander e l'installazione di pacchetti plugin arrivano con la fase P1.",
+            "Импорт из Total Commander и установка пакетов плагинов появятся на этапе P1.",
+            "Total Commander からのインポートとプラグイン パッケージのインストールは、段階 P1 で対応します。",
+            "从 Total Commander 导入与安装插件包将在内容插件阶段（P1）提供。",
+        ],
+    ),
+    (
         "A janela de busca",
         [
             "La fenêtre de recherche",
@@ -838,6 +849,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Добавить папку…",
             "フォルダーを追加…",
             "添加文件夹…",
+        ],
+    ),
+    (
+        "Adicionar plugin de conteúdo…",
+        [
+            "Ajouter un plugin de contenu…",
+            "Inhalt-Plugin hinzufügen…",
+            "Aggiungi plugin di contenuto…",
+            "Добавить плагин содержимого…",
+            "コンテンツプラグインを追加…",
+            "添加内容插件…",
         ],
     ),
     (
@@ -2128,6 +2150,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Chemin", "Pfad", "Percorso", "Путь", "パス", "路径"],
     ),
     (
+        "Campos carregados ({count}): {names}",
+        [
+            "Champs chargés ({count}) : {names}",
+            "Felder geladen ({count}): {names}",
+            "Campi caricati ({count}): {names}",
+            "Загружено полей ({count}): {names}",
+            "項目を読み込みました（{count}）：{names}",
+            "已加载 {count} 个字段：{names}",
+        ],
+    ),
+    (
         "Cancelar",
         [
             "Annuler",
@@ -2606,6 +2639,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Содержимое",
             "内容",
             "内容",
+        ],
+    ),
+    (
+        "Conteúdo (WDX)",
+        [
+            "Contenu (WDX)",
+            "Inhalt (WDX)",
+            "Contenuto (WDX)",
+            "Содержимое (WDX)",
+            "コンテンツ（WDX）",
+            "内容插件（WDX）",
         ],
     ),
     (
@@ -3540,6 +3584,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Em breve",
+        [
+            "Bientôt",
+            "Demnächst",
+            "Prossimamente",
+            "Скоро",
+            "準備中",
+            "即将支持",
+        ],
+    ),
+    (
         "Em cima",
         ["En haut", "Oben", "In alto", "Сверху", "上", "顶部"],
     ),
@@ -3699,6 +3754,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Выберите, открываются ли папки Windows здесь. Это можно отменить в любой момент, и для других пользователей ничего не меняется.",
             "Windows のフォルダーをここで開くかを選びます。いつでも元に戻せ、ほかのユーザーには影響しません。",
             "选择 Windows 的文件夹是否在这里打开。随时可以撤消，电脑上的其他用户不受影响。",
+        ],
+    ),
+    (
+        "Escolha um plugin de conteúdo de 64 bits (.wdx64 ou .wdx com cabeçalho PE x64).",
+        [
+            "Choisissez un plugin de contenu 64 bits (.wdx64 ou .wdx dont l'en-tête PE indique x64).",
+            "Ein 64-Bit-Inhalt-Plugin wählen (.wdx64 oder .wdx mit x64-PE-Kopf).",
+            "Scegli un plugin di contenuto a 64 bit (.wdx64 o .wdx con intestazione PE x64).",
+            "Выберите 64-битный плагин содержимого (.wdx64 или .wdx с заголовком PE x64).",
+            "64 ビットのコンテンツプラグインを選択（.wdx64、または PE ヘッダーが x64 の .wdx）。",
+            "选择一个 64 位内容插件（.wdx64，或 PE 头为 x64 的 .wdx）。",
         ],
     ),
     (
@@ -4328,6 +4394,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Extensões: adicione plugins de conteúdo (WDX) e veja o que cada um oferece.",
+        [
+            "Extensions : ajoutez des plugins de contenu (WDX) et voyez ce que chacun propose.",
+            "Erweiterungen: Inhalt-Plugins (WDX) hinzufügen und sehen, was jedes anbietet.",
+            "Estensioni: aggiungi plugin di contenuto (WDX) e scopri cosa offre ciascuno.",
+            "Расширения: добавляйте плагины содержимого (WDX) и смотрите, что умеет каждый.",
+            "拡張機能：コンテンツプラグイン（WDX）を追加し、それぞれが提供する内容を確認します。",
+            "扩展：添加内容插件（WDX），查看每个插件能提供什么。",
+        ],
+    ),
+    (
         "Extrair para uma pasta",
         [
             "Extraire dans un dossier",
@@ -4697,6 +4774,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Импорт",
             "インポート",
             "导入",
+        ],
+    ),
+    (
+        "Importar do Total Commander…",
+        [
+            "Importer depuis Total Commander…",
+            "Aus Total Commander importieren…",
+            "Importa da Total Commander…",
+            "Импортировать из Total Commander…",
+            "Total Commander からインポート…",
+            "从 Total Commander 导入…",
         ],
     ),
     (
@@ -5196,6 +5284,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Чтение индекса…",
             "インデックスを読み込み中…",
             "正在读取索引…",
+        ],
+    ),
+    (
+        "Lendo os campos…",
+        [
+            "Lecture des champs…",
+            "Felder werden gelesen…",
+            "Lettura dei campi…",
+            "Чтение полей…",
+            "項目を読み取り中…",
+            "正在读取字段…",
         ],
     ),
     (
@@ -5799,6 +5898,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Mostram informações dos arquivos: colunas personalizadas, busca e renomeação. Só plugins de 64 bits.",
+        [
+            "Affichent des informations sur les fichiers : colonnes personnalisées, recherche et renommage. Plugins 64 bits uniquement.",
+            "Zeigen Dateiinformationen: eigene Spalten, Suche und Umbenennen. Nur 64-Bit-Plugins.",
+            "Mostrano informazioni sui file: colonne personalizzate, ricerca e rinomina. Solo plugin a 64 bit.",
+            "Показывают сведения о файлах: свои столбцы, поиск и переименование. Только 64-битные плагины.",
+            "ファイルの情報（独自の列、検索、名前の変更）を表示します。64 ビットのプラグインのみ。",
+            "显示文件信息，用于自定义列、文件搜索和重命名。只支持 64 位插件。",
+        ],
+    ),
+    (
         "Mostrar a janela",
         [
             "Afficher la fenêtre",
@@ -6271,6 +6381,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "В этой группе нет элементов.",
             "このグループには項目がありません。",
             "此分组中没有条目。",
+        ],
+    ),
+    (
+        "Nenhum plugin de conteúdo ainda.",
+        [
+            "Aucun plugin de contenu pour l'instant.",
+            "Noch keine Inhalt-Plugins.",
+            "Ancora nessun plugin di contenuto.",
+            "Плагинов содержимого пока нет.",
+            "コンテンツプラグインはまだありません。",
+            "还没有内容插件。",
         ],
     ),
     (
@@ -6937,6 +7058,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível ler o plugin: {error}",
+        [
+            "Impossible de lire le plugin : {error}",
+            "Plugin konnte nicht gelesen werden: {error}",
+            "Impossibile leggere il plugin: {error}",
+            "Не удалось прочитать плагин: {error}",
+            "プラグインを読み取れませんでした：{error}",
+            "无法读取插件：{error}",
+        ],
+    ),
+    (
         "Não foi possível ler quicklaunch.toml: {error}",
         [
             "Impossible de lire quicklaunch.toml : {error}",
@@ -7110,6 +7242,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось сохранить сочетания клавиш: {error}",
             "ショートカットを保存できませんでした: {error}",
             "无法保存快捷键：{error}",
+        ],
+    ),
+    (
+        "Não foi possível salvar plugins.toml: {error}",
+        [
+            "Impossible d'enregistrer plugins.toml : {error}",
+            "plugins.toml konnte nicht gespeichert werden: {error}",
+            "Impossibile salvare plugins.toml: {error}",
+            "Не удалось сохранить plugins.toml: {error}",
+            "plugins.toml を保存できませんでした：{error}",
+            "无法保存 plugins.toml：{error}",
         ],
     ),
     (
@@ -7918,6 +8061,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Autres", "Sonstige", "Altro", "Другое", "その他", "其他"],
     ),
     (
+        "Outros tipos de plugin",
+        [
+            "Autres types de plugins",
+            "Andere Plugin-Arten",
+            "Altri tipi di plugin",
+            "Другие виды плагинов",
+            "その他のプラグインの種類",
+            "其它类型的插件",
+        ],
+    ),
+    (
         "Ouvir passando o mouse",
         [
             "Écouter au survol",
@@ -7995,6 +8149,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Para acessar discos, dispositivos e serviços de rede especiais; chega na etapa do sistema de arquivos (P3).",
+        [
+            "Pour accéder à des lecteurs, périphériques et services réseau particuliers ; arrive à l'étape système de fichiers (P3).",
+            "Für den Zugriff auf besondere Laufwerke, Geräte und Netzdienste; kommt mit der Dateisystem-Stufe (P3).",
+            "Per accedere a dischi, dispositivi e servizi di rete speciali; arriva con la fase file system (P3).",
+            "Для доступа к особым дискам, устройствам и сетевым службам; появится на этапе файловой системы (P3).",
+            "特殊なドライブ、デバイス、ネットワーク サービスにアクセスするためのものです。ファイルシステムの段階（P3）で対応します。",
+            "用来访问特殊的磁盘分区、外部设备或网络服务；将在文件系统阶段（P3）支持。",
+        ],
+    ),
+    (
         "Para onde Ctrl+\\ divide a janela.",
         [
             "Dans quel sens Ctrl+\\ divise la fenêtre.",
@@ -8003,6 +8168,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "В какую сторону Ctrl+\\ делит окно.",
             "Ctrl+\\ でウィンドウを分割する方向。",
             "Ctrl+\\ 拆分窗口的方向。",
+        ],
+    ),
+    (
+        "Para ver imagens, planilhas, bancos de dados e outros formatos; chega na etapa do visualizador (P2).",
+        [
+            "Pour afficher images, tableurs, bases de données et autres formats ; arrive à l'étape visionneuse (P2).",
+            "Zum Ansehen von Bildern, Tabellen, Datenbanken und anderen Formaten; kommt mit der Betrachter-Stufe (P2).",
+            "Per vedere immagini, fogli di calcolo, database e altri formati; arriva con la fase visualizzatore (P2).",
+            "Для просмотра изображений, таблиц, баз данных и других форматов; появится на этапе просмотрщика (P2).",
+            "画像、表計算、データベースなどの形式を表示するためのものです。ビューアーの段階（P2）で対応します。",
+            "用来查看图片、电子表格、数据库等特殊格式的文件；将在查看器阶段（P2）支持。",
         ],
     ),
     (
@@ -8386,6 +8562,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Pessoal",
         ["Personnel", "Privat", "Personale", "Личное", "個人", "个人"],
+    ),
+    (
+        "Plugins",
+        [
+            "Plugins",
+            "Plugins",
+            "Plugin",
+            "Плагины",
+            "プラグイン",
+            "插件",
+        ],
     ),
     (
         "Pode desfazer com Ctrl+Z",
@@ -9592,6 +9779,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Sistema de arquivos (WFX)",
+        [
+            "Système de fichiers (WFX)",
+            "Dateisystem (WFX)",
+            "File system (WFX)",
+            "Файловая система (WFX)",
+            "ファイルシステム（WFX）",
+            "文件系统插件（WFX）",
+        ],
+    ),
+    (
         "Sob o cursor",
         [
             "Sous le curseur",
@@ -9802,6 +10000,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Здесь можно изменить только имя; остальные поля изменяются на странице настроек.",
             "ここでは名前だけを変更できます。その他の項目は設定ページで編集してください。",
             "此处只能修改名称；其他字段请在设置页面中编辑。",
+        ],
+    ),
+    (
+        "Só plugins de 64 bits podem ser adicionados: {path}",
+        [
+            "Seuls les plugins 64 bits peuvent être ajoutés : {path}",
+            "Nur 64-Bit-Plugins können hinzugefügt werden: {path}",
+            "Si possono aggiungere solo plugin a 64 bit: {path}",
+            "Можно добавить только 64-битные плагины: {path}",
+            "追加できるのは 64 ビットのプラグインのみです：{path}",
+            "只能添加 64 位插件：{path}",
         ],
     ),
     (
@@ -10301,6 +10510,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Use \"Adicionar plugin de conteúdo…\" para escolher um arquivo .wdx64. Ele é usado no lugar, sem cópia.",
+        [
+            "Utilisez « Ajouter un plugin de contenu… » pour choisir un fichier .wdx64. Il est utilisé sur place, sans copie.",
+            "Mit „Inhalt-Plugin hinzufügen…“ eine .wdx64-Datei wählen. Sie wird an Ort und Stelle verwendet, nicht kopiert.",
+            "Usa \"Aggiungi plugin di contenuto…\" per scegliere un file .wdx64. Viene usato sul posto, senza copia.",
+            "Нажмите «Добавить плагин содержимого…» и выберите файл .wdx64. Он используется на месте, без копирования.",
+            "「コンテンツプラグインを追加…」から .wdx64 ファイルを選びます。コピーせず、その場で使います。",
+            "点“添加内容插件…”选择 .wdx64 文件。原地引用，不复制。",
+        ],
+    ),
+    (
         "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
         [
             "Utilisez les icônes de Windows et des programmes (avec miniatures) ou les icônes intégrées de LumaFiles dans tous les panneaux ; ou aucune.",
@@ -10369,6 +10589,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Скорость анимации",
             "アニメーションの速さ",
             "动画速度",
+        ],
+    ),
+    (
+        "Ver campos",
+        [
+            "Voir les champs",
+            "Felder anzeigen",
+            "Mostra campi",
+            "Показать поля",
+            "項目を表示",
+            "查看字段",
         ],
     ),
     (
@@ -10473,6 +10704,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Предпросмотр",
             "プレビュー",
             "预览",
+        ],
+    ),
+    (
+        "Visualizador (WLX)",
+        [
+            "Visionneuse (WLX)",
+            "Betrachter (WLX)",
+            "Visualizzatore (WLX)",
+            "Просмотрщик (WLX)",
+            "ビューアー（WLX）",
+            "查看器插件（WLX）",
         ],
     ),
     (
