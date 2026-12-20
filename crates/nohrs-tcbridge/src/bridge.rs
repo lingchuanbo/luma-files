@@ -472,8 +472,12 @@ fn carry_out(
             match FsPlugin::load(&dll, &ini_name) {
                 Ok(loaded) => {
                     let root_name = loaded.root_name().to_owned();
+                    let background_flags = loaded.background_flags();
                     *fs = Some(loaded);
-                    Payload::FsLoaded { root_name }
+                    Payload::FsLoaded {
+                        root_name,
+                        background_flags,
+                    }
                 }
                 Err(error) => return Answer::Err { error },
             }
@@ -488,6 +492,155 @@ fn carry_out(
                 Err(error) => return Answer::Err { error },
             }
         }
+        Request::FsGetFile {
+            remote,
+            local,
+            flags,
+        } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.get_file(&remote, &local, flags))
+        {
+            Ok(code) => Payload::FsTransfer { code },
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsPutFile {
+            local,
+            remote,
+            flags,
+        } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.put_file(&local, &remote, flags))
+        {
+            Ok(code) => Payload::FsTransfer { code },
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsRenMov {
+            old,
+            new,
+            move_it,
+            overwrite,
+        } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.ren_mov(&old, &new, move_it, overwrite))
+        {
+            Ok(code) => Payload::FsTransfer { code },
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsDeleteFile { path } => {
+            match fs
+                .as_ref()
+                .ok_or(BridgeError::NotLoaded)
+                .and_then(|loaded| loaded.delete_file(&path))
+            {
+                Ok(ok) => Payload::FsOk { ok },
+                Err(error) => return Answer::Err { error },
+            }
+        }
+        Request::FsRemoveDir { path } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.remove_dir(&path))
+        {
+            Ok(ok) => Payload::FsOk { ok },
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsMkDir { path } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.mkdir(&path))
+        {
+            Ok(ok) => Payload::FsOk { ok },
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsExecute { path, verb } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.execute(&path, &verb))
+        {
+            Ok(result) => Payload::FsExecute { result },
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsPreviewBitmap {
+            path,
+            width,
+            height,
+        } => {
+            let made = fs
+                .as_ref()
+                .ok_or(BridgeError::NotLoaded)
+                .and_then(|loaded| loaded.preview_bitmap(&path, width, height));
+            match made {
+                Ok(Some((width, height, bgra))) => Payload::Thumbnail {
+                    width,
+                    height,
+                    bgra: base64::engine::general_purpose::STANDARD.encode(&bgra),
+                },
+                Ok(None) => {
+                    return Answer::Err {
+                        error: BridgeError::NoThumbnail,
+                    };
+                }
+                Err(error) => return Answer::Err { error },
+            }
+        }
+        Request::FsContentFields => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.content_fields())
+        {
+            Ok(fields) => Payload::FsFields(fields),
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsContentValue { path, field, unit } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.content_value(&path, field, unit))
+        {
+            Ok(value) => Payload::FsValue(value),
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsStatus {
+            path,
+            start,
+            operation,
+        } => {
+            if let Some(loaded) = fs.as_ref() {
+                loaded.status(&path, start, operation);
+            }
+            Payload::FsOk { ok: true }
+        }
+        Request::FsDisconnect { root } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.disconnect(&root))
+        {
+            Ok(ok) => Payload::FsOk { ok },
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsSetAttr { path, attributes } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.set_attr(&path, attributes))
+        {
+            Ok(ok) => Payload::FsOk { ok },
+            Err(error) => return Answer::Err { error },
+        },
+        Request::FsSetTime {
+            path,
+            creation,
+            access,
+            write,
+        } => match fs
+            .as_ref()
+            .ok_or(BridgeError::NotLoaded)
+            .and_then(|loaded| loaded.set_time(&path, creation, access, write))
+        {
+            Ok(ok) => Payload::FsOk { ok },
+            Err(error) => return Answer::Err { error },
+        },
         Request::LoadContent { dll, ini_name } => match Plugin::load(&dll, &ini_name) {
             Ok(loaded) => {
                 let detect = loaded.detect_string().map(str::to_owned);

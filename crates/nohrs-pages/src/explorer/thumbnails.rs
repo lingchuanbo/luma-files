@@ -809,7 +809,7 @@ impl Service {
         let (reply, receiver) = async_channel::bounded(1);
         // Folders keep their own: Documents, Downloads and a folder with a
         // desktop.ini each show a different one.
-        let class = (kind == Kind::Icon && !is_dir)
+        let class = (kind == Kind::Icon && !is_dir && !super::wfx::is_location(&path))
             .then(|| extension_of(&path))
             .flatten();
         // Every job starts on the fast queue; a thumbnail the cache cannot
@@ -861,6 +861,34 @@ impl Service {
     fn work_fast(&self) {
         platform::init_thread();
         while let Some(job) = self.fast.next() {
+            // A plugin file system entry has no local path for the Shell to
+            // look at; its own plugin may draw a preview bitmap
+            // (`FsGetPreviewBitmapW`). Icons keep the built-in folder/file
+            // glyphs, which the listing falls back to when no image comes.
+            if super::wfx::is_location(&job.path) {
+                let answer = if job.kind == Kind::Thumbnail {
+                    match super::wfx::preview_bitmap(&job.path, job.size) {
+                        Some(image) => Answer {
+                            image: Some(Arc::new(image)),
+                            settled: true,
+                            shared: false,
+                        },
+                        None => Answer {
+                            image: None,
+                            settled: false,
+                            shared: false,
+                        },
+                    }
+                } else {
+                    Answer {
+                        image: None,
+                        settled: false,
+                        shared: false,
+                    }
+                };
+                job.reply.try_send(answer).ok();
+                continue;
+            }
             if let Some(class) = &job.class
                 && let Some(image) = self.class_icon(class, job.size)
             {

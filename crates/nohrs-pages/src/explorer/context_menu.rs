@@ -1196,7 +1196,8 @@ impl ExplorerPane {
         let Some(entry) = self.clicked_entry().filter(|entry| entry.kind == "dir") else {
             return false;
         };
-        super::archive::split(&self.cwd).is_none()
+        !super::wfx::is_location(&self.cwd)
+            && super::archive::split(&self.cwd).is_none()
             && nohrs_services::fs::empty_dirs::is_prunable_root(std::path::Path::new(&entry.path))
     }
 
@@ -2273,7 +2274,13 @@ impl ExplorerPane {
             Choice::Verb(verb) => match verb.as_str() {
                 "copy" => self.copy_selection(cx),
                 "cut" => self.cut_selection(cx),
-                "delete" => self.trash_selection(cx),
+                "delete" => {
+                    if super::wfx::is_location(&self.cwd) {
+                        self.request_wfx_delete(window, cx);
+                    } else {
+                        self.trash_selection(cx);
+                    }
+                }
                 "rename" => {
                     if let Some(row) = self.active_row() {
                         self.begin_rename(row, window, cx);
@@ -2337,10 +2344,31 @@ impl ExplorerPane {
             Command::ViewTree => self.set_view_mode(ViewMode::Tree, cx),
             Command::ViewCompact => self.set_view_mode(ViewMode::Compact, cx),
             Command::ViewColumns => self.enter_columns_view(cx),
+            // The space map measures a local folder with `std::fs`; a plugin
+            // directory has no local path to measure.
+            Command::ViewSpaceMap | Command::SpaceMapSelection
+                if super::wfx::is_location(&self.cwd) =>
+            {
+                self.set_status(
+                    StatusLevel::Info,
+                    t!("O mapa de espaço não está disponível em diretórios de plugins.")
+                        .to_string(),
+                );
+                cx.notify();
+            }
             Command::ViewSpaceMap => self.toggle_space_map(cx),
             Command::SpaceMapSelection => {
                 let folder = self.selected_paths().into_iter().next();
                 if let Some(folder) = folder {
+                    if super::wfx::is_location(&folder) {
+                        self.set_status(
+                            StatusLevel::Info,
+                            t!("O mapa de espaço não está disponível em diretórios de plugins.")
+                                .to_string(),
+                        );
+                        cx.notify();
+                        return;
+                    }
                     self.open_space_map_on(folder, cx);
                 }
             }
@@ -2381,7 +2409,13 @@ impl ExplorerPane {
             Command::GroupSize => self.set_group_by(GroupBy::Size),
             Command::Cut => self.cut_selection(cx),
             Command::Copy => self.copy_selection(cx),
-            Command::Delete => self.trash_selection(cx),
+            Command::Delete => {
+                if super::wfx::is_location(&self.cwd) {
+                    self.request_wfx_delete(window, cx);
+                } else {
+                    self.trash_selection(cx);
+                }
+            }
             Command::Rename => {
                 if let Some(row) = self.active_row() {
                     self.begin_rename(row, window, cx);

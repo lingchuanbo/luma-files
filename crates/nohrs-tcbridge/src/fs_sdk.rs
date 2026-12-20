@@ -7,6 +7,10 @@
 //! the header line it came from so it can be checked against the header instead
 //! of being trusted.
 
+// The SDK's constants and layouts are kept complete as documentation, even
+// where this bridge does not test every result code itself.
+#![allow(dead_code)]
+
 use std::path::Path;
 
 /// `char DefaultIniName[MAX_PATH]`; `MAX_PATH` is 260 (`winnt.h`).
@@ -63,6 +67,112 @@ pub const INTERFACE_VERSION: (u32, u32) = (2, 10);
 /// directory (`FsFindFirst` documentation says to test it).
 #[allow(dead_code)]
 pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+
+/// `fsplugin.h`: results of `FsGetFileW`, `FsPutFileW` and `FsRenMovFileW`.
+pub const FS_FILE_OK: i32 = 0;
+/// The target already exists (and resume is not supported).
+pub const FS_FILE_EXISTS: i32 = 1;
+/// The source could not be found or opened.
+pub const FS_FILE_NOTFOUND: i32 = 2;
+/// Reading from the source failed.
+pub const FS_FILE_READERROR: i32 = 3;
+/// Writing to the target failed.
+pub const FS_FILE_WRITEERROR: i32 = 4;
+/// The transfer was aborted through the progress callback.
+pub const FS_FILE_USERABORT: i32 = 5;
+/// The operation (or resume) is not supported.
+pub const FS_FILE_NOTSUPPORTED: i32 = 6;
+/// The target exists and resume is supported.
+pub const FS_FILE_EXISTSRESUMEALLOWED: i32 = 7;
+
+/// `fsplugin.h`: `FS_COPYFLAGS_*` bits passed to `FsGetFileW` / `FsPutFileW`.
+pub const FS_COPYFLAGS_OVERWRITE: i32 = 1;
+/// `FS_COPYFLAGS_RESUME`.
+pub const FS_COPYFLAGS_RESUME: i32 = 2;
+/// `FS_COPYFLAGS_MOVE`.
+pub const FS_COPYFLAGS_MOVE: i32 = 4;
+
+/// `fsplugin.h`: results of `FsExecuteFileW`.
+pub const FS_EXEC_OK: i32 = 0;
+/// `FS_EXEC_YOURSELF`: the host should download and open the file locally.
+pub const FS_EXEC_YOURSELF: i32 = -1;
+/// `FS_EXEC_SYMLINK`: `RemoteName` was replaced with the link target.
+pub const FS_EXEC_SYMLINK: i32 = -2;
+
+/// `fsplugin.h`: `FS_STATUS_START` / `FS_STATUS_END` for `FsStatusInfoW`.
+pub const FS_STATUS_START: i32 = 0;
+/// `FS_STATUS_END`.
+pub const FS_STATUS_END: i32 = 1;
+/// `fsplugin.h`: `FS_STATUS_OP_LIST`.
+pub const FS_STATUS_OP_LIST: i32 = 1;
+/// `FS_STATUS_OP_GET_SINGLE`.
+pub const FS_STATUS_OP_GET_SINGLE: i32 = 2;
+/// `FS_STATUS_OP_PUT_SINGLE`.
+pub const FS_STATUS_OP_PUT_SINGLE: i32 = 4;
+/// `FS_STATUS_OP_RENMOV_SINGLE`.
+pub const FS_STATUS_OP_RENMOV_SINGLE: i32 = 6;
+/// `FS_STATUS_OP_DELETE`.
+pub const FS_STATUS_OP_DELETE: i32 = 8;
+/// `FS_STATUS_OP_ATTRIB`.
+pub const FS_STATUS_OP_ATTRIB: i32 = 9;
+/// `FS_STATUS_OP_MKDIR`.
+pub const FS_STATUS_OP_MKDIR: i32 = 10;
+/// `FS_STATUS_OP_EXEC`.
+pub const FS_STATUS_OP_EXEC: i32 = 11;
+
+/// `fsplugin.h`: `FS_BITMAP_*` results of `FsGetPreviewBitmapW`.
+pub const FS_BITMAP_NONE: i32 = 0;
+/// The plugin returned a bitmap the caller owns and must delete.
+pub const FS_BITMAP_EXTRACTED: i32 = 1;
+/// `FS_BITMAP_EXTRACT_YOURSELF`: the plugin wrote a local path into RemoteName.
+pub const FS_BITMAP_EXTRACT_YOURSELF: i32 = 2;
+/// `FS_BITMAP_EXTRACT_YOURSELF_ANDDELETE`.
+pub const FS_BITMAP_EXTRACT_YOURSELF_ANDDELETE: i32 = 3;
+/// Added to the above when the caller should cache the image.
+pub const FS_BITMAP_CACHE: i32 = 256;
+
+/// `fsplugin.h`: `FsGetBackgroundFlags` bits.
+pub const BG_DOWNLOAD: i32 = 1;
+/// `BG_UPLOAD`.
+pub const BG_UPLOAD: i32 = 2;
+/// `BG_ASK_USER`.
+pub const BG_ASK_USER: i32 = 4;
+
+/// `fsplugin.h`: the field types `FsContentGetSupportedField` /
+/// `FsContentGetValueW` speak.
+pub const FT_NOMOREFIELDS: i32 = 0;
+/// `ft_numeric_32`.
+pub const FT_NUMERIC_32: i32 = 1;
+/// `ft_numeric_64`.
+pub const FT_NUMERIC_64: i32 = 2;
+/// `ft_numeric_floating`.
+pub const FT_NUMERIC_FLOATING: i32 = 3;
+/// `ft_date`.
+pub const FT_DATE: i32 = 4;
+/// `ft_time`.
+pub const FT_TIME: i32 = 5;
+/// `ft_boolean`.
+pub const FT_BOOLEAN: i32 = 6;
+/// `ft_multiplechoice`.
+pub const FT_MULTIPLECHOICE: i32 = 7;
+/// `ft_string`.
+pub const FT_STRING: i32 = 8;
+/// `ft_fulltext`.
+pub const FT_FULLTEXT: i32 = 9;
+/// `ft_datetime`.
+pub const FT_DATETIME: i32 = 10;
+/// `ft_stringw`.
+pub const FT_STRINGW: i32 = 11;
+/// `fsplugin.h`: `FsContentGetValueW` return values below zero.
+pub const FT_NOSUCHFIELD: i32 = -1;
+/// `ft_fileerror`.
+pub const FT_FILEERROR: i32 = -2;
+/// `ft_fieldempty`.
+pub const FT_FIELDEMPTY: i32 = -3;
+/// `ft_ondemand`.
+pub const FT_ONDEMAND: i32 = -4;
+/// `ft_delayed`.
+pub const FT_DELAYED: i32 = 0;
 
 /// `WIN32_FIND_DATAW` as `minwinbase.h` lays it out, limited to the fields this
 /// bridge reads. The size and offsets are checked by the tests below.

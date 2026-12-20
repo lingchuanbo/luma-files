@@ -1,13 +1,15 @@
 //! The "Plugins" section of the settings page (design document §12).
 //!
-//! The visible entry point to plugins. So far only content plugins (WDX) can be
-//! used: one row per `[[content]]` entry in `plugins.toml`, with buttons to
-//! enable it, read its fields through the plugin host, and remove it. The
-//! fields are read in a bridge process, on a background thread — never on the
-//! UI thread (design §3).
+//! The visible entry point to plugins. Content (WDX), viewer (WLX) and file
+//! system (WFX) plugins each have a card: one row per entry in `plugins.toml`,
+//! with buttons to enable and remove it, and — for content plugins — to read
+//! its fields through the plugin host. The fields are read in a bridge
+//! process, on a background thread — never on the UI thread (design §3).
 //!
-//! Viewer and filesystem plugins, importing from Total Commander and
-//! installing a plugin package belong to later stages and are only named here.
+//! Saving file system plugins forgets the explorer's cached roots and redraws
+//! its windows, so the sidebar offers the new set of roots. Importing from
+//! Total Commander and installing a plugin package belong to later stages and
+//! are only named here.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -22,10 +24,13 @@ use gpui::{
 use nohrs_core::config::paths;
 use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
-use nohrs_plugins::config::{self as plugins_file, ContentPlugin, PluginsFile, ViewerPlugin};
+use nohrs_plugins::config::{
+    self as plugins_file, ContentPlugin, FsPlugin, PluginsFile, ViewerPlugin,
+};
 use nohrs_plugins::content::{FieldDef, FieldKind};
 use nohrs_plugins::host::ContentHost;
 use nohrs_plugins::pe::{self, Machine};
+use nohrs_plugins::tc::{FsField, FsFieldKind, TcFsPlugin, TcOptions, Timeouts};
 use nohrs_ui::theme::theme;
 
 use super::{Group, Row, SettingsPage};
@@ -37,16 +42,24 @@ pub(super) enum Action {
     Add,
     /// Pick a `.wlx64` from disk and add it as a viewer plugin (F3's Lister).
     AddViewer,
+    /// Pick a `.wfx64` from disk and add it as a file system plugin (`\\\` roots).
+    AddFs,
     /// Read the fields of the plugin with this id in a bridge process.
     Read(String),
+    /// Read the content fields of the file system plugin with this id.
+    ReadFs(String),
     /// Switch the plugin with this id on or off, and write `plugins.toml`.
     Toggle { id: String, enabled: bool },
     /// Switch the viewer plugin with this id on or off.
     ToggleViewer { id: String, enabled: bool },
+    /// Switch the file system plugin with this id on or off.
+    ToggleFs { id: String, enabled: bool },
     /// Take the plugin with this id out of `plugins.toml`.
     Remove(String),
     /// Take the viewer plugin with this id out of `plugins.toml`.
     RemoveViewer(String),
+    /// Take the file system plugin with this id out of `plugins.toml`.
+    RemoveFs(String),
     /// Show or hide one field of the plugin as a file-list column.
     Column { plugin: String, field: String },
 }
@@ -72,6 +85,10 @@ struct State {
     reading: Vec<String>,
     /// What reading the fields of a plugin came to, by id.
     readings: HashMap<String, Result<Arc<[FieldDef]>, String>>,
+    /// Ids whose file system fields are being read right now.
+    fs_reading: Vec<String>,
+    /// What reading a file system plugin's content fields came to, by id.
+    fs_readings: HashMap<String, Result<Vec<FsField>, String>>,
 }
 
 /// Entering the section: forget what was read and read `plugins.toml` again,
@@ -96,7 +113,7 @@ fn load(page: &SettingsPage, cx: &mut Context<SettingsPage>) {
             .background_spawn(async { plugins_file::load(&paths::plugins_file()) })
             .await;
         this.update(cx, |page, cx| {
-            let ids: Vec<String> = {
+            let (ids, fs_ids): (Vec<String>, Vec<String>) = {
                 let mut state = page.plugins.state.borrow_mut();
                 state.loading = false;
                 state.loaded = true;
@@ -107,14 +124,15 @@ fn load(page: &SettingsPage, cx: &mut Context<SettingsPage>) {
                             .iter()
                             .map(|plugin| plugin.id.clone())
                             .collect();
+                        let fs_ids = file.fs.iter().map(|plugin| plugin.id.clone()).collect();
                         state.config = file;
                         state.trouble = None;
-                        ids
+                        (ids, fs_ids)
                     }
                     Err(error) => {
                         state.config = PluginsFile::default();
                         state.trouble = Some(error.to_string());
-                        Vec::new()
+                        (Vec::new(), Vec::new())
                     }
                 }
             };
@@ -123,6 +141,23 @@ fn load(page: &SettingsPage, cx: &mut Context<SettingsPage>) {
             // every listed plugin is asked for them once, off the UI thread.
             for id in ids {
                 page.plugin_read(id, false, cx);
+            }
+            // A disabled file system plugin is not opened just to decorate
+            // its row; "Ver campos" can still read it on request.
+            let enabled: Vec<String> = page
+                .plugins
+                .state
+                .borrow()
+                .config
+                .fs
+                .iter()
+                .filter(|plugin| plugin.enabled)
+                .map(|plugin| plugin.id.clone())
+                .collect();
+            for id in fs_ids {
+                if enabled.contains(&id) {
+                    page.fs_read(id, false, cx);
+                }
             }
         })
         .log_err();
@@ -352,6 +387,145 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
         )
         .wide(),
     );
+
+    // File system plugins (WFX): the roots the explorer offers under `\\\`,
+    // in the order they are listed here. Saving a change to them forgets the
+    // explorer's cached roots and redraws its windows (see `save_plugins`).
+    let mut fs_rows: Vec<Row> = Vec::new();
+    let fs_plugins = state.config.fs.clone();
+    if fs_plugins.is_empty() {
+        fs_rows.push(
+            Row::hint(
+                t!("Nenhum plugin de sistema de arquivos ainda."),
+                t!("Use \"Adicionar plugin WFX…\" para escolher um arquivo .wfx64. Ele é usado no lugar, sem cópia."),
+                div(),
+            )
+            .wide(),
+        );
+    }
+    for plugin in &fs_plugins {
+        let id = plugin.id.clone();
+        let enabled = plugin.enabled;
+        let reading = state.fs_reading.contains(&id);
+        let status = if reading {
+            t!("Lendo os campos…").to_string()
+        } else if let Some(result) = state.fs_readings.get(&id) {
+            match result {
+                Ok(fields) if fs_column_fields(fields).next().is_some() => {
+                    fs_fields_summary(fields)
+                }
+                Ok(_) => String::new(),
+                Err(error) => tf!("Não foi possível ler o plugin: {error}", error = error),
+            }
+        } else {
+            String::new()
+        };
+        let mut hint = fs_hint(plugin);
+        if !status.is_empty() {
+            hint.push_str(&format!(" · {status}"));
+        }
+        let mut buttons = div().flex().items_center().gap(px(8.0)).flex_wrap();
+        buttons = buttons.child(url_button(
+            format!("fs-toggle-{id}"),
+            if enabled {
+                t!("Desativar")
+            } else {
+                t!("Ativar")
+            },
+            Action::ToggleFs {
+                id: id.clone(),
+                enabled: !enabled,
+            },
+            true,
+            cx,
+        ));
+        buttons = buttons.child(url_button(
+            format!("fs-read-{id}"),
+            if reading {
+                t!("Lendo os campos…")
+            } else {
+                t!("Ver campos")
+            },
+            Action::ReadFs(id.clone()),
+            !reading,
+            cx,
+        ));
+        buttons = buttons.child(url_button(
+            format!("fs-remove-{id}"),
+            t!("Remover"),
+            Action::RemoveFs(id.clone()),
+            true,
+            cx,
+        ));
+        // The fields a WFX plugin offers are the columns the explorer can
+        // show for its files: each one is a chip that adds or takes away
+        // that column, as for the content plugins.
+        let fields = state
+            .fs_readings
+            .get(&id)
+            .and_then(|result| result.as_ref().ok());
+        let chips: Vec<AnyElement> = fields
+            .map(|fields| {
+                fs_column_fields(fields)
+                    .enumerate()
+                    .map(|(index, field)| {
+                        let field_name = field.name.trim().to_string();
+                        let selected =
+                            column_selected(&page.config.ui.plugin_columns, &id, &field_name);
+                        chip_button(
+                            format!("fs-column-{id}-{index}"),
+                            field_name.clone(),
+                            selected,
+                            Action::Column {
+                                plugin: id.clone(),
+                                field: field_name,
+                            },
+                            !reading,
+                            cx,
+                        )
+                        .into_any_element()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut control = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(8.0))
+            .child(buttons);
+        if !chips.is_empty() {
+            control = control.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .flex_wrap()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(theme::fg_secondary()))
+                            .child(t!("Mostrar como colunas:")),
+                    )
+                    .children(chips),
+            );
+        }
+        fs_rows.push(Row::hint(plugin.id.clone(), hint, control.into_any_element()).wide());
+    }
+    fs_rows.push(
+        Row::hint(
+            t!("Adicionar plugin WFX…"),
+            t!("Escolha um plugin de sistema de arquivos de 64 bits (.wfx64 ou .wfx com cabeçalho PE x64)."),
+            div().flex().items_center().gap(px(8.0)).child(url_button(
+                "fs-add".to_string(),
+                t!("Adicionar plugin WFX…"),
+                Action::AddFs,
+                true,
+                cx,
+            )),
+        )
+        .wide(),
+    );
     drop(state);
 
     let soon = || {
@@ -363,15 +537,7 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
     vec![
         Group::titled(t!("Conteúdo (WDX)"), content_rows),
         Group::titled(t!("Visualizador (WLX)"), viewer_rows),
-        Group::titled(
-            t!("Outros tipos de plugin"),
-            vec![Row::hint(
-                    t!("Sistema de arquivos (WFX)"),
-                    t!("Para acessar discos, dispositivos e serviços de rede especiais; chega na etapa do sistema de arquivos (P3)."),
-                    soon(),
-                ),
-            ],
-        ),
+        Group::titled(t!("Sistema de arquivos (WFX)"), fs_rows),
         Group::new(vec![
             Row::hint(
                 t!("Importar do Total Commander…"),
@@ -468,11 +634,15 @@ impl SettingsPage {
         match action {
             Action::Add => self.plugin_add(cx),
             Action::AddViewer => self.viewer_add(cx),
+            Action::AddFs => self.fs_add(cx),
             Action::Read(id) => self.plugin_read(id, true, cx),
+            Action::ReadFs(id) => self.fs_read(id, true, cx),
             Action::Toggle { id, enabled } => self.plugin_toggle(&id, enabled, cx),
             Action::ToggleViewer { id, enabled } => self.viewer_toggle(&id, enabled, cx),
+            Action::ToggleFs { id, enabled } => self.fs_toggle(&id, enabled, cx),
             Action::Remove(id) => self.plugin_remove(&id, cx),
             Action::RemoveViewer(id) => self.viewer_remove(&id, cx),
+            Action::RemoveFs(id) => self.fs_remove(&id, cx),
             Action::Column { plugin, field } => self.plugin_column_toggle(&plugin, &field, cx),
         }
     }
@@ -566,6 +736,54 @@ impl SettingsPage {
         .detach();
     }
 
+    /// Picks a file-system-plugin file, checks its header off the UI thread and
+    /// appends it to the `[[fs]]` list in `plugins.toml` (the explorer's roots,
+    /// in the order they are offered).
+    fn fs_add(&mut self, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(SharedString::from(t!("Adicionar plugin WFX…"))),
+        });
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let outcome = cx
+                .background_spawn(async move { add_fs_from_path(&path) })
+                .await;
+            this.update(cx, |page, cx| match outcome {
+                Ok((file, id)) => {
+                    {
+                        let mut state = page.plugins.state.borrow_mut();
+                        state.loaded = true;
+                        state.config = file;
+                        state.trouble = None;
+                    }
+                    // A new root is in `plugins.toml` now: the explorer's
+                    // cached roots are stale and its windows redraw the
+                    // sidebar with the new set.
+                    crate::explorer::wfx::invalidate_roots();
+                    cx.refresh_windows();
+                    cx.notify();
+                    // Ask the new plugin which columns it offers, off the UI
+                    // thread, so its field chips appear without a reopen.
+                    page.fs_read(id, false, cx);
+                }
+                Err(message) => {
+                    page.status = Some((message, true));
+                    cx.notify();
+                }
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
     fn viewer_toggle(&mut self, id: &str, enabled: bool, cx: &mut Context<Self>) {
         let wanted = {
             let mut state = self.plugins.state.borrow_mut();
@@ -598,6 +816,82 @@ impl SettingsPage {
         };
         cx.notify();
         self.save_plugins(wanted, Some(before), cx);
+    }
+
+    fn fs_toggle(&mut self, id: &str, enabled: bool, cx: &mut Context<Self>) {
+        let wanted = {
+            let mut state = self.plugins.state.borrow_mut();
+            let Some(index) = state.config.fs.iter().position(|plugin| plugin.id == id) else {
+                return;
+            };
+            if state.config.fs[index].enabled == enabled {
+                return;
+            }
+            state.config.fs[index].enabled = enabled;
+            state.trouble = None;
+            state.config.clone()
+        };
+        cx.notify();
+        self.save_plugins(wanted, None, cx);
+        // A plugin whose fields could not be read earlier gets another try
+        // when it is switched; one already read keeps its chips.
+        self.fs_read(id.to_string(), false, cx);
+    }
+
+    fn fs_remove(&mut self, id: &str, cx: &mut Context<Self>) {
+        let (wanted, before) = {
+            let mut state = self.plugins.state.borrow_mut();
+            let before = state.config.clone();
+            state.config.fs.retain(|plugin| plugin.id != id);
+            state.fs_readings.remove(id);
+            state.fs_reading.retain(|reading| reading != id);
+            state.trouble = None;
+            (state.config.clone(), before)
+        };
+        cx.notify();
+        self.save_plugins(wanted, Some(before), cx);
+    }
+
+    /// Reads the content columns a file system plugin offers in a bridge
+    /// process, on a background thread. The automatic first read leaves a
+    /// plugin already read alone; `retry` (the "Ver campos" button) reads it
+    /// again, and a plugin removed meanwhile stays gone.
+    fn fs_read(&mut self, id: String, retry: bool, cx: &mut Context<Self>) {
+        let plugin = match self.plugins.state.borrow().config.fs_plugin(&id) {
+            Some(plugin) => plugin.clone(),
+            None => return,
+        };
+        {
+            let mut state = self.plugins.state.borrow_mut();
+            if state.fs_reading.iter().any(|reading| reading == &id) {
+                return;
+            }
+            if !retry && matches!(state.fs_readings.get(&id), Some(Ok(_))) {
+                return;
+            }
+            if retry {
+                state.fs_readings.remove(&id);
+            }
+            state.fs_reading.push(id.clone());
+        }
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let asked = id.clone();
+            let outcome = cx
+                .background_spawn(async move { read_fs_fields(&plugin, &asked) })
+                .await;
+            this.update(cx, |page, cx| {
+                let mut state = page.plugins.state.borrow_mut();
+                state.fs_reading.retain(|reading| reading != &id);
+                if state.config.fs_plugin(&id).is_some() {
+                    state.fs_readings.insert(id, outcome);
+                }
+                drop(state);
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
     }
 
     /// Reads a plugin's fields in a bridge process, on a background thread.
@@ -685,28 +979,40 @@ impl SettingsPage {
                     async move { plugins_file::save(&paths::plugins_file(), &wanted) },
                 )
                 .await;
-            let Err(error) = outcome else {
-                return;
-            };
-            let message = error.to_string();
-            this.update(cx, |page, cx| {
-                {
-                    let mut state = page.plugins.state.borrow_mut();
-                    if let Some(previous) = rollback {
-                        state.config = previous;
-                    }
-                    state.trouble = Some(message.clone());
+            match outcome {
+                Ok(()) => {
+                    this.update(cx, |_page, cx| {
+                        // Enabling, disabling or removing a WFX plugin changes
+                        // what `\\\` lists: forget the explorer's cached roots
+                        // and redraw its windows so the sidebar re-reads them.
+                        crate::explorer::wfx::invalidate_roots();
+                        cx.refresh_windows();
+                        cx.notify();
+                    })
+                    .log_err();
                 }
-                page.status = Some((
-                    tf!(
-                        "Não foi possível salvar plugins.toml: {error}",
-                        error = message
-                    ),
-                    true,
-                ));
-                cx.notify();
-            })
-            .log_err();
+                Err(error) => {
+                    let message = error.to_string();
+                    this.update(cx, |page, cx| {
+                        {
+                            let mut state = page.plugins.state.borrow_mut();
+                            if let Some(previous) = rollback {
+                                state.config = previous;
+                            }
+                            state.trouble = Some(message.clone());
+                        }
+                        page.status = Some((
+                            tf!(
+                                "Não foi possível salvar plugins.toml: {error}",
+                                error = message
+                            ),
+                            true,
+                        ));
+                        cx.notify();
+                    })
+                    .log_err();
+                }
+            }
         })
         .detach();
     }
@@ -771,6 +1077,86 @@ fn add_viewer_from_path(path: &Path) -> Result<PluginsFile, String> {
     });
     plugins_file::save(&file_path, &file).map_err(|error| error.to_string())?;
     Ok(file)
+}
+
+/// The file-system-plugin twin of [`add_from_path`]: reads the header of the
+/// picked file, appends it to `[[fs]]` (after the plugins already listed, so
+/// the roots keep the user's order) and writes `plugins.toml` back.
+fn add_fs_from_path(path: &Path) -> Result<(PluginsFile, String), String> {
+    let path = absolute(path);
+    let machine = pe::machine(&path).map_err(|error| {
+        tf!(
+            "Não foi possível abrir {path}: {error}",
+            path = path.display(),
+            error = error
+        )
+    })?;
+    if machine != Machine::X64 {
+        return Err(tf!(
+            "Só plugins de 64 bits podem ser adicionados: {path}",
+            path = path.display()
+        ));
+    }
+    let file_path = paths::plugins_file();
+    let mut file = plugins_file::load(&file_path).map_err(|error| error.to_string())?;
+    let id = file.next_id(&path);
+    file.fs.push(FsPlugin {
+        id: id.clone(),
+        path,
+        root_name: String::new(),
+        enabled: true,
+    });
+    plugins_file::save(&file_path, &file).map_err(|error| error.to_string())?;
+    Ok((file, id))
+}
+
+/// Reads the content fields a file system plugin offers through its own
+/// bridge process, off the UI thread. The bridge is opened for this read
+/// alone and unloaded when the wrapper drops.
+fn read_fs_fields(plugin: &FsPlugin, id: &str) -> Result<Vec<FsField>, String> {
+    let dll = absolute(&plugin.path);
+    let options = TcOptions {
+        // One ini name per plugin, beside the others in the isolated folder
+        // (§5.6), as the explorer's own WFX sessions use it.
+        ini_name: paths::tc_ini_dir().join(format!("{id}.ini")),
+        bridge: None,
+        timeouts: Timeouts::default(),
+    };
+    let opened = TcFsPlugin::open(dll, options).map_err(|error| error.to_string())?;
+    opened.content_fields().map_err(|error| error.to_string())
+}
+
+/// The fields of a WFX plugin offered as file-list columns: every named
+/// field except full-text ones, which no column can show (as for content
+/// plugins).
+fn fs_column_fields(fields: &[FsField]) -> impl Iterator<Item = &FsField> {
+    fields
+        .iter()
+        .filter(|field| field.kind != FsFieldKind::FullText && !field.name.trim().is_empty())
+}
+
+/// The line under a file system plugin's path once its fields are known.
+fn fs_fields_summary(fields: &[FsField]) -> String {
+    let names: Vec<&str> = fs_column_fields(fields)
+        .map(|field| field.name.trim())
+        .collect();
+    tf!(
+        "Campos carregados ({count}): {names}",
+        count = names.len(),
+        names = names.join(", ")
+    )
+}
+
+/// The line under a file system plugin's id: where it lives and what its
+/// explorer root is called (`root_name`, or the plugin's own name when empty).
+fn fs_hint(plugin: &FsPlugin) -> String {
+    let root_name = plugin.root_name.trim();
+    let root = if root_name.is_empty() {
+        t!("Raiz: nome do plugin").to_string()
+    } else {
+        format!("{}: {root_name}", t!("Raiz"))
+    };
+    format!("{} · {root}", plugin.path.display())
 }
 
 /// The line under a plugin's path once its fields are known.
@@ -881,6 +1267,102 @@ mod tests {
         assert!(!column_selected(&columns, "other", "Size"));
     }
 
+    #[test]
+    fn a_file_system_row_names_its_path_and_root() {
+        let mut plugin = FsPlugin {
+            id: "webdav".into(),
+            path: PathBuf::from(r"D:\TC\webdav\davplug.wfx64"),
+            root_name: String::new(),
+            enabled: true,
+        };
+        let hint = fs_hint(&plugin);
+        assert!(hint.contains(r"D:\TC\webdav\davplug.wfx64"), "{hint}");
+        assert!(hint.contains(t!("Raiz: nome do plugin")), "{hint}");
+        plugin.root_name = "  Meu WebDAV  ".into();
+        let hint = fs_hint(&plugin);
+        assert!(hint.contains(t!("Raiz")), "{hint}");
+        assert!(hint.contains("Meu WebDAV"), "{hint}");
+    }
+
+    #[test]
+    fn file_system_fields_are_filtered_and_summarised_for_the_row() {
+        let field = |index, name: &str, kind| FsField {
+            index,
+            name: name.into(),
+            kind,
+            units: Vec::new(),
+            choices: Vec::new(),
+        };
+        let fields = vec![
+            field(0, " Size ", FsFieldKind::Numeric64),
+            field(1, "Full", FsFieldKind::FullText),
+            field(2, "   ", FsFieldKind::Text),
+            field(3, "Date", FsFieldKind::DateTime),
+        ];
+        let names: Vec<&str> = fs_column_fields(&fields)
+            .map(|field| field.name.as_str())
+            .collect();
+        assert_eq!(names, [" Size ", "Date"]);
+        let summary = fs_fields_summary(&fields);
+        assert!(summary.contains("Size"), "{summary}");
+        assert!(summary.contains("Date"), "{summary}");
+        assert!(!summary.contains("Full"), "{summary}");
+        assert!(summary.contains('2'), "{summary}");
+    }
+
+    /// A configured WFX plugin's row names its root and the fields loaded for
+    /// it, so the chips have something to show once the background read lands.
+    #[gpui::test]
+    fn a_file_system_row_shows_its_loaded_fields(cx: &mut gpui::TestAppContext) {
+        let page = cx.new(SettingsPage::new);
+        page.update(cx, |page, cx| {
+            page.show_section(crate::settings::SettingsSection::Plugins, cx);
+            {
+                let state = page.plugins.state.get_mut();
+                state.loaded = true;
+                state.loading = false;
+                state.config.fs.push(FsPlugin {
+                    id: "webdav".into(),
+                    path: PathBuf::from(r"D:\TC\webdav\davplug.wfx64"),
+                    root_name: "Meu WebDAV".into(),
+                    enabled: true,
+                });
+                state.fs_readings.insert(
+                    "webdav".into(),
+                    Ok(vec![
+                        FsField {
+                            index: 0,
+                            name: "Size".into(),
+                            kind: FsFieldKind::Numeric64,
+                            units: Vec::new(),
+                            choices: Vec::new(),
+                        },
+                        FsField {
+                            index: 1,
+                            name: "Date".into(),
+                            kind: FsFieldKind::DateTime,
+                            units: Vec::new(),
+                            choices: Vec::new(),
+                        },
+                    ]),
+                );
+            }
+            let groups = page.groups(crate::settings::SettingsSection::Plugins, cx);
+            let row = groups[2]
+                .rows
+                .iter()
+                .find(|row| row.label == "webdav")
+                .expect("the configured file system plugin has a row");
+            let hint = row
+                .hint
+                .as_ref()
+                .expect("the row names its root and fields");
+            assert!(hint.contains("Meu WebDAV"), "{hint}");
+            assert!(hint.contains("Size"), "{hint}");
+            assert!(hint.contains("Date"), "{hint}");
+        });
+    }
+
     /// The section builds its cards before anything was loaded and names the
     /// plugin kinds the design document lists.
     #[gpui::test]
@@ -896,7 +1378,7 @@ mod tests {
                 state.loading = false;
             }
             let groups = page.groups(crate::settings::SettingsSection::Plugins, cx);
-            assert_eq!(groups.len(), 4, "content, viewer, other kinds, import");
+            assert_eq!(groups.len(), 4, "content, viewer, file system, import");
             assert!(
                 groups[0]
                     .rows
@@ -912,11 +1394,15 @@ mod tests {
                 "the viewer add row is always offered"
             );
             assert!(
+                groups[2].title == Some(t!("Sistema de arquivos (WFX)")),
+                "the file system plugins have their own card"
+            );
+            assert!(
                 groups[2]
                     .rows
                     .iter()
-                    .any(|row| row.label == t!("Sistema de arquivos (WFX)")),
-                "the kind that comes later is named"
+                    .any(|row| row.label == t!("Adicionar plugin WFX…")),
+                "the file system add row is always offered"
             );
         });
     }

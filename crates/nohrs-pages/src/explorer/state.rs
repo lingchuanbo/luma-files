@@ -97,6 +97,9 @@ pub struct ExplorerPane {
     pub(crate) fs_roots: Vec<super::wfx::FsRoot>,
     /// Whether the roots above have been asked for (or are on their way).
     pub(crate) fs_roots_loaded: bool,
+    /// The `wfx::roots_generation()` the roots above belong to; a newer
+    /// generation (plugin list changed) makes the sidebar ask again.
+    pub(crate) fs_roots_generation: u64,
     // Identifier of the active icon pack; driven by `ui.icon_pack`.
     /// Identifier of the active icon pack; driven by `ui.icon_pack`.
     pub icon_pack: String,
@@ -725,6 +728,7 @@ impl ExplorerPane {
             show_quick_access: true,
             fs_roots: Vec::new(),
             fs_roots_loaded: false,
+            fs_roots_generation: 0,
             icon_pack: "default".to_string(),
             name_lines: 0,
             scroll_smoothness: nohrs_core::config::Ui::default().scroll_smoothness,

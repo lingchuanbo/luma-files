@@ -294,6 +294,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "A renomeação em lote ainda não funciona em diretórios de plugins.",
+        [
+            "Le renommage par lot ne fonctionne pas encore dans les répertoires de plugins.",
+            "Stapelumbenennung funktioniert in Plugin-Verzeichnissen noch nicht.",
+            "La rinomina in blocco non funziona ancora nelle directory dei plugin.",
+            "Пакетное переименование пока не работает в каталогах плагинов.",
+            "プラグインのディレクトリではまだ一括名前変更を利用できません。",
+            "插件目录暂不支持批量重命名。",
+        ],
+    ),
+    (
         "A tarefa precisa de um id.",
         [
             "La tâche a besoin d'un identifiant.",
@@ -893,6 +904,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Добавить папку…",
             "フォルダーを追加…",
             "添加文件夹…",
+        ],
+    ),
+    (
+        "Adicionar plugin WFX…",
+        [
+            "Ajouter un plugin WFX…",
+            "WFX-Plugin hinzufügen…",
+            "Aggiungi plugin WFX…",
+            "Добавить плагин WFX…",
+            "WFX プラグインを追加…",
+            "添加 WFX 插件…",
         ],
     ),
     (
@@ -3882,6 +3904,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Escolha um plugin de sistema de arquivos de 64 bits (.wfx64 ou .wfx com cabeçalho PE x64).",
+        [
+            "Choisissez un plugin de système de fichiers 64 bits (.wfx64 ou .wfx dont l'en-tête PE indique x64).",
+            "Ein 64-Bit-Dateisystem-Plugin wählen (.wfx64 oder .wfx mit x64-PE-Kopf).",
+            "Scegli un plugin di file system a 64 bit (.wfx64 o .wfx con intestazione PE x64).",
+            "Выберите 64-битный плагин файловой системы (.wfx64 или .wfx с заголовком PE x64).",
+            "64 ビットのファイルシステムプラグインを選択（.wfx64、または PE ヘッダーが x64 の .wfx）。",
+            "选择一个 64 位文件系统插件（.wfx64，或 PE 头为 x64 的 .wfx）。",
+        ],
+    ),
+    (
         "Escolha um plugin de visualizador de 64 bits (.wlx64 ou .wlx com cabeçalho PE x64).",
         [
             "Choisissez un plugin de visionneuse 64 bits (.wlx64 ou .wlx dont l'en-tête PE indique x64).",
@@ -4306,6 +4339,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Excluir {count} itens do plugin para sempre?",
+        [
+            "Supprimer définitivement {count} éléments du plugin ?",
+            "{count} Einträge endgültig aus dem Plugin löschen?",
+            "Eliminare {count} elementi dal plugin per sempre?",
+            "Удалить {count} элементов из плагина навсегда?",
+            "プラグインから {count} 個の項目を完全に削除しますか？",
+            "要从插件中永久删除 {count} 个项目吗？",
+        ],
+    ),
+    (
         "Excluir {count} itens para sempre?",
         [
             "Supprimer définitivement {count} éléments ?",
@@ -4314,6 +4358,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Удалить навсегда {count} элементов?",
             "{count} 個の項目を完全に削除しますか?",
             "要永久删除 {count} 个项目吗？",
+        ],
+    ),
+    (
+        "Excluir “{name}” do plugin para sempre?",
+        [
+            "Supprimer définitivement « {name} » du plugin ?",
+            "„{name}“ endgültig aus dem Plugin löschen?",
+            "Eliminare “{name}” dal plugin per sempre?",
+            "Удалить «{name}» из плагина навсегда?",
+            "プラグインから「{name}」を完全に削除しますか？",
+            "要从插件中永久删除“{name}”吗？",
         ],
     ),
     (
@@ -6535,6 +6590,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Nenhum plugin de sistema de arquivos ainda.",
+        [
+            "Aucun plugin de système de fichiers pour l'instant.",
+            "Noch keine Dateisystem-Plugins.",
+            "Ancora nessun plugin di file system.",
+            "Плагинов файловой системы пока нет.",
+            "ファイルシステムプラグインはまだありません。",
+            "还没有文件系统插件。",
+        ],
+    ),
+    (
         "Nenhum plugin de visualizador ainda.",
         [
             "Aucun plugin de visionneuse pour l'instant.",
@@ -7132,6 +7198,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível baixar o arquivo do plugin: {error}",
+        [
+            "Impossible de télécharger le fichier depuis le plugin : {error}",
+            "Die Datei konnte nicht vom Plugin heruntergeladen werden: {error}",
+            "Impossibile scaricare il file dal plugin: {error}",
+            "Не удалось скачать файл из плагина: {error}",
+            "プラグインからファイルをダウンロードできませんでした: {error}",
+            "无法从插件下载文件：{error}",
+        ],
+    ),
+    (
         "Não foi possível calcular o hash: {error}",
         [
             "Impossible de calculer l'empreinte : {error}",
@@ -7184,6 +7261,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось изменить архив: {error}",
             "アーカイブを編集できませんでした: {error}",
             "无法编辑压缩包：{error}",
+        ],
+    ),
+    (
+        "Não foi possível excluir: {error}",
+        [
+            "Impossible de supprimer : {error}",
+            "Löschen nicht möglich: {error}",
+            "Impossibile eliminare: {error}",
+            "Не удалось удалить: {error}",
+            "削除できませんでした: {error}",
+            "无法删除：{error}",
         ],
     ),
     (
@@ -7440,6 +7528,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível transferir: {error}",
+        [
+            "Impossible de transférer : {error}",
+            "Übertragen nicht möglich: {error}",
+            "Impossibile trasferire: {error}",
+            "Не удалось перенести: {error}",
+            "転送できませんでした: {error}",
+            "无法传输：{error}",
+        ],
+    ),
+    (
         "Não instalado",
         [
             "Non installé",
@@ -7463,6 +7562,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не отслеживается",
             "未追跡",
             "未跟踪",
+        ],
+    ),
+    (
+        "Não é possível criar pastas na lista de plugins.",
+        [
+            "Impossible de créer des dossiers dans la liste des plugins.",
+            "In der Plugin-Liste können keine Ordner erstellt werden.",
+            "Non è possibile creare cartelle nell'elenco dei plugin.",
+            "В списке плагинов нельзя создавать папки.",
+            "プラグイン一覧ではフォルダーを作成できません。",
+            "不能在插件列表中新建文件夹。",
         ],
     ),
     (
@@ -7686,6 +7796,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "O diretório do plugin não tem Lixeira. Isso não pode ser desfeito.",
+        [
+            "Le répertoire du plugin n'a pas de Corbeille. Cette action est irréversible.",
+            "Das Plugin-Verzeichnis hat keinen Papierkorb. Dies kann nicht rückgängig gemacht werden.",
+            "La directory del plugin non ha un Cestino. L'operazione non può essere annullata.",
+            "В каталоге плагина нет корзины. Это действие нельзя отменить.",
+            "プラグインのディレクトリにはごみ箱がありません。この操作は元に戻せません。",
+            "插件目录没有回收站，此操作无法撤销。",
+        ],
+    ),
+    (
         "O editor do QuickMain não está disponível nesta janela",
         [
             "L'éditeur QuickMain n'est pas disponible dans cette fenêtre",
@@ -7741,6 +7862,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "O mapa de espaço não está disponível em diretórios de plugins.",
+        [
+            "La carte de l'espace n'est pas disponible dans les répertoires de plugins.",
+            "Die Speicherplatzkarte ist in Plugin-Verzeichnissen nicht verfügbar.",
+            "La mappa dello spazio non è disponibile nelle directory dei plugin.",
+            "Карта пространства недоступна в каталогах плагинов.",
+            "プラグインのディレクトリではディスク使用量マップを利用できません。",
+            "插件目录暂不支持空间地图。",
+        ],
+    ),
+    (
         "O modelo não tem triângulos",
         [
             "Le modèle n'a pas de triangles",
@@ -7771,6 +7903,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Имя папки не может быть пустым.",
             "フォルダー名を空にすることはできません。",
             "文件夹名称不能为空。",
+        ],
+    ),
+    (
+        "O plugin abriu o arquivo.",
+        [
+            "Le plugin a ouvert le fichier.",
+            "Das Plugin hat die Datei geöffnet.",
+            "Il plugin ha aperto il file.",
+            "Плагин открыл файл.",
+            "プラグインがファイルを開きました。",
+            "插件已打开该文件。",
+        ],
+    ),
+    (
+        "O plugin não abriu o arquivo.",
+        [
+            "Le plugin n'a pas ouvert le fichier.",
+            "Das Plugin hat die Datei nicht geöffnet.",
+            "Il plugin non ha aperto il file.",
+            "Плагин не открыл файл.",
+            "プラグインはファイルを開きませんでした。",
+            "插件没有打开该文件。",
         ],
     ),
     (
@@ -8245,17 +8399,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Autres", "Sonstige", "Altro", "Другое", "その他", "其他"],
     ),
     (
-        "Outros tipos de plugin",
-        [
-            "Autres types de plugins",
-            "Andere Plugin-Arten",
-            "Altri tipi di plugin",
-            "Другие виды плагинов",
-            "その他のプラグインの種類",
-            "其它类型的插件",
-        ],
-    ),
-    (
         "Ouvir passando o mouse",
         [
             "Écouter au survol",
@@ -8330,17 +8473,6 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Палитра команд",
             "コマンドパレット",
             "命令面板",
-        ],
-    ),
-    (
-        "Para acessar discos, dispositivos e serviços de rede especiais; chega na etapa do sistema de arquivos (P3).",
-        [
-            "Pour accéder à des lecteurs, périphériques et services réseau particuliers ; arrive à l'étape système de fichiers (P3).",
-            "Für den Zugriff auf besondere Laufwerke, Geräte und Netzdienste; kommt mit der Dateisystem-Stufe (P3).",
-            "Per accedere a dischi, dispositivi e servizi di rete speciali; arriva con la fase file system (P3).",
-            "Для доступа к особым дискам, устройствам и сетевым службам; появится на этапе файловой системы (P3).",
-            "特殊なドライブ、デバイス、ネットワーク サービスにアクセスするためのものです。ファイルシステムの段階（P3）で対応します。",
-            "用来访问特殊的磁盘分区、外部设备或网络服务；将在文件系统阶段（P3）支持。",
         ],
     ),
     (
@@ -9286,6 +9418,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Raiz",
         ["Racine", "Stamm", "Radice", "Корень", "ルート", "根目录"],
+    ),
+    (
+        "Raiz: nome do plugin",
+        [
+            "Racine : nom du plugin",
+            "Stamm: Name des Plugins",
+            "Radice: nome del plugin",
+            "Корень: имя плагина",
+            "ルート：プラグインの名前",
+            "根目录：插件自带的名称",
+        ],
     ),
     (
         "Reabrir as abas ao iniciar",
@@ -10759,6 +10902,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Use \"Adicionar plugin WFX…\" para escolher um arquivo .wfx64. Ele é usado no lugar, sem cópia.",
+        [
+            "Utilisez « Ajouter un plugin WFX… » pour choisir un fichier .wfx64. Il est utilisé sur place, sans copie.",
+            "Mit „WFX-Plugin hinzufügen…“ eine .wfx64-Datei wählen. Sie wird an Ort und Stelle verwendet, nicht kopiert.",
+            "Usa \"Aggiungi plugin WFX…\" per scegliere un file .wfx64. Viene usato sul posto, senza copia.",
+            "Нажмите «Добавить плагин WFX…» и выберите файл .wfx64. Он используется на месте, без копирования.",
+            "「WFX プラグインを追加…」から .wfx64 ファイルを選びます。コピーせず、その場で使います。",
+            "点“添加 WFX 插件…”选择 .wfx64 文件。原地引用，不复制。",
+        ],
+    ),
+    (
         "Use \"Adicionar plugin de conteúdo…\" para escolher um arquivo .wdx64. Ele é usado no lugar, sem cópia.",
         [
             "Utilisez « Ajouter un plugin de contenu… » pour choisir un fichier .wdx64. Il est utilisé sur place, sans copie.",
@@ -11756,6 +11910,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "{n} item transferido",
+        [
+            "{n} élément transféré",
+            "{n} Eintrag übertragen",
+            "{n} elemento trasferito",
+            "Перенесён {n} элемент",
+            "{n} 個の項目を転送しました",
+            "已传输 {n} 个项目",
+        ],
+    ),
+    (
         "{n} itens",
         [
             "{n} éléments",
@@ -11830,6 +11995,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Вырезано элементов: {n}",
             "{n} 個の項目を切り取りました",
             "已剪切 {n} 个项目",
+        ],
+    ),
+    (
+        "{n} itens transferidos",
+        [
+            "{n} éléments transférés",
+            "{n} Einträge übertragen",
+            "{n} elementi trasferiti",
+            "Перенесено {n} элементов",
+            "{n} 個の項目を転送しました",
+            "已传输 {n} 个项目",
         ],
     ),
     (

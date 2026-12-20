@@ -18,14 +18,20 @@
 //! files, previews, transfers and deleting arrive in later P3 steps; the
 //! explorer's own guards keep those from being tried on a plugin path.
 
-use std::path::Path;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+// Every file system plugin call blocks (it talks to a bridge process); they
+// all run on the explorer's background workers, never on the UI thread.
+#![allow(clippy::disallowed_methods)]
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use gpui::{AppContext as _, Context};
 use nohrs_core::config::paths;
 use nohrs_plugins::config as plugins_file;
-use nohrs_plugins::tc::{TcFsPlugin, TcOptions, Timeouts};
+use nohrs_plugins::tc::{FsExecuteResult, TcFsPlugin, TcOptions, Timeouts};
 use nohrs_services::fs::listing::FileEntryDto;
 
 use super::ExplorerPane;
@@ -93,9 +99,26 @@ fn cache() -> &'static Mutex<Option<Vec<FsRoot>>> {
 }
 
 /// Forgets the cached roots; the next read asks the plugins again.
-#[allow(dead_code)]
 pub(crate) fn invalidate_roots() {
+    ROOTS_GENERATION.fetch_add(1, Ordering::SeqCst);
     *lock(cache()) = None;
+    lock(sessions()).clear();
+}
+
+static ROOTS_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+/// Bumped whenever the plugin list changes, so panes that already loaded the
+/// sidebar roots know to ask again.
+pub(crate) fn roots_generation() -> u64 {
+    ROOTS_GENERATION.load(Ordering::SeqCst)
+}
+
+/// One bridge per enabled plugin, kept for the run so that every directory
+/// read, transfer or write does not start a new plugin process. Cleared when
+/// the plugin list changes (`invalidate_roots`) or the plugin leaves.
+fn sessions() -> &'static Mutex<HashMap<String, Arc<TcFsPlugin>>> {
+    static SESSIONS: OnceLock<Mutex<HashMap<String, Arc<TcFsPlugin>>>> = OnceLock::new();
+    SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// Whether `path` belongs to the plugin file system (`\\\` or below).
@@ -155,9 +178,20 @@ pub(crate) fn roots() -> Result<Vec<FsRoot>, String> {
     if let Some(cached) = lock(cache()).clone() {
         return Ok(cached);
     }
-    let computed = read_roots()?;
-    *lock(cache()) = Some(computed.clone());
-    Ok(computed)
+    // A plugin list change while the roots are being read makes this answer
+    // stale: read again for the new generation instead of caching the old.
+    loop {
+        let generation = roots_generation();
+        let computed = read_roots()?;
+        if roots_generation() != generation {
+            continue;
+        }
+        let mut guard = lock(cache());
+        if guard.is_none() {
+            *guard = Some(computed.clone());
+        }
+        return Ok(guard.clone().unwrap_or(computed));
+    }
 }
 
 fn read_roots() -> Result<Vec<FsRoot>, String> {
@@ -259,6 +293,66 @@ fn filetime_to_unix(ticks: Option<u64>) -> u64 {
     (ticks / 10_000_000).saturating_sub(FILETIME_UNIX_OFFSET)
 }
 
+/// The bridge of an enabled plugin, started on first use and kept for the
+/// run. `invalidate_roots` clears the map (letting each bridge shut its
+/// plugin down) when `plugins.toml` changes.
+fn plugin_for(root: &FsRoot) -> Result<Arc<TcFsPlugin>, String> {
+    if let Some(found) = lock(sessions()).get(&root.id) {
+        return Ok(Arc::clone(found));
+    }
+    let config_file = paths::plugins_file();
+    let config = plugins_file::load(&config_file).map_err(|error| error.to_string())?;
+    let Some(plugin) = config.fs_plugin(&root.id).filter(|plugin| plugin.enabled) else {
+        return Err(format!("the file system plugin {} is not enabled", root.id));
+    };
+    let dll = absolute(&plugin.path, &config_file);
+    let ini = paths::tc_ini_dir().join(format!("{}.ini", plugin.id));
+    let opened = TcFsPlugin::open(
+        &dll,
+        TcOptions {
+            ini_name: ini,
+            bridge: None,
+            timeouts: listing_timeouts(),
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    let opened = Arc::new(opened);
+    lock(sessions()).insert(root.id.clone(), Arc::clone(&opened));
+    Ok(opened)
+}
+
+/// The root and the plugin-internal path of an explorer plugin path.
+fn resolve(path: &str) -> Result<(FsRoot, String), String> {
+    let Some(location) = locate(path) else {
+        return Err(format!("not a plugin path: {path}"));
+    };
+    let Location::Plugin { root, internal } = location else {
+        return Err("the plugin root list is not a plugin directory".into());
+    };
+    let roots = roots()?;
+    let Some(found) = roots
+        .iter()
+        .find(|known| known.name.eq_ignore_ascii_case(root))
+        .cloned()
+    else {
+        return Err(format!("the plugin root {root:?} is not enabled"));
+    };
+    Ok((found, internal))
+}
+
+/// Runs one blocking plugin call for the plugin an explorer path names, on
+/// the calling worker thread. The bridge session stays cached; a crash or a
+/// watchdog timeout is handled inside the host (its next call starts a fresh
+/// bridge), so the session object remains usable.
+fn with_plugin<T>(
+    path: &str,
+    action: impl FnOnce(&TcFsPlugin, &str) -> Result<T, nohrs_plugins::PluginError>,
+) -> Result<T, String> {
+    let (root, internal) = resolve(path)?;
+    let plugin = plugin_for(&root)?;
+    action(&plugin, &internal).map_err(|error| error.to_string())
+}
+
 /// Lists one plugin location for the explorer: `\\\` gives the enabled roots as
 /// folders; `\\\Root[\Sub]` asks that plugin for the directory. Blocking —
 /// called on the listing worker thread, never on the UI thread.
@@ -277,34 +371,8 @@ pub(crate) fn read_location(path: &str) -> Result<Vec<FileEntryDto>, String> {
                 modified: 0,
             })
             .collect()),
-        Location::Plugin { root, internal } => {
-            let roots = roots()?;
-            let Some(found) = roots
-                .iter()
-                .find(|known| known.name.eq_ignore_ascii_case(root))
-            else {
-                return Err(format!("the plugin root {root:?} is not enabled"));
-            };
-            let config_file = paths::plugins_file();
-            let config = plugins_file::load(&config_file).map_err(|error| error.to_string())?;
-            let Some(plugin) = config.fs_plugin(&found.id).filter(|plugin| plugin.enabled) else {
-                return Err(format!(
-                    "the file system plugin {} is not enabled",
-                    found.id
-                ));
-            };
-            let dll = absolute(&plugin.path, &config_file);
-            let ini = paths::tc_ini_dir().join(format!("{}.ini", plugin.id));
-            let fs = TcFsPlugin::open(
-                &dll,
-                TcOptions {
-                    ini_name: ini,
-                    bridge: None,
-                    timeouts: listing_timeouts(),
-                },
-            )
-            .map_err(|error| error.to_string())?;
-            let entries = fs.list(&internal).map_err(|error| error.to_string())?;
+        Location::Plugin { .. } => {
+            let entries = with_plugin(path, |plugin, internal| plugin.list(internal))?;
             // The explorer path of the directory just listed: `\\\Root` or
             // `\\\Root\Sub` (no trailing separator), so child paths are this
             // plus one backslash and the entry's name.
@@ -325,19 +393,551 @@ pub(crate) fn read_location(path: &str) -> Result<Vec<FileEntryDto>, String> {
     }
 }
 
+/// Where downloaded copies of plugin files live: below the profile so it is
+/// writable even where the system temp folder is not, and removed with the
+/// profile's cache.
+fn open_cache_dir() -> PathBuf {
+    paths::active_config_dir().join("cache").join("wfx-open")
+}
+
+/// A small stable hash (FNV-1a, 64 bit) so a plugin file's whole path picks
+/// its cache folder without bringing in a dependency.
+fn cache_key(text: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// The file name of a downloaded plugin file, with anything Windows would not
+/// accept in a file name replaced, so preview/Shell code that looks at the
+/// extension keeps working.
+fn download_name(internal: &str) -> String {
+    let raw = internal.rsplit('\\').next().unwrap_or("file");
+    let cleaned: String = raw
+        .chars()
+        .map(|character| {
+            if character.is_control()
+                || matches!(
+                    character,
+                    '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+                )
+            {
+                '_'
+            } else {
+                character
+            }
+        })
+        .collect();
+    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
+        "file".to_owned()
+    } else {
+        cleaned
+    }
+}
+
+/// Downloads a plugin file (`FsGetFileW`) to a local copy for preview, the
+/// built-in viewer or the system's default program, and returns that copy.
+/// Blocking: call from a background worker, never the UI thread.
+pub(crate) fn materialize(path: &str) -> Result<PathBuf, String> {
+    let (root, internal) = resolve(path)?;
+    if internal == "\\" || internal.ends_with('\\') {
+        return Err("a plugin directory can not be downloaded as a file".into());
+    }
+    let plugin = plugin_for(&root)?;
+    let directory = open_cache_dir()
+        .join(&root.id)
+        .join(format!("{:016x}", cache_key(&internal)));
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("{} could not be made: {error}", directory.display()))?;
+    let target = directory.join(download_name(&internal));
+    if let Err(error) = plugin.download(&internal, &target, true) {
+        let _ = std::fs::remove_file(&target);
+        return Err(error.to_string());
+    }
+    Ok(target)
+}
+
+/// What opening a plugin file with Enter/a double click led to.
+#[derive(Debug)]
+pub(crate) enum OpenedPlugin {
+    /// The plugin handled the open itself (`FS_EXEC_OK`); refresh the pane.
+    Done,
+    /// A local copy the host downloads and opens (`FS_EXEC_YOURSELF`).
+    Local(PathBuf),
+    /// The plugin points at another place (`FS_EXEC_SYMLINK`); the explorer
+    /// path to go to, which may be a plugin path or a local/UNC path.
+    Navigate(String),
+}
+
+/// Have the plugin open a file (`FsExecuteFileW` with `open`) and say what to
+/// do next. Blocking; call from a background worker.
+pub(crate) fn open_file(path: &str) -> Result<OpenedPlugin, String> {
+    let (root, internal) = resolve(path)?;
+    let plugin = plugin_for(&root)?;
+    let outcome = plugin
+        .execute(&internal, "open")
+        .map_err(|error| error.to_string())?;
+    match outcome {
+        FsExecuteResult::Done => Ok(OpenedPlugin::Done),
+        FsExecuteResult::OpenLocally => Ok(OpenedPlugin::Local(materialize(path)?)),
+        FsExecuteResult::Navigate(target) => {
+            let app_path = if target.starts_with(ROOTS) {
+                // Already an explorer plugin path.
+                target
+            } else if target.starts_with('\\') {
+                // A plugin-internal path like `\子目录`: put the root back.
+                format!("{}{}", root.path, target)
+            } else {
+                // A local drive or UNC path the plugin wants the pane at.
+                target
+            };
+            Ok(OpenedPlugin::Navigate(
+                app_path.trim_end_matches('\\').to_string(),
+            ))
+        }
+    }
+}
+
+/// `FsGetPreviewBitmapW`: the preview bitmap a file system plugin draws for a
+/// file or folder in thumbnail view. Blocking (a bridge call); called on the
+/// thumbnail worker thread. `None` when the plugin makes none, or does not
+/// export the function.
+pub(crate) fn preview_bitmap(path: &str, edge: u32) -> Option<gpui::RenderImage> {
+    let edge = edge.clamp(32, 1024) as i32;
+    let (root, internal) = resolve(path).ok()?;
+    let plugin = plugin_for(&root).ok()?;
+    let shot = plugin.preview_bitmap(&internal, edge, edge).ok()??;
+    super::thumbnails::render_image(shot.width, shot.height, shot.bgra)
+}
+
+/// Whether `path` is a folder in the plugin (a listing of it succeeds).
+/// Blocking: only call on a background worker.
+pub(crate) fn is_directory(path: &str) -> bool {
+    let Ok((root, internal)) = resolve(path) else {
+        return false;
+    };
+    let Ok(plugin) = plugin_for(&root) else {
+        return false;
+    };
+    plugin.list(&internal).is_ok()
+}
+
+/// `FsContentGetValueW`: one content column of one plugin file. `None` when
+/// the value is empty or the path belongs to another plugin.
+pub(crate) fn content_value(
+    path: &str,
+    plugin_id: &str,
+    field: i32,
+    unit: i32,
+) -> Option<nohrs_plugins::tc::FsContentValue> {
+    let (root, internal) = resolve(path).ok()?;
+    if root.id != plugin_id {
+        return None;
+    }
+    let plugin = plugin_for(&root).ok()?;
+    plugin.content_value(&internal, field, unit).ok().flatten()
+}
+
+/// Inside a plugin every path is backslash-separated and starts at `\`.
+fn child_internal(parent: &str, name: &str) -> String {
+    let parent = parent.trim_end_matches('\\');
+    format!("{parent}\\{name}")
+}
+
+/// A name typed by the user for a new folder or a rename: one path component,
+/// nothing Windows or a plugin could read as a path of its own.
+fn valid_child_name(name: &str) -> Result<&str, String> {
+    let name = name.trim();
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.chars().any(|c| {
+            c.is_control() || matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+    {
+        return Err(format!("the name {name:?} is not a valid file name"));
+    }
+    Ok(name)
+}
+
+/// `FsMkDirW`: creates one folder in the plugin directory `cwd`. Blocking.
+pub(crate) fn create_folder(cwd: &str, name: &str) -> Result<(), String> {
+    let name = valid_child_name(name)?;
+    let (root, internal) = resolve(cwd)?;
+    let plugin = plugin_for(&root)?;
+    let target = child_internal(&internal, name);
+    plugin.mkdir(&target).map_err(|error| error.to_string())
+}
+
+/// `FsRenMovFileW` (move): renames a file or folder inside its plugin. Returns
+/// the new explorer path. Blocking.
+pub(crate) fn rename(old_path: &str, new_name: &str) -> Result<String, String> {
+    let new_name = valid_child_name(new_name)?;
+    let (root, internal) = resolve(old_path)?;
+    let trimmed = internal.trim_end_matches('\\');
+    let Some((parent_internal, _old_name)) = trimmed.rsplit_once('\\') else {
+        return Err("a plugin root can not be renamed".into());
+    };
+    let parent_internal = if parent_internal.is_empty() {
+        "\\"
+    } else {
+        parent_internal
+    };
+    let target = child_internal(parent_internal, new_name);
+    let plugin = plugin_for(&root)?;
+    plugin
+        .rename(&internal, &target, false)
+        .map_err(|error| error.to_string())?;
+    let parent_app = old_path
+        .trim_end_matches('\\')
+        .rsplit_once('\\')
+        .map(|(parent, _)| parent)
+        .unwrap_or(ROOTS);
+    Ok(format!("{parent_app}\\{new_name}"))
+}
+
+/// Lists a plugin directory that is known to be a directory; the entries come
+/// back as `(name, is_dir)`.
+fn dir_kinds(plugin: &TcFsPlugin, internal: &str) -> Result<Vec<(String, bool)>, String> {
+    let entries = plugin.list(internal).map_err(|error| error.to_string())?;
+    Ok(entries
+        .into_iter()
+        .map(|entry| (entry.name, entry.attributes & FILE_ATTRIBUTE_DIRECTORY != 0))
+        .collect())
+}
+
+/// Removes a directory in the plugin, children first: `FsDeleteFileW` for
+/// files and `FsRemoveDirW` for the folders (`FsRemoveDirW` only removes an
+/// empty folder). Blocking; callers must have asked the user first — there is
+/// no recycle bin in a plugin.
+fn remove_tree(plugin: &TcFsPlugin, internal: &str, app_path: &str) -> Result<(), String> {
+    if internal == "\\" {
+        return Err("a plugin root can not be removed".into());
+    }
+    for (name, is_dir) in dir_kinds(plugin, internal)? {
+        let child = child_internal(internal, &name);
+        let child_app = format!("{}\\{}", app_path.trim_end_matches('\\'), name);
+        if is_dir {
+            remove_tree(plugin, &child, &child_app)?;
+        } else {
+            plugin
+                .delete_file(&child)
+                .map_err(|error| format!("{child_app}: {error}"))?;
+        }
+    }
+    plugin
+        .remove_dir(internal)
+        .map_err(|error| format!("{app_path}: {error}"))
+}
+
+/// Permanently deletes plugin files/folders (`FsDeleteFileW`, `FsRemoveDirW`
+/// recursively). Blocking; no recycle bin. Callers confirm first.
+pub(crate) fn delete_paths(paths: &[String]) -> Result<(), String> {
+    for path in paths {
+        let (root, internal) = resolve(path)?;
+        let trimmed = internal.trim_end_matches('\\');
+        let Some((parent_internal, name)) = trimmed.rsplit_once('\\') else {
+            return Err("a plugin root can not be deleted".into());
+        };
+        let parent_internal = if parent_internal.is_empty() {
+            "\\"
+        } else {
+            parent_internal
+        };
+        let plugin = plugin_for(&root)?;
+        let kinds = dir_kinds(&plugin, parent_internal)?;
+        let Some((_, is_dir)) = kinds.iter().find(|(known, _)| known == name) else {
+            return Err(format!("{path}: no such file or folder in the plugin"));
+        };
+        if *is_dir {
+            remove_tree(&plugin, &internal, path)?;
+        } else {
+            plugin
+                .delete_file(&internal)
+                .map_err(|error| format!("{path}: {error}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The second, third… name a colliding copy gets (`notes.txt` →
+/// `notes (2).txt`, `Docs` → `Docs (2)`).
+fn numbered_name(name: &str, number: u32) -> String {
+    let path = Path::new(name);
+    match (
+        path.file_stem().and_then(|stem| stem.to_str()),
+        path.extension().and_then(|extension| extension.to_str()),
+    ) {
+        (Some(stem), Some(extension)) if !stem.is_empty() => {
+            format!("{stem} ({number}).{extension}")
+        }
+        _ => format!("{name} ({number})"),
+    }
+}
+
+/// A destination name in a plugin directory that no entry has yet
+/// (case-insensitively, as Windows compares names).
+fn free_wfx_name(dest_dir: &str, name: &str) -> Result<String, String> {
+    let entries = read_location(dest_dir)?;
+    let taken = |candidate: &str| {
+        entries
+            .iter()
+            .any(|entry| entry.name.eq_ignore_ascii_case(candidate))
+    };
+    if !taken(name) {
+        return Ok(name.to_owned());
+    }
+    let mut number = 2_u32;
+    loop {
+        let candidate = numbered_name(name, number);
+        if !taken(&candidate) {
+            return Ok(candidate);
+        }
+        number += 1;
+    }
+}
+
+/// A destination name in a local folder that does not exist yet.
+fn free_local_name(dest_dir: &Path, name: &str) -> String {
+    let exists = |candidate: &str| std::fs::symlink_metadata(dest_dir.join(candidate)).is_ok();
+    if !exists(name) {
+        return name.to_owned();
+    }
+    let mut number = 2_u32;
+    loop {
+        let candidate = numbered_name(name, number);
+        if !exists(&candidate) {
+            return candidate;
+        }
+        number += 1;
+    }
+}
+
+/// `FsPutFileW` for a file, or `FsMkDirW` + each child for a folder.
+fn upload_tree(
+    plugin: &TcFsPlugin,
+    local: &Path,
+    internal: &str,
+    overwrite: bool,
+) -> Result<(), String> {
+    if local.is_dir() {
+        plugin
+            .mkdir(internal)
+            .map_err(|error| format!("{}: {error}", local.display()))?;
+        let mut children: Vec<_> = std::fs::read_dir(local)
+            .map_err(|error| format!("{}: {error}", local.display()))?
+            .flatten()
+            .collect();
+        children.sort_by_key(|entry| entry.file_name());
+        for child in children {
+            let name = child.file_name().to_string_lossy().into_owned();
+            upload_tree(
+                plugin,
+                &child.path(),
+                &child_internal(internal, &name),
+                overwrite,
+            )?;
+        }
+        Ok(())
+    } else {
+        plugin
+            .upload(local, internal, overwrite)
+            .map_err(|error| format!("{}: {error}", local.display()))
+    }
+}
+
+/// `FsGetFileW` for a file, or `FsMkDir` locally + each child for a folder.
+fn download_tree(
+    plugin: &TcFsPlugin,
+    internal: &str,
+    dest: &Path,
+    overwrite: bool,
+) -> Result<(), String> {
+    match plugin.list(internal) {
+        Ok(entries) => {
+            std::fs::create_dir_all(dest)
+                .map_err(|error| format!("{}: {error}", dest.display()))?;
+            for entry in entries {
+                let child = child_internal(internal, &entry.name);
+                let child_dest = dest.join(&entry.name);
+                if entry.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
+                    download_tree(plugin, &child, &child_dest, overwrite)?;
+                } else {
+                    plugin
+                        .download(&child, &child_dest, overwrite)
+                        .map_err(|error| format!("{}: {error}", child_dest.display()))?;
+                }
+            }
+            Ok(())
+        }
+        Err(_) => {
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| format!("{}: {error}", parent.display()))?;
+            }
+            plugin
+                .download(internal, dest, overwrite)
+                .map_err(|error| format!("{}: {error}", dest.display()))
+        }
+    }
+}
+
+fn upload_to(source: &Path, dest_app: &str, overwrite: bool) -> Result<(), String> {
+    let (root, dest_internal) = resolve(dest_app)?;
+    let plugin = plugin_for(&root)?;
+    upload_tree(&plugin, source, &dest_internal, overwrite)
+}
+
+fn download_from(source_app: &str, dest: &Path, overwrite: bool) -> Result<(), String> {
+    let (root, internal) = resolve(source_app)?;
+    let plugin = plugin_for(&root)?;
+    download_tree(&plugin, &internal, dest, overwrite)
+}
+
+/// Copies or moves one plugin entry inside the same plugin
+/// (`FsRenMovFileW`), or through a temp download + upload when source and
+/// destination belong to different plugins.
+fn copy_or_move_within(
+    source_app: &str,
+    dest_app: &str,
+    move_it: bool,
+    overwrite: bool,
+) -> Result<(), String> {
+    let (source_root, source_internal) = resolve(source_app)?;
+    let (dest_root, dest_internal) = resolve(dest_app)?;
+    if source_root.id == dest_root.id {
+        let plugin = plugin_for(&source_root)?;
+        return if move_it {
+            plugin
+                .rename(&source_internal, &dest_internal, overwrite)
+                .map_err(|error| error.to_string())
+        } else {
+            plugin
+                .copy_within(&source_internal, &dest_internal, overwrite)
+                .map_err(|error| error.to_string())
+        };
+    }
+    // A → B across plugins: get to a temp copy, put into B, delete the source
+    // when moving, then drop the temp copy.
+    let temp_dir = open_cache_dir().join("transfer").join(format!(
+        "{:016x}",
+        cache_key(&format!("{source_app}>{dest_app}"))
+    ));
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    let local_copy = temp_dir.join(download_name(&source_internal));
+    let result = (|| {
+        download_from(source_app, &local_copy, true)?;
+        upload_to(&local_copy, dest_app, overwrite)?;
+        if move_it {
+            delete_paths(&[source_app.to_owned()])?;
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    result
+}
+
+/// Copies or moves entries into `dest_dir`, which may be a plugin directory or
+/// a local folder. Sources may come from a plugin or from local disk. Blocking —
+/// call on a background worker, never the UI thread. Returns the target paths.
+///
+/// Collisions are numbered here (`name (2).ext`) rather than overwriting an
+/// existing entry: a plugin transfer is not guided by the local conflict
+/// dialog. A cut onto the same directory is a no-op.
+pub(crate) fn transfer(
+    sources: &[PathBuf],
+    dest_dir: &str,
+    move_it: bool,
+) -> Result<Vec<String>, String> {
+    let dest_is_wfx = is_location(dest_dir);
+    let mut targets = Vec::new();
+    for source in sources {
+        let source_text = source.to_string_lossy().into_owned();
+        let source_is_wfx = is_location(&source_text);
+        let Some(name) = source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+        else {
+            return Err(format!("{}: no file name", source.display()));
+        };
+        if dest_is_wfx {
+            let dest_base = dest_dir.trim_end_matches('\\');
+            if source_is_wfx {
+                let source_base = source_text.trim_end_matches('\\');
+                let same_dir = source_base
+                    .rsplit_once('\\')
+                    .is_some_and(|(parent, _)| parent.eq_ignore_ascii_case(dest_base));
+                if same_dir && move_it {
+                    continue;
+                }
+                let target_name = free_wfx_name(dest_dir, &name)?;
+                let dest_app = format!("{dest_base}\\{target_name}");
+                copy_or_move_within(&source_text, &dest_app, move_it, false)?;
+                targets.push(dest_app);
+            } else {
+                if !source.exists() {
+                    return Err(format!("{}: no such file or folder", source.display()));
+                }
+                let target_name = free_wfx_name(dest_dir, &name)?;
+                let dest_app = format!("{dest_base}\\{target_name}");
+                upload_to(source, &dest_app, true)?;
+                targets.push(dest_app);
+            }
+        } else {
+            if !source_is_wfx {
+                return Err("not a plugin transfer".into());
+            }
+            let local_dir = Path::new(dest_dir);
+            let target_name = free_local_name(local_dir, &name);
+            let dest = local_dir.join(&target_name);
+            download_from(&source_text, &dest, true)?;
+            if move_it {
+                delete_paths(std::slice::from_ref(&source_text))?;
+            }
+            targets.push(dest.to_string_lossy().into_owned());
+        }
+    }
+    Ok(targets)
+}
+
 impl ExplorerPane {
-    /// Asks the sidebar's plugin roots to load, once per pane; the bridges
-    /// answer on a worker thread and the sidebar redraws when they do.
+    /// Asks the sidebar's plugin roots to load when they have not been asked
+    /// for yet, or when `plugins.toml` changed since the last answer (the
+    /// generation moved). The bridges answer on a worker thread; the sidebar
+    /// redraws, and a pane sitting in a plugin directory re-reads it (or goes
+    /// back to the root list when its plugin was removed/disabled).
     pub(crate) fn ensure_fs_roots(&mut self, cx: &mut Context<Self>) {
-        if self.fs_roots_loaded {
+        let generation = roots_generation();
+        if self.fs_roots_loaded && self.fs_roots_generation == generation {
             return;
         }
         self.fs_roots_loaded = true;
+        self.fs_roots_generation = generation;
         let task = cx.background_spawn(async move { roots() });
         cx.spawn(async move |this, cx| {
-            let roots = task.await.unwrap_or_default();
+            let loaded = task.await.unwrap_or_default();
             this.update(cx, |pane, cx| {
-                pane.fs_roots = roots;
+                if pane.fs_roots_generation != generation {
+                    return;
+                }
+                pane.fs_roots = loaded.clone();
+                if is_location(&pane.cwd) {
+                    let still_known = match locate(&pane.cwd) {
+                        Some(Location::Roots) => true,
+                        Some(Location::Plugin { root, .. }) => loaded
+                            .iter()
+                            .any(|known| known.name.eq_ignore_ascii_case(root)),
+                        None => false,
+                    };
+                    if !still_known {
+                        pane.cwd = ROOTS.to_string();
+                        pane.listed_cwd = None;
+                    }
+                    pane.reload(cx);
+                }
                 cx.notify();
             })
             .ok();

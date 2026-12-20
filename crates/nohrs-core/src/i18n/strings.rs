@@ -122,6 +122,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "La pausa más larga entre una pulsación y la otra.",
     ),
     (
+        "A renomeação em lote ainda não funciona em diretórios de plugins.",
+        "Batch rename does not work in plugin directories yet.",
+        "El cambio de nombre por lotes aún no funciona en directorios de plugins.",
+    ),
+    (
         "A tarefa precisa de um id.",
         "The task needs an id.",
         "La tarea necesita un id.",
@@ -325,6 +330,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Añadir carpetas o archivos",
     ),
     ("Adicionar pasta…", "Add folder…", "Añadir carpeta…"),
+    (
+        "Adicionar plugin WFX…",
+        "Add WFX plugin…",
+        "Añadir complemento WFX…",
+    ),
     (
         "Adicionar plugin de conteúdo…",
         "Add content plugin…",
@@ -1228,6 +1238,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Elige un complemento de contenido de 64 bits (.wdx64 o .wdx con cabecera PE x64).",
     ),
     (
+        "Escolha um plugin de sistema de arquivos de 64 bits (.wfx64 ou .wfx com cabeçalho PE x64).",
+        "Choose a 64-bit file system plugin (.wfx64, or .wfx whose PE header says x64).",
+        "Elige un complemento de sistema de archivos de 64 bits (.wfx64 o .wfx con cabecera PE x64).",
+    ),
+    (
         "Escolha um plugin de visualizador de 64 bits (.wlx64 ou .wlx com cabeçalho PE x64).",
         "Choose a 64-bit viewer plugin (.wlx64, or .wlx whose PE header says x64).",
         "Elige un complemento de visor de 64 bits (.wlx64 o .wlx con cabecera PE x64).",
@@ -1367,9 +1382,19 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Eliminar para siempre",
     ),
     (
+        "Excluir {count} itens do plugin para sempre?",
+        "Delete {count} items from the plugin forever?",
+        "¿Eliminar {count} elementos del plugin para siempre?",
+    ),
+    (
         "Excluir {count} itens para sempre?",
         "Permanently delete {count} items?",
         "¿Eliminar {count} elementos para siempre?",
+    ),
+    (
+        "Excluir “{name}” do plugin para sempre?",
+        "Delete “{name}” from the plugin forever?",
+        "¿Eliminar “{name}” del plugin para siempre?",
     ),
     (
         "Excluir “{name}” para sempre?",
@@ -2063,6 +2088,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Aún no hay complementos de contenido.",
     ),
     (
+        "Nenhum plugin de sistema de arquivos ainda.",
+        "No file system plugins yet.",
+        "Aún no hay complementos de sistema de archivos.",
+    ),
+    (
         "Nenhum plugin de visualizador ainda.",
         "No viewer plugins yet.",
         "Aún no hay complementos de visor.",
@@ -2285,6 +2315,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo arrastrar: {error}",
     ),
     (
+        "Não foi possível baixar o arquivo do plugin: {error}",
+        "Could not download the file from the plugin: {error}",
+        "No se pudo descargar el archivo del plugin: {error}",
+    ),
+    (
         "Não foi possível calcular o hash: {error}",
         "Could not calculate the hash: {error}",
         "No se pudo calcular el hash: {error}",
@@ -2308,6 +2343,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível editar o arquivo: {error}",
         "Could not edit the archive: {error}",
         "No se pudo editar el archivo: {error}",
+    ),
+    (
+        "Não foi possível excluir: {error}",
+        "Could not delete: {error}",
+        "No se pudo eliminar: {error}",
     ),
     (
         "Não foi possível exportar: {error}",
@@ -2424,9 +2464,19 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Could not save: {error}",
         "No se pudo guardar: {error}",
     ),
+    (
+        "Não foi possível transferir: {error}",
+        "Could not transfer: {error}",
+        "No se pudo transferir: {error}",
+    ),
     ("Não instalado", "Not installed", "No instalado"),
     ("Não mostrar", "Never", "Nunca"),
     ("Não versionado", "Untracked", "Sin seguimiento"),
+    (
+        "Não é possível criar pastas na lista de plugins.",
+        "Folders cannot be created in the plugin list.",
+        "No se pueden crear carpetas en la lista de plugins.",
+    ),
     (
         "Não é um endereço de rede: {address}",
         "Not a network address: {address}",
@@ -2528,6 +2578,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "config.toml tiene un color propio; elegir uno aquí lo reemplaza.",
     ),
     (
+        "O diretório do plugin não tem Lixeira. Isso não pode ser desfeito.",
+        "The plugin directory has no Recycle Bin. This cannot be undone.",
+        "El directorio del plugin no tiene Papelera de reciclaje. Esto no se puede deshacer.",
+    ),
+    (
         "O editor do QuickMain não está disponível nesta janela",
         "The QuickMain editor is not available in this window",
         "El editor de QuickMain no está disponible en esta ventana",
@@ -2553,6 +2608,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "El id solo puede tener letras, números, \"_\" o \"-\", hasta 64 caracteres.",
     ),
     (
+        "O mapa de espaço não está disponível em diretórios de plugins.",
+        "The space map is not available in plugin directories.",
+        "El mapa de espacio no está disponible en directorios de plugins.",
+    ),
+    (
         "O modelo não tem triângulos",
         "The model has no triangles",
         "El modelo no tiene triángulos",
@@ -2566,6 +2626,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "O nome da pasta não pode ficar vazio.",
         "The folder name cannot be empty.",
         "El nombre de la carpeta no puede estar vacío.",
+    ),
+    (
+        "O plugin abriu o arquivo.",
+        "The plugin opened the file.",
+        "El plugin abrió el archivo.",
+    ),
+    (
+        "O plugin não abriu o arquivo.",
+        "The plugin did not open the file.",
+        "El plugin no abrió el archivo.",
     ),
     (
         "O programa da regra não abriu o arquivo: {error}",
@@ -2725,11 +2795,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Outras buscas", "Other searches", "Otras búsquedas"),
     ("Outros", "Other", "Otros"),
     (
-        "Outros tipos de plugin",
-        "Other plugin kinds",
-        "Otros tipos de complemento",
-    ),
-    (
         "Ouvir passando o mouse",
         "Listen on hover",
         "Escuchar al pasar el ratón",
@@ -2751,11 +2816,6 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Paleta de comandos",
         "Command palette",
         "Paleta de comandos",
-    ),
-    (
-        "Para acessar discos, dispositivos e serviços de rede especiais; chega na etapa do sistema de arquivos (P3).",
-        "For reaching special drives, devices and network services; arrives with the file system stage (P3).",
-        "Para acceder a discos, dispositivos y servicios de red especiales; llega en la etapa del sistema de archivos (P3).",
     ),
     (
         "Para onde Ctrl+\\ divide a janela.",
@@ -3030,6 +3090,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Quebra automática de linha", "Word wrap", "Ajuste de línea"),
     ("Raiz", "Root", "Raíz"),
+    (
+        "Raiz: nome do plugin",
+        "Root: the plugin's name",
+        "Raíz: nombre del complemento",
+    ),
     (
         "Reabrir as abas ao iniciar",
         "Reopen tabs on start",
@@ -3467,6 +3532,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Usar LumaFiles como explorador predeterminado",
     ),
     (
+        "Use \"Adicionar plugin WFX…\" para escolher um arquivo .wfx64. Ele é usado no lugar, sem cópia.",
+        "Use \"Add WFX plugin…\" to pick a .wfx64 file. It is used in place, not copied.",
+        "Usa \"Añadir complemento WFX…\" para elegir un archivo .wfx64. Se usa en su sitio, sin copiarlo.",
+    ),
+    (
         "Use \"Adicionar plugin de conteúdo…\" para escolher um arquivo .wdx64. Ele é usado no lugar, sem cópia.",
         "Use \"Add content plugin…\" to pick a .wdx64 file. It is used in place, not copied.",
         "Usa \"Añadir complemento de contenido…\" para elegir un archivo .wdx64. Se usa en su sitio, sin copiarlo.",
@@ -3777,6 +3847,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("{n} item movido", "{n} item moved", "{n} elemento movido"),
     ("{n} item recortado", "{n} item cut", "{n} elemento cortado"),
+    (
+        "{n} item transferido",
+        "{n} item transferred",
+        "{n} elemento transferido",
+    ),
     ("{n} itens", "{n} items", "{n} elementos"),
     (
         "{n} itens colados",
@@ -3807,6 +3882,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "{n} itens recortados",
         "{n} items cut",
         "{n} elementos cortados",
+    ),
+    (
+        "{n} itens transferidos",
+        "{n} items transferred",
+        "{n} elementos transferidos",
     ),
     (
         "{n} itens, atualizado {ago}",

@@ -1,6 +1,6 @@
 use nohrs_core::config;
-use nohrs_core::t;
 use nohrs_core::telemetry::LogErr as _;
+use nohrs_core::{t, tf};
 
 use gpui::{AppContext, AsyncWindowContext, Context, Window};
 
@@ -561,6 +561,10 @@ impl ExplorerPane {
         // inside an archive. The outcome carries the file that was read, so
         // the PDF, media and model readers get the unpacked one too.
         let from_archive = super::archive::split(&path).is_some();
+        // A file inside a file system plugin is downloaded first
+        // (`FsGetFileW`), and the preview reads that local copy; what the
+        // pane shows as its path is still the plugin path.
+        let from_plugin = super::wfx::is_location(&path);
         let read_task = cx.background_spawn({
             let path = path.clone();
             async move {
@@ -569,6 +573,25 @@ impl ExplorerPane {
                         Ok(unpacked) => unpacked.to_string_lossy().into_owned(),
                         Err(error) => {
                             return (path.clone(), PreviewOutcome::Failed(error));
+                        }
+                    }
+                } else if from_plugin {
+                    if super::wfx::is_directory(&path) {
+                        // A plugin folder has no text/image preview of its
+                        // own; the panel shows the "no preview" notice and any
+                        // preview bitmap the plugin draws for it.
+                        return (path.clone(), PreviewOutcome::Unsupported);
+                    }
+                    match super::wfx::materialize(&path) {
+                        Ok(local) => local.to_string_lossy().into_owned(),
+                        Err(error) => {
+                            return (
+                                path.clone(),
+                                PreviewOutcome::Failed(tf!(
+                                    "Não foi possível baixar o arquivo do plugin: {error}",
+                                    error = error
+                                )),
+                            );
                         }
                     }
                 } else {
@@ -613,6 +636,12 @@ impl ExplorerPane {
         // An entry inside an archive is read from the unpacked copy: its own
         // path names nothing on disk, so nothing may be saved back over it.
         if super::archive::split(&path).is_some() {
+            self.preview_saveable = false;
+        }
+        // A plugin file's text lives in a downloaded copy; saving there would
+        // not go back to the plugin, so it is not offered.
+        let from_plugin = super::wfx::is_location(&path);
+        if from_plugin {
             self.preview_saveable = false;
         }
         match outcome {
@@ -697,7 +726,7 @@ impl ExplorerPane {
                 self.preview_crlf = text.contains("\r\n");
                 if !from_search && language == "markdown" {
                     self.preview_text = Some(text.clone());
-                    self.preview_saveable = true;
+                    self.preview_saveable = !from_plugin;
                     self.preview_markdown = Some(text.into());
                     cx.notify();
                     return;
@@ -706,7 +735,7 @@ impl ExplorerPane {
                     Some(pretty) if !from_search => (pretty, true),
                     _ => (text, false),
                 };
-                self.preview_saveable = !reformatted;
+                self.preview_saveable = !reformatted && !from_plugin;
                 self.preview_text = Some(text.clone());
 
                 let editor_view = cx.new(|cx| PreviewEditor::new(window, cx));

@@ -20,6 +20,17 @@ use nohrs_core::telemetry::LogErr;
 
 impl ExplorerPane {
     pub(crate) fn open_batch_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Batch rename rewrites local files through the local primitives; a
+        // plugin directory is not a local folder.
+        if super::wfx::is_location(&self.cwd) {
+            self.set_status(
+                StatusLevel::Info,
+                nohrs_core::t!("A renomeação em lote ainda não funciona em diretórios de plugins.")
+                    .to_string(),
+            );
+            cx.notify();
+            return;
+        }
         let entries: Vec<_> = self
             .filtered_entries
             .iter()

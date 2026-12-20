@@ -287,6 +287,12 @@ impl ExplorerPane {
         if entry.path.starts_with(super::archive::PREFIX) {
             return;
         }
+        // A plugin path is not something the Windows shell can drag out
+        // (`SHParseDisplayName` would only fail); in-app drops work through
+        // `drop_paths` instead.
+        if super::wfx::is_location(&entry.path) {
+            return;
+        }
         // The selection if the press was on part of it, else just that entry.
         let paths: Vec<PathBuf> = if self.selection.contains(&entry.path) {
             self.selected_paths()
@@ -424,6 +430,16 @@ impl ExplorerPane {
             cx.notify();
         }
         if sources.is_empty() {
+            return;
+        }
+        // A drop where either side is a plugin file system goes through the
+        // plugin transfer functions (upload, download or within-plugin copy).
+        let dest_is_plugin = super::wfx::is_location(&dest.to_string_lossy());
+        let source_is_plugin = sources
+            .iter()
+            .any(|source| super::wfx::is_location(&source.to_string_lossy()));
+        if dest_is_plugin || source_is_plugin {
+            self.start_wfx_transfer(mode == ClipMode::Cut, sources, dest, false, cx);
             return;
         }
         if self.prepare_transfer(mode, sources, dest, false) {

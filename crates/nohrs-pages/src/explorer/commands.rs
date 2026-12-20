@@ -69,7 +69,13 @@ impl ExplorerPane {
             Action::PreviewEmbedded => self.open_embedded_preview(window, cx),
             Action::ViewInViewer => self.view_in_viewer(window, cx),
             Action::Refresh => self.reload(cx),
-            Action::Trash => self.trash_selection(cx),
+            Action::Trash => {
+                if super::wfx::is_location(&self.cwd) {
+                    self.request_wfx_delete(window, cx);
+                } else {
+                    self.trash_selection(cx);
+                }
+            }
             Action::DeletePermanently => self.request_permanent_delete(window, cx),
             Action::NewFolder => self.create_new_folder(window, cx),
             Action::GoUp => self.go_up(window, cx),
@@ -948,6 +954,16 @@ impl ExplorerPane {
         } else {
             super::file_ops::ClipMode::Cut
         };
+        // F5/F6 with a plugin file system on either side: upload, download or
+        // copy/move within the plugin, on a worker thread.
+        let dest_is_plugin = super::wfx::is_location(&dest.to_string_lossy());
+        let source_is_plugin = sources
+            .iter()
+            .any(|source| super::wfx::is_location(&source.to_string_lossy()));
+        if dest_is_plugin || source_is_plugin {
+            self.start_wfx_transfer(!copy, sources, dest, false, cx);
+            return;
+        }
         // A name already taken in the other pane is the person's call, not
         // something to number automatically: keep the plan pending and ask,
         // exactly as paste and a drop between the panes do.

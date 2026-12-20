@@ -417,7 +417,11 @@ pub fn render(
                 }
                 // macOS also trashes on Backspace (§6); on Linux only Delete does.
                 "backspace" if cfg!(target_os = "macos") && !shift => {
-                    this.trash_selection(cx);
+                    if super::wfx::is_location(&this.cwd) {
+                        this.request_wfx_delete(window, cx);
+                    } else {
+                        this.trash_selection(cx);
+                    }
                     cx.stop_propagation();
                     return;
                 }

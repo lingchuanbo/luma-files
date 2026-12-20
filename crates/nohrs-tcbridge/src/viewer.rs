@@ -627,7 +627,7 @@ fn make_thumbnail(
 /// The pixels of a device-dependent bitmap as top-down 32-bit BGRA (the form
 /// the thumbnail pipeline reads; a completely transparent alpha is filled in
 /// as opaque, because GDI does not write the alpha byte).
-fn bitmap_pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
+pub(crate) fn bitmap_pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
     let mut info = BITMAP::default();
     // SAFETY: `bitmap` is the live bitmap from `ListGetPreviewBitmapW` and
     // `info` is a live out struct of the size passed; the call fills it.

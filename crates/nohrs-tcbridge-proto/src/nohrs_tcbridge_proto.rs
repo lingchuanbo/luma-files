@@ -35,9 +35,9 @@ pub mod pipe;
 use std::io::{self, Read, Write};
 
 pub use message::{
-    Answer, BridgeError, ContentState, ContentValue, Event, Field, FieldFlags, FieldKind, FsEntry,
-    Level, Payload, Request, SortOrder, Substitute, ValueData, ViewerCommand, ViewerFrame,
-    ViewerLabels, ViewerMenuEntry,
+    Answer, BridgeError, ContentState, ContentValue, Event, Field, FieldFlags, FieldKind,
+    FsContentValue, FsEntry, FsExecuteResult, FsField, FsFieldKind, Level, Payload, Request,
+    SortOrder, Substitute, ValueData, ViewerCommand, ViewerFrame, ViewerLabels, ViewerMenuEntry,
 };
 
 use serde::Serialize;
@@ -51,10 +51,12 @@ use serde::de::DeserializeOwned;
 // shell + Lister commands, 2026-12-20). Version 4 added viewer thumbnails
 // (`ViewerThumbnail` → `Thumbnail`, and `Loaded.preview_bitmap`) (P2-d,
 // 2026-12-20). Version 5 added the file system plugin (WFX) calls (`LoadFs`,
-// `FsList`) and their answers (P3-a, 2026-12-20). The two sides are built and
-// shipped together; an older bridge says so at the handshake instead of
-// failing on an unknown call later.
-pub const PROTO_VERSION: u16 = 5;
+// `FsList`) and their answers (P3-a, 2026-12-20). Version 6 added the rest of
+// the file system calls (transfers, writing, execute, preview bitmaps,
+// content fields, status, disconnect, attributes, times) (P3-c, 2026-12-20).
+// The two sides are built and shipped together; an older bridge says so at
+// the handshake instead of failing on an unknown call later.
+pub const PROTO_VERSION: u16 = 6;
 
 /// The largest frame either side accepts (§5.2).
 pub const MAX_FRAME: usize = 64 * 1024 * 1024;

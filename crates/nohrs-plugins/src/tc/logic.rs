@@ -290,6 +290,9 @@ pub(super) fn refused(error: nohrs_tcbridge_proto::BridgeError) -> PluginError {
             "the plugin offers only the ANSI FsInit / FsFindFirst; only the Unicode functions are called"
                 .into(),
         ),
+        // A file system call whose function this plugin does not export: the
+        // operation is simply not supported by it (e.g. no `FsPutFileW`).
+        BridgeError::FileSystemFunctionMissing(_) => PluginError::NotSupported,
         BridgeError::NotLoaded => {
             PluginError::Other("the plugin was asked for something before it was loaded".into())
         }

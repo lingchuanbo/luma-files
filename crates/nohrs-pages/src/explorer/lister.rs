@@ -496,19 +496,10 @@ impl ExplorerPane {
             cx.notify();
             return;
         };
-        // Opening a file that lives inside a file system plugin needs it
-        // downloaded (or handed to the plugin's execute function); P3-b only
-        // lists and navigates plugins.
-        if super::wfx::is_location(&path) {
-            window.push_notification(
-                Notification::warning(t!(
-                    "Arquivos de plugins ainda não podem ser abertos; a navegação e a listagem de plugins estão disponíveis."
-                )),
-                cx,
-            );
-            cx.notify();
-            return;
-        }
+        // A file that lives inside a file system plugin is downloaded first
+        // (`FsGetFileW`) to a local copy; the viewers and the built-in preview
+        // then open that copy under its real name and extension.
+        let from_plugin = super::wfx::is_location(&path);
         let owner = crate::ipc::window_hwnd(window).map(|handle| handle as isize);
         let dark = nohrs_ui::theme::theme::is_dark();
         // The listing order F3 sees, so N / P in the viewer walk the same files.
@@ -520,14 +511,35 @@ impl ExplorerPane {
         let index = entries.iter().position(|entry| entry == &path).unwrap_or(0);
         let work_path = PathBuf::from(&path);
         let (sender, receiver) = async_channel::bounded(1);
+        let plugin_path = path.clone();
         std::thread::spawn(move || {
-            let outcome = open_in_lister(&work_path, entries, index, owner, dark);
-            if sender.send_blocking(outcome).is_err() {
+            let (outcome, fallback_file) = if from_plugin {
+                match super::wfx::materialize(&plugin_path) {
+                    Ok(local) => {
+                        let local_text = local.to_string_lossy().to_string();
+                        let outcome =
+                            open_in_lister(&local, vec![local_text.clone()], 0, owner, dark);
+                        (outcome, Some(local_text))
+                    }
+                    Err(trouble) => (
+                        Opened::Fallback {
+                            trouble: Some(trouble),
+                        },
+                        None,
+                    ),
+                }
+            } else {
+                (
+                    open_in_lister(&work_path, entries, index, owner, dark),
+                    Some(path.clone()),
+                )
+            };
+            if sender.send_blocking((outcome, fallback_file)).is_err() {
                 tracing::debug!("an F3 outcome arrived after the window went away");
             }
         });
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(outcome) = receiver.recv().await else {
+            let Ok((outcome, fallback_file)) = receiver.recv().await else {
                 return;
             };
             this.update_in(cx, |_pane, window, cx| {
@@ -539,10 +551,23 @@ impl ExplorerPane {
                         );
                         None
                     }
-                    Opened::Fallback { .. } => Some(path.clone()),
+                    // What the built-in preview opens: for a plugin file this
+                    // is the downloaded local copy, never the plugin path.
+                    Opened::Fallback { .. } => fallback_file.clone(),
                 };
                 match &outcome {
                     Opened::Plugin { .. } => {}
+                    // No local copy came: the plugin download itself failed
+                    // (only a plugin file can end up here without a fallback).
+                    Opened::Fallback {
+                        trouble: Some(error),
+                    } if fallback.is_none() => {
+                        let message = tf!(
+                            "Não foi possível baixar o arquivo do plugin: {error}",
+                            error = error
+                        );
+                        window.push_notification(Notification::error(message), cx);
+                    }
                     Opened::Fallback { trouble: None } => {
                         window.push_notification(
                             Notification::info(t!(

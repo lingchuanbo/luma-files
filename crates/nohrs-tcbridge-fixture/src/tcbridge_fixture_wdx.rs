@@ -25,6 +25,9 @@
 //! against each other whenever the tests run.
 #![allow(unsafe_code)]
 #![warn(clippy::undocumented_unsafe_blocks)]
+// The fixture's scratch tree is built with plain file writes on purpose: it
+// stands in for someone else's plugin, not for the app's own file operations.
+#![allow(clippy::disallowed_methods)]
 
 use std::ffi::{c_char, c_int, c_void};
 use std::io::{Read, Write};
@@ -825,24 +828,50 @@ fn crash() -> c_int {
 }
 
 // ---------------------------------------------------------------------------
-// The file system (WFX) side, for P3-b: a tiny read-only tree the explorer's
-// plugin browsing can be tested against without a real plugin's data.
+// The file system (WFX) side, for P3-b/P3-c: a small tree backed by a real
+// directory under the temp folder, so that reads, transfers, writes, execute,
+// preview bitmaps and content columns can all be exercised against a real
+// plugin without a network server.
 //
 //   \                  the root
 //     子目录            a folder (with `inside.txt` and `Deeper\leaf.txt`)
 //     Empty Folder      a folder whose listing is ERROR_NO_MORE_FILES
-//     alpha.txt         1234 bytes, a known time
+//     alpha.txt         1234 bytes
 //     beta.bin          5,000,000 bytes
-//     中文 文件.log     42 bytes, no time
-//     Report.pdf        2048 bytes
+//     中文 文件.log     42 bytes, reported with no time
+//     Report.pdf        2048 bytes (opening it navigates to \子目录, testing
+//                       FS_EXEC_SYMLINK; other files return FS_EXEC_YOURSELF)
 //
-// The layout below is written from `fsplugin.h` 2.1 on its own (like the
-// content and viewer parts above), so the bridge's translation is checked
-// against an independent one whenever both are built.
+// The tree lives at `%TEMP%\luma-wfx-fixture` (or `LUMA_WFX_FIXTURE_ROOT`);
+// removing that folder makes the next listing seed it again. Layouts below are
+// written from `fsplugin.h` 2.1 on their own, like the content and viewer
+// parts above.
 // ---------------------------------------------------------------------------
 
 const WFX_ERROR_FILE_NOT_FOUND: u32 = 2;
 const WFX_ERROR_NO_MORE_FILES: u32 = 18;
+const WFX_FS_FILE_OK: i32 = 0;
+const WFX_FS_FILE_EXISTS: i32 = 1;
+const WFX_FS_FILE_NOTFOUND: i32 = 2;
+const WFX_FS_FILE_READERROR: i32 = 3;
+const WFX_FS_FILE_WRITEERROR: i32 = 4;
+const WFX_FS_COPYFLAGS_OVERWRITE: i32 = 1;
+
+const WFX_FT_NOMOREFIELDS: i32 = 0;
+const WFX_FT_NUMERIC_64: i32 = 2;
+const WFX_FT_BOOLEAN: i32 = 6;
+const WFX_FT_MULTIPLECHOICE: i32 = 7;
+const WFX_FT_STRING: i32 = 8;
+const WFX_FT_STRINGW: i32 = 11;
+const WFX_FT_NOSUCHFIELD: i32 = -1;
+const WFX_FT_FILEERROR: i32 = -2;
+const WFX_FT_FIELDEMPTY: i32 = -3;
+
+const WFX_FS_BITMAP_NONE: i32 = 0;
+const WFX_FS_BITMAP_EXTRACTED: i32 = 1;
+const WFX_FS_EXEC_OK: i32 = 0;
+const WFX_FS_EXEC_YOURSELF: i32 = -1;
+const WFX_FS_EXEC_SYMLINK: i32 = -2;
 
 /// `WIN32_FIND_DATAW`: 592 bytes; names start at offset 44.
 #[repr(C)]
@@ -860,51 +889,168 @@ pub struct WfxFindData {
 }
 
 struct WfxEntry {
-    name: &'static str,
+    name: String,
     directory: bool,
     size: u64,
     written: Option<u64>,
 }
 
-const fn wfx_file(name: &'static str, size: u64, written: Option<u64>) -> WfxEntry {
-    WfxEntry {
-        name,
-        directory: false,
-        size,
-        written,
-    }
+struct WfxSearch {
+    entries: Vec<WfxEntry>,
+    next: usize,
 }
 
-const fn wfx_dir(name: &'static str) -> WfxEntry {
-    WfxEntry {
-        name,
-        directory: true,
-        size: 0,
-        written: None,
-    }
+fn wfx_root() -> std::path::PathBuf {
+    static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        if let Ok(custom) = std::env::var("LUMA_WFX_FIXTURE_ROOT")
+            && std::path::Path::new(&custom).is_absolute()
+        {
+            let _ = std::fs::create_dir_all(&custom);
+            return std::path::PathBuf::from(custom);
+        }
+        let candidate = std::env::temp_dir().join("luma-wfx-fixture");
+        if std::fs::create_dir_all(&candidate).is_ok() {
+            return candidate;
+        }
+        // Some sandboxes make `%TEMP%` read-only for child processes; the
+        // fixture's own scratch folder under the repository is the fallback.
+        let fallback =
+            std::path::PathBuf::from("D:/BoBO/prime-files/target/verify/wfx-fixture-root");
+        let _ = std::fs::create_dir_all(&fallback);
+        fallback
+    })
+    .clone()
 }
 
-const WFX_TIME: Option<u64> = Some(134_000_000_000_000_000);
-
-fn wfx_entries(path: &str) -> Option<Vec<WfxEntry>> {
-    match path {
-        // `.` and `..` are reported here on purpose: the bridge has to drop
-        // them. A handful of plugins really do include them.
-        "\\" => Some(vec![
-            wfx_dir("."),
-            wfx_dir(".."),
-            wfx_dir("子目录"),
-            wfx_dir("Empty Folder"),
-            wfx_file("alpha.txt", 1234, WFX_TIME),
-            wfx_file("beta.bin", 5_000_000, WFX_TIME),
-            wfx_file("中文 文件.log", 42, None),
-            wfx_file("Report.pdf", 2048, WFX_TIME),
-        ]),
-        "\\子目录" => Some(vec![wfx_file("inside.txt", 7, WFX_TIME), wfx_dir("Deeper")]),
-        "\\子目录\\Deeper" => Some(vec![wfx_file("leaf.txt", 1, WFX_TIME)]),
-        "\\Empty Folder" => Some(Vec::new()),
-        _ => None,
+fn wfx_seed() -> std::path::PathBuf {
+    let root = wfx_root();
+    if !root.join("alpha.txt").exists() {
+        let _ = std::fs::create_dir_all(root.join("子目录").join("Deeper"));
+        let _ = std::fs::create_dir_all(root.join("Empty Folder"));
+        let _ = std::fs::write(root.join("alpha.txt"), vec![b'a'; 1234]);
+        let _ = std::fs::write(root.join("beta.bin"), vec![b'b'; 5_000_000]);
+        let _ = std::fs::write(root.join("中文 文件.log"), vec![b'l'; 42]);
+        let _ = std::fs::write(root.join("Report.pdf"), vec![b'p'; 2048]);
+        let _ = std::fs::write(root.join("子目录").join("inside.txt"), b"inside\n");
+        let _ = std::fs::write(root.join("子目录").join("Deeper").join("leaf.txt"), b"l");
     }
+    root
+}
+
+/// The real path behind a plugin path, or `None` for a path trying to climb
+/// out of the fixture root.
+fn wfx_backing(internal: &str) -> Option<std::path::PathBuf> {
+    if !internal.starts_with('\\') {
+        return None;
+    }
+    let mut path = wfx_root();
+    for part in internal.trim_start_matches('\\').split('\\') {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." || part.contains(':') || part.contains('/') {
+            return None;
+        }
+        path.push(part);
+    }
+    Some(path)
+}
+
+fn wfx_text(pointer: *const u16) -> String {
+    if pointer.is_null() {
+        return String::new();
+    }
+    let mut units: Vec<u16> = Vec::new();
+    for index in 0..4096 {
+        // SAFETY: the caller passes a zero-ended UTF-16 string; stop at its
+        // zero or at a sane bound, whichever comes first.
+        let unit = unsafe { *pointer.add(index) };
+        if unit == 0 {
+            break;
+        }
+        units.push(unit);
+    }
+    String::from_utf16_lossy(&units)
+}
+
+fn wfx_write_text(pointer: *mut u16, capacity: usize, text: &str) {
+    if pointer.is_null() || capacity == 0 {
+        return;
+    }
+    // SAFETY: the caller passes a writable WCHAR buffer of at least
+    // `capacity` units; it is zeroed here and then filled up to capacity-1.
+    unsafe { std::ptr::write_bytes(pointer, 0, capacity) };
+    let units: Vec<u16> = text.encode_utf16().take(capacity - 1).collect();
+    // SAFETY: `units.len() <= capacity - 1` and the buffer is writable.
+    unsafe { std::ptr::copy_nonoverlapping(units.as_ptr(), pointer, units.len()) };
+}
+
+fn wfx_write_ansi(pointer: *mut c_char, max_length: c_int, text: &str) {
+    if pointer.is_null() || max_length <= 0 {
+        return;
+    }
+    let capacity = max_length as usize;
+    // SAFETY: the caller passes a writable ANSI buffer of `max_length` bytes.
+    unsafe { std::ptr::write_bytes(pointer as *mut u8, 0, capacity) };
+    let bytes = text.as_bytes();
+    let count = bytes.len().min(capacity - 1);
+    // SAFETY: `count <= capacity - 1` and the buffer is writable.
+    unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), pointer as *mut u8, count) };
+}
+
+fn wfx_ticks(time: std::time::SystemTime) -> Option<u64> {
+    let since = time.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some((since.as_secs() + 11_644_473_600) * 10_000_000 + u64::from(since.subsec_nanos()) / 100)
+}
+
+fn wfx_entries(internal: &str) -> Result<Vec<WfxEntry>, u32> {
+    let root = wfx_seed();
+    let _ = root;
+    let backing = wfx_backing(internal).ok_or(WFX_ERROR_FILE_NOT_FOUND)?;
+    if !backing.is_dir() {
+        return Err(WFX_ERROR_FILE_NOT_FOUND);
+    }
+    let mut entries = Vec::new();
+    if internal == "\\" {
+        // A few plugins still hand out the dot entries; the bridge filters
+        // them out, and the root listing checks just that.
+        entries.push(WfxEntry {
+            name: ".".into(),
+            directory: true,
+            size: 0,
+            written: None,
+        });
+        entries.push(WfxEntry {
+            name: "..".into(),
+            directory: true,
+            size: 0,
+            written: None,
+        });
+    }
+    let read = std::fs::read_dir(&backing).map_err(|_| WFX_ERROR_FILE_NOT_FOUND)?;
+    let mut found: Vec<WfxEntry> = Vec::new();
+    for item in read.flatten() {
+        let name = item.file_name().to_string_lossy().into_owned();
+        let Ok(metadata) = item.metadata() else {
+            continue;
+        };
+        let directory = metadata.is_dir();
+        let written = if name == "中文 文件.log" {
+            None
+        } else {
+            metadata.modified().ok().and_then(wfx_ticks)
+        };
+        found.push(WfxEntry {
+            name,
+            directory,
+            size: if directory { 0 } else { metadata.len() },
+            written,
+        });
+    }
+    found.sort_by(|left, right| left.name.cmp(&right.name));
+    entries.extend(found);
+    Ok(entries)
 }
 
 fn wfx_fill(data: *mut WfxFindData, entry: &WfxEntry) {
@@ -926,9 +1072,25 @@ fn wfx_fill(data: *mut WfxFindData, entry: &WfxEntry) {
     target.file_name[..units.len()].copy_from_slice(&units);
 }
 
-struct WfxSearch {
-    entries: Vec<WfxEntry>,
-    next: usize,
+fn wfx_copy_tree(source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    if source.is_dir() {
+        std::fs::create_dir_all(target)?;
+        for item in std::fs::read_dir(source)? {
+            let item = item?;
+            wfx_copy_tree(&item.path(), &target.join(item.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(source, target).map(|_| ())
+    }
+}
+
+fn wfx_remove_tree(path: &std::path::Path) -> std::io::Result<()> {
+    if path.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -957,17 +1119,7 @@ pub unsafe extern "system" fn FsSetDefaultParams(_parameters: *mut c_void) {}
 /// Called by the bridge as `FsGetDefRootName`; `buffer` must be writable for
 /// `max_length` bytes.
 pub unsafe extern "system" fn FsGetDefRootName(buffer: *mut c_char, max_length: c_int) {
-    let name = b"LumaFixture";
-    if buffer.is_null() || max_length <= 0 {
-        return;
-    }
-    let room = (max_length as usize).saturating_sub(1).min(name.len());
-    // SAFETY: `buffer` is the caller's ANSI buffer of `max_length` bytes; only
-    // `room` bytes plus the closing zero are written.
-    unsafe {
-        std::ptr::copy_nonoverlapping(name.as_ptr(), buffer as *mut u8, room);
-        *buffer.add(room) = 0;
-    }
+    wfx_write_ansi(buffer, max_length, "LumaFixture");
 }
 
 #[unsafe(no_mangle)]
@@ -977,25 +1129,18 @@ pub unsafe extern "system" fn FsGetDefRootName(buffer: *mut c_char, max_length: 
 /// string and `data` writable for one `WIN32_FIND_DATAW`.
 pub unsafe extern "system" fn FsFindFirstW(path: *mut u16, data: *mut WfxFindData) -> *mut c_void {
     if path.is_null() {
-        return (-1_isize) as *mut c_void;
-    }
-    let mut length = 0_usize;
-    while length < 4096 {
-        // SAFETY: the caller passes a zero-ended UTF-16 path; stop at the
-        // zero or at a sane bound, whichever comes first.
-        let unit = unsafe { *path.add(length) };
-        if unit == 0 {
-            break;
-        }
-        length += 1;
-    }
-    // SAFETY: `path` was read up to its zero above and is not modified.
-    let units = unsafe { std::slice::from_raw_parts(path, length) };
-    let text = String::from_utf16_lossy(units);
-    let Some(entries) = wfx_entries(&text) else {
         // SAFETY: tells the bridge why the search did not start.
         unsafe { SetLastError(WFX_ERROR_FILE_NOT_FOUND) };
         return (-1_isize) as *mut c_void;
+    }
+    let text = wfx_text(path);
+    let entries = match wfx_entries(&text) {
+        Ok(entries) => entries,
+        Err(code) => {
+            // SAFETY: tells the bridge why the search did not start.
+            unsafe { SetLastError(code) };
+            return (-1_isize) as *mut c_void;
+        }
     };
     if entries.is_empty() {
         // The SDK's way of saying "this directory is empty".
@@ -1004,9 +1149,7 @@ pub unsafe extern "system" fn FsFindFirstW(path: *mut u16, data: *mut WfxFindDat
         return (-1_isize) as *mut c_void;
     }
     wfx_fill(data, &entries[0]);
-    let mut search = Box::new(WfxSearch { entries, next: 1 });
-    search.next = 1;
-    Box::into_raw(search) as *mut c_void
+    Box::into_raw(Box::new(WfxSearch { entries, next: 1 })) as *mut c_void
 }
 
 #[unsafe(no_mangle)]
@@ -1041,4 +1184,413 @@ pub unsafe extern "system" fn FsFindClose(handle: *mut c_void) -> c_int {
     // closed exactly once by the bridge.
     drop(unsafe { Box::from_raw(handle as *mut WfxSearch) });
     0
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsMkDirW`; `path` is a zero-ended UTF-16 path.
+pub unsafe extern "system" fn FsMkDirW(path: *mut u16) -> i32 {
+    let text = wfx_text(path);
+    let Some(backing) = wfx_backing(&text) else {
+        return 0;
+    };
+    i32::from(std::fs::create_dir(&backing).is_ok())
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsRemoveDirW`; `path` is a zero-ended UTF-16 path.
+pub unsafe extern "system" fn FsRemoveDirW(path: *mut u16) -> i32 {
+    let text = wfx_text(path);
+    let Some(backing) = wfx_backing(&text) else {
+        return 0;
+    };
+    i32::from(std::fs::remove_dir(&backing).is_ok())
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsDeleteFileW`; `path` is a zero-ended UTF-16 path.
+pub unsafe extern "system" fn FsDeleteFileW(path: *mut u16) -> i32 {
+    let text = wfx_text(path);
+    let Some(backing) = wfx_backing(&text) else {
+        return 0;
+    };
+    i32::from(std::fs::remove_file(&backing).is_ok())
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsPutFileW`; both names are zero-ended UTF-16
+/// strings, the first local, the second inside the plugin.
+pub unsafe extern "system" fn FsPutFileW(local: *mut u16, remote: *mut u16, flags: c_int) -> c_int {
+    let local = std::path::PathBuf::from(wfx_text(local));
+    let remote = wfx_text(remote);
+    let Some(backing) = wfx_backing(&remote) else {
+        return WFX_FS_FILE_WRITEERROR;
+    };
+    if !local.is_file() {
+        return WFX_FS_FILE_READERROR;
+    }
+    if backing.exists() && flags & WFX_FS_COPYFLAGS_OVERWRITE == 0 {
+        return WFX_FS_FILE_EXISTS;
+    }
+    if let Some(parent) = backing.parent()
+        && !parent.is_dir()
+    {
+        return WFX_FS_FILE_WRITEERROR;
+    }
+    match std::fs::copy(&local, &backing) {
+        Ok(_) => WFX_FS_FILE_OK,
+        Err(_) => WFX_FS_FILE_WRITEERROR,
+    }
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsGetFileW`; both names are zero-ended UTF-16
+/// strings, the first inside the plugin, the second local. `ri` is ignored.
+pub unsafe extern "system" fn FsGetFileW(
+    remote: *mut u16,
+    local: *mut u16,
+    flags: c_int,
+    _info: *mut c_void,
+) -> c_int {
+    let remote = wfx_text(remote);
+    let local = std::path::PathBuf::from(wfx_text(local));
+    let Some(backing) = wfx_backing(&remote) else {
+        return WFX_FS_FILE_NOTFOUND;
+    };
+    if !backing.is_file() {
+        return WFX_FS_FILE_NOTFOUND;
+    }
+    if local.exists() && flags & WFX_FS_COPYFLAGS_OVERWRITE == 0 {
+        return WFX_FS_FILE_EXISTS;
+    }
+    match std::fs::copy(&backing, &local) {
+        Ok(_) => WFX_FS_FILE_OK,
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+            WFX_FS_FILE_WRITEERROR
+        }
+        Err(_) => WFX_FS_FILE_WRITEERROR,
+    }
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsRenMovFileW`; both names are zero-ended UTF-16
+/// strings; `old_info` is ignored.
+pub unsafe extern "system" fn FsRenMovFileW(
+    old: *mut u16,
+    new: *mut u16,
+    move_it: i32,
+    overwrite: i32,
+    _info: *mut c_void,
+) -> c_int {
+    let old_text = wfx_text(old);
+    let new_text = wfx_text(new);
+    let Some(old_backing) = wfx_backing(&old_text) else {
+        return WFX_FS_FILE_NOTFOUND;
+    };
+    let Some(new_backing) = wfx_backing(&new_text) else {
+        return WFX_FS_FILE_WRITEERROR;
+    };
+    if !old_backing.exists() {
+        return WFX_FS_FILE_NOTFOUND;
+    }
+    if new_backing.exists() {
+        if overwrite == 0 {
+            return WFX_FS_FILE_EXISTS;
+        }
+        if new_backing == old_backing {
+            return WFX_FS_FILE_OK;
+        }
+        if wfx_remove_tree(&new_backing).is_err() {
+            return WFX_FS_FILE_WRITEERROR;
+        }
+    }
+    if move_it != 0 && std::fs::rename(&old_backing, &new_backing).is_ok() {
+        return WFX_FS_FILE_OK;
+    }
+    if wfx_copy_tree(&old_backing, &new_backing).is_err() {
+        return WFX_FS_FILE_WRITEERROR;
+    }
+    if move_it != 0 && wfx_remove_tree(&old_backing).is_err() {
+        return WFX_FS_FILE_WRITEERROR;
+    }
+    WFX_FS_FILE_OK
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsExecuteFileW`; `remote` is a writable
+/// zero-ended UTF-16 path and `verb` a zero-ended UTF-16 verb. `main_window`
+/// is ignored.
+pub unsafe extern "system" fn FsExecuteFileW(
+    _main_window: *mut c_void,
+    remote: *mut u16,
+    verb: *mut u16,
+) -> c_int {
+    let path = wfx_text(remote);
+    let verb = wfx_text(verb);
+    if !verb.eq_ignore_ascii_case("open") {
+        return WFX_FS_EXEC_OK;
+    }
+    if path == "\\" || path == "\\子目录" {
+        return WFX_FS_EXEC_OK;
+    }
+    if path == "\\Report.pdf" {
+        // A pretend symbolic link: clicking it goes to `\子目录`.
+        wfx_write_text(remote, 1024, "\\子目录");
+        return WFX_FS_EXEC_SYMLINK;
+    }
+    // Everything else: let the host download and open it locally.
+    WFX_FS_EXEC_YOURSELF
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsGetPreviewBitmapW`; `remote` is a zero-ended
+/// UTF-16 path and `returned` a writable out pointer for an HBITMAP.
+pub unsafe extern "system" fn FsGetPreviewBitmapW(
+    remote: *mut u16,
+    width: c_int,
+    height: c_int,
+    returned: *mut *mut c_void,
+) -> c_int {
+    if returned.is_null() {
+        return WFX_FS_BITMAP_NONE;
+    }
+    let path = wfx_text(remote);
+    if path.is_empty() || path.ends_with("beta.bin") {
+        return WFX_FS_BITMAP_NONE;
+    }
+    let out_w = width.clamp(16, 96) as u32;
+    let out_h = height.clamp(16, 64) as u32;
+    let header = FixtureBitmapInfoHeader {
+        size: std::mem::size_of::<FixtureBitmapInfoHeader>() as u32,
+        width: out_w as i32,
+        height: -(out_h as i32),
+        planes: 1,
+        bit_count: 32,
+        compression: 0,
+        size_image: out_w * out_h * 4,
+        x_pels_per_meter: 0,
+        y_pels_per_meter: 0,
+        clr_used: 0,
+        clr_important: 0,
+    };
+    let mut bits: *mut c_void = std::ptr::null_mut();
+    // SAFETY: a screen DC is asked for and released again right after; the
+    // header is a live local and the bits pointer is checked before writing.
+    let screen = unsafe { GetDC(std::ptr::null_mut()) };
+    // SAFETY: `header` lives through the call; DIB_RGB_COLORS is 0.
+    let bitmap =
+        unsafe { CreateDIBSection(screen, &header, 0, &mut bits, std::ptr::null_mut(), 0) };
+    if !screen.is_null() {
+        // SAFETY: `screen` came from GetDC just above and is released once.
+        unsafe { ReleaseDC(std::ptr::null_mut(), screen) };
+    }
+    if bitmap.is_null() || bits.is_null() {
+        return WFX_FS_BITMAP_NONE;
+    }
+    let pixels = (out_w * out_h) as usize;
+    // SAFETY: `CreateDIBSection` returned a writable 32-bit DIB of
+    // `out_w * out_h` pixels through `bits`.
+    let target = unsafe { std::slice::from_raw_parts_mut(bits as *mut u8, pixels * 4) };
+    let dir = wfx_backing(&path).is_some_and(|backing| backing.is_dir());
+    for y in 0..out_h {
+        for x in 0..out_w {
+            let border = x < 2 || y < 2 || x >= out_w - 2 || y >= out_h - 2;
+            let (r, g, b) = if border {
+                (240, 190, 30)
+            } else if dir {
+                (220, 130, 20)
+            } else if (x / 8 + y / 8) % 2 == 0 {
+                (30, 150, 90)
+            } else {
+                (200, 230, 210)
+            };
+            let at = (y as usize * out_w as usize + x as usize) * 4;
+            target[at] = b;
+            target[at + 1] = g;
+            target[at + 2] = r;
+            target[at + 3] = 0xFF;
+        }
+    }
+    // SAFETY: `returned` is the caller's writable out pointer.
+    unsafe { *returned = bitmap };
+    WFX_FS_BITMAP_EXTRACTED
+}
+
+/// Writes one ANSI field name and units; `FT_NOMOREFIELDS` past the list.
+fn wfx_field(index: c_int, name: *mut c_char, units: *mut c_char, maxlen: c_int) -> c_int {
+    let (kind, field, unit) = match index {
+        0 => (WFX_FT_STRING, "Kind", ""),
+        1 => (WFX_FT_NUMERIC_64, "Size", "bytes|KB"),
+        2 => (WFX_FT_STRINGW, "Title", ""),
+        3 => (WFX_FT_BOOLEAN, "Hidden?", ""),
+        4 => (WFX_FT_MULTIPLECHOICE, "Rating", "Low|Medium|High"),
+        _ => return WFX_FT_NOMOREFIELDS,
+    };
+    wfx_write_ansi(name, maxlen, field);
+    wfx_write_ansi(units, maxlen, unit);
+    kind
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsContentGetSupportedField`; `name` and `units`
+/// must be writable for `maxlen` bytes each.
+pub unsafe extern "system" fn FsContentGetSupportedField(
+    index: c_int,
+    name: *mut c_char,
+    units: *mut c_char,
+    maxlen: c_int,
+) -> c_int {
+    wfx_field(index, name, units, maxlen)
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsContentGetValueW`; `remote` is a zero-ended
+/// UTF-16 path and `value` writable for `maxlen` bytes.
+pub unsafe extern "system" fn FsContentGetValueW(
+    remote: *mut u16,
+    field: c_int,
+    unit: c_int,
+    value: *mut c_void,
+    maxlen: c_int,
+    _flags: c_int,
+) -> c_int {
+    if value.is_null() {
+        return WFX_FT_FILEERROR;
+    }
+    let path = wfx_text(remote);
+    let Some(backing) = wfx_backing(&path) else {
+        return WFX_FT_FILEERROR;
+    };
+    let Ok(metadata) = std::fs::metadata(&backing) else {
+        return WFX_FT_FILEERROR;
+    };
+    let name = backing
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let directory = metadata.is_dir();
+    match field {
+        0 => {
+            let text = if directory { "Folder" } else { "File" };
+            let bytes = text.as_bytes();
+            let capacity = maxlen.max(0) as usize;
+            if capacity == 0 {
+                return WFX_FT_FILEERROR;
+            }
+            // SAFETY: `value` is writable for `maxlen` bytes.
+            unsafe {
+                std::ptr::write_bytes(value as *mut u8, 0, capacity);
+                let count = bytes.len().min(capacity - 1);
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), value as *mut u8, count);
+            }
+            WFX_FT_STRING
+        }
+        1 => {
+            let size = if directory { 0 } else { metadata.len() };
+            let shown = if unit == 1 { size / 1024 } else { size } as i64;
+            // SAFETY: `value` is writable for at least 8 bytes and aligned.
+            unsafe { *(value as *mut i64) = shown };
+            WFX_FT_NUMERIC_64
+        }
+        2 => {
+            if name == "alpha.txt" {
+                return WFX_FT_FIELDEMPTY;
+            }
+            let text = format!("标题：{name}");
+            let capacity = (maxlen.max(0) as usize) / 2;
+            wfx_write_text(value as *mut u16, capacity, &text);
+            WFX_FT_STRINGW
+        }
+        3 => {
+            // SAFETY: `value` is writable for at least 4 bytes and aligned.
+            unsafe { *(value as *mut i32) = 0 };
+            WFX_FT_BOOLEAN
+        }
+        4 => {
+            // Choice index 1 = Medium; the bridge maps it through the choices.
+            // SAFETY: `value` is writable for `maxlen` bytes.
+            unsafe { std::ptr::write_bytes(value as *mut u8, 0, maxlen.max(1) as usize) };
+            // SAFETY: at least one byte was just zeroed.
+            unsafe { *(value as *mut u8) = 1 };
+            WFX_FT_MULTIPLECHOICE
+        }
+        _ => WFX_FT_NOSUCHFIELD,
+    }
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsContentPluginUnloading`; nothing is held.
+pub unsafe extern "system" fn FsContentPluginUnloading() {}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsGetBackgroundFlags`; reads nothing.
+pub unsafe extern "system" fn FsGetBackgroundFlags() -> c_int {
+    3
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsStatusInfoW`; `remote` is a UTF-16 path this
+/// fixture does not read. Only here so the bridge's start/end calls are
+/// exercised.
+pub unsafe extern "system" fn FsStatusInfoW(
+    _remote: *mut u16,
+    _start_end: c_int,
+    _operation: c_int,
+) {
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsDisconnectW`; the root is not read.
+pub unsafe extern "system" fn FsDisconnectW(_root: *mut u16) -> i32 {
+    1
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsSetAttrW`; the path is read, attributes ignored.
+pub unsafe extern "system" fn FsSetAttrW(path: *mut u16, _attributes: c_int) -> i32 {
+    let text = wfx_text(path);
+    i32::from(wfx_backing(&text).is_some_and(|backing| backing.exists()))
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsSetTimeW`; the path is read, the times ignored.
+pub unsafe extern "system" fn FsSetTimeW(
+    path: *mut u16,
+    _creation: *mut u64,
+    _access: *mut u64,
+    _write: *mut u64,
+) -> i32 {
+    let text = wfx_text(path);
+    i32::from(wfx_backing(&text).is_some_and(|backing| backing.exists()))
 }

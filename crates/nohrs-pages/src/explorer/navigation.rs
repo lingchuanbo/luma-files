@@ -725,13 +725,47 @@ impl ExplorerPane {
         } else if item.kind == "dir" {
             self.change_dir(item.path, window, cx);
         } else if super::wfx::is_location(&item.path) {
-            // P3-b lists and navigates plugin folders; opening a file inside a
-            // plugin needs the download/execute steps that come after it.
-            self.set_status(
-                StatusLevel::Info,
-                t!("Arquivos de plugins ainda não podem ser abertos; a navegação e a listagem de plugins estão disponíveis.").to_string(),
-            );
-            cx.notify();
+            // Enter/a double click on a plugin file asks the plugin first
+            // (`FsExecuteFileW`, verb `open`): it may handle the file itself,
+            // point at another place, or ask the host to download and open it.
+            let address = item.path.clone();
+            let work = cx.background_spawn(async move { super::wfx::open_file(&address) });
+            cx.spawn_in(window, async move |this: WeakEntity<Self>, cx| {
+                let outcome = work.await;
+                this.update_in(cx, |pane, window, cx| match outcome {
+                    Ok(super::wfx::OpenedPlugin::Done) => {
+                        pane.reload(cx);
+                        pane.set_status(
+                            StatusLevel::Info,
+                            t!("O plugin abriu o arquivo.").to_string(),
+                        );
+                        cx.notify();
+                    }
+                    Ok(super::wfx::OpenedPlugin::Local(local)) => {
+                        if let Some(error) =
+                            pane.open_entry(&local.to_string_lossy(), modifiers, cx)
+                        {
+                            tracing::debug!("opening a downloaded plugin file: {error}");
+                        }
+                    }
+                    Ok(super::wfx::OpenedPlugin::Navigate(target)) => {
+                        pane.change_dir(target, window, cx);
+                    }
+                    Err(error) => {
+                        pane.set_status(
+                            StatusLevel::Error,
+                            tf!(
+                                "Não foi possível abrir {path}: {error}",
+                                path = item.path,
+                                error = error
+                            ),
+                        );
+                        cx.notify();
+                    }
+                })
+                .log_err();
+            })
+            .detach();
         } else if super::archive::is_archive_file(&item.path) {
             // An archive opens like a folder: its entries are listed here.
             self.change_dir(super::archive::location(&item.path, ""), window, cx);

@@ -122,6 +122,116 @@ pub enum Request {
         /// a subdirectory. The plugin's root name is not part of it.
         path: String,
     },
+    /// `FsGetFileW`: copies a file out of the plugin's file system to
+    /// `local`. `flags` are the SDK's `FS_COPYFLAGS_*` (1 overwrite, 2 resume,
+    /// 4 move). Answered with [`Payload::FsTransfer`].
+    FsGetFile {
+        /// The file inside the plugin, with full plugin path (`\Sub\name`).
+        remote: String,
+        /// Where to write it, an absolute local path.
+        local: String,
+        /// `FS_COPYFLAGS_*`.
+        flags: i32,
+    },
+    /// `FsPutFileW`: copies `local` into the plugin at `remote`. Answered with
+    /// [`Payload::FsTransfer`].
+    FsPutFile {
+        /// The local file to upload, an absolute path.
+        local: String,
+        /// The destination inside the plugin, with full plugin path.
+        remote: String,
+        /// `FS_COPYFLAGS_*` (1 overwrite, 2 resume).
+        flags: i32,
+    },
+    /// `FsRenMovFileW`: copies or moves a file or directory inside the
+    /// plugin. Answered with [`Payload::FsTransfer`].
+    FsRenMov {
+        /// Source, with full plugin path.
+        old: String,
+        /// Destination, with full plugin path.
+        new: String,
+        /// `Move` (true) or copy (false).
+        move_it: bool,
+        /// `OverWrite`.
+        overwrite: bool,
+    },
+    /// `FsDeleteFileW`. Answered with [`Payload::FsOk`].
+    FsDeleteFile {
+        /// The file, with full plugin path.
+        path: String,
+    },
+    /// `FsRemoveDirW` (an empty directory). Answered with [`Payload::FsOk`].
+    FsRemoveDir {
+        /// The directory, with full plugin path.
+        path: String,
+    },
+    /// `FsMkDirW`. Answered with [`Payload::FsOk`].
+    FsMkDir {
+        /// The new directory, with full plugin path.
+        path: String,
+    },
+    /// `FsExecuteFileW`: asks the plugin to open a file or handle a verb.
+    /// Answered with [`Payload::FsExecute`].
+    FsExecute {
+        /// The file (or `\` for the root), with full plugin path.
+        path: String,
+        /// The SDK verb: `open`, `properties`, `quote …`, `chmod …`.
+        verb: String,
+    },
+    /// `FsGetPreviewBitmapW`: a bitmap the plugin draws for a file. Answered
+    /// with [`Payload::Thumbnail`] or [`BridgeError::NoThumbnail`].
+    FsPreviewBitmap {
+        /// The file, with full plugin path.
+        path: String,
+        /// Largest width wanted.
+        width: i32,
+        /// Largest height wanted.
+        height: i32,
+    },
+    /// `FsContentGetSupportedField`: the columns the plugin offers.
+    FsContentFields,
+    /// `FsContentGetValueW`: one field of one file. Answered with
+    /// [`Payload::FsValue`] (no value when the field is empty or unknown).
+    FsContentValue {
+        /// The file, with full plugin path.
+        path: String,
+        /// Field index as [`FsField::index`] gave it.
+        field: i32,
+        /// Unit index (0 for the field's default unit).
+        unit: i32,
+    },
+    /// `FsStatusInfoW`: tells the plugin a batch starts or ends.
+    FsStatus {
+        /// The directory the operation is about.
+        path: String,
+        /// `true` = `FS_STATUS_START`, `false` = `FS_STATUS_END`.
+        start: bool,
+        /// One of the SDK's `FS_STATUS_OP_*` numbers.
+        operation: i32,
+    },
+    /// `FsDisconnectW`: closes the plugin's connection to `root`.
+    FsDisconnect {
+        /// The root to disconnect (`\`, or `\Server`).
+        root: String,
+    },
+    /// `FsSetAttrW`. Answered with [`Payload::FsOk`].
+    FsSetAttr {
+        /// The file, with full plugin path.
+        path: String,
+        /// The new attributes word.
+        attributes: i32,
+    },
+    /// `FsSetTimeW`: sets the times of a file. `None` leaves that time alone.
+    FsSetTime {
+        /// The file, with full plugin path.
+        path: String,
+        /// Creation time, in Windows file-time ticks.
+        creation: Option<u64>,
+        /// Last access time, in Windows file-time ticks.
+        access: Option<u64>,
+        /// Last write time, in Windows file-time ticks.
+        write: Option<u64>,
+    },
     /// Lets the plugin unload cleanly, then ends the bridge. Answered with
     /// [`Payload::Done`].
     Unload,
@@ -205,9 +315,38 @@ pub enum Payload {
     FsLoaded {
         /// What the plugin wants its root called in the list of plugins.
         root_name: String,
+        /// `FsGetBackgroundFlags`: a combination of the SDK's `BG_*` bits
+        /// (1 download, 2 upload, 4 ask the user first); 0 when the plugin
+        /// exports no such function.
+        background_flags: u32,
     },
     /// Answer to [`Request::FsList`]: one entry per object in the directory.
     FsEntries(Vec<FsEntry>),
+    /// Answer to [`Request::FsGetFile`], [`Request::FsPutFile`] and
+    /// [`Request::FsRenMov`]: the plugin's result code, one of the SDK's
+    /// `FS_FILE_*` numbers (0 OK, 1 exists, 2 not found, 3 read error,
+    /// 4 write error, 5 aborted, 6 not supported, 7 exists and resume is
+    /// allowed).
+    FsTransfer {
+        /// The plugin's `FS_FILE_*` result.
+        code: i32,
+    },
+    /// Answer to the boolean file system calls (`FsMkDirW`, `FsDeleteFileW`,
+    /// `FsRemoveDirW`, `FsSetAttrW`, `FsSetTimeW`, `FsDisconnectW`).
+    FsOk {
+        /// What the plugin answered.
+        ok: bool,
+    },
+    /// Answer to [`Request::FsExecute`].
+    FsExecute {
+        /// What the host should do next.
+        result: FsExecuteResult,
+    },
+    /// Answer to [`Request::FsContentFields`].
+    FsFields(Vec<FsField>),
+    /// Answer to [`Request::FsContentValue`]; `None` when the plugin has no
+    /// value for the field (empty, unknown field, file error, or on demand).
+    FsValue(Option<FsContentValue>),
     /// Answer to a call that has nothing to return.
     Done,
 }
@@ -336,6 +475,8 @@ pub enum BridgeError {
     /// The file exports only the ANSI `FsInit` / `FsFindFirst`; only the
     /// Unicode functions are called.
     FileSystemAnsiOnly,
+    /// The plugin does not export the file system function this call needs.
+    FileSystemFunctionMissing(String),
     /// A plugin call arrived before [`Request::LoadContent`].
     NotLoaded,
     /// The request itself does not make sense, such as a state this bridge does not know.
@@ -361,6 +502,77 @@ pub struct FsEntry {
     /// `ftLastWriteTime` as Windows file-time ticks (100 ns since 1601-01-01
     /// UTC), when the plugin reported one.
     pub last_write: Option<u64>,
+}
+
+/// The kinds of value a file system content field (`FsContent*`) holds, as
+/// the SDK's `ft_*` constants name them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FsFieldKind {
+    /// `ft_numeric_32`: a 32-bit signed integer.
+    Numeric32,
+    /// `ft_numeric_64`: a 64-bit signed integer.
+    Numeric64,
+    /// `ft_numeric_floating`: a double.
+    Floating,
+    /// `ft_date`: a local calendar day.
+    Date,
+    /// `ft_time`: a local time of day.
+    Time,
+    /// `ft_boolean`: true or false.
+    Boolean,
+    /// `ft_multiplechoice`: one of `FsField::choices`.
+    MultipleChoice,
+    /// `ft_string`: a line of text.
+    Text,
+    /// `ft_fulltext`: interpreted text (not offered in file system plugins by
+    /// the SDK, kept for completeness).
+    FullText,
+    /// `ft_datetime`: a Windows file time.
+    DateTime,
+    /// `ft_stringw`: a Unicode line of text.
+    StringW,
+}
+
+/// One content column a file system plugin offers
+/// (`FsContentGetSupportedField`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FsField {
+    /// The field index later calls name it by.
+    pub index: i32,
+    /// Its name, as the plugin gives it.
+    pub name: String,
+    /// What kind of value it holds.
+    pub kind: FsFieldKind,
+    /// The units it can be asked in, split at `|` (empty when it has none).
+    pub units: Vec<String>,
+    /// For a choice field, the answers there are (split at `|`).
+    pub choices: Vec<String>,
+}
+
+/// One value a file system content field gave
+/// (`FsContentGetValueW`), already turned into text for a column.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FsContentValue {
+    /// What the column shows.
+    pub text: String,
+    /// The number behind it, when it is one, for numeric sorting.
+    pub numeric: Option<f64>,
+}
+
+/// What a file system plugin's `FsExecuteFileW` asks the host to do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FsExecuteResult {
+    /// The plugin handled the verb itself (`FS_EXEC_OK`).
+    Done,
+    /// The host should download the file and open it locally
+    /// (`FS_EXEC_YOURSELF`).
+    OpenLocally,
+    /// The plugin points at another place (`FS_EXEC_SYMLINK`); the host goes
+    /// there. The string is what the plugin wrote back: a local path, a UNC
+    /// path, or another plugin path.
+    Navigate(String),
 }
 
 /// One field a content plugin offers.
@@ -675,6 +887,62 @@ mod tests {
                 ini_name: "C:\\cfg\\wincmd.ini".into(),
             },
             Request::FsList { path: "\\".into() },
+            Request::FsGetFile {
+                remote: "\\a.txt".into(),
+                local: "C:\\tmp\\a.txt".into(),
+                flags: 1,
+            },
+            Request::FsPutFile {
+                local: "C:\\tmp\\a.txt".into(),
+                remote: "\\a.txt".into(),
+                flags: 0,
+            },
+            Request::FsRenMov {
+                old: "\\a.txt".into(),
+                new: "\\b.txt".into(),
+                move_it: true,
+                overwrite: false,
+            },
+            Request::FsDeleteFile {
+                path: "\\a.txt".into(),
+            },
+            Request::FsRemoveDir {
+                path: "\\Empty".into(),
+            },
+            Request::FsMkDir {
+                path: "\\New".into(),
+            },
+            Request::FsExecute {
+                path: "\\a.txt".into(),
+                verb: "open".into(),
+            },
+            Request::FsPreviewBitmap {
+                path: "\\a.txt".into(),
+                width: 96,
+                height: 64,
+            },
+            Request::FsContentFields,
+            Request::FsContentValue {
+                path: "\\a.txt".into(),
+                field: 0,
+                unit: 0,
+            },
+            Request::FsStatus {
+                path: "\\".into(),
+                start: true,
+                operation: 8,
+            },
+            Request::FsDisconnect { root: "\\".into() },
+            Request::FsSetAttr {
+                path: "\\a.txt".into(),
+                attributes: 0x20,
+            },
+            Request::FsSetTime {
+                path: "\\a.txt".into(),
+                creation: None,
+                access: None,
+                write: Some(132_000_000_000_000_000),
+            },
             Request::Unload,
         ];
         for request in requests {
@@ -790,9 +1058,21 @@ mod tests {
         );
         assert_eq!(
             wire(&Payload::FsLoaded {
-                root_name: "WebDAV".into()
+                root_name: "WebDAV".into(),
+                background_flags: 3,
             }),
-            r#"{"kind":"fs_loaded","data":{"root_name":"WebDAV"}}"#
+            r#"{"kind":"fs_loaded","data":{"root_name":"WebDAV","background_flags":3}}"#
+        );
+        assert_eq!(
+            wire(&Payload::FsExecute {
+                result: FsExecuteResult::Navigate("\\Sub".into()),
+            }),
+            r#"{"kind":"fs_execute","data":{"result":{"navigate":"\\Sub"}}}"#
+        );
+        assert_eq!(wire(&FsFieldKind::DateTime), r#""date_time""#);
+        assert_eq!(
+            wire(&BridgeError::FileSystemFunctionMissing("FsPutFileW".into())),
+            r#"{"reason":"file_system_function_missing","detail":"FsPutFileW"}"#
         );
         assert_eq!(
             wire(&BridgeError::NotAFileSystemPlugin),

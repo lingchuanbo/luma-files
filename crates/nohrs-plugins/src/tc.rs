@@ -23,7 +23,8 @@ use crate::viewer::ViewOptions;
 use crate::{PluginError, PluginState};
 
 pub use nohrs_tcbridge_proto::{
-    FsEntry, ViewerCommand, ViewerFrame, ViewerLabels, ViewerMenuEntry,
+    FsContentValue, FsEntry, FsExecuteResult, FsField, FsFieldKind, ViewerCommand, ViewerFrame,
+    ViewerLabels, ViewerMenuEntry,
 };
 
 #[cfg(windows)]
@@ -467,6 +468,132 @@ impl TcFsPlugin {
         self.inner.fs_list(path)
     }
 
+    /// `FsGetBackgroundFlags`: the SDK's `BG_*` bits; 0 when the plugin has
+    /// no such export.
+    pub fn background_flags(&self) -> Result<u32, PluginError> {
+        self.inner.fs_background_flags()
+    }
+
+    /// `FsGetFileW`: downloads a plugin file to `local` (an absolute local
+    /// path). `overwrite` sets `FS_COPYFLAGS_OVERWRITE`; without it an
+    /// existing target comes back as [`PluginError::Exists`].
+    pub fn download(&self, remote: &str, local: &Path, overwrite: bool) -> Result<(), PluginError> {
+        let flags = if overwrite { 1 } else { 0 };
+        let code = self.inner.fs_get_file(remote, local, flags)?;
+        fs_transfer_result(code, "download")
+    }
+
+    /// `FsPutFileW`: uploads `local` into the plugin at `remote`.
+    pub fn upload(&self, local: &Path, remote: &str, overwrite: bool) -> Result<(), PluginError> {
+        let flags = if overwrite { 1 } else { 0 };
+        let code = self.inner.fs_put_file(local, remote, flags)?;
+        fs_transfer_result(code, "upload")
+    }
+
+    /// `FsRenMovFileW`: renames or moves a file or folder inside the plugin.
+    pub fn rename(&self, old: &str, new: &str, overwrite: bool) -> Result<(), PluginError> {
+        let code = self.inner.fs_ren_mov(old, new, true, overwrite)?;
+        fs_transfer_result(code, "rename")
+    }
+
+    /// `FsRenMovFileW` with `Move = false`: copies a file or folder inside
+    /// the plugin.
+    pub fn copy_within(&self, old: &str, new: &str, overwrite: bool) -> Result<(), PluginError> {
+        let code = self.inner.fs_ren_mov(old, new, false, overwrite)?;
+        fs_transfer_result(code, "copy")
+    }
+
+    /// `FsMkDirW`: creates one folder.
+    pub fn mkdir(&self, path: &str) -> Result<(), PluginError> {
+        if self.inner.fs_mkdir(path)? {
+            Ok(())
+        } else {
+            Err(PluginError::Other(format!(
+                "the plugin could not create the folder {path:?}"
+            )))
+        }
+    }
+
+    /// `FsDeleteFileW`: deletes one file.
+    pub fn delete_file(&self, path: &str) -> Result<(), PluginError> {
+        if self.inner.fs_delete_file(path)? {
+            Ok(())
+        } else {
+            Err(PluginError::Other(format!(
+                "the plugin could not delete the file {path:?}"
+            )))
+        }
+    }
+
+    /// `FsRemoveDirW`: removes one empty folder.
+    pub fn remove_dir(&self, path: &str) -> Result<(), PluginError> {
+        if self.inner.fs_remove_dir(path)? {
+            Ok(())
+        } else {
+            Err(PluginError::Other(format!(
+                "the plugin could not remove the folder {path:?}"
+            )))
+        }
+    }
+
+    /// `FsExecuteFileW`: asks the plugin to open a file or handle a verb.
+    pub fn execute(&self, path: &str, verb: &str) -> Result<FsExecuteResult, PluginError> {
+        self.inner.fs_execute(path, verb)
+    }
+
+    /// `FsGetPreviewBitmapW`: the plugin's preview bitmap, when it makes one.
+    /// `Ok(None)` when it has no picture (or does not export the function).
+    pub fn preview_bitmap(
+        &self,
+        path: &str,
+        width: i32,
+        height: i32,
+    ) -> Result<Option<TcThumbnail>, PluginError> {
+        self.inner.fs_preview_bitmap(path, width, height)
+    }
+
+    /// `FsContentGetSupportedField`: the content columns the plugin offers.
+    pub fn content_fields(&self) -> Result<Vec<FsField>, PluginError> {
+        self.inner.fs_content_fields()
+    }
+
+    /// `FsContentGetValueW`: one content column of one plugin file.
+    pub fn content_value(
+        &self,
+        path: &str,
+        field: i32,
+        unit: i32,
+    ) -> Result<Option<FsContentValue>, PluginError> {
+        self.inner.fs_content_value(path, field, unit)
+    }
+
+    /// `FsStatusInfoW`: tells the plugin a batch starts or ends.
+    pub fn status(&self, path: &str, start: bool, operation: i32) -> Result<(), PluginError> {
+        self.inner.fs_status(path, start, operation)
+    }
+
+    /// `FsDisconnectW`: closes the plugin's connection to `root`.
+    pub fn disconnect(&self, root: &str) -> Result<bool, PluginError> {
+        self.inner.fs_disconnect(root)
+    }
+
+    /// `FsSetAttrW`: sets a file's attributes word.
+    pub fn set_attr(&self, path: &str, attributes: i32) -> Result<bool, PluginError> {
+        self.inner.fs_set_attr(path, attributes)
+    }
+
+    /// `FsSetTimeW`: sets creation, access and/or write times (Windows
+    /// file-time ticks; `None` leaves that time alone).
+    pub fn set_time(
+        &self,
+        path: &str,
+        creation: Option<u64>,
+        access: Option<u64>,
+        write: Option<u64>,
+    ) -> Result<bool, PluginError> {
+        self.inner.fs_set_time(path, creation, access, write)
+    }
+
     /// Where the plugin stands.
     pub fn plugin_state(&self) -> PluginState {
         self.inner.plugin_state()
@@ -506,6 +633,23 @@ impl TcFsPlugin {
 impl Drop for TcFsPlugin {
     fn drop(&mut self) {
         self.inner.shutdown();
+    }
+}
+
+/// Turns the SDK's `FS_FILE_*` result code into a `PluginError` (or success).
+fn fs_transfer_result(code: i32, action: &str) -> Result<(), PluginError> {
+    match code {
+        0 => Ok(()),
+        1 | 7 => Err(PluginError::Exists),
+        2 => Err(PluginError::NotFound),
+        3 | 4 => Err(PluginError::Io(format!(
+            "the plugin could not {action} the file (code {code})"
+        ))),
+        5 => Err(PluginError::Aborted),
+        6 => Err(PluginError::NotSupported),
+        other => Err(PluginError::Other(format!(
+            "the file system plugin answered {other} to {action}"
+        ))),
     }
 }
 
@@ -629,6 +773,88 @@ impl Inner {
     }
 
     fn fs_list(&self, _path: &str) -> Result<Vec<FsEntry>, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_background_flags(&self) -> Result<u32, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_get_file(&self, _remote: &str, _local: &Path, _flags: i32) -> Result<i32, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_put_file(&self, _local: &Path, _remote: &str, _flags: i32) -> Result<i32, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_ren_mov(
+        &self,
+        _old: &str,
+        _new: &str,
+        _move_it: bool,
+        _overwrite: bool,
+    ) -> Result<i32, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_mkdir(&self, _path: &str) -> Result<bool, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_delete_file(&self, _path: &str) -> Result<bool, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_remove_dir(&self, _path: &str) -> Result<bool, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_execute(&self, _path: &str, _verb: &str) -> Result<FsExecuteResult, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_preview_bitmap(
+        &self,
+        _path: &str,
+        _width: i32,
+        _height: i32,
+    ) -> Result<Option<TcThumbnail>, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_content_fields(&self) -> Result<Vec<FsField>, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_content_value(
+        &self,
+        _path: &str,
+        _field: i32,
+        _unit: i32,
+    ) -> Result<Option<FsContentValue>, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_status(&self, _path: &str, _start: bool, _operation: i32) -> Result<(), PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_disconnect(&self, _root: &str) -> Result<bool, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_set_attr(&self, _path: &str, _attributes: i32) -> Result<bool, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_set_time(
+        &self,
+        _path: &str,
+        _creation: Option<u64>,
+        _access: Option<u64>,
+        _write: Option<u64>,
+    ) -> Result<bool, PluginError> {
         Err(PluginError::NotSupported)
     }
 }

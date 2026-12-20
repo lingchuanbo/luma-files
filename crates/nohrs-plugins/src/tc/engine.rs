@@ -21,8 +21,8 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use nohrs_tcbridge_proto::pipe::{PipeReader, PipeWriter, pipe_end};
 use nohrs_tcbridge_proto::{
-    Answer, Event, Frame, FrameKind, FrameReader, HANDSHAKE_ID, Payload, Request, read_frame,
-    write_frame,
+    Answer, Event, Frame, FrameKind, FrameReader, FsContentValue, FsExecuteResult, FsField,
+    HANDSHAKE_ID, Payload, Request, read_frame, write_frame,
 };
 use std::os::windows::process::CommandExt;
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -80,6 +80,8 @@ struct Life {
     /// File system only: the root name the plugin suggested
     /// (`FsGetDefRootName`), or its DLL's stem.
     fs_root: Option<String>,
+    /// File system only: the `FsGetBackgroundFlags` bits (`BG_*`).
+    fs_background_flags: u32,
     /// The plugin's fields, asked for once per bridge.
     fields: Option<Arc<[FieldDef]>>,
     last_exit: Option<ExitStatus>,
@@ -407,6 +409,304 @@ impl Inner {
         }
     }
 
+    /// One file system call on the call thread: starts the bridge if needed,
+    /// waits up to the slow timeout and ends only the bridge when the plugin
+    /// hangs. Every file system request below goes through here.
+    fn fs_call(&self, request: Request, call: &'static str) -> Result<Payload, PluginError> {
+        let running = self.ensure_running()?;
+        match running.call(&request, call, self.options.timeouts.slow_value, true) {
+            Ok(payload) => Ok(payload),
+            Err(error @ PluginError::Timeout { .. }) => {
+                tracing::warn!(
+                    target: TARGET,
+                    "the file system plugin did not answer {call} in time; ending its bridge"
+                );
+                self.kill_bridge();
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// `FsGetBackgroundFlags`: 0 when the plugin has no such export.
+    pub(super) fn fs_background_flags(&self) -> Result<u32, PluginError> {
+        self.ensure_running()?;
+        Ok(locked(&self.life).fs_background_flags)
+    }
+
+    /// `FsGetFileW`: the plugin's raw `FS_FILE_*` result code.
+    pub(super) fn fs_get_file(
+        &self,
+        remote: &str,
+        local: &Path,
+        flags: i32,
+    ) -> Result<i32, PluginError> {
+        let local = path_text(local)?;
+        match self.fs_call(
+            Request::FsGetFile {
+                remote: remote.to_owned(),
+                local,
+                flags,
+            },
+            "FsGetFileW",
+        )? {
+            Payload::FsTransfer { code } => Ok(code),
+            _ => Err(PluginError::Other(
+                "the bridge answered a download with something else".into(),
+            )),
+        }
+    }
+
+    /// `FsPutFileW`: the plugin's raw `FS_FILE_*` result code.
+    pub(super) fn fs_put_file(
+        &self,
+        local: &Path,
+        remote: &str,
+        flags: i32,
+    ) -> Result<i32, PluginError> {
+        let local = path_text(local)?;
+        match self.fs_call(
+            Request::FsPutFile {
+                local,
+                remote: remote.to_owned(),
+                flags,
+            },
+            "FsPutFileW",
+        )? {
+            Payload::FsTransfer { code } => Ok(code),
+            _ => Err(PluginError::Other(
+                "the bridge answered an upload with something else".into(),
+            )),
+        }
+    }
+
+    /// `FsRenMovFileW`: the plugin's raw `FS_FILE_*` result code.
+    pub(super) fn fs_ren_mov(
+        &self,
+        old: &str,
+        new: &str,
+        move_it: bool,
+        overwrite: bool,
+    ) -> Result<i32, PluginError> {
+        match self.fs_call(
+            Request::FsRenMov {
+                old: old.to_owned(),
+                new: new.to_owned(),
+                move_it,
+                overwrite,
+            },
+            "FsRenMovFileW",
+        )? {
+            Payload::FsTransfer { code } => Ok(code),
+            _ => Err(PluginError::Other(
+                "the bridge answered a rename with something else".into(),
+            )),
+        }
+    }
+
+    /// The boolean file system calls below answer `FsOk { ok }`; a false is
+    /// handed back to the caller rather than turned into a generic error, so
+    /// it can say which operation failed.
+    fn fs_bool(&self, request: Request, call: &'static str) -> Result<bool, PluginError> {
+        match self.fs_call(request, call)? {
+            Payload::FsOk { ok } => Ok(ok),
+            _ => Err(PluginError::Other(format!(
+                "the bridge answered {call} with something else"
+            ))),
+        }
+    }
+
+    /// `FsMkDirW`.
+    pub(super) fn fs_mkdir(&self, path: &str) -> Result<bool, PluginError> {
+        self.fs_bool(
+            Request::FsMkDir {
+                path: path.to_owned(),
+            },
+            "FsMkDirW",
+        )
+    }
+
+    /// `FsDeleteFileW`.
+    pub(super) fn fs_delete_file(&self, path: &str) -> Result<bool, PluginError> {
+        self.fs_bool(
+            Request::FsDeleteFile {
+                path: path.to_owned(),
+            },
+            "FsDeleteFileW",
+        )
+    }
+
+    /// `FsRemoveDirW`.
+    pub(super) fn fs_remove_dir(&self, path: &str) -> Result<bool, PluginError> {
+        self.fs_bool(
+            Request::FsRemoveDir {
+                path: path.to_owned(),
+            },
+            "FsRemoveDirW",
+        )
+    }
+
+    /// `FsExecuteFileW`.
+    pub(super) fn fs_execute(
+        &self,
+        path: &str,
+        verb: &str,
+    ) -> Result<FsExecuteResult, PluginError> {
+        match self.fs_call(
+            Request::FsExecute {
+                path: path.to_owned(),
+                verb: verb.to_owned(),
+            },
+            "FsExecuteFileW",
+        )? {
+            Payload::FsExecute { result } => Ok(result),
+            _ => Err(PluginError::Other(
+                "the bridge answered execute with something else".into(),
+            )),
+        }
+    }
+
+    /// `FsGetPreviewBitmapW`: `Ok(None)` when the plugin has no picture for
+    /// this entry; `NotSupported` when it does not export the function.
+    pub(super) fn fs_preview_bitmap(
+        &self,
+        path: &str,
+        width: i32,
+        height: i32,
+    ) -> Result<Option<super::TcThumbnail>, PluginError> {
+        let answer = self.fs_call(
+            Request::FsPreviewBitmap {
+                path: path.to_owned(),
+                width,
+                height,
+            },
+            "FsGetPreviewBitmapW",
+        );
+        let payload = match answer {
+            Ok(payload) => payload,
+            Err(PluginError::NotSupported) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        match payload {
+            Payload::Thumbnail {
+                width,
+                height,
+                bgra,
+            } => {
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(bgra)
+                    .map_err(|error| {
+                        PluginError::Other(format!("the preview bitmap was not base64: {error}"))
+                    })?;
+                let expected = width as usize * height as usize * 4;
+                if bytes.len() != expected {
+                    return Err(PluginError::Other(format!(
+                        "the preview bitmap is {} bytes, expected {expected}",
+                        bytes.len()
+                    )));
+                }
+                Ok(Some(super::TcThumbnail {
+                    width,
+                    height,
+                    bgra: bytes,
+                }))
+            }
+            _ => Err(PluginError::Other(
+                "the bridge answered a preview bitmap with something else".into(),
+            )),
+        }
+    }
+
+    /// `FsContentGetSupportedField`: the plugin's content columns.
+    pub(super) fn fs_content_fields(&self) -> Result<Vec<FsField>, PluginError> {
+        match self.fs_call(Request::FsContentFields, "FsContentGetSupportedField")? {
+            Payload::FsFields(fields) => Ok(fields),
+            _ => Err(PluginError::Other(
+                "the bridge answered a field list with something else".into(),
+            )),
+        }
+    }
+
+    /// `FsContentGetValueW`: one content column for one plugin file.
+    pub(super) fn fs_content_value(
+        &self,
+        path: &str,
+        field: i32,
+        unit: i32,
+    ) -> Result<Option<FsContentValue>, PluginError> {
+        match self.fs_call(
+            Request::FsContentValue {
+                path: path.to_owned(),
+                field,
+                unit,
+            },
+            "FsContentGetValueW",
+        )? {
+            Payload::FsValue(value) => Ok(value),
+            _ => Err(PluginError::Other(
+                "the bridge answered a field value with something else".into(),
+            )),
+        }
+    }
+
+    /// `FsStatusInfoW`: a start/end notification for a batch.
+    pub(super) fn fs_status(
+        &self,
+        path: &str,
+        start: bool,
+        operation: i32,
+    ) -> Result<(), PluginError> {
+        self.fs_bool(
+            Request::FsStatus {
+                path: path.to_owned(),
+                start,
+                operation,
+            },
+            "FsStatusInfoW",
+        )
+        .map(|_| ())
+    }
+
+    /// `FsDisconnectW`.
+    pub(super) fn fs_disconnect(&self, root: &str) -> Result<bool, PluginError> {
+        self.fs_bool(
+            Request::FsDisconnect {
+                root: root.to_owned(),
+            },
+            "FsDisconnectW",
+        )
+    }
+
+    /// `FsSetAttrW`.
+    pub(super) fn fs_set_attr(&self, path: &str, attributes: i32) -> Result<bool, PluginError> {
+        self.fs_bool(
+            Request::FsSetAttr {
+                path: path.to_owned(),
+                attributes,
+            },
+            "FsSetAttrW",
+        )
+    }
+
+    /// `FsSetTimeW`.
+    pub(super) fn fs_set_time(
+        &self,
+        path: &str,
+        creation: Option<u64>,
+        access: Option<u64>,
+        write: Option<u64>,
+    ) -> Result<bool, PluginError> {
+        self.fs_bool(
+            Request::FsSetTime {
+                path: path.to_owned(),
+                creation,
+                access,
+                write,
+            },
+            "FsSetTimeW",
+        )
+    }
+
     /// Closes the viewer window (`ListCloseWindow`). A window the user has
     /// already closed is not an error.
     pub(super) fn close_viewer_window(&self) -> Result<(), PluginError> {
@@ -697,8 +997,12 @@ impl Inner {
                 life.running = Some(Arc::clone(&running));
                 Ok(running)
             }
-            Ok(Payload::FsLoaded { root_name }) => {
+            Ok(Payload::FsLoaded {
+                root_name,
+                background_flags,
+            }) => {
                 life.fs_root = Some(root_name);
+                life.fs_background_flags = background_flags;
                 life.fields = None;
                 life.running = Some(Arc::clone(&running));
                 Ok(running)

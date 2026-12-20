@@ -21,12 +21,62 @@ use crate::explorer::ExplorerPane;
 use crate::explorer::file_ops::file_name_of;
 
 impl ExplorerPane {
+    /// A plugin directory has no recycle bin: deletion is permanent, so it
+    /// always asks first — even when `confirm_permanent_delete` is off for
+    /// local folders. The worker lists folders and removes their children
+    /// before the folder itself (`FsDeleteFileW` / `FsRemoveDirW`).
+    pub(crate) fn request_wfx_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = self.selected_paths();
+        if paths.is_empty() {
+            return;
+        }
+        let count = paths.len();
+        let title = if count == 1 {
+            let name =
+                file_name_of(std::path::Path::new(&paths[0])).unwrap_or_else(|| paths[0].clone());
+            tf!("Excluir “{name}” do plugin para sempre?", name = name)
+        } else {
+            tf!(
+                "Excluir {count} itens do plugin para sempre?",
+                count = count
+            )
+        };
+        let weak = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, _window, _cx| {
+            let weak = weak.clone();
+            let paths = paths.clone();
+            dialog
+                .confirm()
+                .title(title.clone())
+                .button_props(
+                    DialogButtonProps::default()
+                        .ok_text(t!("Excluir"))
+                        .ok_variant(ButtonVariant::Danger),
+                )
+                .child(t!(
+                    "O diretório do plugin não tem Lixeira. Isso não pode ser desfeito."
+                ))
+                .on_ok(move |_, _window, cx| {
+                    let paths = paths.clone();
+                    weak.update(cx, |pane, cx| pane.delete_wfx_paths(paths, cx))
+                        .log_err();
+                    true
+                })
+        });
+    }
+
     /// Opens a confirmation dialog before permanently deleting the selection
     /// (§1.1 — permanent delete is the one operation undo cannot reverse, so it
     /// is gated behind a confirm, unless the settings have that confirm off).
     pub(crate) fn request_permanent_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let paths = self.selected_paths();
         if paths.is_empty() {
+            return;
+        }
+        // Inside a plugin both Shift+Delete and Delete are permanent; the
+        // plugin wording is always shown.
+        if super::super::wfx::is_location(&self.cwd) {
+            self.request_wfx_delete(window, cx);
             return;
         }
         // Somebody who turned the confirm off asked to delete at once.

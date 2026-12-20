@@ -19,6 +19,7 @@ use nohrs_core::telemetry::LogErr;
 use nohrs_plugins::config as plugins_file;
 use nohrs_plugins::content::{FieldDef, FieldResult, FieldValue};
 use nohrs_plugins::host::ContentHost;
+use nohrs_plugins::tc::{TcFsPlugin, TcOptions, Timeouts};
 use nohrs_services::fs::listing::FileEntryDto;
 
 use super::entries::FolderOrder;
@@ -203,11 +204,16 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 
 /// One resolved column: which plugin file to ask and which field of it.
 #[derive(Clone)]
-struct Target {
-    plugin_id: String,
-    dll: PathBuf,
-    ini: PathBuf,
-    field: u16,
+enum Target {
+    /// A content plugin (WDX) field, asked through the shared content host.
+    Wdx {
+        plugin_id: String,
+        dll: PathBuf,
+        ini: PathBuf,
+        field: u16,
+    },
+    /// A file system plugin's (WFX) content field (`FsContent*`).
+    Wfx { plugin_id: String, field: i32 },
 }
 
 /// What one background batch came back with.
@@ -250,17 +256,43 @@ pub(crate) fn fetch(
                 .push(((*column, path.clone()), PluginCell::Failed));
             continue;
         };
-        let result = host.value(
-            &target.plugin_id,
-            &target.dll,
-            &target.ini,
-            Path::new(path),
-            target.field,
-            slow_allowed,
-        );
-        match outcome(&result, slow_allowed) {
-            Outcome::Cell(cell) => fetched.cells.push(((*column, path.clone()), cell)),
-            Outcome::Slow => fetched.slow.push((*column, path.clone())),
+        match target {
+            Target::Wdx {
+                plugin_id,
+                dll,
+                ini,
+                field,
+            } => {
+                // A WDX plugin reads local files; a plugin file system path is
+                // not a local path, so its cell stays empty.
+                if super::wfx::is_location(path) {
+                    fetched
+                        .cells
+                        .push(((*column, path.clone()), PluginCell::Empty));
+                    continue;
+                }
+                let result = host.value(plugin_id, dll, ini, Path::new(path), *field, slow_allowed);
+                match outcome(&result, slow_allowed) {
+                    Outcome::Cell(cell) => fetched.cells.push(((*column, path.clone()), cell)),
+                    Outcome::Slow => fetched.slow.push((*column, path.clone())),
+                }
+            }
+            Target::Wfx { plugin_id, field } => {
+                // `FsContentGetValueW` takes the plugin-internal path, and
+                // only the rows of that very plugin answer it.
+                let cell = if super::wfx::is_location(path) {
+                    match super::wfx::content_value(path, plugin_id, *field, 0) {
+                        Some(value) => PluginCell::Value {
+                            text: value.text,
+                            number: value.numeric,
+                        },
+                        None => PluginCell::Empty,
+                    }
+                } else {
+                    PluginCell::Empty
+                };
+                fetched.cells.push(((*column, path.clone()), cell));
+            }
         }
     }
     fetched
@@ -275,27 +307,57 @@ fn resolve(
     ini_dir: &Path,
     host: &ContentHost,
 ) -> Option<Target> {
-    let plugin = file.content_plugin(&spec.plugin_id)?;
+    if let Some(plugin) = file.content_plugin(&spec.plugin_id) {
+        if !plugin.enabled {
+            return None;
+        }
+        // Relative plugin paths are relative to `plugins.toml`, as in the
+        // settings page.
+        let dll = if plugin.path.is_absolute() {
+            plugin.path.clone()
+        } else {
+            base?.join(&plugin.path)
+        };
+        let ini = ini_dir.join(format!("{}.ini", plugin.id));
+        let fields: Arc<[FieldDef]> = host.fields(&plugin.id, &dll, &ini).ok()?;
+        let index = fields
+            .iter()
+            .position(|field| field.name.trim() == spec.field.as_str())?;
+        return Some(Target::Wdx {
+            plugin_id: plugin.id.clone(),
+            dll,
+            ini,
+            field: u16::try_from(index).ok()?,
+        });
+    }
+    // Not a content plugin: a file system plugin (WFX) may offer the column
+    // through `FsContentGetSupportedField` / `FsContentGetValueW`.
+    let plugin = file.fs_plugin(&spec.plugin_id)?;
     if !plugin.enabled {
         return None;
     }
-    // Relative plugin paths are relative to `plugins.toml`, as in the
-    // settings page.
     let dll = if plugin.path.is_absolute() {
         plugin.path.clone()
     } else {
         base?.join(&plugin.path)
     };
     let ini = ini_dir.join(format!("{}.ini", plugin.id));
-    let fields: Arc<[FieldDef]> = host.fields(&plugin.id, &dll, &ini).ok()?;
-    let index = fields
+    let opened = TcFsPlugin::open(
+        &dll,
+        TcOptions {
+            ini_name: ini,
+            bridge: None,
+            timeouts: Timeouts::default(),
+        },
+    )
+    .ok()?;
+    let fields = opened.content_fields().ok()?;
+    let found = fields
         .iter()
-        .position(|field| field.name.trim() == spec.field.as_str())?;
-    Some(Target {
+        .find(|field| field.name.trim() == spec.field.as_str())?;
+    Some(Target::Wfx {
         plugin_id: plugin.id.clone(),
-        dll,
-        ini,
-        field: u16::try_from(index).ok()?,
+        field: found.index,
     })
 }
 
@@ -377,12 +439,6 @@ impl ExplorerPane {
         cx: &mut Context<Self>,
     ) {
         if wanted.is_empty() || self.plugin_columns.is_empty() {
-            return;
-        }
-        // Plugin columns ask content plugins about local files by path; a
-        // path inside a file system plugin names nothing a local WDX plugin
-        // could read, so those columns stay empty while browsing one.
-        if super::wfx::is_location(&self.cwd) {
             return;
         }
         let mut asked = Vec::with_capacity(wanted.len());

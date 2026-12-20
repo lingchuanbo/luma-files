@@ -1007,6 +1007,94 @@ impl ExplorerPane {
         cx.notify();
     }
 
+    /// Deletes plugin files/folders for good (`FsDeleteFileW` / `FsRemoveDirW`
+    /// recursively) after the plugin-specific confirmation. A plugin directory
+    /// has no recycle bin and no undo entry is written.
+    ///
+    /// `start_wfx_transfer` is the one worker behind paste into/from a plugin,
+    /// F5/F6 and drag & drop: it copies or moves every source through the
+    /// plugin transfer functions and then refreshes the pane.
+    pub(crate) fn start_wfx_transfer(
+        &mut self,
+        move_it: bool,
+        sources: Vec<PathBuf>,
+        dest_dir: PathBuf,
+        from_clipboard: bool,
+        cx: &mut Context<Self>,
+    ) {
+        use nohrs_core::telemetry::LogErr as _;
+        if sources.is_empty() {
+            return;
+        }
+        let dest_text = dest_dir.to_string_lossy().into_owned();
+        let count = sources.len();
+        let task =
+            cx.background_spawn(async move { super::wfx::transfer(&sources, &dest_text, move_it) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |pane, cx| {
+                match result {
+                    Ok(targets) => {
+                        if from_clipboard && move_it {
+                            ExplorerClipboard::write(None, cx);
+                            cx.write_to_clipboard(ClipboardItem::new_string(String::new()));
+                        }
+                        if let Some(last) = targets.last() {
+                            pane.reveal_after_listing = Some(last.clone());
+                        }
+                        pane.reload(cx);
+                        pane.set_status(
+                            StatusLevel::Info,
+                            i18n::plural(
+                                count,
+                                k!("{n} item transferido"),
+                                k!("{n} itens transferidos"),
+                            ),
+                        );
+                    }
+                    Err(error) => {
+                        pane.reload(cx);
+                        pane.set_status(
+                            StatusLevel::Error,
+                            tf!("Não foi possível transferir: {error}", error = error),
+                        );
+                    }
+                }
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Deletes plugin files/folders for good (`FsDeleteFileW` / `FsRemoveDirW`
+    /// recursively) after the plugin-specific confirmation. A plugin directory
+    /// has no recycle bin and no undo entry is written.
+    pub(crate) fn delete_wfx_paths(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
+        use nohrs_core::telemetry::LogErr as _;
+        if paths.is_empty() {
+            return;
+        }
+        let task = cx.background_spawn(async move { super::wfx::delete_paths(&paths) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |pane, cx| {
+                if let Err(error) = result {
+                    pane.set_status(
+                        StatusLevel::Error,
+                        tf!("Não foi possível excluir: {error}", error = error),
+                    );
+                }
+                pane.reload(cx);
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn trash_paths(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
         use nohrs_core::telemetry::LogErr as _;
 
@@ -1139,6 +1227,11 @@ impl ExplorerPane {
     /// background executor because the walk can cover a large tree.
     pub(crate) fn delete_empty_dirs(&mut self, root: String, cx: &mut Context<Self>) {
         use nohrs_core::telemetry::LogErr as _;
+        // Plugin folders are removed through the plugin, never by pruning a
+        // local path that only looks like one.
+        if super::wfx::is_location(&root) {
+            return;
+        }
         let root_path = PathBuf::from(&root);
         if !nohrs_services::fs::empty_dirs::is_prunable_root(&root_path) {
             self.set_status(
@@ -1213,8 +1306,11 @@ impl ExplorerPane {
         if paths.is_empty() {
             return;
         }
+        let has_plugin = paths.iter().any(|path| super::wfx::is_location(path));
+        // The native file list (`CF_HDROP`) can only carry local paths; a
+        // plugin path lives in the app clipboard and as a text mirror.
         #[cfg(all(windows, not(test)))]
-        if let Err(error) = super::file_clipboard::write(&paths, mode) {
+        if !has_plugin && let Err(error) = super::file_clipboard::write(&paths, mode) {
             tracing::warn!(%error, "file clipboard write failed");
             self.set_status(
                 StatusLevel::Error,
@@ -1228,6 +1324,10 @@ impl ExplorerPane {
         }
         #[cfg(any(not(windows), test))]
         cx.write_to_clipboard(ClipboardItem::new_string(paths.join("\n")));
+        #[cfg(all(windows, not(test)))]
+        if has_plugin {
+            cx.write_to_clipboard(ClipboardItem::new_string(paths.join("\n")));
+        }
         let buffers = paths.iter().map(PathBuf::from).collect();
         ExplorerClipboard::write(Some((mode, buffers)), cx);
         #[cfg(all(windows, not(test)))]
@@ -1298,6 +1398,25 @@ impl ExplorerPane {
     /// Pastes the clipboard contents into the current directory, prompting for
     /// each name collision (§1.2).
     pub(crate) fn paste_into_cwd(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Paste where either side is a plugin file system goes through the
+        // plugin's own transfer functions (`FsPutFileW`, `FsGetFileW`,
+        // `FsRenMovFileW`) instead of the local `std::fs` plan.
+        if let Some((mode, sources)) = self.read_clipboard(cx) {
+            let dest_is_plugin = super::wfx::is_location(&self.cwd);
+            let source_is_plugin = sources
+                .iter()
+                .any(|source| super::wfx::is_location(&source.to_string_lossy()));
+            if dest_is_plugin || source_is_plugin {
+                self.start_wfx_transfer(
+                    mode == ClipMode::Cut,
+                    sources,
+                    PathBuf::from(&self.cwd),
+                    true,
+                    cx,
+                );
+                return;
+            }
+        }
         let has_pending = self.prepare_paste(cx);
         if self.paste_plan.is_none() {
             return;
@@ -1725,6 +1844,50 @@ impl ExplorerPane {
             cx.notify();
             return;
         }
+        // Renaming an entry inside a plugin file system goes through
+        // `FsRenMovFileW` on a worker thread; no local `ops::rename_in_place`,
+        // no undo entry and no tag move (those are local-file ideas).
+        let original_text = original_path.to_string_lossy().into_owned();
+        if super::wfx::is_location(&original_text) {
+            use nohrs_core::telemetry::LogErr as _;
+            let old = original_text.clone();
+            let renamed_to = new_name.clone();
+            let task_name = renamed_to.clone();
+            let task = cx.background_spawn(async move { super::wfx::rename(&old, &task_name) });
+            cx.spawn(async move |this, cx| {
+                let result = task.await;
+                this.update(cx, |pane, cx| match result {
+                    Ok(new_path) => {
+                        if pane.selection.remove(&original_text) {
+                            pane.selection.insert(new_path.clone());
+                        }
+                        for held in [&mut pane.selection_anchor, &mut pane.active_path] {
+                            if held.as_deref() == Some(original_text.as_str()) {
+                                *held = Some(new_path.clone());
+                            }
+                        }
+                        pane.reveal_after_listing = Some(new_path.clone());
+                        pane.reload(cx);
+                        pane.set_status(
+                            StatusLevel::Info,
+                            tf!("Renomeado para {name}", name = renamed_to),
+                        );
+                        cx.notify();
+                    }
+                    Err(error) => {
+                        pane.set_status(
+                            StatusLevel::Error,
+                            tf!("Não foi possível renomear: {error}", error = error),
+                        );
+                        cx.notify();
+                    }
+                })
+                .log_err();
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
         // Inside a zip, the rename happens in the archive, not on the disk.
         if let Some(target) = self.archive_edit_target() {
             match target {
@@ -1908,6 +2071,64 @@ impl ExplorerPane {
                     return false;
                 }
             }
+        }
+        // A folder inside a plugin file system is created by the plugin
+        // (`FsMkDirW`), on a worker thread; no local folder is touched and
+        // there is no undo ledger entry for it.
+        if super::wfx::is_location(&self.cwd) {
+            use nohrs_core::telemetry::LogErr as _;
+            if matches!(
+                super::wfx::locate(&self.cwd),
+                Some(super::wfx::Location::Roots)
+            ) {
+                self.set_status(
+                    StatusLevel::Error,
+                    t!("Não é possível criar pastas na lista de plugins.").to_string(),
+                );
+                cx.notify();
+                return false;
+            }
+            let cwd = self.cwd.clone();
+            let new_name = name.trim().to_string();
+            if new_name.is_empty() {
+                self.set_status(
+                    StatusLevel::Error,
+                    t!("O nome da pasta não pode ficar vazio."),
+                );
+                cx.notify();
+                return false;
+            }
+            let task_name = new_name.clone();
+            let task =
+                cx.background_spawn(async move { super::wfx::create_folder(&cwd, &task_name) });
+            cx.spawn(async move |this, cx| {
+                let result = task.await;
+                this.update(cx, |pane, cx| {
+                    match result {
+                        Ok(()) => {
+                            super::view::new_folder::FolderNameHistory::remember(
+                                new_name.clone(),
+                                cx,
+                            );
+                            pane.reveal_after_listing =
+                                Some(format!("{}\\{}", pane.cwd.trim_end_matches('\\'), new_name));
+                            pane.reload(cx);
+                        }
+                        Err(error) => {
+                            pane.set_status(
+                                StatusLevel::Error,
+                                tf!("Não foi possível criar a pasta: {error}", error = error),
+                            );
+                            pane.reload(cx);
+                        }
+                    }
+                    cx.notify();
+                })
+                .log_err();
+            })
+            .detach();
+            cx.notify();
+            return true;
         }
         let parent = PathBuf::from(&self.cwd);
         let components = match parse_new_folder_name(&name) {
