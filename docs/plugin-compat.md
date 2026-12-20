@@ -44,19 +44,23 @@
 
 | 检查项 | 结果 | 说明 |
 |---|---|---|
-| a. 插件窗口绘制在 gpui 内容之上，不闪烁、不出现黑块 | — | |
-| b. 调整预览面板大小、切换左右、最大化时插件窗口能跟上 | — | |
-| c. 焦点能在插件窗口和 LumaFiles 之间切换（Tab / Esc） | — | |
-| d. 插件卡死时主窗口仍可操作；杀掉桥接进程后能恢复 | — | |
-| e. WebView2 类、Chromium 类插件各测一次 | — | |
+| a. 插件窗口绘制在 gpui 内容之上，不闪烁、不出现黑块 | ❌ 失败 | 独立进程创建 `WS_CHILD` 窗口并 `SetParent` 到 LumaFiles 的 gpui 窗口后，`IsWindowVisible` 为真、窗口矩形正确，但桌面截屏（`CopyFromScreen`）里完全被 gpui 的 DirectX 内容覆盖，看不到子窗口；子窗口自身的 `WM_PAINT` 反而约 60 次/秒持续触发（`EndPaint` 已生效、`ValidateRect` 后仍如此），说明 gpui 每帧绘制会盖过子窗口区域。证据：`target/verify/s1-02-embedded.png`、`s1-normal.log`。 |
+| b. 调整预览面板大小、切换左右、最大化时插件窗口能跟上 | ⚠️ 仅结构跟随 | 父窗口物理坐标移动 (-149,-60) 后，子窗口屏幕矩形随之移动，相对父窗口客户区的偏移保持 (631,180)（`WS_CHILD` 的自动跟随）；但因子窗口不可见（a），视觉上的“跟上/不撕裂”无法验证；尺寸、最大化、切换左右未继续测。 |
+| c. 焦点能在插件窗口和 LumaFiles 之间切换（Tab / Esc） | ❌ 失败 | 点击子窗口矩形中心：子窗口记录到 `WM_LBUTTONDOWN`（点击坐标 (279,180) 与子窗口内位置一致），但 LumaFiles 同时也收到了这次点击并选中了其下方同一位置的文件行；子窗口没有收到 `WM_SETFOCUS`；随后发送的 `abc` 没有进入子窗口（日志无 `WM_KEYDOWN`/`WM_CHAR`）。键盘焦点仍由 gpui 主窗口持有，不能把按键交给插件窗口。 |
+| d. 插件卡死时主窗口仍可操作；杀掉桥接进程后能恢复 | ❌ 失败 | 让子窗口线程在 `WM_PAINT` 里进入死循环（对应插件在 `ListLoadW` 里卡死）：主进程 LumaFiles 变 `Responding=False`，对其 `SetForegroundWindow`/截图的调用挂起，主窗口无法操作；`Stop-Process`/结束该子窗口所在进程后，主窗口立即恢复 `Responding=True`。跨进程父子窗口共享输入队列的卡死风险实测存在。日志：`target/verify/s1-hang.log`（09:35:49.597 进入死循环）。 |
+| e. WebView2 类、Chromium 类插件各测一次 | 未测 | 本机没有 WebView2 / Chromium 内核的 WLX（64 位只有 slister、vlister、DirSizeCalcCharts、FlashPlayer），未下载外部插件；a–d 已失败，按设计直接走失败分支，不再继续 e。 |
 
 > 2026-12-19：S1 未在 P0 进行；本 P0 只交付桥接进程、协议与 CLI probe。S1 延后到 P2 开工前，届时结论填回本表。
 
-**结论**：— （全部通过 → 嵌入窗口；任意一项失败 → 预览面板只显示静态缩略图，加“在查看器中打开（F3）”按钮）
+> 2026-12-20：S1 用独立进程的普通 `WS_CHILD` 窗口（GDI 自绘、约 60 帧/秒的 `WM_PAINT`、可 `SetParent` 到 gpui 主窗口）对 debug 版 LumaFiles 做了 a–d 实测，脚本与日志在 `target/verify/spike-*.ps1`、`s1-*.log`、`s1-*.png`（被忽略的构建目录）。即使换成真实 WLX，插件窗口也只能是桥接进程里的一个子窗口，所以 a/c/d 的结论同样适用。
+
+**结论**：**未通过**（a、c、d 失败，b 仅结构跟随，e 未测）→ 按设计走失败分支：**预览面板不嵌入插件窗口**，改为显示 `thumbnail()` 的静态图，加“在查看器中打开（F3）”按钮；**F3 查看器窗口**（§9.1，由桥接进程拥有的顶层窗口）不受影响，仍是 P2 的主路径。
+>
+> 后续可选探索（未验证，不在本次范围）：把插件窗口做成**顶层无边框窗口**覆盖在预览面板区域（不是 `WS_CHILD`，不共享输入队列；由主程序在布局变化时移动/改大小），可能绕开 a/c/d；需要单独的设计与验证。
 
 ## 未决问题（2026-12-19）
 
-- **Spike S1 延后**：P0 未进行，延后到 P2 开工前（见上方 S1 表）。
+- **Spike S1 实测失败（2026-12-20）**：跨进程 `WS_CHILD` 子窗口被 gpui 的 DirectX 内容覆盖、拿不到键盘焦点，且子窗口线程卡死会冻结主窗口；结论见上方 S1 表，P2 的预览面板按失败分支只做静态缩略图 + “在查看器中打开（F3）”。待办：后续若要嵌窗口，评估“顶层无边框覆盖窗口”方案；补 WebView2/Chromium 真实插件测试（e）。
 - **`COMMANDER_PATH` / `COMMANDER_INI` 是否足够**：已按设计设置这两个环境变量，但尚未用真实插件独立核实。
 - **`CONTENT_PASSTHROUGH`（`size-through-plugin`）**：尚未实现（P1）。
 - **发布流程**：`.github/workflows/release.yml` 尚未打包 `luma-tcbridge.exe` 与 `noh`。

@@ -477,6 +477,8 @@ columns = [
 
 ### 9.2 预览面板（Ctrl+Q 的对应物）：需要先做技术验证
 > 2026-12-19 记录：Spike S1 延后到 P2 开工前；P0 只交付桥接进程、协议与 CLI probe。
+>
+> 2026-12-20 实测（S1 **未通过**，详见 `docs/plugin-compat.md` S1 表）：独立进程的 `WS_CHILD` 窗口 `SetParent` 到 gpui 主窗口后不可见（被 gpui 的 DirectX 内容覆盖，子窗口自身仍以约 60 次/秒收到 `WM_PAINT`）；点击其区域时主窗口也收到点击并选中下方行、子窗口拿不到键盘焦点；子窗口线程在 `WM_PAINT` 里死循环时主窗口 `Responding=False`，结束子进程才恢复。→ 预览面板按本节的失败分支：**只显示 `thumbnail()` 静态图 + “在查看器中打开（F3）”按钮**；F3 查看器窗口（§9.1，桥接进程拥有的顶层窗口）照常做。
 
 目标：在 gpui 主窗口的预览面板区域里嵌入插件窗口。做法：
 1. `nohrs-pages/src/plugin_slot.rs` 在 gpui 主窗口的 HWND 下创建一个 `WS_CHILD` 的“插槽”窗口，每帧布局变化后用 `SetWindowPos` 让它对齐预览面板的位置和大小。
