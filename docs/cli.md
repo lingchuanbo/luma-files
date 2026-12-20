@@ -18,6 +18,7 @@
 | [`noh completions`](#7-noh-completions) | シェル補完スクリプト |
 | [`noh plugin probe`](#8-noh-plugin) | Total Commander プラグインをブリッジプロセスに読み込ませ、フィールドと値を表示 (Windows のみ) |
 | [`noh plugin view`](#8-noh-plugin) | ビューアープラグイン (WLX) の窓をブリッジプロセス内に開いてファイルを表示 (Windows のみ) |
+| [`noh plugin fs`](#8-noh-plugin) | ファイルシステムプラグイン (WFX) をブリッジプロセスに読み込み、ルート名とディレクトリ一覧を表示 (Windows のみ) |
 
 ---
 
@@ -297,6 +298,30 @@ noh plugin view "C:\TotalCmd\plugins\DirSizeCalc Charts\DirSizeCalcCharts.wlx64"
 なります。ANSI の `ListLoad` しか持たない古い WLX は `ListLoadW` が無いので断ります (Unicode 関数のみ呼ぶ、§5.7)。
 `ListLoadNextW` / `ListSearchTextW` / `ListSendCommand` (次のファイル、検索、コピー・全選択) はまだ CLI からは
 使えず、F3 ウィンドウへの組み込みも次の段階です。
+
+### 8.2 `noh plugin fs` — ファイルシステムプラグイン (WFX) のディレクトリを一覧する
+
+**Windows のみ / P3-a**。Total Commander のファイルシステムプラグイン (`.wfx64`) をブリッジプロセスに
+読み込み、`FsInitW` で初期化して `FsGetDefRootName` のルート名と `FsFindFirstW` / `FsFindNextW` /
+`FsFindClose` による 1 ディレクトリの一覧を表示します (設計 §8)。まだ主画面 (サイドバーや `\\\根名\…` の
+パス、ファイル操作) には組み込んでいません。
+
+```sh
+cargo build -p nohrs-cli -p nohrs-tcbridge
+noh plugin fs "C:\TotalCmd\plugins\Uninstaller64\Uninstaller64.wfx64"
+noh plugin fs "C:\TotalCmd\plugins\webdav\davplug.wfx64" --dir "\Quick connection"
+```
+
+| オプション | 動作 |
+|-----------|------|
+| `--dir <PATH>` | プラグイン内のディレクトリ。`\` がルート (既定)、`\Sub` がサブディレクトリ。ルート名はパスに含めない (SDK の仕様) |
+| `--bridge <EXE>` / `--ini-dir <DIR>` | `probe` / `view` と同じ |
+
+出力は `plugin`、`built for x64`、`listing "\\"`、`loaded    in <N> ms`、`bridge    pid <N>, ready`、
+`settings`、`root      <ルート名>`、`entries   <件数>`、各項目 (`dir` / `file`、サイズ、名前) の順です。
+32 ビットのプラグインや WFX の関数を持たない DLL は `refused <理由>` で断ります。`FsFindFirstW` が
+30 秒答えないときはブリッジだけを終了して `refused` を出します (例: 接続ダイアログを要求する
+WebDAV の `Quick connection` は、まだ資格情報 UI が無いため失敗します)。
 
 ---
 

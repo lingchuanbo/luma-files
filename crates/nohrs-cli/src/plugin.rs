@@ -16,7 +16,9 @@ use nohrs_plugins::content::{
     ContentProvider, FieldDef, FieldKind, FieldResult, FieldValue, SortOrder, Substitute,
 };
 use nohrs_plugins::pe::{self, Machine};
-use nohrs_plugins::tc::{TcContentPlugin, TcOptions, TcViewerPlugin, Timeouts, ViewerWindowSetup};
+use nohrs_plugins::tc::{
+    TcContentPlugin, TcFsPlugin, TcOptions, TcViewerPlugin, Timeouts, ViewerWindowSetup,
+};
 use nohrs_plugins::viewer::ViewOptions;
 
 /// What can be asked about a plugin.
@@ -27,6 +29,8 @@ pub enum Command {
     Probe(ProbeArgs),
     /// Open a viewer plugin's window for a file in a bridge process (P2).
     View(ViewArgs),
+    /// List a directory of a file system plugin in a bridge process (P3-a).
+    Fs(FsArgs),
 }
 
 /// [`Command::Probe`]'s arguments.
@@ -81,11 +85,31 @@ pub struct ViewArgs {
     pub dark: bool,
 }
 
+/// [`Command::Fs`]'s arguments.
+#[derive(Args, Debug)]
+pub struct FsArgs {
+    /// The plugin: a 64-bit Total Commander file system plugin (.wfx64).
+    #[arg(value_name = "DLL")]
+    pub dll: PathBuf,
+    /// A directory inside the plugin: `\` for its root, `\Sub` below it. The
+    /// plugin's root name is not part of the path.
+    #[arg(long, value_name = "PATH", default_value = "\\")]
+    pub dir: String,
+    /// The bridge program, when it is not the one beside `noh`.
+    #[arg(long, value_name = "EXE")]
+    pub bridge: Option<PathBuf>,
+    /// Where plugins keep their settings. They are told about
+    /// `<DIR>\\wincmd.ini`; by default the config folder's `plugins\\tc`.
+    #[arg(long, value_name = "DIR")]
+    pub ini_dir: Option<PathBuf>,
+}
+
 /// Run a `plugin` command against the real plugin host.
 pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
     match command {
         Command::Probe(args) => probe(args, output),
         Command::View(args) => view(args, output),
+        Command::Fs(args) => fs(args, output),
     }
 }
 
@@ -430,6 +454,82 @@ pub fn view(args: &ViewArgs, output: &mut dyn Write) -> io::Result<u8> {
     Ok(0)
 }
 
+/// [`Command::Fs`]: load a file system plugin in a bridge process, print the
+/// root name it suggests and list one of its directories.
+pub fn fs(args: &FsArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let dll = full(&args.dll);
+    let dir = if args.dir.is_empty() {
+        "\\".to_owned()
+    } else {
+        args.dir.clone()
+    };
+    writeln!(output, "plugin    {}", dll.display())?;
+    let machine = match pe::machine(&dll) {
+        Ok(machine) => machine,
+        Err(error) => return refused(output, &why_not_a_plugin(&error)),
+    };
+    writeln!(output, "built for {}", built_for(machine))?;
+    if !machine.is_x64() {
+        let ask = if machine == Machine::X86 {
+            "; ask the plugin's author for a 64-bit build"
+        } else {
+            ""
+        };
+        return refused(output, &format!("only 64-bit plugins can be loaded{ask}"));
+    }
+    if !cfg!(windows) {
+        return refused(output, "Total Commander plugins are loaded on Windows only");
+    }
+    writeln!(output, "listing   {dir:?}")?;
+    let settings = match &args.ini_dir {
+        Some(dir) => full(dir),
+        None => nohrs_core::config::paths::active_config_dir()
+            .join("plugins")
+            .join("tc"),
+    };
+    if let Err(error) = std::fs::create_dir_all(&settings) {
+        return refused(
+            output,
+            &format!("{} cannot be made: {error}", settings.display()),
+        );
+    }
+    let plugin = TcFsPlugin::open(
+        &dll,
+        TcOptions {
+            ini_name: settings.join("wincmd.ini"),
+            bridge: args.bridge.as_deref().map(full),
+            timeouts: Timeouts::default(),
+        },
+    );
+    let plugin = match plugin {
+        Ok(plugin) => plugin,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    let started = Instant::now();
+    let root = match plugin.root_name() {
+        Ok(root) => root,
+        Err(error) => return refused(output, &format!("it could not be loaded: {error}")),
+    };
+    writeln!(output, "loaded    in {} ms", started.elapsed().as_millis())?;
+    describe_bridge(output, plugin.pid(), plugin.plugin_state())?;
+    writeln!(output, "settings  {}", settings.display())?;
+    writeln!(output, "root      {root}")?;
+    let entries = match plugin.list(&dir) {
+        Ok(entries) => entries,
+        Err(error) => return refused(output, &format!("it could not list {dir:?}: {error}")),
+    };
+    writeln!(output, "entries   {}", entries.len())?;
+    for entry in entries {
+        let kind = if entry.attributes & 0x10 != 0 {
+            "dir "
+        } else {
+            "file"
+        };
+        writeln!(output, "{kind} {:>12}  {}", entry.size, entry.name)?;
+    }
+    Ok(0)
+}
+
 /// Sleeps for `seconds`, in short naps: the viewer window keeps running on
 /// its own thread in the bridge process meanwhile.
 fn sleep_seconds(seconds: u64) {
@@ -604,6 +704,45 @@ mod tests {
         assert_eq!(args.seconds, 3);
         assert_eq!(args.owner, Some(1234));
         assert!(args.dark);
+    }
+
+    #[test]
+    fn fs_takes_a_plugin_and_a_directory_inside_it() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "fs",
+                "Uninstaller64.wfx64",
+                "--dir",
+                "\\Programs",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Fs(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin fs");
+        };
+        assert_eq!(args.dll, PathBuf::from("Uninstaller64.wfx64"));
+        assert_eq!(args.dir, "\\Programs");
+        assert!(args.bridge.is_none());
+
+        let invocation = Invocation::try_parse_from(
+            ["noh", "plugin", "fs", "davplug.wfx64"].map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Fs(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin fs");
+        };
+        assert_eq!(args.dir, "\\");
     }
 
     #[test]

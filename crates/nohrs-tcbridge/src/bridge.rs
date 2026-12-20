@@ -32,6 +32,7 @@ use windows::Win32::System::Diagnostics::Debug::{
 };
 use windows::core::{HRESULT, PCWSTR};
 
+use crate::fs::FsPlugin;
 use crate::plugin::{Plugin, Stopper};
 use crate::viewer::ViewerSession;
 
@@ -317,6 +318,7 @@ fn serve(
     }
     let mut plugin: Option<Plugin> = None;
     let mut viewer: Option<ViewerSession> = None;
+    let mut fs: Option<FsPlugin> = None;
     loop {
         let frame = match calls.recv_timeout(HEARTBEAT_INTERVAL) {
             Ok(FromReader::Request(frame)) => frame,
@@ -347,6 +349,9 @@ fn serve(
                 // A viewer's window and plugin come down before the bridge
                 // answers, so the main program's unload really ended them.
                 drop(viewer.take());
+                // A file system plugin goes the same way: the module is let go
+                // before the bridge answers its unload.
+                drop(fs.take());
                 if let Some(unloading) = plugin.take() {
                     unloading.unload();
                 }
@@ -355,7 +360,7 @@ fn serve(
                 return Ok(());
             }
             Ok(request) => {
-                let answer = carry_out(request, &mut plugin, &mut viewer, stopper, writer);
+                let answer = carry_out(request, &mut plugin, &mut viewer, &mut fs, stopper, writer);
                 reply(writer, frame.id, answer)
                     .map_err(|error| format!("the pipe broke: {error}"))?;
             }
@@ -368,6 +373,7 @@ fn carry_out(
     request: Request,
     plugin: &mut Option<Plugin>,
     viewer: &mut Option<ViewerSession>,
+    fs: &mut Option<FsPlugin>,
     stopper: &RwLock<Stopper>,
     writer: &Arc<Mutex<PipeWriter>>,
 ) -> Answer {
@@ -452,6 +458,33 @@ fn carry_out(
                         error: BridgeError::NoThumbnail,
                     };
                 }
+                Err(error) => return Answer::Err { error },
+            }
+        }
+        Request::LoadFs { dll, ini_name } => {
+            if fs.is_some() {
+                return Answer::Err {
+                    error: BridgeError::BadRequest(
+                        "a file system plugin is already loaded in this bridge".into(),
+                    ),
+                };
+            }
+            match FsPlugin::load(&dll, &ini_name) {
+                Ok(loaded) => {
+                    let root_name = loaded.root_name().to_owned();
+                    *fs = Some(loaded);
+                    Payload::FsLoaded { root_name }
+                }
+                Err(error) => return Answer::Err { error },
+            }
+        }
+        Request::FsList { path } => {
+            let listed = fs
+                .as_ref()
+                .ok_or(BridgeError::NotLoaded)
+                .and_then(|loaded| loaded.list(&path));
+            match listed {
+                Ok(entries) => Payload::FsEntries(entries),
                 Err(error) => return Answer::Err { error },
             }
         }

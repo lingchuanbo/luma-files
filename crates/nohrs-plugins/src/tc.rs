@@ -22,7 +22,9 @@ use crate::pe;
 use crate::viewer::ViewOptions;
 use crate::{PluginError, PluginState};
 
-pub use nohrs_tcbridge_proto::{ViewerCommand, ViewerFrame, ViewerLabels, ViewerMenuEntry};
+pub use nohrs_tcbridge_proto::{
+    FsEntry, ViewerCommand, ViewerFrame, ViewerLabels, ViewerMenuEntry,
+};
 
 #[cfg(windows)]
 mod engine;
@@ -205,6 +207,8 @@ pub(crate) enum Kind {
     Content,
     /// A viewer plugin, asked to show files in a window the bridge owns.
     Viewer,
+    /// A file system plugin, asked to list directories of its own file system.
+    Fs,
 }
 
 /// Reads the file's header to learn what it was built for and makes the
@@ -416,6 +420,95 @@ impl Drop for TcViewerPlugin {
     }
 }
 
+/// A Total Commander file system plugin (WFX) running in a bridge process of
+/// its own (design §8, P3-a). This is the read side: loading the plugin,
+/// asking for its root name and listing directories. Nothing is started when
+/// it is opened; the bridge comes up on the first call. All methods block and
+/// belong on a background thread, never on the UI thread. Dropping it asks the
+/// bridge to unload the plugin and leave.
+pub struct TcFsPlugin {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for TcFsPlugin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TcFsPlugin")
+            .field("dll", &self.dll())
+            .finish()
+    }
+}
+
+impl TcFsPlugin {
+    /// Opens the file system plugin at `dll`. Only the file's header is read
+    /// here; 32-bit plugins and non-x64 files are refused, as for the other
+    /// plugin kinds.
+    pub fn open(dll: impl Into<PathBuf>, options: TcOptions) -> Result<Self, PluginError> {
+        Ok(Self {
+            inner: open_inner(dll.into(), options, Kind::Fs)?,
+        })
+    }
+
+    /// The plugin's file.
+    pub fn dll(&self) -> &Path {
+        self.inner.dll()
+    }
+
+    /// The root name the plugin suggests (`FsGetDefRootName`), or its DLL's
+    /// stem when it exports none. Starting the bridge and loading the plugin
+    /// happens on this call.
+    pub fn root_name(&self) -> Result<String, PluginError> {
+        self.inner.fs_root_name()
+    }
+
+    /// Lists one directory of the plugin: `\` for its root, `\Sub` for a
+    /// subdirectory below it (the root name is not part of the path). An empty
+    /// directory is an empty list, not an error.
+    pub fn list(&self, path: &str) -> Result<Vec<FsEntry>, PluginError> {
+        self.inner.fs_list(path)
+    }
+
+    /// Where the plugin stands.
+    pub fn plugin_state(&self) -> PluginState {
+        self.inner.plugin_state()
+    }
+
+    /// Lifts the disabled state after the plugin crashed too often.
+    pub fn re_enable(&self) {
+        self.inner.re_enable();
+    }
+
+    /// The bridge process's id, when one is running.
+    pub fn pid(&self) -> Option<u32> {
+        self.inner.pid()
+    }
+
+    /// Asks the bridge whether it is up, and how long that took.
+    pub fn ping(&self) -> Result<Duration, PluginError> {
+        self.inner.ping()
+    }
+
+    /// Ends the bridge process the way a crash does.
+    pub fn kill_bridge(&self) -> Option<ExitStatus> {
+        self.inner.kill_bridge()
+    }
+
+    /// Asks the bridge to unload the plugin and leave.
+    pub fn shutdown(&self) -> Option<ExitStatus> {
+        self.inner.shutdown()
+    }
+
+    /// How the last bridge process ended, when it has.
+    pub fn exit_status(&self) -> Option<ExitStatus> {
+        self.inner.exit_status()
+    }
+}
+
+impl Drop for TcFsPlugin {
+    fn drop(&mut self) {
+        self.inner.shutdown();
+    }
+}
+
 impl ContentProvider for TcContentPlugin {
     fn detect_string(&self) -> Option<String> {
         self.inner.detect_string()
@@ -528,6 +621,14 @@ impl Inner {
         _width: i32,
         _height: i32,
     ) -> Result<Option<TcThumbnail>, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_root_name(&self) -> Result<String, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn fs_list(&self, _path: &str) -> Result<Vec<FsEntry>, PluginError> {
         Err(PluginError::NotSupported)
     }
 }

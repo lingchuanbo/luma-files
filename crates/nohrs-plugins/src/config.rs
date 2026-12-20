@@ -1,10 +1,10 @@
 //! `plugins.toml`: the plugins the user added (design document §6).
 //!
-//! Modelled here today: `[[content]]` entries (Total Commander content
-//! plugins, WDX) and `[[viewer]]` entries (viewer plugins, WLX), each pointing
-//! at a 64-bit plugin on disk. Filesystem plugins join when their stage does;
-//! an unknown table is left to the future rather than refused, so a file
-//! written by a newer build is not destroyed by an older one.
+//! Modelled here: `[[content]]` entries (Total Commander content plugins,
+//! WDX), `[[viewer]]` entries (viewer plugins, WLX) and `[[fs]]` entries (file
+//! system plugins, WFX), each pointing at a 64-bit plugin on disk. An unknown
+//! table is left to the future rather than refused, so a file written by a
+//! newer build is not destroyed by an older one.
 //!
 //! Where the file lives is the caller's to say ([`nohrs_core::config::paths`]);
 //! this crate stays free of `nohrs-core`, as the bridge does.
@@ -56,6 +56,24 @@ pub struct ViewerPlugin {
     pub enabled: bool,
 }
 
+/// One file system plugin (WFX): a root in the plugin file system (design §6
+/// `[[fs]]`, §8). The order is the order the roots are offered in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FsPlugin {
+    /// Stable name in `plugins.toml`, `[a-z0-9_]{1,32}`, unique across the file.
+    pub id: String,
+    /// The DLL to load. An absolute path, or a path relative to `plugins.toml`.
+    pub path: PathBuf,
+    /// What the root is called instead of the plugin's own `FsGetDefRootName`.
+    /// Empty means the plugin's own name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub root_name: String,
+    /// Whether the plugin's root is offered.
+    #[serde(default = "enabled_by_default")]
+    pub enabled: bool,
+}
+
 /// `plugins.toml` as a whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -66,6 +84,8 @@ pub struct PluginsFile {
     pub content: Vec<ContentPlugin>,
     /// Viewer plugins (WLX), in priority order for F3.
     pub viewer: Vec<ViewerPlugin>,
+    /// File system plugins (WFX), in the order their roots are offered.
+    pub fs: Vec<FsPlugin>,
 }
 
 impl Default for PluginsFile {
@@ -74,6 +94,7 @@ impl Default for PluginsFile {
             schema_version: SCHEMA_VERSION,
             content: Vec::new(),
             viewer: Vec::new(),
+            fs: Vec::new(),
         }
     }
 }
@@ -143,6 +164,7 @@ impl PluginsFile {
         let mut number = 2;
         while self.content.iter().any(|plugin| plugin.id == id)
             || self.viewer.iter().any(|plugin| plugin.id == id)
+            || self.fs.iter().any(|plugin| plugin.id == id)
         {
             id = format!("{base}_{number}");
             number += 1;
@@ -158,6 +180,11 @@ impl PluginsFile {
     /// The viewer plugin called `id`, if the list has one.
     pub fn viewer_plugin(&self, id: &str) -> Option<&ViewerPlugin> {
         self.viewer.iter().find(|plugin| plugin.id == id)
+    }
+
+    /// The file system plugin called `id`, if the list has one.
+    pub fn fs_plugin(&self, id: &str) -> Option<&FsPlugin> {
+        self.fs.iter().find(|plugin| plugin.id == id)
     }
 }
 
@@ -328,6 +355,12 @@ detect = 'EXT="TXT"'
                 detect: String::new(),
                 enabled: true,
             }],
+            fs: vec![FsPlugin {
+                id: "webdav".into(),
+                path: PathBuf::from(r"D:\TC\davplug.wfx64"),
+                root_name: String::new(),
+                enabled: true,
+            }],
         };
         save(&path, &first).unwrap();
         assert!(!path.with_extension("toml.tmp").exists());
@@ -335,6 +368,7 @@ detect = 'EXT="TXT"'
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("[[content]]"), "{text}");
         assert!(text.contains("[[viewer]]"), "{text}");
+        assert!(text.contains("[[fs]]"), "{text}");
         assert!(text.contains("enabled = true"), "{text}");
         assert!(
             !text.contains("detect"),
@@ -418,5 +452,53 @@ detect = 'EXT="MP4"'
             enabled: true,
         });
         assert_eq!(file.next_id(Path::new(r"D:\TC\Imagine.wlx64")), "imagine_3");
+    }
+
+    #[test]
+    fn fs_entries_come_back_in_order_with_their_root_names() {
+        let directory = scratch("fs");
+        let path = directory.join("plugins.toml");
+        std::fs::write(
+            &path,
+            r#"
+schema_version = 1
+
+[[fs]]
+id = "uninstaller64"
+path = 'D:\TC\Uninstaller64\Uninstaller64.wfx64'
+
+[[fs]]
+id = "webdav"
+path = 'D:\TC\webdav\davplug.wfx64'
+root_name = "我的 WebDAV"
+enabled = false
+"#,
+        )
+        .unwrap();
+        let file = load(&path).unwrap();
+        let ids: Vec<&str> = file.fs.iter().map(|plugin| plugin.id.as_str()).collect();
+        assert_eq!(ids, ["uninstaller64", "webdav"]);
+        assert!(file.fs[0].enabled);
+        assert_eq!(file.fs[0].root_name, "");
+        assert!(!file.fs[1].enabled);
+        assert_eq!(file.fs[1].root_name, "我的 WebDAV");
+        assert!(file.fs_plugin("webdav").is_some());
+        assert!(file.fs_plugin("missing").is_none());
+        // The file system entries share the one namespace of ids.
+        file.fs_plugin("webdav").unwrap();
+        assert!(file.viewer_plugin("webdav").is_none());
+        assert!(file.content_plugin("webdav").is_none());
+        let mut taken = PluginsFile::default();
+        taken.fs.push(FsPlugin {
+            id: "davplug".into(),
+            path: PathBuf::from(r"C:\a.wfx64"),
+            root_name: String::new(),
+            enabled: true,
+        });
+        assert_eq!(
+            taken.next_id(Path::new(r"D:\TC\davplug.wfx64")),
+            "davplug_2"
+        );
+        let _ = std::fs::remove_dir_all(directory);
     }
 }

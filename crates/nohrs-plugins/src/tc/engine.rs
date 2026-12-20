@@ -77,6 +77,9 @@ struct Life {
     detect: Option<String>,
     /// Viewer only: whether the plugin exports `ListGetPreviewBitmapW`.
     preview_bitmap: bool,
+    /// File system only: the root name the plugin suggested
+    /// (`FsGetDefRootName`), or its DLL's stem.
+    fs_root: Option<String>,
     /// The plugin's fields, asked for once per bridge.
     fields: Option<Arc<[FieldDef]>>,
     last_exit: Option<ExitStatus>,
@@ -446,6 +449,52 @@ impl Inner {
         }
     }
 
+    /// The root name a loaded file system plugin suggests
+    /// (`FsGetDefRootName`); an empty string when it has none.
+    pub(super) fn fs_root_name(&self) -> Result<String, PluginError> {
+        self.ensure_running()?;
+        Ok(locked(&self.life).fs_root.clone().unwrap_or_default())
+    }
+
+    /// Lists one directory of the loaded file system plugin
+    /// (`FsFindFirstW` / `FsFindNextW` / `FsFindClose`). `path` is the
+    /// plugin's own path: `\` for the root, `\Sub` below it. A plugin that
+    /// hangs while listing loses only its bridge.
+    pub(super) fn fs_list(
+        &self,
+        path: &str,
+    ) -> Result<Vec<nohrs_tcbridge_proto::FsEntry>, PluginError> {
+        if !path.starts_with('\\') {
+            return Err(PluginError::Other(format!(
+                "a file system plugin path has to start with a backslash, not {path:?}"
+            )));
+        }
+        let running = self.ensure_running()?;
+        let answer = running.call(
+            &Request::FsList {
+                path: path.to_owned(),
+            },
+            "FsFindFirstW",
+            self.options.timeouts.slow_value,
+            true,
+        );
+        match answer {
+            Ok(Payload::FsEntries(entries)) => Ok(entries),
+            Ok(_) => Err(PluginError::Other(
+                "the bridge answered a directory listing with something else".into(),
+            )),
+            Err(error @ PluginError::Timeout { .. }) => {
+                tracing::warn!(
+                    target: TARGET,
+                    "the file system plugin did not list {path} in time; ending its bridge"
+                );
+                self.kill_bridge();
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// `ListGetPreviewBitmapW` for `file`: the plugin's own thumbnail, when it
     /// exports the function and makes a picture for this file.
     ///
@@ -625,6 +674,7 @@ impl Inner {
             (Ok(dll), Ok(ini_name)) => match self.kind {
                 Kind::Content => Request::LoadContent { dll, ini_name },
                 Kind::Viewer => Request::LoadViewer { dll, ini_name },
+                Kind::Fs => Request::LoadFs { dll, ini_name },
             },
             (Err(error), _) | (_, Err(error)) => {
                 running.stop();
@@ -634,6 +684,7 @@ impl Inner {
         let load_call = match self.kind {
             Kind::Content => "ContentSetDefaultParams",
             Kind::Viewer => "ListSetDefaultParams",
+            Kind::Fs => "FsInitW",
         };
         match running.call(&load, load_call, self.options.timeouts.call, true) {
             Ok(Payload::Loaded {
@@ -642,6 +693,12 @@ impl Inner {
             }) => {
                 life.detect = detect;
                 life.preview_bitmap = preview_bitmap;
+                life.fields = None;
+                life.running = Some(Arc::clone(&running));
+                Ok(running)
+            }
+            Ok(Payload::FsLoaded { root_name }) => {
+                life.fs_root = Some(root_name);
                 life.fields = None;
                 life.running = Some(Arc::clone(&running));
                 Ok(running)

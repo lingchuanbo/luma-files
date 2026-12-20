@@ -281,6 +281,15 @@ pub(super) fn refused(error: nohrs_tcbridge_proto::BridgeError) -> PluginError {
         // Not an error in a thumbnail ask: the plugin simply has no picture
         // for this file, or does not make pictures at all.
         BridgeError::NoPreviewBitmap | BridgeError::NoThumbnail => PluginError::NotSupported,
+        BridgeError::NotAFileSystemPlugin => PluginError::Other(
+            "the plugin is not a Total Commander file system plugin: it does not export \
+             FsInitW, FsFindFirstW, FsFindNextW and FsFindClose"
+                .into(),
+        ),
+        BridgeError::FileSystemAnsiOnly => PluginError::Other(
+            "the plugin offers only the ANSI FsInit / FsFindFirst; only the Unicode functions are called"
+                .into(),
+        ),
         BridgeError::NotLoaded => {
             PluginError::Other("the plugin was asked for something before it was loaded".into())
         }

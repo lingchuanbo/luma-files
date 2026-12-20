@@ -16,6 +16,10 @@
 #[cfg(windows)]
 mod bridge;
 #[cfg(windows)]
+mod fs;
+#[cfg(windows)]
+mod fs_sdk;
+#[cfg(windows)]
 mod plugin;
 #[cfg(windows)]
 mod sdk;

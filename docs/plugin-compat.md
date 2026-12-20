@@ -109,6 +109,25 @@ debug 版 LumaFiles（隔离 `target\debug\userdata`；`[[viewer]]` 顺序 slist
 | tc-plugins 64 位（<https://github.com/naderi/tc-plugins>） | | | | | | | | | | | — | | 本地类 |
 | SFTP 类插件（待选） | | | | | | | | | | | — | | 网络类 |
 
+### P3-a 实测（2026-12-20，WFX 桥接只读列目录 + CLI `noh plugin fs`）
+
+**这一步的范围**：文件系统插件的桥接、宿主 API、配置表与命令行只读列目录（`FsInitW` → `FsSetDefaultParams` → `FsGetDefRootName` → `FsFindFirstW` / `FsFindNextW` / `FsFindClose`）。**还没有**接入主界面（侧边栏“插件”分组、`\\\根名\路径` 的 `cwd` 与浏览、图标、传输/删除/新建/`FsExecuteFile`/凭据、`FsContent*` 列）；这些是 P3-b 起的步骤。
+
+**协议 v5**：`Request::LoadFs { dll, ini_name }` → `Payload::FsLoaded { root_name }`；`Request::FsList { path }` → `Payload::FsEntries(Vec<FsEntry>)`。`FsEntry { name, attributes, size, last_write: Option<u64> }`（`attributes` 为 `dwFileAttributes`，含 `FILE_ATTRIBUTE_DIRECTORY=0x10`；`size` 为高/低 32 位合成；`last_write` 为 Windows FILETIME 刻度）。错误新增 `NotAFileSystemPlugin`（缺 `FsInitW`/`FsFindFirstW`/`FsFindNextW`/`FsFindClose`）与 `FileSystemAnsiOnly`（只有 ANSI `FsInit`/`FsFindFirst`）。`path` 是插件自己的路径：根为 `\`，子目录 `\Sub`，**不含**根名（SDK 规定）。
+
+**桥接**（`nohrs-tcbridge/src/fs_sdk.rs` 按官方 `fsplugin.h` 2.1 翻译，`fs.rs` 实现）：`FsDefaultParamStruct` 272 字节（接口 2.1 → high 2 / low 10）；`WIN32_FIND_DATAW` 592 字节（`cFileName` 偏移 44、`cAlternateFileName` 偏移 564，均有单测）。`FsPlugin::load` 用 `LoadLibraryExW` 加载 x64 DLL，导出探测：必须有 `FsInitW` + `FsFindFirstW` + `FsFindNextW` + `FsFindClose`；`FsInitW(0, progress, log, request)` 传入桥接回调（进度恒 0=继续、日志忽略、`tRequestProcW` 恒 FALSE=无界面可问，SQL/凭据类插件会因此失败而不是挂起）；随后 `FsSetDefaultParams`；`FsGetDefRootName` 读出根名（为空或未导出时用 DLL 主文件名，同 SDK）。`FsPlugin::list`：`FsFindFirstW` 返回 `INVALID_HANDLE_VALUE` 且 `GetLastError()==ERROR_NO_MORE_FILES` → 空目录（`Ok(vec![])`），否则报错；逐个 `FsFindNextW` 到返回 0；过滤 `.`/`..`/空名；上限 100000 条；无论正常、超限还是错误都 `FsFindClose`。`bridge.rs` 的 call 线程持有 `Option<FsPlugin>`，`Unload` 时先 `drop` 再应答。宿主 `TcFsPlugin::open(dll, TcOptions)` / `root_name()` / `list(path)`（`nohrs_plugins::tc`，`Kind::Fs`）；`FsList` 超时（`slow_value`，默认 30 秒）只 `kill_bridge`。配置 `plugins.toml` 新增 `[[fs]] { id, path, root_name = "", enabled = true }`（`FsPlugin`；`root_name` 为空用插件自己的 `FsGetDefRootName`；id 与 `[[content]]`/`[[viewer]]` 共用命名空间）。CLI 新增 `noh plugin fs <wfx64> [--dir <插件内路径>] [--bridge] [--ini-dir]`。
+
+| 插件 / 场景 | 结果 | 证据 |
+|---|---|---|
+| `Uninstaller64\Uninstaller64.wfx64`（x64，本地类；本机唯一可用的 x64 本地 WFX） | ✅ `noh plugin fs` 加载 72 ms，根名 `Uninstaller64`，根目录列出 **170** 条卸载项（`ZCode 3.16.3.L0000` 837677056、`Pixcall 0.9.3+build4.L0001`、`火绒安全软件.L0015` 等；中文/Unicode 名称正确；插件给出的 `18446744073709551614` 这类哨兵大小原样透传）；命令退出码 0，桥接随后退出 | `target/verify/p3a-uninstaller.out` |
+| `webdav\davplug.wfx64`（x64，网络类） | ✅ 加载 39 ms，根名 `WebDAV`，根目录列出 **2** 条：文件 `F7=new connection.txt`（107 B）与目录 `Quick connection`；退出码 0 | `target/verify/p3a-webdav.out` |
+| `davplug.wfx64` 列 `\Quick connection` | ⚠ 插件在 `FsFindFirstW` 里等待用户输入（需要连接凭据界面；桥接目前没有 `tRequestProcW` 界面）：30 秒后 `FsFindFirstW did not answer within 30s`，看门狗只杀该桥接，CLI 输出 `refused`，无残留桥接进程 | 命令输出；进程检查 |
+| `EnvVar\envvar.wfx`（32 位负例） | ✅ PE 检查在起桥接前拒绝：`built for x86 (32-bit)` / `only 64-bit plugins can be loaded` | `target/verify/p3a-negatives.out` |
+| `DirSizeCalc.wdx64`（内容插件当 WFX 用，负例） | ✅ x64 桥接加载后按导出函数拒绝：`the plugin is not a Total Commander file system plugin: it does not export FsInitW, FsFindFirstW, FsFindNextW and FsFindClose` | `target/verify/p3a-negatives.out` |
+| **release 部署** | ✅ `target/release/LumaFiles.exe`（56,085,752 B）+ `luma-tcbridge.exe`（1,138,688 B）部署到 `D:\SoftDir\Luma`（旧 exe/配置备份 `.bak-p3a`，真实 `userdata` 保留）。用 release 桥接跑 `noh plugin fs … --bridge D:\SoftDir\Luma\luma-tcbridge.exe`：Uninstaller64 加载 69 ms、根 170 条；重启真实 release app（pid 31756）以 `manual.pdf` 参数 → F3 起 slister 桥接 29044、`Lister - [D:\…\manual.pdf]` 1350×930 @ (1245,615)（协议 v5 握手正常），Esc 关窗后桥接待命、主窗口 `Responding=True` | `p3a-release-bridge.out`、`p3a-release-f3.png`、进程检查 |
+
+**P3-a 未做/未测**：主界面接入（侧边栏、`\\\根名\路径`、图标、列、刷新）、文件操作（`FsGetFileW`/`FsPutFileW`/`FsRenMovFileW`/`FsDeleteFileW`/`FsMkDirW`/`FsRemoveDirW`）、`FsExecuteFileW` 打开/导航、`FsSetAttrW`/`FsSetTimeW`/`FsDisconnectW`/`FsStatusInfoW`、`FsSetCryptCallbackW` + Windows 凭据、`FsContent*` 列、`FsGetPreviewBitmapW`、`FsGetBackgroundFlags` 后台传输；本机 WFX 的 `EnvVar`/`Proc`/`Registry`/`Services`/`UnInstTC`/`Uninstaller64.wfx` 都是 32 位，x64 只有 `Uninstaller64.wfx64` 与 `davplug.wfx64`；未下载 `tc-plugins` 插件管理器，也没有可用 WebDAV 服务器做真实远程列目录（只验证到根目录的“新建连接”条目）；`FsGetDefRootName` 的 ANSI 名称用 UTF-8 有损解码（非 ASCII 根名可在 `[[fs]].root_name` 覆盖）；`tRequestProcW`/`tLogProcW` 目前是占位实现（无凭据/无进度文本）。
+
 ## 技术验证 S1：把查看器嵌进预览面板（P2 开工前）
 
 | 检查项 | 结果 | 说明 |
@@ -130,6 +149,7 @@ debug 版 LumaFiles（隔离 `target\debug\userdata`；`[[viewer]]` 顺序 slist
 ## 未决问题（2026-12-19）
 
 - **P2 目前做到“桥接进程自己的顶层 Lister 壳子 + CLI `noh plugin view` + F3 + TC 风格菜单栏/快捷键/插件切换/回退内置预览/窗口记忆/挂起看门狗 + 查看器缩略图（夹具验证）/预览面板‘在查看器中打开 (F3)’按钮 + 设置页查看器列表”**：P2-c 已实测菜单、`N`/`P`/`4`/`1`/`Esc`、深色标题栏、窗口记忆与 8 秒卡死隔离（见上方 P2-c 表）；P2-d 已实测插件缩略图与预览按钮（见 P2-d 表）；仍余 `builtin_first`、`ListLoadNextW`、真实 `ListSearchTextW` 插件验证、复制/全选/换行/适应窗口观感、真实导出缩略图的 WLX（本机无）、缩略图磁盘缓存键、跨重启窗口位置持久化、`lcp_darkmodenative`。
+- **P3-a 做到“WFX 桥接只读列目录 + `noh plugin fs` + `[[fs]]` 配置 + `TcFsPlugin`”**：协议 v5（`LoadFs` → `FsLoaded{root_name}`，`FsList` → `FsEntries`）；桥接按 `fsplugin.h` 2.1 实现 `FsInitW`/`FsSetDefaultParams`/`FsGetDefRootName`/`FsFindFirstW`/`FsFindNextW`/`FsFindClose`，看门狗超时只杀桥接。实测 `Uninstaller64.wfx64`（根 170 条）与 `davplug.wfx64`（WebDAV 根 2 条），32 位与内容插件负例被拒，挂起场景只杀桥接（见 P3-a 表）。**P3 余项**：主界面侧边栏/路径/浏览/图标/列、文件操作与传输、`FsExecuteFileW`、凭据（`FsSetCryptCallbackW`）、`FsContent*`、`FsGetPreviewBitmapW`、后台传输、真实 WebDAV 服务器/`tc-plugins` 测试。
 - **Spike S1 实测失败（2026-12-20）**：跨进程 `WS_CHILD` 子窗口被 gpui 的 DirectX 内容覆盖、拿不到键盘焦点，且子窗口线程卡死会冻结主窗口；结论见上方 S1 表，P2 的预览面板按失败分支只做静态缩略图 + “在查看器中打开（F3）”。待办：后续若要嵌窗口，评估“顶层无边框覆盖窗口”方案；补 WebView2/Chromium 真实插件测试（e）。
 - **`COMMANDER_PATH` / `COMMANDER_INI` 是否足够**：已按设计设置这两个环境变量，但尚未用真实插件独立核实。
 - **`CONTENT_PASSTHROUGH`（`size-through-plugin`）**：尚未实现（P1）。

@@ -104,6 +104,24 @@ pub enum Request {
         /// The largest height of the bitmap wanted, in pixels.
         height: i32,
     },
+    /// Loads the file system plugin (WFX) at `dll`, calls its `FsInitW` with
+    /// the bridge's callbacks and tells it its settings belong beside
+    /// `ini_name`. Answered with [`Payload::FsLoaded`].
+    LoadFs {
+        /// The plugin, an absolute path.
+        dll: String,
+        /// The settings file the plugin is pointed at.
+        ini_name: String,
+    },
+    /// Lists one directory of the loaded file system plugin
+    /// (`FsFindFirstW` / `FsFindNextW` / `FsFindClose`). Answered with
+    /// [`Payload::FsEntries`]. An empty directory is an empty list, not an
+    /// error.
+    FsList {
+        /// The directory as the plugin names it: `\` for the root, `\Sub` for
+        /// a subdirectory. The plugin's root name is not part of it.
+        path: String,
+    },
     /// Lets the plugin unload cleanly, then ends the bridge. Answered with
     /// [`Payload::Done`].
     Unload,
@@ -182,6 +200,14 @@ pub enum Payload {
         /// The pixels: `width * height * 4` bytes, top-down BGRA, base64.
         bgra: String,
     },
+    /// Answer to [`Request::LoadFs`]: the root name the plugin suggests
+    /// (`FsGetDefRootName`), or the DLL's stem when it has none.
+    FsLoaded {
+        /// What the plugin wants its root called in the list of plugins.
+        root_name: String,
+    },
+    /// Answer to [`Request::FsList`]: one entry per object in the directory.
+    FsEntries(Vec<FsEntry>),
     /// Answer to a call that has nothing to return.
     Done,
 }
@@ -304,6 +330,12 @@ pub enum BridgeError {
     /// The plugin exports the thumbnail function but returned no bitmap for
     /// this file (it may not know how to draw a preview of it).
     NoThumbnail,
+    /// The file does not export what a file system plugin must export
+    /// (`FsInitW`, `FsFindFirstW`, `FsFindNextW`, `FsFindClose`).
+    NotAFileSystemPlugin,
+    /// The file exports only the ANSI `FsInit` / `FsFindFirst`; only the
+    /// Unicode functions are called.
+    FileSystemAnsiOnly,
     /// A plugin call arrived before [`Request::LoadContent`].
     NotLoaded,
     /// The request itself does not make sense, such as a state this bridge does not know.
@@ -312,6 +344,23 @@ pub enum BridgeError {
     Io(String),
     /// The plugin answered with something the bridge cannot interpret.
     Failed(String),
+}
+
+/// One entry returned by a file system plugin's `FsFindFirstW` /
+/// `FsFindNextW`: the fields of the Windows `WIN32_FIND_DATAW` this side uses,
+/// named as the SDK names them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FsEntry {
+    /// `cFileName`: the object's name inside the plugin's directory.
+    pub name: String,
+    /// `dwFileAttributes`: `FILE_ATTRIBUTE_DIRECTORY` (0x10) marks a folder;
+    /// the high bit `0x80000000` may carry Unix permissions (SDK notes).
+    pub attributes: u32,
+    /// `nFileSizeHigh` and `nFileSizeLow` joined into one size in bytes.
+    pub size: u64,
+    /// `ftLastWriteTime` as Windows file-time ticks (100 ns since 1601-01-01
+    /// UTC), when the plugin reported one.
+    pub last_write: Option<u64>,
 }
 
 /// One field a content plugin offers.
@@ -621,6 +670,11 @@ mod tests {
                 width: 256,
                 height: 256,
             },
+            Request::LoadFs {
+                dll: "C:\\p\\a.wfx64".into(),
+                ini_name: "C:\\cfg\\wincmd.ini".into(),
+            },
+            Request::FsList { path: "\\".into() },
             Request::Unload,
         ];
         for request in requests {
@@ -711,6 +765,42 @@ mod tests {
         assert_eq!(
             wire(&BridgeError::NoThumbnail),
             r#"{"reason":"no_thumbnail"}"#
+        );
+    }
+
+    #[test]
+    fn file_system_entries_travel_with_their_attributes_and_size() {
+        let entries = Payload::FsEntries(vec![FsEntry {
+            name: "readme.txt".into(),
+            attributes: 0x20,
+            size: 4_294_967_297,
+            last_write: Some(132_000_000_000_000_000),
+        }]);
+        let frame = Frame::from_json(
+            FrameKind::Response,
+            1,
+            &Answer::Ok {
+                value: entries.clone(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            frame.body::<Answer>().unwrap(),
+            Answer::Ok { value: entries }
+        );
+        assert_eq!(
+            wire(&Payload::FsLoaded {
+                root_name: "WebDAV".into()
+            }),
+            r#"{"kind":"fs_loaded","data":{"root_name":"WebDAV"}}"#
+        );
+        assert_eq!(
+            wire(&BridgeError::NotAFileSystemPlugin),
+            r#"{"reason":"not_a_file_system_plugin"}"#
+        );
+        assert_eq!(
+            wire(&BridgeError::FileSystemAnsiOnly),
+            r#"{"reason":"file_system_ansi_only"}"#
         );
     }
 
