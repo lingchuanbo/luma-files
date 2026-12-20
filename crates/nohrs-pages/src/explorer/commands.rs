@@ -67,6 +67,7 @@ impl ExplorerPane {
                 }
             }
             Action::PreviewEmbedded => self.open_embedded_preview(window, cx),
+            Action::ViewInViewer => self.view_in_viewer(window, cx),
             Action::Refresh => self.reload(cx),
             Action::Trash => self.trash_selection(cx),
             Action::DeletePermanently => self.request_permanent_delete(window, cx),

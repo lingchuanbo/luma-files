@@ -16,6 +16,7 @@
 
 pub mod config;
 pub mod content;
+pub mod detect;
 pub mod host;
 pub mod pe;
 pub mod tc;

@@ -46,6 +46,10 @@ pub enum Action {
     PreviewInProcess,
     /// Parks that preview process's window over the listing (DirectLook's host).
     PreviewEmbedded,
+    /// Opens the selected file or folder the way Total Commander's F3 does: in
+    /// the first viewer plugin (WLX) that claims it, or in the built-in preview
+    /// when no plugin takes it.
+    ViewInViewer,
     CopyCustomColumns,
     FocusAddressBar,
     OpenDesktop,
@@ -263,6 +267,13 @@ pub const ACTIONS: &[ActionInfo] = &[
         FILES,
         crate::k!("Pré-visualizar embutido (novo processo)"),
         &[],
+    ),
+    info(
+        Action::ViewInViewer,
+        "view_in_viewer",
+        FILES,
+        crate::k!("Ver no visualizador"),
+        &["f3"],
     ),
     info(
         Action::CopyCustomColumns,

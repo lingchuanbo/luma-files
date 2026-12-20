@@ -48,6 +48,24 @@
 
 > 尚未做（后续 P2-b / P2-c）：把窗口接到 LumaFiles 的 F3 / 菜单、`N` / `P` 切换、Esc 关闭、`lcp_darkmode` / `lcp_darkmodenative` 实测、按 detect 选插件、`ListLoadNextW` / `ListSearchTextW` / `ListSendCommand` 的对外接口（协议与窗口端尚未暴露）、`ListGetPreviewBitmapW` 缩略图、查看器卡死隔离实测（与内容插件同一套桥接进程、超时与杀进程机制，但还没用挂起的 WLX 验证）。
 
+### P2-b 实测（2026-12-20，F3，debug 构建，LumaFiles 主程序）
+
+在 debug 版 LumaFiles 里用隔离的 `target\debug\userdata`（`plugins.toml` 预置 `[[viewer]]`：slister → vlister → dirsizecalccharts）和 `target\verify\f3`（`manual.pdf`、`sample.png`、`notes.txt`、子文件夹 `album`）实测。截图用 `PrintWindow`（`.test-localapp\shot.ps1`，窗口被遮挡时仍能读内容）与桌面区域截屏（`region-shot.ps1`）。
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| 不选中任何对象按 F3 | ✅ 不开任何窗口/桥接；窗口上方弹出通知 “请先选择要查看的文件或文件夹。” | `f3-noselect5.png` |
+| 选中 `manual.pdf` 按 F3 | ✅ 按 detect 依次尝试：slister 的 `MULTIMEDIA& (EXT="PDF" \| …)` 匹配并 `ListLoadW` 成功 → 新桥接进程窗口 `LumaFiles — manual.pdf` 作为主窗口的 owner 居中显示，渲染 PDF 第 1/292 页；vlister / dirsizecalccharts 未被询问打开 | `f3-selected.png`（选中）、`f3-pdf-app.png`（查看器窗口） |
+| 选中文件夹 `album` 按 F3 | ✅ slister/vlister 的 EXT 不匹配跳过；dirsizecalccharts 没有 detect（按“尝试所有文件”）→ `ListLoadW` 成功，窗口 `LumaFiles — album` 显示 `D:\…\f3\album` 与 `a.txt`(6 B)/`b.txt`(5 B) 的大小条形图；宿主自动补了目录尾 `\` | `f3-folder-app.png` |
+| 选中 `sample.png` 按 F3 | ✅ slister/vlister 不匹配；dirsizecalccharts 按无 detect 被尝试，`ListLoadW` 返回 NULL → 回退内置预览：`LumaPreview.exe` 打开 `预览 - sample.png` 并显示图片；主窗口弹出警告通知说明查看器插件未能打开（与 TC 先试插件再回退内置查看器一致） | `f3-png-preview.png`（预览窗口）；通知在实测中出现（未单独截图） |
+| 查看器窗口用 Alt+F4 关闭 | ✅ 窗口消失（`WM_CLOSE` → 线程调 `ListCloseWindow` → 销毁框架窗）；桥接保持会话待命；下一次 F3 关闭旧会话（旧桥接进程退出）并起新桥接；主程序退出时 Job Object 结束桥接（只剩用户 release 的内容插件桥接） | 进程/窗口检查（`region-shot` 报 `no app window for 32508`） |
+| 设置 → 插件 | ✅ 出现 “查看器插件 (WLX)” 组：按 `plugins.toml` 顺序列出 slister / vlister / dirsizecalccharts，各有 停用/移除；下方有添加行（在折叠线下）。添加/停用/移除按钮的交互与配置文件写回沿用内容插件同款路径，配置编解码有单测；本次会话因用户正在使用桌面未继续用真实鼠标点击按钮验证 UI 交互 | `f3-settings.png` |
+| **release 部署**（`D:\SoftDir\Luma\LumaFiles.exe` + `luma-tcbridge.exe`；旧 exe 与 `userdata\plugins.toml` 备份为 `.bak-p2b`；`plugins.toml` 写入 `[[content]] dirsizecalc` + `[[viewer]] slister / vlister / dirsizecalccharts`） | ✅ 以 `manual.pdf` 参数启动真实 release app，选中行即 `manual.pdf`（Size 等 WDX 列正常）；F3 → 新 `luma-tcbridge`（命令行含 `-slister-`）开出 `LumaFiles — manual.pdf`，页面 1/292 真实渲染，位置/大小与 debug 一致（1800×1181 @ 1020,491，owner=主窗口）。Alt+F4 关查看器后桥接保持待命；再次 F3：旧桥接退出、新桥接（pid 23272）重开窗口；再 Alt+F4 并 Ctrl+W 关掉测试标签页，app 回到用户原来的 `D:\BoBO\prime-files` 标签页并保持运行 | `p2b-release-pdf.png`、`p2b-release-main.png`、`p2b-release-restored.png` |
+
+> detect 求值同时修正了一处理解：官方 `ListGetDetectString` 文档写明 `MULTIMEDIA` **恒为 TRUE**（只表示插件覆盖内置多媒体查看器），所以 `MULTIMEDIA & (EXT="PDF" | …)` 实际按 EXT 匹配；已同步设计文档 §4.1。`FORCE` 在自动选择 F3 插件时恒为假。
+>
+> 仍未做（P2 余项）：TC Lister 的框架菜单栏（文件/编辑/选项/插件/编码/帮助）、`1`–`7` 模式、插件窗口聚焦时的 `N`/`P` 切插件、Esc 关闭、空格/Backspace 切下一个文件、搜索/复制/全选/换行/适应窗口、`4` 回插件、手动 FORCE 切插件、`builtin_first` 设置、预览面板嵌入与缩略图、`detect` 对用户自定义字符串非法时设置页标红、`lcp_darkmode`/`lcp_darkmodenative` 的实测、查看器卡死隔离实测。
+
 ## 文件系统插件（WFX，P3）
 
 | 插件 | 版本 | SHA-256 | 列目录 | 下载 | 上传 | 插件内复制 / 移动 | 删除 / 新建 | 打开（三种结果） | 凭据 | 后台传输 | 结果 | LumaFiles 提交 | 备注 |
@@ -75,7 +93,7 @@
 
 ## 未决问题（2026-12-19）
 
-- **P2-a 只做到“桥接进程自己的顶层查看器窗口 + CLI `noh plugin view`”**：F3 / 菜单接入、`N` / `P`、Esc、搜索、复制 / 全选、深色标志、缩略图、按 detect 选插件、以及查看器卡死隔离的实测都还没做（见上方 P2-a 表后的“尚未做”）。
+- **P2 目前做到“桥接进程自己的顶层查看器窗口 + CLI `noh plugin view` + 主程序 F3（含无选中提示、按 detect 选插件、无插件时回退内置预览）与设置页查看器列表/添加/启停/移除”**：TC Lister 的菜单栏与模式键、插件窗口聚焦时的 `N` / `P` / Esc / 空格 / Backspace / 搜索 / 复制 / 全选、`builtin_first`、缩略图（`ListGetPreviewBitmapW`）、`lcp_darkmode` 实测、以及查看器卡死隔离的实测都还没做（见上方 P2-a、P2-b 表后的说明）。
 - **Spike S1 实测失败（2026-12-20）**：跨进程 `WS_CHILD` 子窗口被 gpui 的 DirectX 内容覆盖、拿不到键盘焦点，且子窗口线程卡死会冻结主窗口；结论见上方 S1 表，P2 的预览面板按失败分支只做静态缩略图 + “在查看器中打开（F3）”。待办：后续若要嵌窗口，评估“顶层无边框覆盖窗口”方案；补 WebView2/Chromium 真实插件测试（e）。
 - **`COMMANDER_PATH` / `COMMANDER_INI` 是否足够**：已按设计设置这两个环境变量，但尚未用真实插件独立核实。
 - **`CONTENT_PASSTHROUGH`（`size-through-plugin`）**：尚未实现（P1）。

@@ -408,6 +408,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Aberto no visualizador: {title}",
+        [
+            "Ouvert dans la visionneuse : {title}",
+            "Im Betrachter geöffnet: {title}",
+            "Aperto nel visualizzatore: {title}",
+            "Открыто в просмотрщике: {title}",
+            "ビューアーで開きました: {title}",
+            "已在查看器中打开：{title}",
+        ],
+    ),
+    (
         "Abre minimizado quando você entra no Windows, para que \"Mostrar na pasta\" de qualquer programa caia aqui na hora.",
         [
             "S'ouvre réduit à l'ouverture de session Windows, pour que « Afficher dans le dossier » de n'importe quel programme arrive ici tout de suite.",
@@ -860,6 +871,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Добавить плагин содержимого…",
             "コンテンツプラグインを追加…",
             "添加内容插件…",
+        ],
+    ),
+    (
+        "Adicionar plugin de visualizador…",
+        [
+            "Ajouter un plugin de visionneuse…",
+            "Viewer-Plugin hinzufügen…",
+            "Aggiungi plugin di visualizzatore…",
+            "Добавить плагин просмотра…",
+            "ビューアープラグインを追加…",
+            "添加查看器插件…",
         ],
     ),
     (
@@ -3768,6 +3790,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Escolha um plugin de visualizador de 64 bits (.wlx64 ou .wlx com cabeçalho PE x64).",
+        [
+            "Choisissez un plugin de visionneuse 64 bits (.wlx64 ou .wlx dont l'en-tête PE indique x64).",
+            "Ein 64-Bit-Viewer-Plugin wählen (.wlx64 oder .wlx mit x64-PE-Kopf).",
+            "Scegli un plugin di visualizzatore a 64 bit (.wlx64 o .wlx con intestazione PE x64).",
+            "Выберите 64-битный плагин просмотра (.wlx64 или .wlx с заголовком PE x64).",
+            "64 ビットのビューアープラグインを選択（.wlx64、または PE ヘッダーが x64 の .wlx）。",
+            "选择一个 64 位查看器插件（.wlx64，或 PE 头为 x64 的 .wlx）。",
+        ],
+    ),
+    (
         "Escolhendo para {browser} ({title})",
         [
             "Choix pour {browser} ({title})",
@@ -6406,6 +6439,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Nenhum plugin de visualizador ainda.",
+        [
+            "Aucun plugin de visionneuse pour l'instant.",
+            "Noch keine Viewer-Plugins.",
+            "Ancora nessun plugin di visualizzatore.",
+            "Плагинов просмотра пока нет.",
+            "ビューアープラグインはまだありません。",
+            "还没有查看器插件。",
+        ],
+    ),
+    (
+        "Nenhum plugin de visualizador para este arquivo; abrindo a pré-visualização interna.",
+        [
+            "Aucun plugin de visionneuse pour ce fichier ; ouverture de l'aperçu intégré.",
+            "Kein Viewer-Plugin für diese Datei; die integrierte Vorschau wird geöffnet.",
+            "Nessun plugin di visualizzatore per questo file; apertura dell'anteprima integrata.",
+            "Для этого файла нет плагина просмотра; открывается встроенный просмотр.",
+            "このファイルを扱うビューアープラグインがないため、内蔵プレビューを開きます。",
+            "没有可打开此文件的查看器插件；改用内置预览打开。",
+        ],
+    ),
+    (
         "Nenhuma",
         ["Aucune", "Keine", "Nessuna", "Нет", "なし", "无"],
     ),
@@ -7741,6 +7796,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Тест не удался: {error}",
             "テストに失敗しました: {error}",
             "测试失败：{error}",
+        ],
+    ),
+    (
+        "O visualizador de plugins não abriu o arquivo ({errors}); abrindo a pré-visualização interna.",
+        [
+            "Le plugin de visionneuse n'a pas pu ouvrir le fichier ({errors}) ; ouverture de l'aperçu intégré.",
+            "Das Viewer-Plugin konnte die Datei nicht öffnen ({errors}); die integrierte Vorschau wird geöffnet.",
+            "Il plugin di visualizzatore non ha potuto aprire il file ({errors}); apertura dell'anteprima integrata.",
+            "Плагин просмотра не смог открыть файл ({errors}); открывается встроенный просмотр.",
+            "ビューアープラグインがファイルを開けませんでした（{errors}）。内蔵プレビューを開きます。",
+            "查看器插件未能打开文件（{errors}）；改用内置预览打开。",
         ],
     ),
     (
@@ -9609,6 +9675,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Selecione um arquivo ou pasta para ver.",
+        [
+            "Sélectionnez un fichier ou un dossier à afficher.",
+            "Wählen Sie eine Datei oder einen Ordner zum Ansehen aus.",
+            "Seleziona un file o una cartella da visualizzare.",
+            "Выберите файл или папку для просмотра.",
+            "表示するファイルまたはフォルダーを選択してください。",
+            "请先选择要查看的文件或文件夹。",
+        ],
+    ),
+    (
         "Selecione um arquivo para calcular o hash.",
         [
             "Sélectionnez un fichier pour calculer son empreinte.",
@@ -10532,6 +10609,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Use \"Adicionar plugin de visualizador…\" para escolher um arquivo .wlx64. Ele é usado no lugar, sem cópia.",
+        [
+            "Utilisez « Ajouter un plugin de visionneuse… » pour choisir un fichier .wlx64. Il est utilisé sur place, sans copie.",
+            "Mit „Viewer-Plugin hinzufügen…“ eine .wlx64-Datei wählen. Sie wird an Ort und Stelle verwendet, nicht kopiert.",
+            "Usa \"Aggiungi plugin di visualizzatore…\" per scegliere un file .wlx64. Viene usato sul posto, senza copia.",
+            "Нажмите «Добавить плагин просмотра…» и выберите файл .wlx64. Он используется на месте, без копирования.",
+            "「ビューアープラグインを追加…」から .wlx64 ファイルを選びます。コピーせず、その場で使います。",
+            "点“添加查看器插件…”选择 .wlx64 文件。原地引用，不复制。",
+        ],
+    ),
+    (
         "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
         [
             "Utilisez les icônes de Windows et des programmes (avec miniatures) ou les icônes intégrées de LumaFiles dans tous les panneaux ; ou aucune.",
@@ -10622,6 +10710,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Показать с форматированием",
             "整形して表示",
             "显示格式化内容",
+        ],
+    ),
+    (
+        "Ver no visualizador",
+        [
+            "Afficher dans la visionneuse",
+            "Im Betrachter ansehen",
+            "Visualizza nel visualizzatore",
+            "Открыть в просмотрщике",
+            "ビューアーで表示",
+            "在查看器中查看",
         ],
     ),
     ("Verde", ["Vert", "Grün", "Verde", "Зелёный", "緑", "绿色"]),

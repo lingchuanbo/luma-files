@@ -22,7 +22,7 @@ use gpui::{
 use nohrs_core::config::paths;
 use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
-use nohrs_plugins::config::{self as plugins_file, ContentPlugin, PluginsFile};
+use nohrs_plugins::config::{self as plugins_file, ContentPlugin, PluginsFile, ViewerPlugin};
 use nohrs_plugins::content::{FieldDef, FieldKind};
 use nohrs_plugins::host::ContentHost;
 use nohrs_plugins::pe::{self, Machine};
@@ -35,12 +35,18 @@ use super::{Group, Row, SettingsPage};
 pub(super) enum Action {
     /// Pick a `.wdx64` from disk and add it to `plugins.toml`.
     Add,
+    /// Pick a `.wlx64` from disk and add it as a viewer plugin (F3's Lister).
+    AddViewer,
     /// Read the fields of the plugin with this id in a bridge process.
     Read(String),
     /// Switch the plugin with this id on or off, and write `plugins.toml`.
     Toggle { id: String, enabled: bool },
+    /// Switch the viewer plugin with this id on or off.
+    ToggleViewer { id: String, enabled: bool },
     /// Take the plugin with this id out of `plugins.toml`.
     Remove(String),
+    /// Take the viewer plugin with this id out of `plugins.toml`.
+    RemoveViewer(String),
     /// Show or hide one field of the plugin as a file-list column.
     Column { plugin: String, field: String },
 }
@@ -283,6 +289,69 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
         settings_hint,
         div(),
     ));
+
+    // Viewer plugins (WLX): what F3's Lister may hand the selected file to,
+    // in the order they are listed here (that order is their priority).
+    let mut viewer_rows: Vec<Row> = Vec::new();
+    let viewers = state.config.viewer.clone();
+    if viewers.is_empty() {
+        viewer_rows.push(
+            Row::hint(
+                t!("Nenhum plugin de visualizador ainda."),
+                t!("Use \"Adicionar plugin de visualizador…\" para escolher um arquivo .wlx64. Ele é usado no lugar, sem cópia."),
+                div(),
+            )
+            .wide(),
+        );
+    }
+    for plugin in &viewers {
+        let id = plugin.id.clone();
+        let enabled = plugin.enabled;
+        let mut buttons = div().flex().items_center().gap(px(8.0)).flex_wrap();
+        buttons = buttons.child(url_button(
+            format!("viewer-toggle-{id}"),
+            if enabled {
+                t!("Desativar")
+            } else {
+                t!("Ativar")
+            },
+            Action::ToggleViewer {
+                id: id.clone(),
+                enabled: !enabled,
+            },
+            true,
+            cx,
+        ));
+        buttons = buttons.child(url_button(
+            format!("viewer-remove-{id}"),
+            t!("Remover"),
+            Action::RemoveViewer(id.clone()),
+            true,
+            cx,
+        ));
+        viewer_rows.push(
+            Row::hint(
+                plugin.id.clone(),
+                plugin.path.display().to_string(),
+                buttons.into_any_element(),
+            )
+            .wide(),
+        );
+    }
+    viewer_rows.push(
+        Row::hint(
+            t!("Adicionar plugin de visualizador…"),
+            t!("Escolha um plugin de visualizador de 64 bits (.wlx64 ou .wlx com cabeçalho PE x64)."),
+            div().flex().items_center().gap(px(8.0)).child(url_button(
+                "viewer-add".to_string(),
+                t!("Adicionar plugin de visualizador…"),
+                Action::AddViewer,
+                true,
+                cx,
+            )),
+        )
+        .wide(),
+    );
     drop(state);
 
     let soon = || {
@@ -293,15 +362,10 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
     };
     vec![
         Group::titled(t!("Conteúdo (WDX)"), content_rows),
+        Group::titled(t!("Visualizador (WLX)"), viewer_rows),
         Group::titled(
             t!("Outros tipos de plugin"),
-            vec![
-                Row::hint(
-                    t!("Visualizador (WLX)"),
-                    t!("Para ver imagens, planilhas, bancos de dados e outros formatos; chega na etapa do visualizador (P2)."),
-                    soon(),
-                ),
-                Row::hint(
+            vec![Row::hint(
                     t!("Sistema de arquivos (WFX)"),
                     t!("Para acessar discos, dispositivos e serviços de rede especiais; chega na etapa do sistema de arquivos (P3)."),
                     soon(),
@@ -403,9 +467,12 @@ impl SettingsPage {
     fn plugin_action(&mut self, action: Action, cx: &mut Context<Self>) {
         match action {
             Action::Add => self.plugin_add(cx),
+            Action::AddViewer => self.viewer_add(cx),
             Action::Read(id) => self.plugin_read(id, true, cx),
             Action::Toggle { id, enabled } => self.plugin_toggle(&id, enabled, cx),
+            Action::ToggleViewer { id, enabled } => self.viewer_toggle(&id, enabled, cx),
             Action::Remove(id) => self.plugin_remove(&id, cx),
+            Action::RemoveViewer(id) => self.viewer_remove(&id, cx),
             Action::Column { plugin, field } => self.plugin_column_toggle(&plugin, &field, cx),
         }
     }
@@ -457,6 +524,80 @@ impl SettingsPage {
             .log_err();
         })
         .detach();
+    }
+
+    /// Picks a viewer-plugin file, checks its header off the UI thread and
+    /// appends it to the `[[viewer]]` list in `plugins.toml` (F3's candidates,
+    /// in priority order).
+    fn viewer_add(&mut self, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(SharedString::from(t!("Adicionar plugin de visualizador…"))),
+        });
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let outcome = cx
+                .background_spawn(async move { add_viewer_from_path(&path) })
+                .await;
+            this.update(cx, |page, cx| match outcome {
+                Ok(file) => {
+                    {
+                        let mut state = page.plugins.state.borrow_mut();
+                        state.loaded = true;
+                        state.config = file;
+                        state.trouble = None;
+                    }
+                    cx.notify();
+                }
+                Err(message) => {
+                    page.status = Some((message, true));
+                    cx.notify();
+                }
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    fn viewer_toggle(&mut self, id: &str, enabled: bool, cx: &mut Context<Self>) {
+        let wanted = {
+            let mut state = self.plugins.state.borrow_mut();
+            let Some(index) = state
+                .config
+                .viewer
+                .iter()
+                .position(|plugin| plugin.id == id)
+            else {
+                return;
+            };
+            if state.config.viewer[index].enabled == enabled {
+                return;
+            }
+            state.config.viewer[index].enabled = enabled;
+            state.trouble = None;
+            state.config.clone()
+        };
+        cx.notify();
+        self.save_plugins(wanted, None, cx);
+    }
+
+    fn viewer_remove(&mut self, id: &str, cx: &mut Context<Self>) {
+        let (wanted, before) = {
+            let mut state = self.plugins.state.borrow_mut();
+            let before = state.config.clone();
+            state.config.viewer.retain(|plugin| plugin.id != id);
+            state.trouble = None;
+            (state.config.clone(), before)
+        };
+        cx.notify();
+        self.save_plugins(wanted, Some(before), cx);
     }
 
     /// Reads a plugin's fields in a bridge process, on a background thread.
@@ -601,6 +742,37 @@ fn add_from_path(path: &Path) -> Result<(PluginsFile, String), String> {
     Ok((file, id))
 }
 
+/// The viewer-plugin twin of [`add_from_path`]: reads the header of the picked
+/// file, appends it to `[[viewer]]` (after the plugins already listed, so the
+/// order stays the user's priority) and writes `plugins.toml` back.
+fn add_viewer_from_path(path: &Path) -> Result<PluginsFile, String> {
+    let path = absolute(path);
+    let machine = pe::machine(&path).map_err(|error| {
+        tf!(
+            "Não foi possível abrir {path}: {error}",
+            path = path.display(),
+            error = error
+        )
+    })?;
+    if machine != Machine::X64 {
+        return Err(tf!(
+            "Só plugins de 64 bits podem ser adicionados: {path}",
+            path = path.display()
+        ));
+    }
+    let file_path = paths::plugins_file();
+    let mut file = plugins_file::load(&file_path).map_err(|error| error.to_string())?;
+    let id = file.next_id(&path);
+    file.viewer.push(ViewerPlugin {
+        id,
+        path,
+        detect: String::new(),
+        enabled: true,
+    });
+    plugins_file::save(&file_path, &file).map_err(|error| error.to_string())?;
+    Ok(file)
+}
+
 /// The line under a plugin's path once its fields are known.
 fn fields_summary(fields: &[FieldDef]) -> String {
     let names: Vec<&str> = fields.iter().map(|field| field.name.trim()).collect();
@@ -724,7 +896,7 @@ mod tests {
                 state.loading = false;
             }
             let groups = page.groups(crate::settings::SettingsSection::Plugins, cx);
-            assert_eq!(groups.len(), 3, "content, other kinds, import");
+            assert_eq!(groups.len(), 4, "content, viewer, other kinds, import");
             assert!(
                 groups[0]
                     .rows
@@ -736,12 +908,15 @@ mod tests {
                 groups[1]
                     .rows
                     .iter()
-                    .any(|row| row.label == t!("Visualizador (WLX)"))
-                    && groups[1]
-                        .rows
-                        .iter()
-                        .any(|row| row.label == t!("Sistema de arquivos (WFX)")),
-                "the kinds that come later are named"
+                    .any(|row| row.label == t!("Adicionar plugin de visualizador…")),
+                "the viewer add row is always offered"
+            );
+            assert!(
+                groups[2]
+                    .rows
+                    .iter()
+                    .any(|row| row.label == t!("Sistema de arquivos (WFX)")),
+                "the kind that comes later is named"
             );
         });
     }

@@ -406,6 +406,17 @@
     "ru": "Вертикальные вкладки",
     "zh": "垂直标签页"
   },
+  "Aberto no visualizador: {title}": {
+    "de": "Im Betrachter geöffnet: {title}",
+    "en": "Opened in the viewer: {title}",
+    "es": "Abierto en el visor: {title}",
+    "fr": "Ouvert dans la visionneuse : {title}",
+    "it": "Aperto nel visualizzatore: {title}",
+    "ja": "ビューアーで開きました: {title}",
+    "pt": "Aberto no visualizador: {title}",
+    "ru": "Открыто в просмотрщике: {title}",
+    "zh": "已在查看器中打开：{title}"
+  },
   "Abre minimizado quando você entra no Windows, para que \"Mostrar na pasta\" de qualquer programa caia aqui na hora.": {
     "de": "Startet minimiert bei der Windows-Anmeldung, damit „Im Ordner anzeigen“ aus jedem Programm sofort hier landet.",
     "en": "Opens minimized when you sign in to Windows, so \"Show in folder\" from any program lands here at once.",
@@ -867,6 +878,17 @@
     "pt": "Adicionar plugin de conteúdo…",
     "ru": "Добавить плагин содержимого…",
     "zh": "添加内容插件…"
+  },
+  "Adicionar plugin de visualizador…": {
+    "de": "Viewer-Plugin hinzufügen…",
+    "en": "Add viewer plugin…",
+    "es": "Añadir complemento de visor…",
+    "fr": "Ajouter un plugin de visionneuse…",
+    "it": "Aggiungi plugin di visualizzatore…",
+    "ja": "ビューアープラグインを追加…",
+    "pt": "Adicionar plugin de visualizador…",
+    "ru": "Добавить плагин просмотра…",
+    "zh": "添加查看器插件…"
   },
   "Adicionar regra de cor": {
     "de": "Farberregel hinzufügen",
@@ -3926,6 +3948,17 @@
     "ru": "Выберите 64-битный плагин содержимого (.wdx64 или .wdx с заголовком PE x64).",
     "zh": "选择一个 64 位内容插件（.wdx64，或 PE 头为 x64 的 .wdx）。"
   },
+  "Escolha um plugin de visualizador de 64 bits (.wlx64 ou .wlx com cabeçalho PE x64).": {
+    "de": "Ein 64-Bit-Viewer-Plugin wählen (.wlx64 oder .wlx mit x64-PE-Kopf).",
+    "en": "Choose a 64-bit viewer plugin (.wlx64, or .wlx whose PE header says x64).",
+    "es": "Elige un complemento de visor de 64 bits (.wlx64 o .wlx con cabecera PE x64).",
+    "fr": "Choisissez un plugin de visionneuse 64 bits (.wlx64 ou .wlx dont l'en-tête PE indique x64).",
+    "it": "Scegli un plugin di visualizzatore a 64 bit (.wlx64 o .wlx con intestazione PE x64).",
+    "ja": "64 ビットのビューアープラグインを選択（.wlx64、または PE ヘッダーが x64 の .wlx）。",
+    "pt": "Escolha um plugin de visualizador de 64 bits (.wlx64 ou .wlx com cabeçalho PE x64).",
+    "ru": "Выберите 64-битный плагин просмотра (.wlx64 или .wlx с заголовком PE x64).",
+    "zh": "选择一个 64 位查看器插件（.wlx64，或 PE 头为 x64 的 .wlx）。"
+  },
   "Escolhendo para {browser} ({title})": {
     "de": "Auswahl für {browser} ({title})",
     "en": "Choosing for {browser} ({title})",
@@ -6797,6 +6830,28 @@
     "ru": "Плагинов содержимого пока нет.",
     "zh": "还没有内容插件。"
   },
+  "Nenhum plugin de visualizador ainda.": {
+    "de": "Noch keine Viewer-Plugins.",
+    "en": "No viewer plugins yet.",
+    "es": "Aún no hay complementos de visor.",
+    "fr": "Aucun plugin de visionneuse pour l'instant.",
+    "it": "Ancora nessun plugin di visualizzatore.",
+    "ja": "ビューアープラグインはまだありません。",
+    "pt": "Nenhum plugin de visualizador ainda.",
+    "ru": "Плагинов просмотра пока нет.",
+    "zh": "还没有查看器插件。"
+  },
+  "Nenhum plugin de visualizador para este arquivo; abrindo a pré-visualização interna.": {
+    "de": "Kein Viewer-Plugin für diese Datei; die integrierte Vorschau wird geöffnet.",
+    "en": "No viewer plugin for this file; opening the built-in preview.",
+    "es": "Ningún complemento de visor para este archivo; abriendo la vista previa integrada.",
+    "fr": "Aucun plugin de visionneuse pour ce fichier ; ouverture de l'aperçu intégré.",
+    "it": "Nessun plugin di visualizzatore per questo file; apertura dell'anteprima integrata.",
+    "ja": "このファイルを扱うビューアープラグインがないため、内蔵プレビューを開きます。",
+    "pt": "Nenhum plugin de visualizador para este arquivo; abrindo a pré-visualização interna.",
+    "ru": "Для этого файла нет плагина просмотра; открывается встроенный просмотр.",
+    "zh": "没有可打开此文件的查看器插件；改用内置预览打开。"
+  },
   "Nenhuma": {
     "de": "Keine",
     "en": "None",
@@ -8182,6 +8237,17 @@
     "pt": "O teste falhou: {error}",
     "ru": "Тест не удался: {error}",
     "zh": "测试失败：{error}"
+  },
+  "O visualizador de plugins não abriu o arquivo ({errors}); abrindo a pré-visualização interna.": {
+    "de": "Das Viewer-Plugin konnte die Datei nicht öffnen ({errors}); die integrierte Vorschau wird geöffnet.",
+    "en": "The viewer plugin could not open the file ({errors}); opening the built-in preview.",
+    "es": "El complemento de visor no pudo abrir el archivo ({errors}); abriendo la vista previa integrada.",
+    "fr": "Le plugin de visionneuse n'a pas pu ouvrir le fichier ({errors}) ; ouverture de l'aperçu intégré.",
+    "it": "Il plugin di visualizzatore non ha potuto aprire il file ({errors}); apertura dell'anteprima integrata.",
+    "ja": "ビューアープラグインがファイルを開けませんでした（{errors}）。内蔵プレビューを開きます。",
+    "pt": "O visualizador de plugins não abriu o arquivo ({errors}); abrindo a pré-visualização interna.",
+    "ru": "Плагин просмотра не смог открыть файл ({errors}); открывается встроенный просмотр.",
+    "zh": "查看器插件未能打开文件（{errors}）；改用内置预览打开。"
   },
   "O índice": {
     "de": "Der Index",
@@ -10163,6 +10229,17 @@
     "ru": "Выделить всё",
     "zh": "全选"
   },
+  "Selecione um arquivo ou pasta para ver.": {
+    "de": "Wählen Sie eine Datei oder einen Ordner zum Ansehen aus.",
+    "en": "Select a file or folder to view.",
+    "es": "Selecciona un archivo o carpeta para ver.",
+    "fr": "Sélectionnez un fichier ou un dossier à afficher.",
+    "it": "Seleziona un file o una cartella da visualizzare.",
+    "ja": "表示するファイルまたはフォルダーを選択してください。",
+    "pt": "Selecione um arquivo ou pasta para ver.",
+    "ru": "Выберите файл или папку для просмотра.",
+    "zh": "请先选择要查看的文件或文件夹。"
+  },
   "Selecione um arquivo para calcular o hash.": {
     "de": "Wählen Sie eine Datei, um ihren Hash zu berechnen.",
     "en": "Select a file to calculate its hash.",
@@ -11175,6 +11252,17 @@
     "ru": "Нажмите «Добавить плагин содержимого…» и выберите файл .wdx64. Он используется на месте, без копирования.",
     "zh": "点“添加内容插件…”选择 .wdx64 文件。原地引用，不复制。"
   },
+  "Use \"Adicionar plugin de visualizador…\" para escolher um arquivo .wlx64. Ele é usado no lugar, sem cópia.": {
+    "de": "Mit „Viewer-Plugin hinzufügen…“ eine .wlx64-Datei wählen. Sie wird an Ort und Stelle verwendet, nicht kopiert.",
+    "en": "Use \"Add viewer plugin…\" to pick a .wlx64 file. It is used in place, not copied.",
+    "es": "Usa \"Añadir complemento de visor…\" para elegir un archivo .wlx64. Se usa en su sitio, sin copiarlo.",
+    "fr": "Utilisez « Ajouter un plugin de visionneuse… » pour choisir un fichier .wlx64. Il est utilisé sur place, sans copie.",
+    "it": "Usa \"Aggiungi plugin di visualizzatore…\" per scegliere un file .wlx64. Viene usato sul posto, senza copia.",
+    "ja": "「ビューアープラグインを追加…」から .wlx64 ファイルを選びます。コピーせず、その場で使います。",
+    "pt": "Use \"Adicionar plugin de visualizador…\" para escolher um arquivo .wlx64. Ele é usado no lugar, sem cópia.",
+    "ru": "Нажмите «Добавить плагин просмотра…» и выберите файл .wlx64. Он используется на месте, без копирования.",
+    "zh": "点“添加查看器插件…”选择 .wlx64 文件。原地引用，不复制。"
+  },
   "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.": {
     "de": "Verwende die Symbole von Windows und Programmen (mit Miniaturansichten) oder die integrierten Symbole von LumaFiles in allen Bereichen; oder keine.",
     "en": "Use the Windows and program icons (with thumbnails) or LumaFiles' built-in icons across every pane; or none.",
@@ -11284,6 +11372,17 @@
     "pt": "Ver formatado",
     "ru": "Показать с форматированием",
     "zh": "显示格式化内容"
+  },
+  "Ver no visualizador": {
+    "de": "Im Betrachter ansehen",
+    "en": "View in viewer",
+    "es": "Ver en el visor",
+    "fr": "Afficher dans la visionneuse",
+    "it": "Visualizza nel visualizzatore",
+    "ja": "ビューアーで表示",
+    "pt": "Ver no visualizador",
+    "ru": "Открыть в просмотрщике",
+    "zh": "在查看器中查看"
   },
   "Verde": {
     "de": "Grün",

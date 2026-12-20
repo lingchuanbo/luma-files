@@ -1,10 +1,10 @@
 //! `plugins.toml`: the plugins the user added (design document §6).
 //!
-//! Only what the settings page's content-plugin list can honour today is
-//! modelled here: `[[content]]` entries pointing at a 64-bit Total Commander
-//! content plugin on disk. Viewer and filesystem plugins join when their
-//! stages do; an unknown table is left to the future rather than refused, so
-//! a file written by a newer build is not destroyed by an older one.
+//! Modelled here today: `[[content]]` entries (Total Commander content
+//! plugins, WDX) and `[[viewer]]` entries (viewer plugins, WLX), each pointing
+//! at a 64-bit plugin on disk. Filesystem plugins join when their stage does;
+//! an unknown table is left to the future rather than refused, so a file
+//! written by a newer build is not destroyed by an older one.
 //!
 //! Where the file lives is the caller's to say ([`nohrs_core::config::paths`]);
 //! this crate stays free of `nohrs-core`, as the bridge does.
@@ -38,6 +38,24 @@ fn enabled_by_default() -> bool {
     true
 }
 
+/// One viewer plugin (WLX): the F3 Lister's candidates, in the order the user
+/// added them — that order is their priority (design §6 `[[viewer]]`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewerPlugin {
+    /// Stable name in `plugins.toml`, `[a-z0-9_]{1,32}`, unique across the file.
+    pub id: String,
+    /// The DLL to load. An absolute path, or a path relative to `plugins.toml`.
+    pub path: PathBuf,
+    /// A detection expression overriding the one the plugin carries. Empty
+    /// means the plugin's own (`ListGetDetectString`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detect: String,
+    /// Whether the plugin takes part in F3's choice of viewer.
+    #[serde(default = "enabled_by_default")]
+    pub enabled: bool,
+}
+
 /// `plugins.toml` as a whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -46,6 +64,8 @@ pub struct PluginsFile {
     pub schema_version: u32,
     /// Content plugins, in the order the user added them.
     pub content: Vec<ContentPlugin>,
+    /// Viewer plugins (WLX), in priority order for F3.
+    pub viewer: Vec<ViewerPlugin>,
 }
 
 impl Default for PluginsFile {
@@ -53,6 +73,7 @@ impl Default for PluginsFile {
         Self {
             schema_version: SCHEMA_VERSION,
             content: Vec::new(),
+            viewer: Vec::new(),
         }
     }
 }
@@ -120,7 +141,9 @@ impl PluginsFile {
         }
         let mut id = base.clone();
         let mut number = 2;
-        while self.content.iter().any(|plugin| plugin.id == id) {
+        while self.content.iter().any(|plugin| plugin.id == id)
+            || self.viewer.iter().any(|plugin| plugin.id == id)
+        {
             id = format!("{base}_{number}");
             number += 1;
         }
@@ -130,6 +153,11 @@ impl PluginsFile {
     /// The content plugin called `id`, if the list has one.
     pub fn content_plugin(&self, id: &str) -> Option<&ContentPlugin> {
         self.content.iter().find(|plugin| plugin.id == id)
+    }
+
+    /// The viewer plugin called `id`, if the list has one.
+    pub fn viewer_plugin(&self, id: &str) -> Option<&ViewerPlugin> {
+        self.viewer.iter().find(|plugin| plugin.id == id)
     }
 }
 
@@ -294,12 +322,19 @@ detect = 'EXT="TXT"'
                 detect: String::new(),
                 enabled: true,
             }],
+            viewer: vec![ViewerPlugin {
+                id: "slister".into(),
+                path: PathBuf::from(r"D:\TC\slister.wlx64"),
+                detect: String::new(),
+                enabled: true,
+            }],
         };
         save(&path, &first).unwrap();
         assert!(!path.with_extension("toml.tmp").exists());
         assert_eq!(load(&path).unwrap(), first);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("[[content]]"), "{text}");
+        assert!(text.contains("[[viewer]]"), "{text}");
         assert!(text.contains("enabled = true"), "{text}");
         assert!(
             !text.contains("detect"),
@@ -321,5 +356,67 @@ detect = 'EXT="TXT"'
             "the previous file is kept"
         );
         let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn viewer_entries_keep_their_priority_order_and_default_enabled() {
+        let directory = scratch("viewer");
+        let path = directory.join("plugins.toml");
+        std::fs::write(
+            &path,
+            r#"
+schema_version = 1
+
+[[viewer]]
+id = "slister"
+path = 'D:\TC\slister\slister.wlx64'
+
+[[viewer]]
+id = "charts"
+path = 'D:\TC\DirSizeCalc Charts\DirSizeCalcCharts.wlx64'
+enabled = false
+
+[[viewer]]
+id = "vlister"
+path = 'D:\TC\vlister\vlister.wlx64'
+detect = 'EXT="MP4"'
+"#,
+        )
+        .unwrap();
+        let file = load(&path).unwrap();
+        let ids: Vec<&str> = file
+            .viewer
+            .iter()
+            .map(|plugin| plugin.id.as_str())
+            .collect();
+        assert_eq!(ids, ["slister", "charts", "vlister"]);
+        assert!(file.viewer[0].enabled);
+        assert_eq!(file.viewer[0].detect, "");
+        assert!(!file.viewer[1].enabled);
+        assert_eq!(file.viewer[2].detect, "EXT=\"MP4\"");
+        assert!(file.viewer_plugin("vlister").is_some());
+        assert!(file.viewer_plugin("missing").is_none());
+        // Content and viewer entries share one namespace of ids.
+        assert!(file.content_plugin("slister").is_none());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn an_id_is_not_reused_across_content_and_viewer() {
+        let mut file = PluginsFile::default();
+        file.viewer.push(ViewerPlugin {
+            id: "imagine".into(),
+            path: PathBuf::from(r"C:\a.wlx64"),
+            detect: String::new(),
+            enabled: true,
+        });
+        assert_eq!(file.next_id(Path::new(r"D:\TC\Imagine.wlx64")), "imagine_2");
+        file.content.push(ContentPlugin {
+            id: "imagine_2".into(),
+            path: PathBuf::from(r"C:\b.wdx64"),
+            detect: String::new(),
+            enabled: true,
+        });
+        assert_eq!(file.next_id(Path::new(r"D:\TC\Imagine.wlx64")), "imagine_3");
     }
 }

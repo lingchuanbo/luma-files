@@ -161,6 +161,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Abas verticais", "Vertical tabs", "Pestañas verticales"),
     (
+        "Aberto no visualizador: {title}",
+        "Opened in the viewer: {title}",
+        "Abierto en el visor: {title}",
+    ),
+    (
         "Abre minimizado quando você entra no Windows, para que \"Mostrar na pasta\" de qualquer programa caia aqui na hora.",
         "Opens minimized when you sign in to Windows, so \"Show in folder\" from any program lands here at once.",
         "Se abre minimizado al iniciar sesión en Windows, para que \"Mostrar en la carpeta\" de cualquier programa llegue aquí al instante.",
@@ -317,6 +322,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Adicionar plugin de conteúdo…",
         "Add content plugin…",
         "Añadir complemento de contenido…",
+    ),
+    (
+        "Adicionar plugin de visualizador…",
+        "Add viewer plugin…",
+        "Añadir complemento de visor…",
     ),
     (
         "Adicionar regra de cor",
@@ -1197,6 +1207,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Elige un complemento de contenido de 64 bits (.wdx64 o .wdx con cabecera PE x64).",
     ),
     (
+        "Escolha um plugin de visualizador de 64 bits (.wlx64 ou .wlx com cabeçalho PE x64).",
+        "Choose a 64-bit viewer plugin (.wlx64, or .wlx whose PE header says x64).",
+        "Elige un complemento de visor de 64 bits (.wlx64 o .wlx con cabecera PE x64).",
+    ),
+    (
         "Escolhendo para {browser} ({title})",
         "Choosing for {browser} ({title})",
         "Eligiendo para {browser} ({title})",
@@ -2025,6 +2040,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No content plugins yet.",
         "Aún no hay complementos de contenido.",
     ),
+    (
+        "Nenhum plugin de visualizador ainda.",
+        "No viewer plugins yet.",
+        "Aún no hay complementos de visor.",
+    ),
+    (
+        "Nenhum plugin de visualizador para este arquivo; abrindo a pré-visualização interna.",
+        "No viewer plugin for this file; opening the built-in preview.",
+        "Ningún complemento de visor para este archivo; abriendo la vista previa integrada.",
+    ),
     ("Nenhuma", "None", "Ninguna"),
     (
         "Nenhuma coluna da lista passa desta largura, nem arrastada.",
@@ -2571,6 +2596,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "The test failed: {error}",
         "La prueba falló: {error}",
     ),
+    (
+        "O visualizador de plugins não abriu o arquivo ({errors}); abrindo a pré-visualização interna.",
+        "The viewer plugin could not open the file ({errors}); opening the built-in preview.",
+        "El complemento de visor no pudo abrir el archivo ({errors}); abriendo la vista previa integrada.",
+    ),
     ("O índice", "The index", "El índice"),
     (
         "O índice do Everything: {n} itens.",
@@ -3100,6 +3130,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Selecionar tudo", "Select all", "Seleccionar todo"),
     (
+        "Selecione um arquivo ou pasta para ver.",
+        "Select a file or folder to view.",
+        "Selecciona un archivo o carpeta para ver.",
+    ),
+    (
         "Selecione um arquivo para calcular o hash.",
         "Select a file to calculate its hash.",
         "Selecciona un archivo para calcular su hash.",
@@ -3408,6 +3443,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Usa \"Añadir complemento de contenido…\" para elegir un archivo .wdx64. Se usa en su sitio, sin copiarlo.",
     ),
     (
+        "Use \"Adicionar plugin de visualizador…\" para escolher um arquivo .wlx64. Ele é usado no lugar, sem cópia.",
+        "Use \"Add viewer plugin…\" to pick a .wlx64 file. It is used in place, not copied.",
+        "Usa \"Añadir complemento de visor…\" para elegir un archivo .wlx64. Se usa en su sitio, sin copiarlo.",
+    ),
+    (
         "Use os ícones do Windows e dos programas (com miniaturas) ou os ícones internos do LumaFiles em todos os painéis; ou nenhum.",
         "Use the Windows and program icons (with thumbnails) or LumaFiles' built-in icons across every pane; or none.",
         "Usa los iconos de Windows y de los programas (con miniaturas) o los iconos internos de LumaFiles en todos los paneles; o ninguno.",
@@ -3437,6 +3477,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Ver campos", "Show fields", "Ver campos"),
     ("Ver formatado", "Show formatted", "Ver con formato"),
+    ("Ver no visualizador", "View in viewer", "Ver en el visor"),
     ("Verde", "Green", "Verde"),
     ("Verde-água", "Teal", "Verde azulado"),
     (

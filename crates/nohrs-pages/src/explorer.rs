@@ -25,6 +25,8 @@ mod grouping;
 pub(crate) mod hash;
 pub(crate) mod hover_audio;
 mod list_setup;
+/// F3: the Lister — a viewer plugin's window, or the built-in preview.
+mod lister;
 mod marquee;
 /// The split-view container that owns one or more panes (`docs/explorer-essentials.md` §3).
 mod media;
