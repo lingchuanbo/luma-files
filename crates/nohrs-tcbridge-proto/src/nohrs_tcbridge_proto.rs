@@ -36,7 +36,8 @@ use std::io::{self, Read, Write};
 
 pub use message::{
     Answer, BridgeError, ContentState, ContentValue, Event, Field, FieldFlags, FieldKind, Level,
-    Payload, Request, SortOrder, Substitute, ValueData,
+    Payload, Request, SortOrder, Substitute, ValueData, ViewerCommand, ViewerFrame, ViewerLabels,
+    ViewerMenuEntry,
 };
 
 use serde::Serialize;
@@ -44,10 +45,13 @@ use serde::de::DeserializeOwned;
 
 /// The protocol both sides must speak; a mismatch refuses the connection.
 // Version 2 added the viewer calls (`LoadViewer`, `ViewerOpen`, `ViewerClose`)
-// and their answer payload (P2-a, 2026-12-20). The two sides are built and
-// shipped together; a version-1 bridge says so at the handshake instead of
-// failing on an unknown call later.
-pub const PROTO_VERSION: u16 = 2;
+// and their answer payload (P2-a, 2026-12-20). Version 3 added the viewer
+// window's menu/keyboard channel (`ViewerCommand` / `ViewerBounds` events) and
+// the placement, icon, plugin-menu and label fields of `ViewerOpen` (P2-b
+// shell + Lister commands, 2026-12-20). The two sides are built and shipped
+// together; an older bridge says so at the handshake instead of failing on an
+// unknown call later.
+pub const PROTO_VERSION: u16 = 3;
 
 /// The largest frame either side accepts (§5.2).
 pub const MAX_FRAME: usize = 64 * 1024 * 1024;

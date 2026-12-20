@@ -58,6 +58,25 @@ impl ListDefaultParamStruct {
 /// `ListLoadW` & co. at 2.13, the version the official header describes.
 pub const INTERFACE_VERSION: (u32, u32) = (2, 13);
 
+/// `#define lc_copy 1` — `ListSendCommand`: copy the selection to the clipboard.
+pub const LC_COPY: i32 = 1;
+/// `#define lc_newparams 2` — `ListSendCommand`: new show parameters, in
+/// `Parameter` as a combination of the `lcp_*` flags.
+pub const LC_NEWPARAMS: i32 = 2;
+/// `#define lc_selectall 3` — `ListSendCommand`: select the whole contents.
+pub const LC_SELECTALL: i32 = 3;
+
+/// `#define lcs_findfirst 1` — `ListSearchTextW`: search from the beginning of
+/// the first displayed line (without it: find next).
+pub const LCS_FINDFIRST: i32 = 1;
+
+/// `#define lcp_wraptext 1` — text: word wrap on.
+pub const LCP_WRAP_TEXT: i32 = 1;
+/// `#define lcp_fittowindow 2` — images: fit to window.
+pub const LCP_FIT_TO_WINDOW: i32 = 2;
+/// `#define lcp_darkmode 128` — the host uses a dark theme.
+pub const LCP_DARK_MODE: i32 = 128;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

@@ -619,6 +619,56 @@ fn wait_for_stop() -> bool {
     false
 }
 
+// ---------------------------------------------------------------------------
+// Viewer (WLX) exports, added for the P2-c hang isolation test.
+//
+// The same DLL also stands in for a viewer plugin that never returns from
+// `ListLoadW`: a plugin stuck there holds the bridge's viewer thread (and its
+// bridge process), which is exactly what the host's watchdog has to survive.
+// `ListGetDetectString` reports the empty detect string ("every file"), so
+// the host tries this viewer for whatever file is handed to it.
+
+/// `HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags)`
+///
+/// Never returns: the stand-in for a viewer plugin hung in `ListLoadW`.
+///
+/// # Safety
+///
+/// Called by the bridge with the arguments the SDK gives; this fixture
+/// ignores them.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn ListLoadW(
+    _parent: *mut c_void,
+    _file: *const u16,
+    _show_flags: c_int,
+) -> *mut c_void {
+    std::thread::sleep(Duration::from_secs(120));
+    std::ptr::null_mut()
+}
+
+/// `void __stdcall ListCloseWindow(HWND ListWin)` — no window was ever made.
+///
+/// # Safety
+///
+/// Called by the bridge with the window handle the SDK gives (none here).
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn ListCloseWindow(_window: *mut c_void) {}
+
+/// `void __stdcall ListGetDetectString(char* DetectString, int maxlen)` —
+/// writes the empty string: "this viewer takes every file".
+///
+/// # Safety
+///
+/// `buffer` is a writable buffer of `maxlen` bytes, as the SDK specifies.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn ListGetDetectString(buffer: *mut c_char, maxlen: c_int) {
+    if !buffer.is_null() && maxlen > 0 {
+        // SAFETY: the caller gives `buffer` room for `maxlen` bytes; one
+        // zero byte is written inside it.
+        unsafe { *buffer = 0 };
+    }
+}
+
 fn crash() -> c_int {
     // SAFETY: deliberate: the process ends here with the status an access
     // violation produces, which is the crash the tests ask for. Ending it

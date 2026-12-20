@@ -13,7 +13,7 @@ use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,7 +31,7 @@ use super::logic::{
     new_token, path_text, pipe_name_for, refused,
 };
 use super::win;
-use super::{CRASH_LIMIT, Kind, TcOptions};
+use super::{CRASH_LIMIT, Kind, TcOptions, ViewerEvent, ViewerWindowSetup};
 use crate::content::{ContentState, FieldDef, FieldResult, SortOrder};
 use crate::{PluginError, PluginState};
 
@@ -60,6 +60,9 @@ pub(super) struct Inner {
     /// What the plugin is to this side: a content plugin or a viewer.
     kind: Kind,
     life: Arc<Mutex<Life>>,
+    /// Where viewer-window events go once a viewer listener subscribed (one
+    /// listener; the next subscription replaces it).
+    events: Arc<Mutex<Option<Sender<ViewerEvent>>>>,
 }
 
 /// What is true of the plugin right now.
@@ -84,6 +87,9 @@ struct Running {
     pending: Arc<Mutex<HashMap<u64, Pending>>>,
     live: Arc<Live>,
     next_id: AtomicU64,
+    /// The viewer event listener the bridge's events are handed to, shared
+    /// with the [`Inner`] that started it.
+    events: Arc<Mutex<Option<Sender<ViewerEvent>>>>,
 }
 
 struct Pending {
@@ -141,6 +147,7 @@ impl Inner {
             options,
             kind,
             life: Arc::new(Mutex::new(Life::default())),
+            events: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -345,6 +352,7 @@ impl Inner {
         file: &Path,
         owner: Option<u64>,
         show_flags: i32,
+        setup: ViewerWindowSetup,
     ) -> Result<(u64, String), PluginError> {
         let mut file = path_text(file)?;
         // Total Commander hands a folder to a viewer with the trailing
@@ -355,20 +363,41 @@ impl Inner {
             file.push('\\');
         }
         let running = self.ensure_running()?;
-        match running.call(
+        let answer = running.call(
             &Request::ViewerOpen {
                 file,
                 owner,
                 show_flags,
+                frame: setup.frame,
+                icon: match setup.icon.as_deref() {
+                    Some(path) => Some(path_text(path)?),
+                    None => None,
+                },
+                plugins: setup.plugins,
+                labels: setup.labels.map(Box::new),
             },
             "ListLoadW",
             self.options.timeouts.slow_value,
             true,
-        )? {
-            Payload::ViewerOpened { window, title } => Ok((window, title)),
-            _ => Err(PluginError::Other(
+        );
+        match answer {
+            Ok(Payload::ViewerOpened { window, title }) => Ok((window, title)),
+            Ok(_) => Err(PluginError::Other(
                 "the bridge answered a window request with something else".into(),
             )),
+            // A plugin stuck in `ListLoadW` holds the bridge's viewer thread,
+            // not this program: the UI thread never waits on it. When the
+            // watchdog gives up, only the bridge is ended, so the next
+            // attempt (another plugin, the built-in preview) starts clean.
+            Err(error @ PluginError::Timeout { .. }) => {
+                tracing::warn!(
+                    target: TARGET,
+                    "the viewer plugin did not open its window in time; ending its bridge"
+                );
+                self.kill_bridge();
+                Err(error)
+            }
+            Err(error) => Err(error),
         }
     }
 
@@ -376,17 +405,37 @@ impl Inner {
     /// already closed is not an error.
     pub(super) fn close_viewer_window(&self) -> Result<(), PluginError> {
         let running = self.ensure_running()?;
-        match running.call(
+        let answer = running.call(
             &Request::ViewerClose,
             "ListCloseWindow",
             self.options.timeouts.call,
             true,
-        )? {
-            Payload::Done => Ok(()),
-            _ => Err(PluginError::Other(
+        );
+        match answer {
+            Ok(Payload::Done) => Ok(()),
+            Ok(_) => Err(PluginError::Other(
                 "the bridge answered a window request with something else".into(),
             )),
+            // A plugin that hangs while closing its window is as stuck as
+            // one that hangs while opening it; end the bridge, not the app.
+            Err(error @ PluginError::Timeout { .. }) => {
+                tracing::warn!(
+                    target: TARGET,
+                    "the viewer plugin did not close its window in time; ending its bridge"
+                );
+                self.kill_bridge();
+                Err(error)
+            }
+            Err(error) => Err(error),
         }
+    }
+
+    /// Where the viewer window's commands and frames go from now on. The
+    /// receiver ends when the bridge and its reader thread do.
+    pub(super) fn subscribe_viewer_events(&self) -> Receiver<ViewerEvent> {
+        let (sender, receiver) = mpsc::channel();
+        *locked(&self.events) = Some(sender);
+        receiver
     }
 
     pub(super) fn stop(&self, file: &Path) {
@@ -612,6 +661,7 @@ impl Inner {
             pending: Arc::new(Mutex::new(HashMap::new())),
             live: Arc::new(Live::new()),
             next_id: AtomicU64::new(1),
+            events: Arc::clone(&self.events),
         });
         let admitted = match handshake(&mut reader, self.options.timeouts.handshake) {
             Ok(hello) => admit_hello(&hello, &token, pid),
@@ -872,6 +922,16 @@ fn dispatch(running: &Running, frame: Frame) {
             Ok(Event::Heartbeat) => running.live.touch(),
             Ok(Event::Log { level, message }) => {
                 tracing::debug!(target: TARGET, "bridge ({level:?}): {message}");
+            }
+            Ok(Event::ViewerCommand { command }) => {
+                if let Some(sender) = locked(&running.events).as_ref() {
+                    let _ = sender.send(ViewerEvent::Command(command));
+                }
+            }
+            Ok(Event::ViewerBounds { frame }) => {
+                if let Some(sender) = locked(&running.events).as_ref() {
+                    let _ = sender.send(ViewerEvent::Bounds(frame));
+                }
             }
             Ok(Event::Hello { .. }) | Err(_) => {}
         },

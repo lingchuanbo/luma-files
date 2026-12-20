@@ -46,7 +46,7 @@
 | `Imagine\Imagine.wlx`（32 位，负例） | 未起桥接 | 拒绝：`built for x86 (32-bit)`、`only 64-bit plugins can be loaded` | — | PE 检查在启动桥接前，退出码 1 |
 | `DirSizeCalc\DirSizeCalc.wdx64`（内容插件，负例） | 桥接启动并加载后拒绝 | `the plugin is not a Total Commander viewer plugin: it does not export ListLoadW` | — | 按导出函数判定，退出码 1 |
 
-> 尚未做（后续 P2-b / P2-c）：把窗口接到 LumaFiles 的 F3 / 菜单、`N` / `P` 切换、Esc 关闭、`lcp_darkmode` / `lcp_darkmodenative` 实测、按 detect 选插件、`ListLoadNextW` / `ListSearchTextW` / `ListSendCommand` 的对外接口（协议与窗口端尚未暴露）、`ListGetPreviewBitmapW` 缩略图、查看器卡死隔离实测（与内容插件同一套桥接进程、超时与杀进程机制，但还没用挂起的 WLX 验证）。
+> 当时尚未做（后续 P2-b / P2-c 已补，见下）：把窗口接到 LumaFiles 的 F3 / 菜单、`N` / `P` 切换、Esc 关闭、`lcp_darkmode` / `lcp_darkmodenative` 实测、按 detect 选插件、`ListLoadNextW` / `ListSearchTextW` / `ListSendCommand` 的对外接口（协议与窗口端当时尚未暴露）、`ListGetPreviewBitmapW` 缩略图、查看器卡死隔离实测。
 
 ### P2-b 实测（2026-12-20，F3，debug 构建，LumaFiles 主程序）
 
@@ -64,7 +64,27 @@
 
 > detect 求值同时修正了一处理解：官方 `ListGetDetectString` 文档写明 `MULTIMEDIA` **恒为 TRUE**（只表示插件覆盖内置多媒体查看器），所以 `MULTIMEDIA & (EXT="PDF" | …)` 实际按 EXT 匹配；已同步设计文档 §4.1。`FORCE` 在自动选择 F3 插件时恒为假。
 >
-> 仍未做（P2 余项）：TC Lister 的框架菜单栏（文件/编辑/选项/插件/编码/帮助）、`1`–`7` 模式、插件窗口聚焦时的 `N`/`P` 切插件、Esc 关闭、空格/Backspace 切下一个文件、搜索/复制/全选/换行/适应窗口、`4` 回插件、手动 FORCE 切插件、`builtin_first` 设置、预览面板嵌入与缩略图、`detect` 对用户自定义字符串非法时设置页标红、`lcp_darkmode`/`lcp_darkmodenative` 的实测、查看器卡死隔离实测。
+> 当时仍未做（P2 余项）：TC Lister 的框架菜单栏（文件/编辑/选项/插件/编码/帮助）、`1`–`7` 模式、`N`/`P`、Esc 关闭、空格/Backspace 切下一个文件、搜索/复制/全选/换行/适应窗口、`4` 回插件、手动 FORCE 切插件、`builtin_first` 设置、预览面板嵌入与缩略图、`detect` 对用户自定义字符串非法时设置页标红、`lcp_darkmode`/`lcp_darkmodenative` 的实测、查看器卡死隔离实测。P2-c 已补壳子/菜单/键盘/事件/卡死隔离（见下节）；`builtin_first`、缩略图/预览面板、非法 detect 标红、`lcp_darkmodenative` 仍是余项。
+
+### P2-c 实测（2026-12-20，TC Lister 壳子 / 菜单 / 键盘 / 插件切换 / 窗口记忆 / 卡死隔离）
+
+debug 版 LumaFiles（隔离 `target\debug\userdata`；`[[viewer]]` 顺序 slister → vlister → dirsizecalccharts；`target\verify\f3` 增加 `manual.pdf` 的副本 `manual2.pdf`）。窗口截图用 `region-shot.ps1`（桌面区域，含原生标题栏与菜单栏），CLI 的 `noh plugin view` 也用来先看壳子（英文默认菜单）。键用 `rawkey.ps1`（`keybd_event` 发 VK），菜单用 `click2.ps1` 真实鼠标点击；`SendKeys.SendWait` 模拟的键低级键盘钩子收不到，只用于给主窗口发 F3/^%1。
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| 壳子（CLI 默认英文 / 应用内中文） | ✅ 标题 `Lister - [D:\…\f3\manual.pdf]`；深色标题栏（`lcp_darkmode` 生效，DWM attr 20）；图标为 LumaFiles 图标；默认 900×620 逻辑 = 1350×930 物理，居中于主窗口（left=1245, top=615）；原生菜单栏 `文件 编辑 选项 插件 编码 帮助`（CLI：File/Edit/Options/Plugins/Encoding/Help）；隐藏创建→`ListLoadW` 成功后显示，无白闪 | `p2b-shell-region.png`、`p2b-shell-app.png`、`p2b-shell-print.png` |
+| F3 打开文件夹 `album` | ✅ 壳子同款，标题 `Lister - [D:\…\f3\album\]`，DirSizeCalcCharts 内容正常 | `p2b-shell-folder.png` |
+| `插件` 菜单（真实鼠标点开） | ✅ 弹出 `内部查看器（不使用插件）`、分隔线、`slister`、`vlister`（✓ 当前）、`dirsizecalccharts`；点 `slister` → 旧 vlister 桥接退出、新 slister 桥接起、PDF 重新显示 | `p2b-menu-plugins.png`、`p2b-menu-switched-slister.png`（`luma-tcbridge` 命令行 `-slister-`，新 pid） |
+| `N` 下一个文件 | ✅ `manual.pdf` → `manual2.pdf`：桥接事件 `NextFile` → 宿主重开；新桥接进程、标题变为 `Lister - […\manual2.pdf]`，仍是 PDF 第 1/292 页 | `p2b-next-file.png`（新 pid 9352） |
+| `P` 上一个文件 | ✅ `manual2.pdf` → `manual.pdf`：新桥接 28376，标题回到 manual.pdf | `rawkey VK_P` 与进程检查 |
+| `4` 循环插件 | ✅ 当前 slister → 下一个启用插件 vlister：新桥接 31888（命令行 `-vlister-`）；vlister 被强制用于 PDF，只显示白/黑空窗（TC 的 `4` 也允许强制不合适的插件） | `p2b-cycle-vlister.png` |
+| `Esc` 关闭 | ✅ 前台为本查看器时关闭窗口（`IsWindow=False`）；桥接进程保持待命；下一次 F3 关闭旧桥接并起新桥接 | `rawkey VK_ESCAPE`、进程检查 |
+| 窗口位置/大小记忆（本次 app 会话） | ✅ 把查看器移到物理 `(1050,540)` 并缩为 `960×680` → `WM_CLOSE` 关窗 → 主窗口 F3 → 新桥接窗口正好 `left=1050 top=540 w=960 h=680`（`region-shot` 输出）；切换文件时延续同一 frame | `p2b-remembered-frame.png` |
+| `1` 内置预览 | ✅ slister 查看器打开时按 `1` → slister 桥接退出，`LumaPreview.exe` 新进程（pid 5572）12:46:04 打开 `预览 - manual2.pdf` | 进程标题/启动时间；`UseBuiltin` 事件 |
+| **卡死隔离**（挂起的 WLX） | ✅ 测试夹具 `tcbridge_fixture_wdx.dll` 新增 WLX 导出：`ListLoadW` 恒睡 120 秒、`ListGetDetectString` 空串；临时 `plugins.toml` 只放它。12:44:20.3 F3 → 桥接 30176 卡在 `ListLoadW`；**12:44:22 主窗口 `Responding=True` 且 `PrintWindow` 截图成功**；8 秒超时（12:44:28）后看门狗只杀桥接（30176 消失）并回退：`LumaPreview.exe` pid 21300 打开 `预览 - manual2.pdf`；主窗口一直可用 | `p2b-hang-during2.png`（卡死期间主窗口）、`p2b-hang-after.png`（超时后主窗口仍响应）、进程起止时间 |
+| **release 部署** | ✅ `target/release/LumaFiles.exe`（55,980,032 B）+ `luma-tcbridge.exe` 部署到 `D:\SoftDir\Luma`；旧 exe 与真实 `plugins.toml` / `config.toml` 备份为 `.bak-p2c`，真实 `userdata` 保留（`[[content]] dirsizecalc` + `[[viewer]] slister / vlister / dirsizecalccharts`）。以 `manual.pdf` 参数重启真实 app（pid 16512，`D:\SoftDir\Luma`，portable）：WDX `Size` 列正常；12:56:56 F3 → 新桥接 29540（命令行 `-slister-`）开出 1350×930 @ (1245,615) 的 `Lister - [D:\…\f3\manual.pdf]`：深色标题栏、图标、中文菜单栏、PDF 第 1/292 页渲染正常 | `p2c-release-before.png`（主窗口 + WDX 列）、`p2c-release-f3.png`（release 查看器壳子） |
+
+**P2-c 未实测/未做**：`查找` 弹窗没有真实导出 `ListSearchTextW` 的 WLX 可测（本机 slister / vlister / DirSizeCalcCharts 都不导出它；菜单项按预期置灰，代码路径 `ListSearchTextW(lcs_findfirst)` 已接好）；`Ctrl+C` / `Ctrl+A` / `W` / `F` 只接了 `ListSendCommand` 与菜单勾选更新，未做剪贴板和换行/适应窗口的观感实测（slister 导出 `ListSendCommand`，vlister 导出 `ListLoadNextW` 但本实现 N/P 用重新 `ListLoadW` 打开，未接 `ListLoadNextW`）；`F2` 重新加载、`F1`/帮助关于框、浅色主题、窗口位置跨 app 重启持久化未实测；`builtin_first`、缩略图/预览面板嵌入、`lcp_darkmodenative`、编码菜单实际切换内置编码未做。
 
 ## 文件系统插件（WFX，P3）
 
@@ -93,7 +113,7 @@
 
 ## 未决问题（2026-12-19）
 
-- **P2 目前做到“桥接进程自己的顶层查看器窗口 + CLI `noh plugin view` + 主程序 F3（含无选中提示、按 detect 选插件、无插件时回退内置预览）与设置页查看器列表/添加/启停/移除”**：TC Lister 的菜单栏与模式键、插件窗口聚焦时的 `N` / `P` / Esc / 空格 / Backspace / 搜索 / 复制 / 全选、`builtin_first`、缩略图（`ListGetPreviewBitmapW`）、`lcp_darkmode` 实测、以及查看器卡死隔离的实测都还没做（见上方 P2-a、P2-b 表后的说明）。
+- **P2 目前做到“桥接进程自己的顶层 Lister 壳子 + CLI `noh plugin view` + F3 + TC 风格菜单栏/快捷键/插件切换/回退内置预览/窗口记忆/挂起看门狗 + 设置页查看器列表”**：P2-c 已实测菜单、`N`/`P`/`4`/`1`/`Esc`、深色标题栏、窗口记忆与 8 秒卡死隔离（见上方 P2-c 表）；仍余 `builtin_first`、`ListLoadNextW`、真实 `ListSearchTextW` 插件验证、复制/全选/换行/适应窗口观感、缩略图（`ListGetPreviewBitmapW`）、跨重启窗口位置持久化、`lcp_darkmodenative`。
 - **Spike S1 实测失败（2026-12-20）**：跨进程 `WS_CHILD` 子窗口被 gpui 的 DirectX 内容覆盖、拿不到键盘焦点，且子窗口线程卡死会冻结主窗口；结论见上方 S1 表，P2 的预览面板按失败分支只做静态缩略图 + “在查看器中打开（F3）”。待办：后续若要嵌窗口，评估“顶层无边框覆盖窗口”方案；补 WebView2/Chromium 真实插件测试（e）。
 - **`COMMANDER_PATH` / `COMMANDER_INI` 是否足够**：已按设计设置这两个环境变量，但尚未用真实插件独立核实。
 - **`CONTENT_PASSTHROUGH`（`size-through-plugin`）**：尚未实现（P1）。

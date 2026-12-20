@@ -16,7 +16,7 @@ use nohrs_plugins::content::{
     ContentProvider, FieldDef, FieldKind, FieldResult, FieldValue, SortOrder, Substitute,
 };
 use nohrs_plugins::pe::{self, Machine};
-use nohrs_plugins::tc::{TcContentPlugin, TcOptions, TcViewerPlugin, Timeouts};
+use nohrs_plugins::tc::{TcContentPlugin, TcOptions, TcViewerPlugin, Timeouts, ViewerWindowSetup};
 use nohrs_plugins::viewer::ViewOptions;
 
 /// What can be asked about a plugin.
@@ -404,7 +404,12 @@ pub fn view(args: &ViewArgs, output: &mut dyn Write) -> io::Result<u8> {
         dark: args.dark,
         ..ViewOptions::default()
     };
-    let opened = match plugin.open_window(&file, options, args.owner.map(|h| h as isize)) {
+    let opened = match plugin.open_window(
+        &file,
+        options,
+        args.owner.map(|h| h as isize),
+        ViewerWindowSetup::default(),
+    ) {
         Ok(opened) => opened,
         Err(error) => return refused(output, &format!("it could not open a window: {error}")),
     };

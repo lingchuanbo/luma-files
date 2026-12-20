@@ -146,6 +146,8 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Version {version} was downloaded. Install it in Settings › About.",
         "La versión {version} se descargó. Instálala en Configuración › Acerca de.",
     ),
+    ("ANSI (Windows)", "ANSI (Windows)", "ANSI (Windows)"),
+    ("ASCII (DOS)", "ASCII (DOS)", "ASCII (DOS)"),
     ("Aba anterior", "Previous tab", "Pestaña anterior"),
     ("Abas", "Tabs", "Pestañas"),
     (
@@ -350,6 +352,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Not checked yet.",
         "Todavía no se buscó.",
     ),
+    ("Ajuda", "Help", "Ayuda"),
     ("Ajustar a regra", "Adjust the rule", "Ajustar la regla"),
     (
         "Ajustar coluna ao conteúdo",
@@ -361,6 +364,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Size all columns to fit",
         "Ajustar todas las columnas al contenido",
     ),
+    ("Ajustar à janela", "Fit to window", "Ajustar a la ventana"),
     ("Ajuste automático", "Automatic", "Ajuste automático"),
     (
         "Ajuste automático segue o título de cada aba; largura fixa mantém todas previsíveis.",
@@ -426,6 +430,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Argumentos", "Arguments", "Argumentos"),
     ("Armazenamento", "Storage", "Almacenamiento"),
     ("Arquivo", "File", "Archivo"),
+    ("Arquivo anterior", "Previous file", "Archivo anterior"),
     (
         "Arquivo autorun.toml",
         "The autorun.toml file",
@@ -751,6 +756,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Click a command's keys and press the new combination; Esc gives up. A shortcut that belonged to another command is taken from it. It applies at once.",
         "Haz clic en la tecla de un comando y pulsa la combinación nueva; Esc cancela. Un atajo que ya era de otro comando se le quita. Se aplica al instante.",
     ),
+    ("Codificação", "Encoding", "Codificación"),
     ("Colar", "Paste", "Pegar"),
     ("Colunas", "Columns", "Columnas"),
     ("Comando", "Command", "Comando"),
@@ -1757,6 +1763,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Papelera vaciada.",
     ),
     ("Local original", "Original location", "Ubicación original"),
+    ("Localizar", "Find", "Buscar"),
     ("Logs de execução", "Runtime logs", "Registros de ejecución"),
     (
         "Loja de componentes do sistema",
@@ -2637,6 +2644,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Ontem", "Yesterday", "Ayer"),
     ("Opcional", "Optional", "Opcional"),
     ("Operações", "Operations", "Operaciones"),
+    ("Opções", "Options", "Opciones"),
     ("Ordenar por data", "Sort by date", "Ordenar por fecha"),
     (
         "Ordenar por extensão",
@@ -2968,6 +2976,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Prévia", "Preview", "Vista previa"),
     ("Próxima aba", "Next tab", "Pestaña siguiente"),
     ("Próximo", "Next", "Siguiente"),
+    ("Próximo arquivo", "Next file", "Archivo siguiente"),
     ("Próximo painel", "Next pane", "Panel siguiente"),
     ("Pular", "Skip", "Omitir"),
     ("Pular existentes", "Skip existing", "Omitir existentes"),
@@ -3004,12 +3013,14 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "How long the mouse rests at the edge before the bar comes out.",
         "Cuánto tiempo descansa el ratón en el borde antes de que salga la barra.",
     ),
+    ("Quebra automática de linha", "Word wrap", "Ajuste de línea"),
     ("Raiz", "Root", "Raíz"),
     (
         "Reabrir as abas ao iniciar",
         "Reopen tabs on start",
         "Reabrir las pestañas al iniciar",
     ),
+    ("Recarregar arquivo", "Reload file", "Recargar archivo"),
     ("Recentes", "Recent", "Recientes"),
     ("Recortar", "Cut", "Cortar"),
     (
@@ -3199,6 +3210,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Sob o cursor", "Under the cursor", "Bajo el cursor"),
     ("Sobre", "About", "Acerca de"),
+    ("Sobre o Lister", "About Lister", "Acerca de Lister"),
     (
         "Solte mais para dentro",
         "Let go further in",
@@ -3360,6 +3372,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Tudo pronto", "All set", "Todo listo"),
     ("Turquesa", "Teal", "Turquesa"),
     ("URL", "URL", "URL"),
+    ("UTF-8", "UTF-8", "UTF-8"),
     (
         "Um explorador de arquivos rápido para o Windows. Vamos deixá-lo do seu jeito em menos de um minuto.",
         "A fast file manager for Windows. Let's make it yours in under a minute.",
@@ -3425,6 +3438,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Once, when the dialog appears; after you move it by hand, it is left alone.",
         "Una vez, cuando aparece la ventana; después de cambiarla a mano, no se toca más.",
     ),
+    ("Unicode", "Unicode", "Unicode"),
     ("Unidades", "Drives", "Unidades"),
     (
         "Unidades e armazenamento",
@@ -3509,6 +3523,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Visualizador e ícones",
         "Preview and icons",
         "Vista previa e iconos",
+    ),
+    (
+        "Visualizador interno (sem plugin)",
+        "Built-in viewer (no plugin)",
+        "Visor integrado (sin complemento)",
     ),
     ("Visualização rápida", "Quick look", "Vista rápida"),
     (

@@ -349,6 +349,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "ANSI (Windows)",
+        [
+            "ANSI (Windows)",
+            "ANSI (Windows)",
+            "ANSI (Windows)",
+            "ANSI (Windows)",
+            "ANSI (Windows)",
+            "ANSI (Windows)",
+        ],
+    ),
+    (
+        "ASCII (DOS)",
+        [
+            "ASCII (DOS)",
+            "ASCII (DOS)",
+            "ASCII (DOS)",
+            "ASCII (DOS)",
+            "ASCII (DOS)",
+            "ASCII (DOS)",
+        ],
+    ),
+    (
         "Aba anterior",
         [
             "Onglet précédent",
@@ -951,6 +973,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Ajuda",
+        ["Aide", "Hilfe", "Aiuto", "Справка", "ヘルプ", "帮助"],
+    ),
+    (
         "Ajustar a regra",
         [
             "Ajuster la règle",
@@ -981,6 +1007,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Подогнать все столбцы по содержимому",
             "すべての列幅を内容に合わせる",
             "所有列宽适应内容",
+        ],
+    ),
+    (
+        "Ajustar à janela",
+        [
+            "Ajuster à la fenêtre",
+            "An Fenster anpassen",
+            "Adatta alla finestra",
+            "По размеру окна",
+            "ウィンドウに合わせる",
+            "适应窗口",
         ],
     ),
     (
@@ -1287,6 +1324,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Arquivo",
         ["Fichier", "Datei", "File", "Файл", "ファイル", "文件"],
+    ),
+    (
+        "Arquivo anterior",
+        [
+            "Fichier précédent",
+            "Vorherige Datei",
+            "File precedente",
+            "Предыдущий файл",
+            "前のファイル",
+            "上一个文件",
+        ],
     ),
     (
         "Arquivo autorun.toml",
@@ -2294,6 +2342,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Нажмите на клавишу команды и введите новое сочетание; Esc — отмена. Сочетание, которое было у другой команды, у неё отнимается. Применяется сразу.",
             "コマンドのキーをクリックして新しい組み合わせを押します。Esc で中止。ほかのコマンドが使っていたショートカットはそちらから外れます。すぐに反映されます。",
             "单击某个命令的按键，然后按下新的组合；按 Esc 放弃。已属于其他命令的快捷键会从该命令移除。立即生效。",
+        ],
+    ),
+    (
+        "Codificação",
+        [
+            "Encodage",
+            "Kodierung",
+            "Codifica",
+            "Кодировка",
+            "エンコーディング",
+            "编码",
         ],
     ),
     (
@@ -5527,6 +5586,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Localizar",
+        ["Rechercher", "Suchen", "Trova", "Найти", "検索", "查找"],
+    ),
+    (
         "Logs de execução",
         [
             "Journaux d’exécution",
@@ -7925,6 +7988,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Opções",
+        [
+            "Options",
+            "Optionen",
+            "Opzioni",
+            "Параметры",
+            "オプション",
+            "选项",
+        ],
+    ),
+    (
         "Ordenar por data",
         [
             "Trier par date",
@@ -9023,6 +9097,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ["Suivant", "Weiter", "Avanti", "Далее", "次へ", "下一步"],
     ),
     (
+        "Próximo arquivo",
+        [
+            "Fichier suivant",
+            "Nächste Datei",
+            "File successivo",
+            "Следующий файл",
+            "次のファイル",
+            "下一个文件",
+        ],
+    ),
+    (
         "Próximo painel",
         [
             "Volet suivant",
@@ -9155,6 +9240,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Quebra automática de linha",
+        [
+            "Retour à la ligne",
+            "Zeilenumbruch",
+            "A capo automatico",
+            "Перенос по словам",
+            "行を折り返す",
+            "自动换行",
+        ],
+    ),
+    (
         "Raiz",
         ["Racine", "Stamm", "Radice", "Корень", "ルート", "根目录"],
     ),
@@ -9167,6 +9263,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Открывать вкладки снова при запуске",
             "起動時にタブを復元",
             "启动时重新打开标签页",
+        ],
+    ),
+    (
+        "Recarregar arquivo",
+        [
+            "Recharger le fichier",
+            "Datei neu laden",
+            "Ricarica file",
+            "Перезагрузить файл",
+            "ファイルを再読み込み",
+            "重新加载文件",
         ],
     ),
     (
@@ -9900,6 +10007,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Sobre o Lister",
+        [
+            "À propos de Lister",
+            "Über Lister",
+            "Informazioni su Lister",
+            "О Lister",
+            "Lister について",
+            "关于 Lister",
+        ],
+    ),
+    (
         "Solte mais para dentro",
         [
             "Relâchez plus à l'intérieur",
@@ -10411,6 +10529,10 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     ),
     ("URL", ["URL", "URL", "URL", "URL", "URL", "URL"]),
     (
+        "UTF-8",
+        ["UTF-8", "UTF-8", "UTF-8", "UTF-8", "UTF-8", "UTF-8"],
+    ),
+    (
         "Um explorador de arquivos rápido para o Windows. Vamos deixá-lo do seu jeito em menos de um minuto.",
         [
             "Un explorateur de fichiers rapide pour Windows. Personnalisons-le en moins d'une minute.",
@@ -10551,6 +10673,12 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Один раз при появлении диалога; после ручного перехода больше не вмешивается.",
             "ダイアログが開いたときに一度だけ。手動で移動した後は干渉しません。",
             "只在对话框打开时跳一次；之后手动切换后不再干预。",
+        ],
+    ),
+    (
+        "Unicode",
+        [
+            "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode",
         ],
     ),
     (
@@ -10836,6 +10964,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Предпросмотр и значки",
             "プレビューとアイコン",
             "预览和图标",
+        ],
+    ),
+    (
+        "Visualizador interno (sem plugin)",
+        [
+            "Visionneuse intégrée (sans plugin)",
+            "Interner Betrachter (ohne Plugin)",
+            "Visualizzatore integrato (senza plugin)",
+            "Встроенный просмотрщик (без плагина)",
+            "内蔵ビューアー（プラグインなし）",
+            "内部查看器（不使用插件）",
         ],
     ),
     (

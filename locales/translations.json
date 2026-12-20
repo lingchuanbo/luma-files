@@ -340,6 +340,28 @@
     "ru": "Версия {version} загружена. Установите её в Настройки › О программе.",
     "zh": "版本 {version} 已下载。请在 设置 › 关于 中安装。"
   },
+  "ANSI (Windows)": {
+    "de": "ANSI (Windows)",
+    "en": "ANSI (Windows)",
+    "es": "ANSI (Windows)",
+    "fr": "ANSI (Windows)",
+    "it": "ANSI (Windows)",
+    "ja": "ANSI (Windows)",
+    "pt": "ANSI (Windows)",
+    "ru": "ANSI (Windows)",
+    "zh": "ANSI (Windows)"
+  },
+  "ASCII (DOS)": {
+    "de": "ASCII (DOS)",
+    "en": "ASCII (DOS)",
+    "es": "ASCII (DOS)",
+    "fr": "ASCII (DOS)",
+    "it": "ASCII (DOS)",
+    "ja": "ASCII (DOS)",
+    "pt": "ASCII (DOS)",
+    "ru": "ASCII (DOS)",
+    "zh": "ASCII (DOS)"
+  },
   "Aba anterior": {
     "de": "Vorheriger Tab",
     "en": "Previous tab",
@@ -956,6 +978,17 @@
     "ru": "Ещё не проверялось.",
     "zh": "尚未检查。"
   },
+  "Ajuda": {
+    "de": "Hilfe",
+    "en": "Help",
+    "es": "Ayuda",
+    "fr": "Aide",
+    "it": "Aiuto",
+    "ja": "ヘルプ",
+    "pt": "Ajuda",
+    "ru": "Справка",
+    "zh": "帮助"
+  },
   "Ajustar a regra": {
     "de": "Regel anpassen",
     "en": "Adjust the rule",
@@ -988,6 +1021,17 @@
     "pt": "Ajustar todas as colunas ao conteúdo",
     "ru": "Подогнать все столбцы по содержимому",
     "zh": "所有列宽适应内容"
+  },
+  "Ajustar à janela": {
+    "de": "An Fenster anpassen",
+    "en": "Fit to window",
+    "es": "Ajustar a la ventana",
+    "fr": "Ajuster à la fenêtre",
+    "it": "Adatta alla finestra",
+    "ja": "ウィンドウに合わせる",
+    "pt": "Ajustar à janela",
+    "ru": "По размеру окна",
+    "zh": "适应窗口"
   },
   "Ajuste automático": {
     "de": "Automatische Anpassung",
@@ -1307,6 +1351,17 @@
     "pt": "Arquivo",
     "ru": "Файл",
     "zh": "文件"
+  },
+  "Arquivo anterior": {
+    "de": "Vorherige Datei",
+    "en": "Previous file",
+    "es": "Archivo anterior",
+    "fr": "Fichier précédent",
+    "it": "File precedente",
+    "ja": "前のファイル",
+    "pt": "Arquivo anterior",
+    "ru": "Предыдущий файл",
+    "zh": "上一个文件"
   },
   "Arquivo autorun.toml": {
     "de": "Datei autorun.toml",
@@ -2374,6 +2429,17 @@
     "pt": "Clique na tecla de um comando e aperte a combinação nova; Esc desiste. Um atalho que já era de outro comando sai dele. Vale na hora.",
     "ru": "Нажмите на клавишу команды и введите новое сочетание; Esc — отмена. Сочетание, которое было у другой команды, у неё отнимается. Применяется сразу.",
     "zh": "单击某个命令的按键，然后按下新的组合；按 Esc 放弃。已属于其他命令的快捷键会从该命令移除。立即生效。"
+  },
+  "Codificação": {
+    "de": "Kodierung",
+    "en": "Encoding",
+    "es": "Codificación",
+    "fr": "Encodage",
+    "it": "Codifica",
+    "ja": "エンコーディング",
+    "pt": "Codificação",
+    "ru": "Кодировка",
+    "zh": "编码"
   },
   "Colar": {
     "de": "Einfügen",
@@ -5873,6 +5939,17 @@
     "ru": "Исходное расположение",
     "zh": "原位置"
   },
+  "Localizar": {
+    "de": "Suchen",
+    "en": "Find",
+    "es": "Buscar",
+    "fr": "Rechercher",
+    "it": "Trova",
+    "ja": "検索",
+    "pt": "Localizar",
+    "ru": "Найти",
+    "zh": "查找"
+  },
   "Logs de execução": {
     "de": "Laufzeitprotokolle",
     "en": "Runtime logs",
@@ -8381,6 +8458,17 @@
     "ru": "Операции",
     "zh": "操作"
   },
+  "Opções": {
+    "de": "Optionen",
+    "en": "Options",
+    "es": "Opciones",
+    "fr": "Options",
+    "it": "Opzioni",
+    "ja": "オプション",
+    "pt": "Opções",
+    "ru": "Параметры",
+    "zh": "选项"
+  },
   "Ordenar por data": {
     "de": "Nach Datum sortieren",
     "en": "Sort by date",
@@ -9514,6 +9602,17 @@
     "ru": "Далее",
     "zh": "下一步"
   },
+  "Próximo arquivo": {
+    "de": "Nächste Datei",
+    "en": "Next file",
+    "es": "Archivo siguiente",
+    "fr": "Fichier suivant",
+    "it": "File successivo",
+    "ja": "次のファイル",
+    "pt": "Próximo arquivo",
+    "ru": "Следующий файл",
+    "zh": "下一个文件"
+  },
   "Próximo painel": {
     "de": "Nächster Bereich",
     "en": "Next pane",
@@ -9646,6 +9745,17 @@
     "ru": "Сколько мышь должна пробыть у края, прежде чем выедет панель.",
     "zh": "鼠标在边缘停留多久后栏才出现。"
   },
+  "Quebra automática de linha": {
+    "de": "Zeilenumbruch",
+    "en": "Word wrap",
+    "es": "Ajuste de línea",
+    "fr": "Retour à la ligne",
+    "it": "A capo automatico",
+    "ja": "行を折り返す",
+    "pt": "Quebra automática de linha",
+    "ru": "Перенос по словам",
+    "zh": "自动换行"
+  },
   "Raiz": {
     "de": "Stamm",
     "en": "Root",
@@ -9667,6 +9777,17 @@
     "pt": "Reabrir as abas ao iniciar",
     "ru": "Открывать вкладки снова при запуске",
     "zh": "启动时重新打开标签页"
+  },
+  "Recarregar arquivo": {
+    "de": "Datei neu laden",
+    "en": "Reload file",
+    "es": "Recargar archivo",
+    "fr": "Recharger le fichier",
+    "it": "Ricarica file",
+    "ja": "ファイルを再読み込み",
+    "pt": "Recarregar arquivo",
+    "ru": "Перезагрузить файл",
+    "zh": "重新加载文件"
   },
   "Recentes": {
     "de": "Zuletzt verwendet",
@@ -10471,6 +10592,17 @@
     "ru": "О программе",
     "zh": "关于"
   },
+  "Sobre o Lister": {
+    "de": "Über Lister",
+    "en": "About Lister",
+    "es": "Acerca de Lister",
+    "fr": "À propos de Lister",
+    "it": "Informazioni su Lister",
+    "ja": "Lister について",
+    "pt": "Sobre o Lister",
+    "ru": "О Lister",
+    "zh": "关于 Lister"
+  },
   "Solte mais para dentro": {
     "de": "Weiter innen loslassen",
     "en": "Let go further in",
@@ -11054,6 +11186,17 @@
     "ru": "URL",
     "zh": "URL"
   },
+  "UTF-8": {
+    "de": "UTF-8",
+    "en": "UTF-8",
+    "es": "UTF-8",
+    "fr": "UTF-8",
+    "it": "UTF-8",
+    "ja": "UTF-8",
+    "pt": "UTF-8",
+    "ru": "UTF-8",
+    "zh": "UTF-8"
+  },
   "Um explorador de arquivos rápido para o Windows. Vamos deixá-lo do seu jeito em menos de um minuto.": {
     "de": "Ein schneller Dateimanager für Windows. Richten wir ihn in weniger als einer Minute nach Ihrem Geschmack ein.",
     "en": "A fast file manager for Windows. Let's make it yours in under a minute.",
@@ -11196,6 +11339,17 @@
     "pt": "Uma vez, quando o diálogo aparece; depois de mudar de pasta à mão, não mexe mais.",
     "ru": "Один раз при появлении диалога; после ручного перехода больше не вмешивается.",
     "zh": "只在对话框打开时跳一次；之后手动切换后不再干预。"
+  },
+  "Unicode": {
+    "de": "Unicode",
+    "en": "Unicode",
+    "es": "Unicode",
+    "fr": "Unicode",
+    "it": "Unicode",
+    "ja": "Unicode",
+    "pt": "Unicode",
+    "ru": "Unicode",
+    "zh": "Unicode"
   },
   "Unidades": {
     "de": "Laufwerke",
@@ -11515,6 +11669,17 @@
     "pt": "Visualizador e ícones",
     "ru": "Предпросмотр и значки",
     "zh": "预览和图标"
+  },
+  "Visualizador interno (sem plugin)": {
+    "de": "Interner Betrachter (ohne Plugin)",
+    "en": "Built-in viewer (no plugin)",
+    "es": "Visor integrado (sin complemento)",
+    "fr": "Visionneuse intégrée (sans plugin)",
+    "it": "Visualizzatore integrato (senza plugin)",
+    "ja": "内蔵ビューアー（プラグインなし）",
+    "pt": "Visualizador interno (sem plugin)",
+    "ru": "Встроенный просмотрщик (без плагина)",
+    "zh": "内部查看器（不使用插件）"
   },
   "Visualização rápida": {
     "de": "Schnellansicht",

@@ -71,6 +71,23 @@ pub enum Request {
         owner: Option<u64>,
         /// A combination of the SDK's `lcp_*` show flags.
         show_flags: i32,
+        /// Where the viewer window should go, when there was one before (the
+        /// bridge's own coordinates, as it last reported them); `None` centres
+        /// a default-sized window over its owner.
+        #[serde(default)]
+        frame: Option<ViewerFrame>,
+        /// The program whose icon the viewer window wears, when known.
+        #[serde(default)]
+        icon: Option<String>,
+        /// The enabled viewer plugins, in priority order, for the window's
+        /// 插件 menu; the open one is marked `current`.
+        #[serde(default)]
+        plugins: Vec<ViewerMenuEntry>,
+        /// The labels the window's menu bar and help show, already in the
+        /// user's language; `None` uses the bridge's English defaults. Boxed
+        /// because it is the one large optional piece of this request.
+        #[serde(default)]
+        labels: Option<Box<ViewerLabels>>,
     },
     /// Closes the viewer window [`Request::ViewerOpen`] opened. Answered with
     /// [`Payload::Done`]; a window that is already closed is not an error.
@@ -137,6 +154,105 @@ pub enum Payload {
     },
     /// Answer to a call that has nothing to return.
     Done,
+}
+
+/// A viewer window's outer frame, in the bridge's own screen coordinates.
+///
+/// The bridge runs DPI-unaware, so the host treats these numbers as opaque:
+/// it stores what the bridge reported and hands it back on the next F3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViewerFrame {
+    /// Left edge.
+    pub x: i32,
+    /// Top edge.
+    pub y: i32,
+    /// Outer width.
+    pub width: i32,
+    /// Outer height.
+    pub height: i32,
+}
+
+/// One entry of the viewer window's 插件 menu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViewerMenuEntry {
+    /// The plugin's id in `plugins.toml`.
+    pub id: String,
+    /// What the menu shows for it.
+    pub label: String,
+    /// Whether this is the plugin whose window is open now.
+    pub current: bool,
+}
+
+/// What the viewer window asks the host to do when the command is not the
+/// plugin's to carry out (the next file, another plugin, the built-in preview).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum ViewerCommand {
+    /// The next file of the listing (`N`, Space, 文件 › 下一个文件).
+    NextFile,
+    /// The previous file of the listing (`P`, Backspace, 文件 › 上一个文件).
+    PrevFile,
+    /// Reload the current file (`F2`, 文件 › 重新加载文件).
+    Reload,
+    /// The next viewer plugin in the configured order (`4`).
+    CyclePlugin,
+    /// Switch to the viewer plugin called `id` (插件 menu).
+    SwitchPlugin {
+        /// The plugin's id in `plugins.toml`.
+        id: String,
+    },
+    /// Leave the plugin window and open the built-in preview (`1`, other
+    /// mode digits, 编码 menu, 插件 › 内部查看器).
+    UseBuiltin,
+}
+
+/// The viewer window's menu and help labels, in the user's language, built by
+/// the host from its translations. The bridge has no translations of its own
+/// (it may not depend on `nohrs-core`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViewerLabels {
+    /// Top-level: 文件.
+    pub file: String,
+    /// Top-level: 编辑.
+    pub edit: String,
+    /// Top-level: 选项.
+    pub options: String,
+    /// Top-level: 插件.
+    pub plugins: String,
+    /// Top-level: 编码.
+    pub encoding: String,
+    /// Top-level: 帮助.
+    pub help: String,
+    /// 文件 › 下一个文件.
+    pub next_file: String,
+    /// 文件 › 上一个文件.
+    pub prev_file: String,
+    /// 文件 › 重新加载文件.
+    pub reload: String,
+    /// 文件 › 关闭.
+    pub close: String,
+    /// 编辑 › 复制为文本.
+    pub copy: String,
+    /// 编辑 › 全选.
+    pub select_all: String,
+    /// 编辑 › 查找.
+    pub find: String,
+    /// 选项 › 自动换行.
+    pub wrap: String,
+    /// 选项 › 适应窗口.
+    pub fit: String,
+    /// 插件 › 内部查看器（不使用插件）.
+    pub builtin: String,
+    /// 编码 › ANSI.
+    pub encoding_ansi: String,
+    /// 编码 › ASCII.
+    pub encoding_ascii: String,
+    /// 编码 › Unicode.
+    pub encoding_unicode: String,
+    /// 编码 › UTF-8.
+    pub encoding_utf8: String,
+    /// 帮助 › 关于.
+    pub about: String,
 }
 
 /// Why a call could not be carried out.
@@ -357,6 +473,20 @@ pub enum Event {
         /// The line.
         message: String,
     },
+    /// The viewer window asks the host for something that is the host's to
+    /// do: move to the next or previous file, reload, switch plugin, or open
+    /// the built-in preview.
+    ViewerCommand {
+        /// What the user chose.
+        command: ViewerCommand,
+    },
+    /// The viewer window's frame, sent when the user finished moving or
+    /// resizing it and just before it closes, so the host can put the next
+    /// one back there.
+    ViewerBounds {
+        /// The frame in the bridge's own screen coordinates.
+        frame: ViewerFrame,
+    },
 }
 
 /// How serious a logged line is.
@@ -436,6 +566,19 @@ mod tests {
                 file: "C:\\dir".into(),
                 owner: Some(42),
                 show_flags: 2 | 32 | 64,
+                frame: Some(ViewerFrame {
+                    x: 10,
+                    y: 20,
+                    width: 900,
+                    height: 620,
+                }),
+                icon: Some("C:\\Luma\\LumaFiles.exe".into()),
+                plugins: vec![ViewerMenuEntry {
+                    id: "slister".into(),
+                    label: "slister".into(),
+                    current: true,
+                }],
+                labels: None,
             },
             Request::ViewerClose,
             Request::Unload,

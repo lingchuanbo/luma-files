@@ -14,12 +14,15 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use crate::content::{ContentProvider, ContentState, FieldDef, FieldResult, SortOrder};
 use crate::pe;
 use crate::viewer::ViewOptions;
 use crate::{PluginError, PluginState};
+
+pub use nohrs_tcbridge_proto::{ViewerCommand, ViewerFrame, ViewerLabels, ViewerMenuEntry};
 
 #[cfg(windows)]
 mod engine;
@@ -239,6 +242,34 @@ pub struct TcViewerWindow {
     pub title: String,
 }
 
+/// Something the viewer window tells the host after it opened: a command the
+/// user picked in its menu or by key that is the host's to carry out, or the
+/// window's frame so the next F3 can put its successor back there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewerEvent {
+    /// A command for the host: next/previous file, reload, switch plugin, or
+    /// the built-in preview.
+    Command(ViewerCommand),
+    /// The window moved, was resized, or is closing; its last frame.
+    Bounds(ViewerFrame),
+}
+
+/// How a viewer window is to be opened beyond its file and show flags.
+#[derive(Debug, Clone, Default)]
+pub struct ViewerWindowSetup {
+    /// The frame the bridge reported last time, when it should be reused;
+    /// `None` centres a default-sized window over its owner.
+    pub frame: Option<ViewerFrame>,
+    /// The program whose icon the window wears.
+    pub icon: Option<PathBuf>,
+    /// The enabled viewer plugins, in priority order, for the 插件 menu; the
+    /// plugin being opened is marked `current`.
+    pub plugins: Vec<ViewerMenuEntry>,
+    /// The menu and help labels in the user's language; `None` leaves the
+    /// bridge's English defaults.
+    pub labels: Option<ViewerLabels>,
+}
+
 /// A Total Commander viewer plugin (WLX) running in a bridge process of its
 /// own, with its viewer window owned by that process (design §9.1).
 ///
@@ -287,10 +318,11 @@ impl TcViewerPlugin {
         file: &Path,
         options: ViewOptions,
         owner: Option<isize>,
+        setup: ViewerWindowSetup,
     ) -> Result<TcViewerWindow, PluginError> {
         let owner = owner.map(|handle| handle as u64);
         self.inner
-            .open_viewer_window(file, owner, options.show_flags())
+            .open_viewer_window(file, owner, options.show_flags(), setup)
             .map(|(window, title)| TcViewerWindow { window, title })
     }
 
@@ -298,6 +330,13 @@ impl TcViewerPlugin {
     /// already closed is not an error.
     pub fn close_window(&self) -> Result<(), PluginError> {
         self.inner.close_viewer_window()
+    }
+
+    /// Commands and frames the viewer window sends after it opened. Call it
+    /// before [`Self::open_window`] so nothing is missed; each call replaces
+    /// the previous listener. The receiver ends when the bridge does.
+    pub fn subscribe_events(&self) -> Receiver<ViewerEvent> {
+        self.inner.subscribe_viewer_events()
     }
 
     /// Where the plugin stands.
@@ -432,12 +471,18 @@ impl Inner {
         _file: &Path,
         _owner: Option<u64>,
         _show_flags: i32,
+        _setup: ViewerWindowSetup,
     ) -> Result<(u64, String), PluginError> {
         Err(PluginError::NotSupported)
     }
 
     fn close_viewer_window(&self) -> Result<(), PluginError> {
         Err(PluginError::NotSupported)
+    }
+
+    fn subscribe_viewer_events(&self) -> Receiver<ViewerEvent> {
+        let (_sender, receiver) = std::sync::mpsc::channel();
+        receiver
     }
 }
 

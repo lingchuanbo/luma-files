@@ -280,7 +280,7 @@ fn one_request(
 /// until it is unloaded or the pipe goes.
 fn serve(
     calls: &Receiver<FromReader>,
-    writer: &Mutex<PipeWriter>,
+    writer: &Arc<Mutex<PipeWriter>>,
     stopper: &RwLock<Stopper>,
     token: &str,
 ) -> Result<(), String> {
@@ -354,7 +354,7 @@ fn serve(
                 return Ok(());
             }
             Ok(request) => {
-                let answer = carry_out(request, &mut plugin, &mut viewer, stopper);
+                let answer = carry_out(request, &mut plugin, &mut viewer, stopper, writer);
                 reply(writer, frame.id, answer)
                     .map_err(|error| format!("the pipe broke: {error}"))?;
             }
@@ -368,6 +368,7 @@ fn carry_out(
     plugin: &mut Option<Plugin>,
     viewer: &mut Option<ViewerSession>,
     stopper: &RwLock<Stopper>,
+    writer: &Arc<Mutex<PipeWriter>>,
 ) -> Answer {
     let payload = match request {
         Request::LoadViewer { dll, ini_name } => {
@@ -378,7 +379,7 @@ fn carry_out(
                     ),
                 };
             }
-            match ViewerSession::start(&dll, &ini_name) {
+            match ViewerSession::start(&dll, &ini_name, Arc::clone(writer)) {
                 Ok((session, detect)) => {
                     *viewer = Some(session);
                     Payload::Loaded { detect }
@@ -390,11 +391,25 @@ fn carry_out(
             file,
             owner,
             show_flags,
+            frame,
+            icon,
+            plugins,
+            labels,
         } => {
             let opened = viewer
                 .as_mut()
                 .ok_or(BridgeError::NotLoaded)
-                .and_then(|session| session.open(&file, owner, show_flags));
+                .and_then(|session| {
+                    session.open(crate::viewer::OpenRequest {
+                        file,
+                        owner,
+                        show_flags,
+                        frame,
+                        icon,
+                        plugins,
+                        labels,
+                    })
+                });
             match opened {
                 Ok(opened) => Payload::ViewerOpened {
                     window: opened.window,
