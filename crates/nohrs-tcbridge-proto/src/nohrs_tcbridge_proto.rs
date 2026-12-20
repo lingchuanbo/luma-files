@@ -43,7 +43,11 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// The protocol both sides must speak; a mismatch refuses the connection.
-pub const PROTO_VERSION: u16 = 1;
+// Version 2 added the viewer calls (`LoadViewer`, `ViewerOpen`, `ViewerClose`)
+// and their answer payload (P2-a, 2026-12-20). The two sides are built and
+// shipped together; a version-1 bridge says so at the handshake instead of
+// failing on an unknown call later.
+pub const PROTO_VERSION: u16 = 2;
 
 /// The largest frame either side accepts (§5.2).
 pub const MAX_FRAME: usize = 64 * 1024 * 1024;

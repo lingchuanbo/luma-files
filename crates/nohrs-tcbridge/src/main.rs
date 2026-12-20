@@ -19,6 +19,10 @@ mod bridge;
 mod plugin;
 #[cfg(windows)]
 mod sdk;
+#[cfg(windows)]
+mod viewer;
+#[cfg(windows)]
+mod wlx_sdk;
 
 #[cfg(all(windows, not(target_arch = "x86_64")))]
 compile_error!(

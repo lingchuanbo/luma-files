@@ -271,6 +271,13 @@ pub(super) fn refused(error: nohrs_tcbridge_proto::BridgeError) -> PluginError {
              ContentGetSupportedField and ContentGetValueW"
                 .into(),
         ),
+        BridgeError::NotAViewerPlugin => PluginError::Other(
+            "the plugin is not a Total Commander viewer plugin: it does not export ListLoadW"
+                .into(),
+        ),
+        BridgeError::ViewerAnsiOnly => PluginError::Other(
+            "the plugin offers only the ANSI ListLoad; only the Unicode ListLoadW is called".into(),
+        ),
         BridgeError::NotLoaded => {
             PluginError::Other("the plugin was asked for something before it was loaded".into())
         }
@@ -340,12 +347,14 @@ mod tests {
 
     #[test]
     fn the_version_mismatch_says_what_to_do() {
-        let error = admit_hello(&hello(2, "tok", 42), "tok", 42).unwrap_err();
+        let other = PROTO_VERSION + 1;
+        let error = admit_hello(&hello(other, "tok", 42), "tok", 42).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "the bridge speaks protocol version 2, and this program {PROTO_VERSION}: \
-             the two do not match, so LumaFiles needs installing again"
-                .replace("{PROTO_VERSION}", &PROTO_VERSION.to_string())
+            format!(
+                "the bridge speaks protocol version {other}, and this program {PROTO_VERSION}: \
+                 the two do not match, so LumaFiles needs installing again"
+            )
         );
     }
 

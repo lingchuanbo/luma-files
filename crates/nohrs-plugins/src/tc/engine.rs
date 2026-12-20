@@ -31,7 +31,7 @@ use super::logic::{
     new_token, path_text, pipe_name_for, refused,
 };
 use super::win;
-use super::{CRASH_LIMIT, TcOptions};
+use super::{CRASH_LIMIT, Kind, TcOptions};
 use crate::content::{ContentState, FieldDef, FieldResult, SortOrder};
 use crate::{PluginError, PluginState};
 
@@ -57,6 +57,8 @@ fn io_error(error: io::Error) -> PluginError {
 pub(super) struct Inner {
     dll: PathBuf,
     options: TcOptions,
+    /// What the plugin is to this side: a content plugin or a viewer.
+    kind: Kind,
     life: Arc<Mutex<Life>>,
 }
 
@@ -133,10 +135,11 @@ impl Live {
 }
 
 impl Inner {
-    pub(super) fn new(dll: PathBuf, options: TcOptions) -> Self {
+    pub(super) fn new(dll: PathBuf, options: TcOptions, kind: Kind) -> Self {
         Self {
             dll,
             options,
+            kind,
             life: Arc::new(Mutex::new(Life::default())),
         }
     }
@@ -333,6 +336,59 @@ impl Inner {
         }
     }
 
+    /// Opens a viewer window for `file`: the bridge makes the top-level window
+    /// and has the plugin draw in it (`ListLoadW`). Answers the window's
+    /// handle and the title it was given; `owner` is the window that owns it,
+    /// when there is one.
+    pub(super) fn open_viewer_window(
+        &self,
+        file: &Path,
+        owner: Option<u64>,
+        show_flags: i32,
+    ) -> Result<(u64, String), PluginError> {
+        let mut file = path_text(file)?;
+        // Total Commander hands a folder to a viewer with the trailing
+        // separator still on it, and at least one real plugin
+        // (DirSizeCalcCharts) checks for it: without it `ListLoadW` refuses the
+        // folder. A file never ends that way, so only folders are touched.
+        if !(file.ends_with('\\') || file.ends_with('/')) && std::path::Path::new(&file).is_dir() {
+            file.push('\\');
+        }
+        let running = self.ensure_running()?;
+        match running.call(
+            &Request::ViewerOpen {
+                file,
+                owner,
+                show_flags,
+            },
+            "ListLoadW",
+            self.options.timeouts.slow_value,
+            true,
+        )? {
+            Payload::ViewerOpened { window, title } => Ok((window, title)),
+            _ => Err(PluginError::Other(
+                "the bridge answered a window request with something else".into(),
+            )),
+        }
+    }
+
+    /// Closes the viewer window (`ListCloseWindow`). A window the user has
+    /// already closed is not an error.
+    pub(super) fn close_viewer_window(&self) -> Result<(), PluginError> {
+        let running = self.ensure_running()?;
+        match running.call(
+            &Request::ViewerClose,
+            "ListCloseWindow",
+            self.options.timeouts.call,
+            true,
+        )? {
+            Payload::Done => Ok(()),
+            _ => Err(PluginError::Other(
+                "the bridge answered a window request with something else".into(),
+            )),
+        }
+    }
+
     pub(super) fn stop(&self, file: &Path) {
         // Nothing running means nothing computing a value.
         let Some(running) = self.running() else {
@@ -433,18 +489,20 @@ impl Inner {
             Err(error) => return Err(error),
         };
         let load = match (path_text(&self.dll), path_text(&self.options.ini_name)) {
-            (Ok(dll), Ok(ini_name)) => Request::LoadContent { dll, ini_name },
+            (Ok(dll), Ok(ini_name)) => match self.kind {
+                Kind::Content => Request::LoadContent { dll, ini_name },
+                Kind::Viewer => Request::LoadViewer { dll, ini_name },
+            },
             (Err(error), _) | (_, Err(error)) => {
                 running.stop();
                 return Err(error);
             }
         };
-        match running.call(
-            &load,
-            "ContentSetDefaultParams",
-            self.options.timeouts.call,
-            true,
-        ) {
+        let load_call = match self.kind {
+            Kind::Content => "ContentSetDefaultParams",
+            Kind::Viewer => "ListSetDefaultParams",
+        };
+        match running.call(&load, load_call, self.options.timeouts.call, true) {
             Ok(Payload::Loaded { detect }) => {
                 life.detect = detect;
                 life.fields = None;

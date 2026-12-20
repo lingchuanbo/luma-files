@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use crate::content::{ContentProvider, ContentState, FieldDef, FieldResult, SortOrder};
 use crate::pe;
+use crate::viewer::ViewOptions;
 use crate::{PluginError, PluginState};
 
 #[cfg(windows)]
@@ -130,25 +131,8 @@ impl TcContentPlugin {
     /// learn what it was built for: 32-bit plugins are refused here (§5.1),
     /// and so is anything that is not an x64 DLL.
     pub fn open(dll: impl Into<PathBuf>, options: TcOptions) -> Result<Self, PluginError> {
-        // Both paths go to another process, which has a working directory of
-        // its own: only a full path means the same thing there.
-        let dll = absolute(&dll.into())?;
-        let options = TcOptions {
-            ini_name: absolute(&options.ini_name)?,
-            ..options
-        };
-        let machine = pe::machine(&dll).map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => PluginError::NotFound,
-            _ => PluginError::Other(format!(
-                "{} cannot be read as a plugin: {error}",
-                dll.display()
-            )),
-        })?;
-        if !machine.is_x64() {
-            return Err(PluginError::NotSupported);
-        }
         Ok(Self {
-            inner: Arc::new(Inner::new(dll, options)),
+            inner: open_inner(dll.into(), options, Kind::Content)?,
         })
     }
 
@@ -211,6 +195,155 @@ impl Drop for TcContentPlugin {
     }
 }
 
+/// Which kind of plugin a bridge is started for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// A content plugin, asked for its fields and values.
+    Content,
+    /// A viewer plugin, asked to show files in a window the bridge owns.
+    Viewer,
+}
+
+/// Reads the file's header to learn what it was built for and makes the
+/// engine side of a plugin: 32-bit plugins are refused here (§5.1), and so is
+/// anything that is not an x64 DLL. Both paths go to another process, which
+/// has a working directory of its own, so only a full path means the same
+/// thing there.
+fn open_inner(dll: PathBuf, options: TcOptions, kind: Kind) -> Result<Arc<Inner>, PluginError> {
+    let dll = absolute(&dll)?;
+    let options = TcOptions {
+        ini_name: absolute(&options.ini_name)?,
+        ..options
+    };
+    let machine = pe::machine(&dll).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => PluginError::NotFound,
+        _ => PluginError::Other(format!(
+            "{} cannot be read as a plugin: {error}",
+            dll.display()
+        )),
+    })?;
+    if !machine.is_x64() {
+        return Err(PluginError::NotSupported);
+    }
+    Ok(Arc::new(Inner::new(dll, options, kind)))
+}
+
+/// A viewer window the bridge opened for a viewer plugin (design §9.1): a
+/// top-level window of the bridge process, with the plugin's own window as a
+/// child of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TcViewerWindow {
+    /// The window's handle (`HWND`) in the bridge process, as an integer.
+    pub window: u64,
+    /// The title the window was given.
+    pub title: String,
+}
+
+/// A Total Commander viewer plugin (WLX) running in a bridge process of its
+/// own, with its viewer window owned by that process (design §9.1).
+///
+/// Nothing is started when it is opened; the bridge comes up on the first
+/// call. All methods block and belong on a background thread, never on the UI
+/// thread. Dropping it asks the bridge to close the window, unload the plugin
+/// and leave.
+pub struct TcViewerPlugin {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for TcViewerPlugin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TcViewerPlugin")
+            .field("dll", &self.dll())
+            .finish()
+    }
+}
+
+impl TcViewerPlugin {
+    /// Opens the viewer plugin at `dll`. Only the file's header is read here;
+    /// 32-bit plugins and non-x64 files are refused, as for content plugins.
+    pub fn open(dll: impl Into<PathBuf>, options: TcOptions) -> Result<Self, PluginError> {
+        Ok(Self {
+            inner: open_inner(dll.into(), options, Kind::Viewer)?,
+        })
+    }
+
+    /// The plugin's file.
+    pub fn dll(&self) -> &Path {
+        self.inner.dll()
+    }
+
+    /// The plugin's own detect string (`ListGetDetectString`), when it
+    /// exports one. Loading the plugin is what asks for it.
+    pub fn detect_string(&self) -> Option<String> {
+        self.inner.detect_string()
+    }
+
+    /// Has the bridge open a viewer window for `file` and the plugin draw in
+    /// it (`ListLoadW`). `owner` is the window that owns the viewer, when
+    /// there is one (an `HWND` of the main program, which may belong to
+    /// another process).
+    pub fn open_window(
+        &self,
+        file: &Path,
+        options: ViewOptions,
+        owner: Option<isize>,
+    ) -> Result<TcViewerWindow, PluginError> {
+        let owner = owner.map(|handle| handle as u64);
+        self.inner
+            .open_viewer_window(file, owner, options.show_flags())
+            .map(|(window, title)| TcViewerWindow { window, title })
+    }
+
+    /// Closes the viewer window (`ListCloseWindow`). A window the user has
+    /// already closed is not an error.
+    pub fn close_window(&self) -> Result<(), PluginError> {
+        self.inner.close_viewer_window()
+    }
+
+    /// Where the plugin stands.
+    pub fn plugin_state(&self) -> PluginState {
+        self.inner.plugin_state()
+    }
+
+    /// Lifts the disabled state after the plugin crashed too often.
+    pub fn re_enable(&self) {
+        self.inner.re_enable();
+    }
+
+    /// The bridge process's id, when one is running.
+    pub fn pid(&self) -> Option<u32> {
+        self.inner.pid()
+    }
+
+    /// Asks the bridge whether it is up, and how long that took.
+    pub fn ping(&self) -> Result<Duration, PluginError> {
+        self.inner.ping()
+    }
+
+    /// Ends the bridge process the way a crash does. Returns how it ended;
+    /// `None` when there was no bridge to end.
+    pub fn kill_bridge(&self) -> Option<ExitStatus> {
+        self.inner.kill_bridge()
+    }
+
+    /// Asks the bridge to close its window, unload the plugin and leave, and
+    /// returns how it ended. `None` when no bridge was running.
+    pub fn shutdown(&self) -> Option<ExitStatus> {
+        self.inner.shutdown()
+    }
+
+    /// How the last bridge process ended, when it has.
+    pub fn exit_status(&self) -> Option<ExitStatus> {
+        self.inner.exit_status()
+    }
+}
+
+impl Drop for TcViewerPlugin {
+    fn drop(&mut self) {
+        self.inner.shutdown();
+    }
+}
+
 impl ContentProvider for TcContentPlugin {
     fn detect_string(&self) -> Option<String> {
         self.inner.detect_string()
@@ -240,7 +373,7 @@ impl ContentProvider for TcContentPlugin {
 /// The non-Windows answers.
 #[cfg(not(windows))]
 impl Inner {
-    fn new(dll: PathBuf, _options: TcOptions) -> Self {
+    fn new(dll: PathBuf, _options: TcOptions, _kind: Kind) -> Self {
         Self { dll }
     }
 
@@ -292,6 +425,19 @@ impl Inner {
 
     fn default_sort(&self, _field: u16) -> SortOrder {
         SortOrder::Ascending
+    }
+
+    fn open_viewer_window(
+        &self,
+        _file: &Path,
+        _owner: Option<u64>,
+        _show_flags: i32,
+    ) -> Result<(u64, String), PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn close_viewer_window(&self) -> Result<(), PluginError> {
+        Err(PluginError::NotSupported)
     }
 }
 

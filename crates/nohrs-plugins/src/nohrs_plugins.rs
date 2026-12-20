@@ -19,6 +19,7 @@ pub mod content;
 pub mod host;
 pub mod pe;
 pub mod tc;
+pub mod viewer;
 
 use std::time::{Duration, SystemTime};
 
@@ -27,6 +28,7 @@ pub use content::{
     SortOrder, Substitute,
 };
 pub use host::ContentHost;
+pub use viewer::ViewOptions;
 
 /// Why a plugin call did not come off (design document §3.1).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

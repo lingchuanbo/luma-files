@@ -50,6 +50,31 @@ pub enum Request {
         /// The current directory, or for a hint the file it is about.
         path: String,
     },
+    /// Loads the viewer plugin at `dll` in the bridge's viewer window and
+    /// tells it its settings belong beside `ini_name`. Answered with
+    /// [`Payload::Loaded`]: the plugin's own detect string, when it exports
+    /// one (an empty string means "every file").
+    LoadViewer {
+        /// The plugin, an absolute path.
+        dll: String,
+        /// The settings file the plugin is pointed at.
+        ini_name: String,
+    },
+    /// Opens a top-level viewer window owned by the bridge and has the loaded
+    /// viewer plugin show `file` in it (`ListLoadW`). Answered with
+    /// [`Payload::ViewerOpened`] once the plugin has a window of its own.
+    ViewerOpen {
+        /// The file or folder to show, an absolute path.
+        file: String,
+        /// The window that owns the viewer, when there is one: the viewer then
+        /// stays above it and is minimized with it.
+        owner: Option<u64>,
+        /// A combination of the SDK's `lcp_*` show flags.
+        show_flags: i32,
+    },
+    /// Closes the viewer window [`Request::ViewerOpen`] opened. Answered with
+    /// [`Payload::Done`]; a window that is already closed is not an error.
+    ViewerClose,
     /// Lets the plugin unload cleanly, then ends the bridge. Answered with
     /// [`Payload::Done`].
     Unload,
@@ -102,6 +127,14 @@ pub enum Payload {
     Fields(Vec<Field>),
     /// Answer to [`Request::ContentValue`].
     Value(ContentValue),
+    /// Answer to [`Request::ViewerOpen`]: the bridge-owned top-level window
+    /// (its handle, `HWND` as an integer) and the title it was given.
+    ViewerOpened {
+        /// The viewer window's handle.
+        window: u64,
+        /// The title the window was created with.
+        title: String,
+    },
     /// Answer to a call that has nothing to return.
     Done,
 }
@@ -116,6 +149,10 @@ pub enum BridgeError {
     NotAContentPlugin,
     /// The file only exports the ANSI value function; only the Unicode one is called.
     AnsiOnly,
+    /// The file does not export what a viewer plugin must export.
+    NotAViewerPlugin,
+    /// The file only exports the ANSI `ListLoad`; only the Unicode `ListLoadW` is called.
+    ViewerAnsiOnly,
     /// A plugin call arrived before [`Request::LoadContent`].
     NotLoaded,
     /// The request itself does not make sense, such as a state this bridge does not know.
@@ -391,6 +428,16 @@ mod tests {
                 state: ContentState::ShowHint,
                 path: "C:\\dir".into(),
             },
+            Request::LoadViewer {
+                dll: "C:\\p\\a.wlx64".into(),
+                ini_name: "C:\\cfg\\wincmd.ini".into(),
+            },
+            Request::ViewerOpen {
+                file: "C:\\dir".into(),
+                owner: Some(42),
+                show_flags: 2 | 32 | 64,
+            },
+            Request::ViewerClose,
             Request::Unload,
         ];
         for request in requests {

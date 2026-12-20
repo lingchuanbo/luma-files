@@ -32,6 +32,7 @@ use windows::Win32::System::Diagnostics::Debug::{
 use windows::core::{HRESULT, PCWSTR};
 
 use crate::plugin::{Plugin, Stopper};
+use crate::viewer::ViewerSession;
 
 /// How long to keep trying the pipe when its only instance is still taken.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -314,6 +315,7 @@ fn serve(
         }
     }
     let mut plugin: Option<Plugin> = None;
+    let mut viewer: Option<ViewerSession> = None;
     loop {
         let frame = match calls.recv_timeout(HEARTBEAT_INTERVAL) {
             Ok(FromReader::Request(frame)) => frame,
@@ -341,6 +343,9 @@ fn serve(
                 // Take the stop function away first: the reader thread must not
                 // be inside it when the DLL goes.
                 *stopper.write().unwrap_or_else(PoisonError::into_inner) = Stopper::default();
+                // A viewer's window and plugin come down before the bridge
+                // answers, so the main program's unload really ended them.
+                drop(viewer.take());
                 if let Some(unloading) = plugin.take() {
                     unloading.unload();
                 }
@@ -349,7 +354,7 @@ fn serve(
                 return Ok(());
             }
             Ok(request) => {
-                let answer = carry_out(request, &mut plugin, stopper);
+                let answer = carry_out(request, &mut plugin, &mut viewer, stopper);
                 reply(writer, frame.id, answer)
                     .map_err(|error| format!("the pipe broke: {error}"))?;
             }
@@ -358,8 +363,56 @@ fn serve(
 }
 
 /// Carries one request out and says what it came to.
-fn carry_out(request: Request, plugin: &mut Option<Plugin>, stopper: &RwLock<Stopper>) -> Answer {
+fn carry_out(
+    request: Request,
+    plugin: &mut Option<Plugin>,
+    viewer: &mut Option<ViewerSession>,
+    stopper: &RwLock<Stopper>,
+) -> Answer {
     let payload = match request {
+        Request::LoadViewer { dll, ini_name } => {
+            if viewer.is_some() {
+                return Answer::Err {
+                    error: BridgeError::BadRequest(
+                        "a viewer plugin is already loaded in this bridge".into(),
+                    ),
+                };
+            }
+            match ViewerSession::start(&dll, &ini_name) {
+                Ok((session, detect)) => {
+                    *viewer = Some(session);
+                    Payload::Loaded { detect }
+                }
+                Err(error) => return Answer::Err { error },
+            }
+        }
+        Request::ViewerOpen {
+            file,
+            owner,
+            show_flags,
+        } => {
+            let opened = viewer
+                .as_mut()
+                .ok_or(BridgeError::NotLoaded)
+                .and_then(|session| session.open(&file, owner, show_flags));
+            match opened {
+                Ok(opened) => Payload::ViewerOpened {
+                    window: opened.window,
+                    title: opened.title,
+                },
+                Err(error) => return Answer::Err { error },
+            }
+        }
+        Request::ViewerClose => {
+            let closed = viewer
+                .as_mut()
+                .ok_or(BridgeError::NotLoaded)
+                .and_then(|session| session.close());
+            match closed {
+                Ok(()) => Payload::Done,
+                Err(error) => return Answer::Err { error },
+            }
+        }
         Request::LoadContent { dll, ini_name } => match Plugin::load(&dll, &ini_name) {
             Ok(loaded) => {
                 let detect = loaded.detect_string().map(str::to_owned);

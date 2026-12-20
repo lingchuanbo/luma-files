@@ -33,6 +33,21 @@
 | wlx-multidoc-viewer（<https://github.com/rg-software/wlx-multidoc-viewer>） | | | | | | | | | | | — | | |
 | TorrentLister_WLX（<https://github.com/mikinko/TorrentLister_WLX>） | | | | | | | | | | | — | | WebView2 |
 
+### P2-a 实测（2026-12-20，`noh plugin view`，debug 构建）
+
+本机 64 位 WLX 用 `noh plugin view <dll> --file <path> --seconds N` 逐个在桥接进程自己的顶层窗口（`LumaFiles — <文件名>`）里打开，再用桌面截屏核对；默认 show flags = `lcp_wraptext | lcp_fittowindow | lcp_fitlargeronly | lcp_center`（99）。输出与截图在 `target/verify/p2-*`（被 git 忽略的构建目录）。
+
+| 插件 | 加载 | `ListLoadW` 窗口 | 关闭 | 备注 |
+|---|---|---|---|---|
+| `slister\slister.wlx64` | 32–35 ms | ✅ `vlister\doc\manual.pdf` 真实渲染：Sumatra 工具栏、页码 `1 (1 / 292)`、页面正文；截图 `p2-slister.png`，输出 `p2-slister.out` | ✅ `--seconds 1` 到期关闭；用户点 × 后 `IsWindow=false`、随后 `ViewerClose` 幂等成功、CLI 退出码 0、桥接进程消失 | detect 原样：`MULTIMEDIA& (EXT="PDF" \| EXT="DJVU" \| EXT="DJV"\| EXT="XPS" \| EXT="CBZ" \| EXT="CBR" )`。真实 F3 主路径成立 |
+| `DirSizeCalc Charts\DirSizeCalcCharts.wlx64` | 33–39 ms | ✅ `D:\BoBO\InputFlow`（文件夹）：目录大小列表 + 条形图（`target 23,757,033,332` 红条等）；截图 `p2-dirsizecalc-charts.png`，输出 `p2-dirsizecalc-charts.out` | ✅ 同左 | 没有导出 detect（CLI 显示 `(none: every file)`）。**文件夹必须带尾 `\`**：传 `D:\BoBO\InputFlow` 时 `ListLoadW` 返回 NULL；`open_viewer_window` 现对目录自动补尾分隔符，之后不带的写法也能开 |
+| `vlister\vlister.wlx64` | 42 ms | ⚠️ 未验证播放：对 `manual.pdf` 也返回了窗口（`noh plugin view` 直接调 `ListLoadW`，未先按 detect 过滤；TC 不会这样调）。本机没找到视频样本 | ✅ | detect 原样：`MULTIMEDIA & (EXT="AVI" \| EXT="MKV" \| EXT="MP4")`。真正视频播放与“按 detect 选插件”留给 P2-b |
+| `TCFlashPlayer\FlashPlayer.wlx64` | 未测 | 未测（本机无 `.swf` 样本） | — | |
+| `Imagine\Imagine.wlx`（32 位，负例） | 未起桥接 | 拒绝：`built for x86 (32-bit)`、`only 64-bit plugins can be loaded` | — | PE 检查在启动桥接前，退出码 1 |
+| `DirSizeCalc\DirSizeCalc.wdx64`（内容插件，负例） | 桥接启动并加载后拒绝 | `the plugin is not a Total Commander viewer plugin: it does not export ListLoadW` | — | 按导出函数判定，退出码 1 |
+
+> 尚未做（后续 P2-b / P2-c）：把窗口接到 LumaFiles 的 F3 / 菜单、`N` / `P` 切换、Esc 关闭、`lcp_darkmode` / `lcp_darkmodenative` 实测、按 detect 选插件、`ListLoadNextW` / `ListSearchTextW` / `ListSendCommand` 的对外接口（协议与窗口端尚未暴露）、`ListGetPreviewBitmapW` 缩略图、查看器卡死隔离实测（与内容插件同一套桥接进程、超时与杀进程机制，但还没用挂起的 WLX 验证）。
+
 ## 文件系统插件（WFX，P3）
 
 | 插件 | 版本 | SHA-256 | 列目录 | 下载 | 上传 | 插件内复制 / 移动 | 删除 / 新建 | 打开（三种结果） | 凭据 | 后台传输 | 结果 | LumaFiles 提交 | 备注 |
@@ -60,6 +75,7 @@
 
 ## 未决问题（2026-12-19）
 
+- **P2-a 只做到“桥接进程自己的顶层查看器窗口 + CLI `noh plugin view`”**：F3 / 菜单接入、`N` / `P`、Esc、搜索、复制 / 全选、深色标志、缩略图、按 detect 选插件、以及查看器卡死隔离的实测都还没做（见上方 P2-a 表后的“尚未做”）。
 - **Spike S1 实测失败（2026-12-20）**：跨进程 `WS_CHILD` 子窗口被 gpui 的 DirectX 内容覆盖、拿不到键盘焦点，且子窗口线程卡死会冻结主窗口；结论见上方 S1 表，P2 的预览面板按失败分支只做静态缩略图 + “在查看器中打开（F3）”。待办：后续若要嵌窗口，评估“顶层无边框覆盖窗口”方案；补 WebView2/Chromium 真实插件测试（e）。
 - **`COMMANDER_PATH` / `COMMANDER_INI` 是否足够**：已按设计设置这两个环境变量，但尚未用真实插件独立核实。
 - **`CONTENT_PASSTHROUGH`（`size-through-plugin`）**：尚未实现（P1）。

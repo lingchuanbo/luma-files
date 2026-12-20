@@ -17,6 +17,7 @@
 | [`noh log`](#6-noh-log) | ローリングログの読み返し (`show` / `path` / `clear`) |
 | [`noh completions`](#7-noh-completions) | シェル補完スクリプト |
 | [`noh plugin probe`](#8-noh-plugin) | Total Commander プラグインをブリッジプロセスに読み込ませ、フィールドと値を表示 (Windows のみ) |
+| [`noh plugin view`](#8-noh-plugin) | ビューアープラグイン (WLX) の窓をブリッジプロセス内に開いてファイルを表示 (Windows のみ) |
 
 ---
 
@@ -268,6 +269,34 @@ noh plugin probe "C:\TotalCmd\plugins\FileSize.wdx64" --file note.txt --kill-bri
 
 `--ini-dir` の既定は設定フォルダーの `plugins\tc` です。`<DIR>` が無ければ作りますが、`wincmd.ini`
 自体は作りません。プラグイン自身はその中にだけ設定を書くべきですが、それはプラグインの作り手に依存します。
+
+### 8.1 `noh plugin view` — ビューアープラグイン (WLX) の窓を開く
+
+**Windows のみ / P2 の最初の一歩**。Total Commander のビューアープラグイン (`.wlx64`) をブリッジプロセスに
+読み込み、ブリッジプロセスが持つトップレベルウィンドウにファイルを表示させます (設計 §9.1)。プラグインの窓は
+そのブリッジの窓の子で、`ListLoadW` は窓を作ったスレッドで呼ばれます。まだ LumaFiles の gpui 画面には
+組み込んでおらず、窓が開いて表示され、閉じられることを確かめるためのコマンドです。
+
+```sh
+cargo build -p nohrs-cli -p nohrs-tcbridge
+noh plugin view "C:\TotalCmd\plugins\slister\slister.wlx64" --file manual.pdf --seconds 8
+noh plugin view "C:\TotalCmd\plugins\DirSizeCalc Charts\DirSizeCalcCharts.wlx64" --file D:\some\folder --seconds 8
+```
+
+| オプション | 動作 |
+|-----------|------|
+| `--file <FILE>` | 表示するファイルまたはフォルダー (必須) |
+| `--seconds <N>` | 窓を開いたままにする秒数。既定は 6。0 なら開いてすぐ閉じる。途中で窓の × を押して閉じてもよい |
+| `--owner <HWND>` | 窓のオーナーにするウィンドウ (10 進の HWND)。あればその中央に置き、上に留まる |
+| `--bridge <EXE>` / `--ini-dir <DIR>` | `probe` と同じ |
+| `--dark` | `lcp_darkmode` フラグを付けて開く |
+
+出力は `plugin`、`built for x64`、`file`、`loaded    in <N> ms`、`bridge    pid <N>, ready`、`settings`、
+`detect    <検出文字列>`、`window    opened "<title>" (hwnd <N>), for <N> s`、`window    closed` の順です。
+プラグインが読み込めない、または `ListLoadW` が窓を返さないときは `refused   <理由>` を出して終了コード 1 に
+なります。ANSI の `ListLoad` しか持たない古い WLX は `ListLoadW` が無いので断ります (Unicode 関数のみ呼ぶ、§5.7)。
+`ListLoadNextW` / `ListSearchTextW` / `ListSendCommand` (次のファイル、検索、コピー・全選択) はまだ CLI からは
+使えず、F3 ウィンドウへの組み込みも次の段階です。
 
 ---
 

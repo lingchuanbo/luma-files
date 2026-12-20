@@ -8,7 +8,7 @@
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use clap::{Args, Subcommand};
 use nohrs_plugins::PluginState;
@@ -16,7 +16,8 @@ use nohrs_plugins::content::{
     ContentProvider, FieldDef, FieldKind, FieldResult, FieldValue, SortOrder, Substitute,
 };
 use nohrs_plugins::pe::{self, Machine};
-use nohrs_plugins::tc::{TcContentPlugin, TcOptions, Timeouts};
+use nohrs_plugins::tc::{TcContentPlugin, TcOptions, TcViewerPlugin, Timeouts};
+use nohrs_plugins::viewer::ViewOptions;
 
 /// What can be asked about a plugin.
 #[derive(Subcommand, Debug)]
@@ -24,6 +25,8 @@ pub enum Command {
     /// Load a content plugin in a bridge process and print its fields and,
     /// for a file, its values.
     Probe(ProbeArgs),
+    /// Open a viewer plugin's window for a file in a bridge process (P2).
+    View(ViewArgs),
 }
 
 /// [`Command::Probe`]'s arguments.
@@ -48,10 +51,41 @@ pub struct ProbeArgs {
     pub kill_bridge: bool,
 }
 
+/// [`Command::View`]'s arguments.
+#[derive(Args, Debug)]
+pub struct ViewArgs {
+    /// The plugin: a 64-bit Total Commander viewer plugin (.wlx64).
+    #[arg(value_name = "DLL")]
+    pub dll: PathBuf,
+    /// The file or folder to show.
+    #[arg(long, value_name = "FILE")]
+    pub file: PathBuf,
+    /// How many seconds to keep the viewer window open before closing it; it
+    /// can also be closed by hand at any time. 0 closes it as soon as it
+    /// opened (a quick check that a window is made).
+    #[arg(long, value_name = "SECONDS", default_value_t = 6)]
+    pub seconds: u64,
+    /// The window that owns the viewer window (an HWND, decimal), when it
+    /// should stay above one.
+    #[arg(long, value_name = "HWND")]
+    pub owner: Option<u64>,
+    /// The bridge program, when it is not the one beside `noh`.
+    #[arg(long, value_name = "EXE")]
+    pub bridge: Option<PathBuf>,
+    /// Where plugins keep their settings. They are told about
+    /// `<DIR>\\wincmd.ini`; by default the config folder's `plugins\\tc`.
+    #[arg(long, value_name = "DIR")]
+    pub ini_dir: Option<PathBuf>,
+    /// Ask for the dark theme's show flags (`lcp_darkmode`).
+    #[arg(long)]
+    pub dark: bool,
+}
+
 /// Run a `plugin` command against the real plugin host.
 pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
     match command {
         Command::Probe(args) => probe(args, output),
+        Command::View(args) => view(args, output),
     }
 }
 
@@ -106,7 +140,7 @@ pub fn probe(args: &ProbeArgs, output: &mut dyn Write) -> io::Result<u8> {
         Err(error) => return refused(output, &format!("it could not be loaded: {error}")),
     };
     writeln!(output, "loaded    in {} ms", started.elapsed().as_millis())?;
-    describe_bridge(output, &plugin)?;
+    describe_bridge(output, plugin.pid(), plugin.plugin_state())?;
     writeln!(output, "settings  {}", settings.display())?;
     writeln!(
         output,
@@ -133,7 +167,7 @@ pub fn probe(args: &ProbeArgs, output: &mut dyn Write) -> io::Result<u8> {
             output,
             "ended     pid {ended} ({status}), as if it had crashed"
         )?;
-        describe_bridge(output, &plugin)?;
+        describe_bridge(output, plugin.pid(), plugin.plugin_state())?;
         // The crash is booked as any other, so nothing is left of what the
         // plugin said: the fields come from the new bridge or not at all.
         let restarted = Instant::now();
@@ -289,8 +323,8 @@ fn built_for(machine: Machine) -> String {
     }
 }
 
-fn describe_bridge(output: &mut dyn Write, plugin: &TcContentPlugin) -> io::Result<()> {
-    let state = match (plugin.pid(), plugin.plugin_state()) {
+fn describe_bridge(output: &mut dyn Write, pid: Option<u32>, state: PluginState) -> io::Result<()> {
+    let state = match (pid, state) {
         (Some(pid), PluginState::Ready) => format!("pid {pid}, ready"),
         (_, PluginState::Crashed { count, .. }) => {
             let times = if count == 1 { "time" } else { "times" };
@@ -299,6 +333,105 @@ fn describe_bridge(output: &mut dyn Write, plugin: &TcContentPlugin) -> io::Resu
         (_, state) => format!("none; {state:?}"),
     };
     writeln!(output, "bridge    {state}")
+}
+
+/// [`Command::View`]: load a viewer plugin in a bridge process, have it open
+/// its window for a file, keep the window for a while and close it.
+pub fn view(args: &ViewArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let dll = full(&args.dll);
+    let file = full(&args.file);
+    writeln!(output, "plugin    {}", dll.display())?;
+    let machine = match pe::machine(&dll) {
+        Ok(machine) => machine,
+        Err(error) => return refused(output, &why_not_a_plugin(&error)),
+    };
+    writeln!(output, "built for {}", built_for(machine))?;
+    if !machine.is_x64() {
+        let ask = if machine == Machine::X86 {
+            "; ask the plugin's author for a 64-bit build"
+        } else {
+            ""
+        };
+        return refused(output, &format!("only 64-bit plugins can be loaded{ask}"));
+    }
+    if !cfg!(windows) {
+        return refused(output, "Total Commander plugins are loaded on Windows only");
+    }
+    writeln!(output, "file      {}", file.display())?;
+    let settings = match &args.ini_dir {
+        Some(dir) => full(dir),
+        None => nohrs_core::config::paths::active_config_dir()
+            .join("plugins")
+            .join("tc"),
+    };
+    if let Err(error) = std::fs::create_dir_all(&settings) {
+        return refused(
+            output,
+            &format!("{} cannot be made: {error}", settings.display()),
+        );
+    }
+    let plugin = TcViewerPlugin::open(
+        &dll,
+        TcOptions {
+            ini_name: settings.join("wincmd.ini"),
+            bridge: args.bridge.as_deref().map(full),
+            timeouts: Timeouts::default(),
+        },
+    );
+    let plugin = match plugin {
+        Ok(plugin) => plugin,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    let started = Instant::now();
+    // A ping starts the bridge and has it load the plugin (`LoadViewer`), so
+    // a plugin that cannot be loaded is reported here rather than looking
+    // like one with no detect string.
+    if let Err(error) = plugin.ping() {
+        return refused(output, &format!("it could not be loaded: {error}"));
+    }
+    writeln!(output, "loaded    in {} ms", started.elapsed().as_millis())?;
+    describe_bridge(output, plugin.pid(), plugin.plugin_state())?;
+    writeln!(output, "settings  {}", settings.display())?;
+    writeln!(
+        output,
+        "detect    {}",
+        plugin
+            .detect_string()
+            .as_deref()
+            .unwrap_or("(none: every file)")
+    )?;
+    let options = ViewOptions {
+        dark: args.dark,
+        ..ViewOptions::default()
+    };
+    let opened = match plugin.open_window(&file, options, args.owner.map(|h| h as isize)) {
+        Ok(opened) => opened,
+        Err(error) => return refused(output, &format!("it could not open a window: {error}")),
+    };
+    writeln!(
+        output,
+        "window    opened \"{}\" (hwnd {}), for {} s",
+        opened.title, opened.window, args.seconds
+    )?;
+    output.flush()?;
+    sleep_seconds(args.seconds);
+    match plugin.close_window() {
+        Ok(()) => writeln!(output, "window    closed")?,
+        Err(error) => {
+            writeln!(output, "window    could not be closed: {error}")?;
+            return Ok(1);
+        }
+    }
+    Ok(0)
+}
+
+/// Sleeps for `seconds`, in short naps: the viewer window keeps running on
+/// its own thread in the bridge process meanwhile.
+fn sleep_seconds(seconds: u64) {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    while Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 fn describe_field(index: usize, field: &FieldDef) -> String {
@@ -432,6 +565,40 @@ mod tests {
         assert_eq!(args.bridge.as_deref(), Some(Path::new("bridge.exe")));
         assert_eq!(args.ini_dir.as_deref(), Some(Path::new("cfg")));
         assert!(args.kill_bridge);
+    }
+
+    #[test]
+    fn view_takes_a_plugin_a_file_and_how_long_to_show_it() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "view",
+                "charts.wlx64",
+                "--file",
+                "D:\\folder",
+                "--seconds",
+                "3",
+                "--owner",
+                "1234",
+                "--dark",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::View(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin view");
+        };
+        assert_eq!(args.dll, PathBuf::from("charts.wlx64"));
+        assert_eq!(args.file, PathBuf::from("D:\\folder"));
+        assert_eq!(args.seconds, 3);
+        assert_eq!(args.owner, Some(1234));
+        assert!(args.dark);
     }
 
     #[test]
