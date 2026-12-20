@@ -76,6 +76,9 @@ pub mod view;
 /// thumbnail workers; see the module's own docs.
 pub(crate) mod viewer_thumb;
 pub(crate) mod waveforms;
+/// The plugin file system (`\\\Root\…`): WFX roots in the sidebar and listing
+/// plugin directories read through the bridge (P3-b).
+pub(crate) mod wfx;
 mod workspace_icons;
 mod zoom;
 

@@ -379,6 +379,12 @@ impl ExplorerPane {
         if wanted.is_empty() || self.plugin_columns.is_empty() {
             return;
         }
+        // Plugin columns ask content plugins about local files by path; a
+        // path inside a file system plugin names nothing a local WDX plugin
+        // could read, so those columns stay empty while browsing one.
+        if super::wfx::is_location(&self.cwd) {
+            return;
+        }
         let mut asked = Vec::with_capacity(wanted.len());
         for key in wanted {
             if self.plugin_values.contains_key(&key)

@@ -1462,6 +1462,28 @@
     "ru": "Файлы за сегодня",
     "zh": "今天的文件"
   },
+  "Arquivos de plugins ainda não podem ser abertos; a navegação e a listagem de plugins estão disponíveis.": {
+    "de": "Dateien in Plugins können noch nicht geöffnet werden; das Durchsuchen und Auflisten von Plugins ist verfügbar.",
+    "en": "Files inside plugins cannot be opened yet; browsing and listing plugins are available.",
+    "es": "Los archivos dentro de plugins aún no se pueden abrir; ya se puede navegar y listar plugins.",
+    "fr": "Les fichiers des plugins ne peuvent pas encore être ouverts ; la navigation et le listage des plugins sont disponibles.",
+    "it": "I file all'interno dei plugin non possono ancora essere aperti; sono disponibili navigazione ed elenco dei plugin.",
+    "ja": "プラグイン内のファイルはまだ開けません。プラグインの閲覧と一覧表示は利用できます。",
+    "pt": "Arquivos de plugins ainda não podem ser abertos; a navegação e a listagem de plugins estão disponíveis.",
+    "ru": "Файлы внутри плагинов пока нельзя открыть; доступны просмотр и список плагинов.",
+    "zh": "插件中的文件暂不能打开；目前可以使用插件浏览和列表。"
+  },
+  "Arquivos de plugins ainda não têm pré-visualização.": {
+    "de": "Dateien in Plugins haben noch keine Vorschau.",
+    "en": "Files inside plugins have no preview yet.",
+    "es": "Los archivos dentro de plugins aún no tienen vista previa.",
+    "fr": "Les fichiers des plugins n'ont pas encore d'aperçu.",
+    "it": "I file all'interno dei plugin non hanno ancora un'anteprima.",
+    "ja": "プラグイン内のファイルはまだプレビューできません。",
+    "pt": "Arquivos de plugins ainda não têm pré-visualização.",
+    "ru": "Для файлов внутри плагинов предпросмотра пока нет.",
+    "zh": "插件中的文件暂不支持预览。"
+  },
   "Arquivos dos últimos 7 dias": {
     "de": "Dateien der letzten 7 Tage",
     "en": "Files from the last 7 days",

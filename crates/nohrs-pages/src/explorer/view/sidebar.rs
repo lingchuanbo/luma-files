@@ -168,6 +168,7 @@ pub fn render(
     cx: &mut Context<ExplorerPane>,
 ) -> AnyElement {
     page.ensure_places(cx);
+    page.ensure_fs_roots(cx);
     let icon_px = ((ICON_SIZE * window.scale_factor()).round() as u32).max(16);
     let places = page.sidebar.places.clone().unwrap_or_default();
     // Docked above or below the listing the sidebar is a wide, short band:
@@ -200,6 +201,9 @@ pub fn render(
         pinned: false,
     });
     list = favorite_rows(page, list, icon_px, cx);
+    // The plugin roots come before This PC so they are on screen without
+    // scrolling: they are a short list of their own, not another drive group.
+    list = plugin_rows(page, list, cx);
 
     let pc_open = page.sidebar.expanded.contains(THIS_PC);
     list = list.child(row(page, &this_pc, 0, Some(pc_open), icon_px, cx));
@@ -226,7 +230,6 @@ pub fn render(
     }) {
         list = network_rows(page, list, cx);
     }
-
     div()
         .id("sidebar")
         .size_full()
@@ -415,6 +418,71 @@ fn render_band(
                 ),
         );
     }
+    if !page.fs_roots.is_empty() {
+        let roots = page.fs_roots.clone();
+        let chips: Vec<AnyElement> = roots
+            .into_iter()
+            .map(|root| {
+                let active = wfx_active(&page.cwd, &root.path);
+                let opened = root.path.clone();
+                div()
+                    .id(SharedString::from(format!("plugin-root-chip-{}", root.id)))
+                    .h(px(ROW_HEIGHT))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .px(px(8.0))
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(rgb(theme::border()))
+                    .cursor_pointer()
+                    .when(active, |this| this.bg(rgb(theme::accent_subtle())))
+                    .when(!active, |this| {
+                        this.hover(|this| this.bg(rgb(theme::bg_hover())))
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.change_dir(opened.clone(), window, cx)
+                    }))
+                    .child(
+                        Icon::new(IconName::Folder)
+                            .size_3()
+                            .text_color(rgb(theme::gray_500())),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .whitespace_nowrap()
+                            .text_color(rgb(theme::fg()))
+                            .child(root.name),
+                    )
+                    .into_any_element()
+            })
+            .collect();
+        band = band.child(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .w(px(110.0))
+                        .flex_shrink_0()
+                        .pt(px(6.0))
+                        .text_xs()
+                        .text_color(rgb(theme::muted()))
+                        .child(t!("Plugins")),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(4.0))
+                        .children(chips),
+                ),
+        );
+    }
 
     div()
         .id("sidebar")
@@ -423,6 +491,68 @@ fn render_band(
         .py(px(8.0))
         .overflow_y_scroll()
         .child(band)
+}
+
+/// Whether the pane is at a plugin root or somewhere below it.
+fn wfx_active(cwd: &str, root_path: &str) -> bool {
+    if cwd.eq_ignore_ascii_case(root_path) {
+        return true;
+    }
+    let cwd = cwd.to_ascii_lowercase();
+    let prefix = format!("{}\\", root_path.to_ascii_lowercase());
+    cwd.starts_with(&prefix)
+}
+
+/// The enabled file system plugins (WFX) as sidebar rows: one folder each,
+/// opened with a click. They sit under the network places, as TC puts its
+/// plugin roots beside Network in the tree.
+fn plugin_rows(page: &mut ExplorerPane, mut list: Div, cx: &mut Context<ExplorerPane>) -> Div {
+    if page.fs_roots.is_empty() {
+        return list;
+    }
+    list = list.child(section_label(t!("Plugins").to_string()));
+    for root in page.fs_roots.clone() {
+        let active = wfx_active(&page.cwd, &root.path);
+        let opened = root.path.clone();
+        list = list.child(
+            div()
+                .id(SharedString::from(format!("plugin-root-{}", root.id)))
+                .w_full()
+                .h(px(ROW_HEIGHT))
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .pl(px(2.0 + CHEVRON_WIDTH))
+                .pr(px(8.0))
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .when(active, |this| this.bg(rgb(theme::accent_subtle())))
+                .when(!active, |this| {
+                    this.hover(|this| this.bg(rgb(theme::bg_hover())))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.change_dir(opened.clone(), window, cx)
+                }))
+                .child(div().w(px(CHEVRON_WIDTH)).flex_shrink_0())
+                .child(
+                    Icon::new(IconName::Folder)
+                        .size_3()
+                        .text_color(rgb(theme::gray_500())),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_sm()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .text_color(rgb(theme::fg()))
+                        .child(root.name),
+                ),
+        );
+    }
+    list
 }
 
 // One place as a chip of the band: its icon and name, a click opens it.

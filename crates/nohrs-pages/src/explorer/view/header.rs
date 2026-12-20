@@ -21,12 +21,13 @@ pub fn render(
     // This PC is an address, not a path: one crumb with its name. Under a
     // drive, a crumb for it comes first, as in Explorer, leading back to it.
     let location = page.location_name(cx);
+    let wfx_location = crate::explorer::wfx::locate(&page.cwd);
     // The Recycle Bin and the shelf are places without a folder behind them:
     // the bar names their address, and the folder's own buttons mean nothing
     // there.
     let address = page.location_address();
     let virtual_place = address.is_some();
-    let parts = if location.is_some() {
+    let parts = if location.is_some() || wfx_location.is_some() {
         Vec::new()
     } else {
         path_parts(&page.cwd)
@@ -49,7 +50,42 @@ pub fn render(
     let mut bc = Breadcrumb::new();
     // On a share, Network and the server come first, as in Explorer, each
     // leading back to its list.
-    let unc_server = crate::explorer::network::server_of(&page.cwd).map(str::to_string);
+    let unc_server = if wfx_location.is_some() {
+        None
+    } else {
+        crate::explorer::network::server_of(&page.cwd).map(str::to_string)
+    };
+    // The plugin file system has its own tree: `Plugins` → root → each folder.
+    if let Some(wfx_location) = &wfx_location {
+        bc = bc.child(
+            BreadcrumbItem::new(t!("Plugins").to_string()).on_click(cx.listener(
+                |this, _, window, cx| {
+                    this.change_dir(crate::explorer::wfx::ROOTS.to_string(), window, cx)
+                },
+            )),
+        );
+        if let crate::explorer::wfx::Location::Plugin { root, internal } = wfx_location {
+            let mut path_here = format!("{}{}", crate::explorer::wfx::ROOTS, root);
+            let root_target = path_here.clone();
+            bc = bc.child(
+                BreadcrumbItem::new((*root).to_string()).on_click(cx.listener(
+                    move |this, _, window, cx| this.change_dir(root_target.clone(), window, cx),
+                )),
+            );
+            for part in internal
+                .trim_start_matches('\\')
+                .split('\\')
+                .filter(|part| !part.is_empty())
+            {
+                path_here.push('\\');
+                path_here.push_str(part);
+                let target = path_here.clone();
+                bc = bc.child(BreadcrumbItem::new(part.to_string()).on_click(cx.listener(
+                    move |this, _, window, cx| this.change_dir(target.clone(), window, cx),
+                )));
+            }
+        }
+    }
     if unc_server.is_some() {
         bc = bc.child(
             BreadcrumbItem::new(i18n::tr(crate::explorer::network::NETWORK_NAME).to_string())
@@ -128,7 +164,8 @@ pub fn render(
     // inside the address bar, instead of beside it. There is no folder to hand
     // to a program at the Recycle Bin or the shelf, so that button steps aside
     // there.
-    let open_in = (!virtual_place).then(|| render_open_in(page, cx).into_any_element());
+    let open_in = (!virtual_place && wfx_location.is_none())
+        .then(|| render_open_in(page, cx).into_any_element());
     let recent = render_recent(page, cx).into_any_element();
 
     // A split view leaves each pane half the room: the buttons beside the

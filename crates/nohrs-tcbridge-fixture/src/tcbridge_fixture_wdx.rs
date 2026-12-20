@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
     fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
+    fn SetLastError(error: u32);
 }
 
 // contplug.h
@@ -821,4 +822,223 @@ fn crash() -> c_int {
         TerminateProcess(GetCurrentProcess(), 0xC000_0005);
     }
     std::process::abort()
+}
+
+// ---------------------------------------------------------------------------
+// The file system (WFX) side, for P3-b: a tiny read-only tree the explorer's
+// plugin browsing can be tested against without a real plugin's data.
+//
+//   \                  the root
+//     子目录            a folder (with `inside.txt` and `Deeper\leaf.txt`)
+//     Empty Folder      a folder whose listing is ERROR_NO_MORE_FILES
+//     alpha.txt         1234 bytes, a known time
+//     beta.bin          5,000,000 bytes
+//     中文 文件.log     42 bytes, no time
+//     Report.pdf        2048 bytes
+//
+// The layout below is written from `fsplugin.h` 2.1 on its own (like the
+// content and viewer parts above), so the bridge's translation is checked
+// against an independent one whenever both are built.
+// ---------------------------------------------------------------------------
+
+const WFX_ERROR_FILE_NOT_FOUND: u32 = 2;
+const WFX_ERROR_NO_MORE_FILES: u32 = 18;
+
+/// `WIN32_FIND_DATAW`: 592 bytes; names start at offset 44.
+#[repr(C)]
+pub struct WfxFindData {
+    attributes: u32,
+    creation_time: [u32; 2],
+    last_access_time: [u32; 2],
+    last_write_time: [u32; 2],
+    size_high: u32,
+    size_low: u32,
+    reserved0: u32,
+    reserved1: u32,
+    file_name: [u16; 260],
+    alternate_name: [u16; 14],
+}
+
+struct WfxEntry {
+    name: &'static str,
+    directory: bool,
+    size: u64,
+    written: Option<u64>,
+}
+
+const fn wfx_file(name: &'static str, size: u64, written: Option<u64>) -> WfxEntry {
+    WfxEntry {
+        name,
+        directory: false,
+        size,
+        written,
+    }
+}
+
+const fn wfx_dir(name: &'static str) -> WfxEntry {
+    WfxEntry {
+        name,
+        directory: true,
+        size: 0,
+        written: None,
+    }
+}
+
+const WFX_TIME: Option<u64> = Some(134_000_000_000_000_000);
+
+fn wfx_entries(path: &str) -> Option<Vec<WfxEntry>> {
+    match path {
+        // `.` and `..` are reported here on purpose: the bridge has to drop
+        // them. A handful of plugins really do include them.
+        "\\" => Some(vec![
+            wfx_dir("."),
+            wfx_dir(".."),
+            wfx_dir("子目录"),
+            wfx_dir("Empty Folder"),
+            wfx_file("alpha.txt", 1234, WFX_TIME),
+            wfx_file("beta.bin", 5_000_000, WFX_TIME),
+            wfx_file("中文 文件.log", 42, None),
+            wfx_file("Report.pdf", 2048, WFX_TIME),
+        ]),
+        "\\子目录" => Some(vec![wfx_file("inside.txt", 7, WFX_TIME), wfx_dir("Deeper")]),
+        "\\子目录\\Deeper" => Some(vec![wfx_file("leaf.txt", 1, WFX_TIME)]),
+        "\\Empty Folder" => Some(Vec::new()),
+        _ => None,
+    }
+}
+
+fn wfx_fill(data: *mut WfxFindData, entry: &WfxEntry) {
+    if data.is_null() {
+        return;
+    }
+    // SAFETY: `data` is the caller's WIN32_FIND_DATAW, writable for its full
+    // 592 bytes; zeroing it first clears the names and unused fields.
+    unsafe { std::ptr::write_bytes(data, 0, 1) };
+    // SAFETY: `data` is non-null and points to a live struct just cleared.
+    let target = unsafe { &mut *data };
+    target.attributes = if entry.directory { 0x10 } else { 0x20 };
+    target.size_high = (entry.size >> 32) as u32;
+    target.size_low = entry.size as u32;
+    if let Some(ticks) = entry.written {
+        target.last_write_time = [ticks as u32, (ticks >> 32) as u32];
+    }
+    let units: Vec<u16> = entry.name.encode_utf16().take(259).collect();
+    target.file_name[..units.len()].copy_from_slice(&units);
+}
+
+struct WfxSearch {
+    entries: Vec<WfxEntry>,
+    next: usize,
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsInitW` with callback pointers this fixture
+/// ignores.
+pub unsafe extern "system" fn FsInitW(
+    _plugin_nr: c_int,
+    _progress: *mut c_void,
+    _log: *mut c_void,
+    _request: *mut c_void,
+) -> c_int {
+    0
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsSetDefaultParams`; the pointer is not read.
+pub unsafe extern "system" fn FsSetDefaultParams(_parameters: *mut c_void) {}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsGetDefRootName`; `buffer` must be writable for
+/// `max_length` bytes.
+pub unsafe extern "system" fn FsGetDefRootName(buffer: *mut c_char, max_length: c_int) {
+    let name = b"LumaFixture";
+    if buffer.is_null() || max_length <= 0 {
+        return;
+    }
+    let room = (max_length as usize).saturating_sub(1).min(name.len());
+    // SAFETY: `buffer` is the caller's ANSI buffer of `max_length` bytes; only
+    // `room` bytes plus the closing zero are written.
+    unsafe {
+        std::ptr::copy_nonoverlapping(name.as_ptr(), buffer as *mut u8, room);
+        *buffer.add(room) = 0;
+    }
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsFindFirstW`; `path` must be a zero-ended UTF-16
+/// string and `data` writable for one `WIN32_FIND_DATAW`.
+pub unsafe extern "system" fn FsFindFirstW(path: *mut u16, data: *mut WfxFindData) -> *mut c_void {
+    if path.is_null() {
+        return (-1_isize) as *mut c_void;
+    }
+    let mut length = 0_usize;
+    while length < 4096 {
+        // SAFETY: the caller passes a zero-ended UTF-16 path; stop at the
+        // zero or at a sane bound, whichever comes first.
+        let unit = unsafe { *path.add(length) };
+        if unit == 0 {
+            break;
+        }
+        length += 1;
+    }
+    // SAFETY: `path` was read up to its zero above and is not modified.
+    let units = unsafe { std::slice::from_raw_parts(path, length) };
+    let text = String::from_utf16_lossy(units);
+    let Some(entries) = wfx_entries(&text) else {
+        // SAFETY: tells the bridge why the search did not start.
+        unsafe { SetLastError(WFX_ERROR_FILE_NOT_FOUND) };
+        return (-1_isize) as *mut c_void;
+    };
+    if entries.is_empty() {
+        // The SDK's way of saying "this directory is empty".
+        // SAFETY: as above.
+        unsafe { SetLastError(WFX_ERROR_NO_MORE_FILES) };
+        return (-1_isize) as *mut c_void;
+    }
+    wfx_fill(data, &entries[0]);
+    let mut search = Box::new(WfxSearch { entries, next: 1 });
+    search.next = 1;
+    Box::into_raw(search) as *mut c_void
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsFindNextW`; `handle` must come from
+/// `FsFindFirstW` and `data` be writable for one `WIN32_FIND_DATAW`.
+pub unsafe extern "system" fn FsFindNextW(handle: *mut c_void, data: *mut WfxFindData) -> i32 {
+    if handle.is_null() || handle == (-1_isize) as *mut c_void {
+        return 0;
+    }
+    // SAFETY: `handle` came from `FsFindFirstW` via `Box::into_raw` above.
+    let search = unsafe { &mut *(handle as *mut WfxSearch) };
+    if search.next >= search.entries.len() {
+        return 0;
+    }
+    wfx_fill(data, &search.entries[search.next]);
+    search.next += 1;
+    1
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsFindClose`; `handle` must come from
+/// `FsFindFirstW` and not have been closed already.
+pub unsafe extern "system" fn FsFindClose(handle: *mut c_void) -> c_int {
+    if handle.is_null() || handle == (-1_isize) as *mut c_void {
+        return 0;
+    }
+    // SAFETY: `handle` came from `Box::into_raw` in `FsFindFirstW` and is
+    // closed exactly once by the bridge.
+    drop(unsafe { Box::from_raw(handle as *mut WfxSearch) });
+    0
 }

@@ -496,6 +496,19 @@ impl ExplorerPane {
             cx.notify();
             return;
         };
+        // Opening a file that lives inside a file system plugin needs it
+        // downloaded (or handed to the plugin's execute function); P3-b only
+        // lists and navigates plugins.
+        if super::wfx::is_location(&path) {
+            window.push_notification(
+                Notification::warning(t!(
+                    "Arquivos de plugins ainda não podem ser abertos; a navegação e a listagem de plugins estão disponíveis."
+                )),
+                cx,
+            );
+            cx.notify();
+            return;
+        }
         let owner = crate::ipc::window_hwnd(window).map(|handle| handle as isize);
         let dark = nohrs_ui::theme::theme::is_dark();
         // The listing order F3 sees, so N / P in the viewer walk the same files.

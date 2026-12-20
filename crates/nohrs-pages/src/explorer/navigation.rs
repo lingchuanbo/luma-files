@@ -1,7 +1,7 @@
 // Only the real opening reports a failure; tests record the request instead.
 use nohrs_core::config;
 use nohrs_core::telemetry::LogErr;
-use nohrs_core::tf;
+use nohrs_core::{t, tf};
 use nohrs_services::fs::listing::{FileEntryDto, ListParams, list_dir_sync};
 
 use gpui::{AppContext as _, Context, Modifiers, WeakEntity, Window};
@@ -105,6 +105,11 @@ struct RefreshExtras {
 /// This PC from a drive's root. `None` at This PC itself and at a root with
 /// nothing above it (a network share).
 pub(crate) fn parent_location(path: &str) -> Option<String> {
+    // The plugin file system is a tree of its own: `\\\Root\Sub` up to
+    // `\\\Root`, up to `\\\`, and from there to This PC.
+    if let Some(parent) = super::wfx::parent_location(path) {
+        return Some(parent);
+    }
     // Inside an archive: its own folders, then the folder holding the file.
     if let Some(parent) = super::archive::parent(path) {
         return Some(parent);
@@ -142,6 +147,11 @@ fn read_folder(path: &str) -> Listing {
 }
 
 fn read_folder_with_expand(path: &str, directory_expanded: bool) -> Listing {
+    // A plugin file system directory: listed through its WFX plugin over the
+    // bridge, on this worker thread, never as a local folder.
+    if super::wfx::is_location(path) {
+        return super::wfx::read_location(path);
+    }
     // An archive browsed as a folder: its entries, listed the same way.
     if super::archive::split(path).is_some() {
         return super::archive::read_folder(path);
@@ -714,6 +724,14 @@ impl ExplorerPane {
             cx.emit(PaneEvent::OpenFolderInNewTab(item.path));
         } else if item.kind == "dir" {
             self.change_dir(item.path, window, cx);
+        } else if super::wfx::is_location(&item.path) {
+            // P3-b lists and navigates plugin folders; opening a file inside a
+            // plugin needs the download/execute steps that come after it.
+            self.set_status(
+                StatusLevel::Info,
+                t!("Arquivos de plugins ainda não podem ser abertos; a navegação e a listagem de plugins estão disponíveis.").to_string(),
+            );
+            cx.notify();
         } else if super::archive::is_archive_file(&item.path) {
             // An archive opens like a folder: its entries are listed here.
             self.change_dir(super::archive::location(&item.path, ""), window, cx);

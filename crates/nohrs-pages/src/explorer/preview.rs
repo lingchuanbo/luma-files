@@ -131,6 +131,14 @@ fn extension_of(path: &str) -> String {
 
 #[allow(clippy::disallowed_methods)]
 fn read_preview(path: &str, show_hidden: bool, edge: u32) -> PreviewOutcome {
+    // A file inside a plugin has no local path to read: its bytes are only
+    // available through the plugin's transfer functions, which come later in
+    // P3. Say so instead of asking the disk for a path that is not one.
+    if super::wfx::is_location(path) {
+        return PreviewOutcome::Failed(
+            t!("Arquivos de plugins ainda não têm pré-visualização.").to_string(),
+        );
+    }
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
         Err(_) => return PreviewOutcome::Unsupported,

@@ -401,6 +401,11 @@ impl ExplorerPane {
     /// The name of where the pane is, when the address is not a folder's
     /// path: This PC's localized name, Network's, a server's or a tag's.
     pub(crate) fn location_name(&self, cx: &gpui::App) -> Option<String> {
+        // The plugin file system is drawn from its own breadcrumbs in the
+        // header (Plugins → root → folders), not as a virtual place.
+        if super::wfx::is_location(&self.cwd) {
+            return None;
+        }
         // An archive says its own name, and where inside it the pane is.
         if let Some(name) = super::archive::display_name(&self.cwd) {
             return Some(name);

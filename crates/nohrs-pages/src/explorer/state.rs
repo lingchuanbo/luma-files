@@ -92,6 +92,11 @@ pub struct ExplorerPane {
     /// Whether the sidebar starts with the Windows Quick access section;
     /// driven by `ui.show_quick_access`.
     pub show_quick_access: bool,
+    /// Enabled file system plugin roots (WFX) the sidebar lists; filled once
+    /// by [`super::wfx`]'s `ensure_fs_roots`.
+    pub(crate) fs_roots: Vec<super::wfx::FsRoot>,
+    /// Whether the roots above have been asked for (or are on their way).
+    pub(crate) fs_roots_loaded: bool,
     // Identifier of the active icon pack; driven by `ui.icon_pack`.
     /// Identifier of the active icon pack; driven by `ui.icon_pack`.
     pub icon_pack: String,
@@ -568,6 +573,11 @@ impl EventEmitter<PaneEvent> for ExplorerPane {}
 
 impl crate::pane_group::PaneItem for ExplorerPane {
     fn tab_title(&self, cx: &gpui::App) -> String {
+        // `\\\` is the list of plugin roots itself: name it as the breadcrumb
+        // does instead of showing three backslashes in the tab.
+        if self.cwd == super::wfx::ROOTS {
+            return nohrs_core::t!("Plugins").to_string();
+        }
         if self.show_drive_letter {
             let bytes = self.cwd.as_bytes();
             let rooted = bytes.len() >= 2
@@ -713,6 +723,8 @@ impl ExplorerPane {
             group_runs: Vec::new(),
             show_hidden: false,
             show_quick_access: true,
+            fs_roots: Vec::new(),
+            fs_roots_loaded: false,
             icon_pack: "default".to_string(),
             name_lines: 0,
             scroll_smoothness: nohrs_core::config::Ui::default().scroll_smoothness,

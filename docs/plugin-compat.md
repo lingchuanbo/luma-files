@@ -128,6 +128,33 @@ debug 版 LumaFiles（隔离 `target\debug\userdata`；`[[viewer]]` 顺序 slist
 
 **P3-a 未做/未测**：主界面接入（侧边栏、`\\\根名\路径`、图标、列、刷新）、文件操作（`FsGetFileW`/`FsPutFileW`/`FsRenMovFileW`/`FsDeleteFileW`/`FsMkDirW`/`FsRemoveDirW`）、`FsExecuteFileW` 打开/导航、`FsSetAttrW`/`FsSetTimeW`/`FsDisconnectW`/`FsStatusInfoW`、`FsSetCryptCallbackW` + Windows 凭据、`FsContent*` 列、`FsGetPreviewBitmapW`、`FsGetBackgroundFlags` 后台传输；本机 WFX 的 `EnvVar`/`Proc`/`Registry`/`Services`/`UnInstTC`/`Uninstaller64.wfx` 都是 32 位，x64 只有 `Uninstaller64.wfx64` 与 `davplug.wfx64`；未下载 `tc-plugins` 插件管理器，也没有可用 WebDAV 服务器做真实远程列目录（只验证到根目录的“新建连接”条目）；`FsGetDefRootName` 的 ANSI 名称用 UTF-8 有损解码（非 ASCII 根名可在 `[[fs]].root_name` 覆盖）；`tRequestProcW`/`tLogProcW` 目前是占位实现（无凭据/无进度文本）。
 
+### P3-b 实测（2026-12-20，WFX 浏览接入主界面）
+
+**范围**：只读浏览。侧边栏新增“插件”分组（位于“常用目录”之后、“此电脑”之前，无需滚动可见），列出已启用的 `[[fs]]` 根；根名取配置 `root_name`，为空用插件 `FsGetDefRootName`，同名自动加 ` (2)`。路径约定 `\\\` = 插件根列表，`\\\根名` = 插件根，`\\\根名\子目录` = 子目录；根名不传给插件（送给 `FsFindFirstW` 的是 `\` / `\子目录`）。面包屑为 `插件 > 根名 > 文件夹…`（可点任意级），标签页标题显示“插件”或根名/文件夹名；向上、后退/前进、侧边栏高亮、F5 重载、名称筛选/排序沿用现有列表；列出来自 `FsEntry`：`attributes & 0x10` 为文件夹，`size` 进大小列，`last_write`（FILETIME）换算为 Unix 秒进修改时间列（没有时间的条目为 0）。实现集中在 `nohrs-pages/src/explorer/wfx.rs`（路径解析、父级、根缓存、`read_location`）；`navigation.rs` 的 `read_folder_with_expand` 与 `parent_location` 分流；`view/sidebar.rs` 插件组；`view/header.rs` 面包屑；`places.rs`/`state.rs` 标签页名；`lister.rs`/`preview.rs`/`plugin_column.rs` 只读防护。
+
+**加载与看门狗**：每个启用的插件在本次应用运行首次渲染侧边栏时被探测一次（短命桥接只读根名，结果按进程缓存）；每次进入或刷新插件目录在列表后台线程 `TcFsPlugin::open` → `list`，列表完成桥接即退出（无会话复用，Uninstaller64 每次约 60–80 ms）；`FsFindFirstW` 挂起由 20 秒看门狗只杀该桥接，错误进状态栏。
+
+**只读防护**：插件文件上按 F3、Enter/双击、预览面板“在查看器中打开 (F3)”按钮 → 通知“插件中的文件暂不能打开；目前可以使用插件浏览和列表。”，**不**启动查看器、不调用本地打开；预览面板显示“插件中的文件暂不支持预览。”；WDX 插件列对插件路径留空（不拿假路径问内容插件）；VCS/云同步徽标、文件夹监视与“用其他程序打开”跳过或隐藏。写操作（新建、粘贴、删除、重命名等）尚未接 WFX；本阶段为只读浏览，未逐个对插件路径注入破坏性操作做验证，文档与实现都不把 `\\\…` 当本地盘路径。
+
+**测试夹具**：`tcbridge_fixture_wdx.dll` 新增独立按 `fsplugin.h` 2.1 写的 WFX 导出（`FsInitW`/`FsSetDefaultParams`/`FsGetDefRootName`=`LumaFixture`/`FsFindFirstW`/`FsFindNextW`/`FsFindClose`）。虚拟树：根含 `.`、`..`、`子目录`、`Empty Folder`、`alpha.txt`（1234 B，有修改时间）、`beta.bin`（5,000,000 B）、`中文 文件.log`（42 B，无时间）、`Report.pdf`（2048 B）；`\子目录` 含 `inside.txt`（7 B）与 `Deeper`（`\子目录\Deeper\leaf.txt` 1 B）；`\Empty Folder` 返回 `INVALID_HANDLE_VALUE` + `ERROR_NO_MORE_FILES`；未知路径 `WIN32_ERROR(2)`。CLI 实测：根 6 条（`.`/`..` 被过滤）、`\子目录` 2 条、`\Empty Folder` 0 条且非错误、`\子目录\Deeper` 1 条、`\Nope` 被 refused（`target/verify/p3b-fixture-cli.out`）。
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| debug 侧边栏 | “插件”组列出 `测试文件系统`（配置 `root_name` 覆盖插件根名 `LumaFixture`）与 `Uninstaller64`（插件自己的根名，未配置 `root_name`） | `p3b-debug-main.png` |
+| 点击 `测试文件系统` | 面包屑 `插件 > 测试文件系统`，标签页/标题为根名，列出 6 条（2 目录 + 4 文件），`.`/`..` 不显示，Unicode 名正常；底部“筛选 4 个文件” | `p3b-debug-fixture-root.png` |
+| 选 `子目录` + Enter | 面包屑 `插件 > 测试文件系统 > 子目录`，列出 `Deeper`、`inside.txt`，侧边栏根高亮 | `p3b-debug-subdir.png` |
+| 进入 `Empty Folder` | 空列表（0 文件、0 目录），无错误提示，面包屑/返回正常 | `p3b-debug-empty.png` |
+| 点击 `Uninstaller64` | 真实插件根：面包屑 `插件 > Uninstaller64`，170 条，中文名、大尺寸、滚动条正常 | `p3b-debug-uninstaller.png` |
+| 选中真实条目按 F3 | 通知“插件中的文件暂不能打开；目前可以使用插件浏览和列表。”；未起查看器桥接（只有真实 release app 的 dirsizecalc 内容桥） | `p3b-debug-f3-guard2.png` |
+| Alt+Q 预览 `alpha.txt` | 预览面板显示 `alpha.txt` + “插件中的文件暂不支持预览。” + F3 按钮（debug 双栏下预览是另一 pane 的整面板，点该 pane 的按钮提示“请先选择…”属既有双栏行为；按钮防护在单栏 release 下验证，见下） | `p3b-debug-preview-guard.png` |
+| 从根 Alt+Up | 回到 `\\\` 根列表（`Uninstaller64`、`测试文件系统`）；截图时 tab 标题还是旧样 `\\\`，随后已修为本地化“插件”并在 release 复验 | `p3b-debug-roots.png` |
+| **release 真实 app** 侧边栏 + 点击 | 部署后真实 app（pid 31704，标题 `DeepSeek`，原 `sidebar_visible=false`，以 Ctrl+B 打开；真实 `config.toml` 其余未动）：左侧出现“插件”组（`Uninstaller64`）；点击 → 面包屑 `插件 > Uninstaller64`、右侧竖标签高亮 `Uninstaller64`、170 条、大小列与修改时间列有值（来自 `FsEntry`：如 `115浏览器.U00C3` 920.3 MB / 2026-07-19 09:10）、无残留 WFX 桥接 | `p3b-release-sidebar.png`、`p3b-release-uninstaller.png` |
+| release F3 / 预览守卫 | 选中 `115浏览器.U00C3` 按 F3 → 通知防护、无查看器桥接；Alt+Q → 预览面板标题 `115浏览器.U00C3` + “插件中的文件暂不支持预览。” + 按钮；真实鼠标点按钮 → 同样通知防护；桥接进程只有 dirsizecalc | `p3b-release-f3-guard.png`、`p3b-release-preview-guard.png`、`p3b-release-preview-button.png` |
+
+**release 部署**：`LumaFiles.exe` 56,209,920 B（17:25 build）部署到 `D:\SoftDir\Luma`；`luma-tcbridge.exe` 1,138,688 B 与 P3-a 同源未变；旧 exe/桥接/配置备份 `.bak-p3b`（`plugins.toml` 保留 `[[fs]] uninstaller64 enabled=true` 与 `[[fs]] webdav enabled=false`；WebDAV 因无凭据界面仍只用于根列表演示，要显示可把 `enabled` 改为 `true`）。真实 `config.toml` 仅 `sidebar_visible` 由 `false` 改为 `true`（其余真实配置未动；`plugin_columns` 原本已配置）。真实 app 当前停在 `Uninstaller64` 根、选中 `115浏览器.U00C3`、预览面板显示防护提示。
+
+**P3-b 未做/未测**：打开插件文件（下载到临时目录再交查看器/预览）、`FsGetFileW`/`FsPutFileW`/`FsRenMovFileW`/`FsDeleteFileW`/`FsMkDirW`/`FsRemoveDirW` 及拖放/复制粘贴/新建/删除/重命名到插件、`FsExecuteFileW`、`FsSetCryptCallbackW` + 凭据/连接 UI（WebDAV `Quick connection` 仍会 20 秒超时并只杀桥接）、`FsContent*` 列、`FsGetPreviewBitmapW`、后台传输、`FsStatusInfoW`/`FsDisconnectW`；设置页管理 `[[fs]]`（目前只能编辑 `plugins.toml` 后重启；侧边栏根列表按应用运行缓存，不热刷新）；桥接会话复用（每次列目录重启桥接）；同一插件多实例；Everything/快速搜索/空间图/网格视图在插件路径上的表现（仅验证列表视图）；ANSI 根名仍 UTF-8 有损（用 `root_name` 覆盖）；真实远程 WebDAV 服务器目录与 `tc-plugins` 未测。
+
 ## 技术验证 S1：把查看器嵌进预览面板（P2 开工前）
 
 | 检查项 | 结果 | 说明 |
@@ -150,6 +177,7 @@ debug 版 LumaFiles（隔离 `target\debug\userdata`；`[[viewer]]` 顺序 slist
 
 - **P2 目前做到“桥接进程自己的顶层 Lister 壳子 + CLI `noh plugin view` + F3 + TC 风格菜单栏/快捷键/插件切换/回退内置预览/窗口记忆/挂起看门狗 + 查看器缩略图（夹具验证）/预览面板‘在查看器中打开 (F3)’按钮 + 设置页查看器列表”**：P2-c 已实测菜单、`N`/`P`/`4`/`1`/`Esc`、深色标题栏、窗口记忆与 8 秒卡死隔离（见上方 P2-c 表）；P2-d 已实测插件缩略图与预览按钮（见 P2-d 表）；仍余 `builtin_first`、`ListLoadNextW`、真实 `ListSearchTextW` 插件验证、复制/全选/换行/适应窗口观感、真实导出缩略图的 WLX（本机无）、缩略图磁盘缓存键、跨重启窗口位置持久化、`lcp_darkmodenative`。
 - **P3-a 做到“WFX 桥接只读列目录 + `noh plugin fs` + `[[fs]]` 配置 + `TcFsPlugin`”**：协议 v5（`LoadFs` → `FsLoaded{root_name}`，`FsList` → `FsEntries`）；桥接按 `fsplugin.h` 2.1 实现 `FsInitW`/`FsSetDefaultParams`/`FsGetDefRootName`/`FsFindFirstW`/`FsFindNextW`/`FsFindClose`，看门狗超时只杀桥接。实测 `Uninstaller64.wfx64`（根 170 条）与 `davplug.wfx64`（WebDAV 根 2 条），32 位与内容插件负例被拒，挂起场景只杀桥接（见 P3-a 表）。**P3 余项**：主界面侧边栏/路径/浏览/图标/列、文件操作与传输、`FsExecuteFileW`、凭据（`FsSetCryptCallbackW`）、`FsContent*`、`FsGetPreviewBitmapW`、后台传输、真实 WebDAV 服务器/`tc-plugins` 测试。
+- **P3-b 做到“WFX 只读浏览接入主界面”**：侧边栏“插件”组（启用 `[[fs]]` 根，`root_name` 覆盖或 `FsGetDefRootName`，同名编号）、`\\\` / `\\\根名[\子目录]` 路径与父级、面包屑 `插件 > 根名 > …`、标签页名、点击/Enter/Alt+Up/刷新；列表取自 `FsEntry`（目录位、大小、FILETIME→本地修改时间）。F3/Enter/双击/预览按钮与预览面板对插件文件给出只读提示、不启动查看器；WDX 插件列/VCS/云徽标/监视跳过。夹具新增独立 WFX 导出（虚拟树、空目录、Unicode、`.`/`..`），CLI 与 debug 界面实测；release 真实 app 以 `Uninstaller64.wfx64` 列出 170 条并验证 F3/预览按钮防护（见 P3-b 表）。**P3-b 余项 / 下一步**：打开插件文件（下载/预览）、写操作（新建/删除/重命名/复制移动/拖放）、`FsExecuteFileW`、凭据与 WebDAV 连接、`FsContent*`、`FsGetPreviewBitmapW`、后台传输、设置页管理 `[[fs]]`、会话复用与缓存刷新、搜索/网格/空间图在插件路径上的验证。
 - **Spike S1 实测失败（2026-12-20）**：跨进程 `WS_CHILD` 子窗口被 gpui 的 DirectX 内容覆盖、拿不到键盘焦点，且子窗口线程卡死会冻结主窗口；结论见上方 S1 表，P2 的预览面板按失败分支只做静态缩略图 + “在查看器中打开（F3）”。待办：后续若要嵌窗口，评估“顶层无边框覆盖窗口”方案；补 WebView2/Chromium 真实插件测试（e）。
 - **`COMMANDER_PATH` / `COMMANDER_INI` 是否足够**：已按设计设置这两个环境变量，但尚未用真实插件独立核实。
 - **`CONTENT_PASSTHROUGH`（`size-through-plugin`）**：尚未实现（P1）。

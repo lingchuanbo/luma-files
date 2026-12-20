@@ -469,6 +469,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Arquivos de hoje", "Today's files", "Archivos de hoy"),
     (
+        "Arquivos de plugins ainda não podem ser abertos; a navegação e a listagem de plugins estão disponíveis.",
+        "Files inside plugins cannot be opened yet; browsing and listing plugins are available.",
+        "Los archivos dentro de plugins aún no se pueden abrir; ya se puede navegar y listar plugins.",
+    ),
+    (
+        "Arquivos de plugins ainda não têm pré-visualização.",
+        "Files inside plugins have no preview yet.",
+        "Los archivos dentro de plugins aún no tienen vista previa.",
+    ),
+    (
         "Arquivos dos últimos 7 dias",
         "Files from the last 7 days",
         "Archivos de los últimos 7 días",

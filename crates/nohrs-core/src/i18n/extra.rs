@@ -1429,6 +1429,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Arquivos de plugins ainda não podem ser abertos; a navegação e a listagem de plugins estão disponíveis.",
+        [
+            "Les fichiers des plugins ne peuvent pas encore être ouverts ; la navigation et le listage des plugins sont disponibles.",
+            "Dateien in Plugins können noch nicht geöffnet werden; das Durchsuchen und Auflisten von Plugins ist verfügbar.",
+            "I file all'interno dei plugin non possono ancora essere aperti; sono disponibili navigazione ed elenco dei plugin.",
+            "Файлы внутри плагинов пока нельзя открыть; доступны просмотр и список плагинов.",
+            "プラグイン内のファイルはまだ開けません。プラグインの閲覧と一覧表示は利用できます。",
+            "插件中的文件暂不能打开；目前可以使用插件浏览和列表。",
+        ],
+    ),
+    (
+        "Arquivos de plugins ainda não têm pré-visualização.",
+        [
+            "Les fichiers des plugins n'ont pas encore d'aperçu.",
+            "Dateien in Plugins haben noch keine Vorschau.",
+            "I file all'interno dei plugin non hanno ancora un'anteprima.",
+            "Для файлов внутри плагинов предпросмотра пока нет.",
+            "プラグイン内のファイルはまだプレビューできません。",
+            "插件中的文件暂不支持预览。",
+        ],
+    ),
+    (
         "Arquivos dos últimos 7 dias",
         [
             "Fichiers des 7 derniers jours",
