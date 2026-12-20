@@ -742,6 +742,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrir no visualizador (F3)",
+        [
+            "Ouvrir dans la visionneuse (F3)",
+            "Im Betrachter öffnen (F3)",
+            "Apri nel visualizzatore (F3)",
+            "Открыть в просмотрщике (F3)",
+            "ビューアーで開く (F3)",
+            "在查看器中打开 (F3)",
+        ],
+    ),
+    (
         "Abrir o diálogo na pasta atual",
         [
             "Ouvrir la fenêtre dans le dossier actuel",

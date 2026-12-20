@@ -242,6 +242,19 @@ pub struct TcViewerWindow {
     pub title: String,
 }
 
+/// A thumbnail a viewer plugin made with `ListGetPreviewBitmapW`: top-down
+/// 32-bit BGRA pixels (`width * height * 4` bytes), the same form the
+/// thumbnail pipeline reads a Windows bitmap into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TcThumbnail {
+    /// Pixel width.
+    pub width: u32,
+    /// Pixel height.
+    pub height: u32,
+    /// `width * height * 4` bytes, top-down BGRA.
+    pub bgra: Vec<u8>,
+}
+
 /// Something the viewer window tells the host after it opened: a command the
 /// user picked in its menu or by key that is the host's to carry out, or the
 /// window's frame so the next F3 can put its successor back there.
@@ -330,6 +343,26 @@ impl TcViewerPlugin {
     /// already closed is not an error.
     pub fn close_window(&self) -> Result<(), PluginError> {
         self.inner.close_viewer_window()
+    }
+
+    /// Whether the viewer plugin exports `ListGetPreviewBitmapW`, so
+    /// [`Self::thumbnail`] can be asked for its own preview picture. Loads the
+    /// plugin (and its bridge) when that has not happened yet.
+    pub fn preview_bitmap_supported(&self) -> bool {
+        self.inner.preview_bitmap_supported()
+    }
+
+    /// Asks the plugin for its thumbnail of `file` (`ListGetPreviewBitmapW`),
+    /// no larger than `width` by `height` pixels. `Ok(None)` when the plugin
+    /// exports the function but has no picture for this file. Blocking and
+    /// for a background thread only.
+    pub fn thumbnail(
+        &self,
+        file: &Path,
+        width: i32,
+        height: i32,
+    ) -> Result<Option<TcThumbnail>, PluginError> {
+        self.inner.viewer_thumbnail(file, width, height)
     }
 
     /// Commands and frames the viewer window sends after it opened. Call it
@@ -483,6 +516,19 @@ impl Inner {
     fn subscribe_viewer_events(&self) -> Receiver<ViewerEvent> {
         let (_sender, receiver) = std::sync::mpsc::channel();
         receiver
+    }
+
+    fn preview_bitmap_supported(&self) -> bool {
+        false
+    }
+
+    fn viewer_thumbnail(
+        &self,
+        _file: &Path,
+        _width: i32,
+        _height: i32,
+    ) -> Result<Option<TcThumbnail>, PluginError> {
+        Err(PluginError::NotSupported)
     }
 }
 

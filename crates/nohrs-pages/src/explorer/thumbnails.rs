@@ -918,12 +918,25 @@ impl Service {
                     settled: true,
                     shared: false,
                 },
-                // No picture: the type's icon stands in, and the slot asks
-                // again later, in case it was the moment and not the file.
-                None => Answer {
-                    image: platform::extract(&job.path, job.size, Mode::Icon).map(Arc::new),
-                    settled: false,
-                    shared: false,
+                // The Shell has no picture: a viewer plugin's own thumbnail
+                // is the next step in §9.3 before the type's icon.
+                None => match super::viewer_thumb::viewer_thumbnail(
+                    std::path::Path::new(&job.path),
+                    job.size,
+                ) {
+                    Some(image) => Answer {
+                        image: Some(Arc::new(image)),
+                        settled: true,
+                        shared: false,
+                    },
+                    // Still no picture: the type's icon stands in, and the
+                    // slot asks again later, in case it was the moment and
+                    // not the file.
+                    None => Answer {
+                        image: platform::extract(&job.path, job.size, Mode::Icon).map(Arc::new),
+                        settled: false,
+                        shared: false,
+                    },
                 },
             };
             job.reply.try_send(answer).ok();

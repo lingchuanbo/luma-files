@@ -81,10 +81,26 @@ debug 版 LumaFiles（隔离 `target\debug\userdata`；`[[viewer]]` 顺序 slist
 | `Esc` 关闭 | ✅ 前台为本查看器时关闭窗口（`IsWindow=False`）；桥接进程保持待命；下一次 F3 关闭旧桥接并起新桥接 | `rawkey VK_ESCAPE`、进程检查 |
 | 窗口位置/大小记忆（本次 app 会话） | ✅ 把查看器移到物理 `(1050,540)` 并缩为 `960×680` → `WM_CLOSE` 关窗 → 主窗口 F3 → 新桥接窗口正好 `left=1050 top=540 w=960 h=680`（`region-shot` 输出）；切换文件时延续同一 frame | `p2b-remembered-frame.png` |
 | `1` 内置预览 | ✅ slister 查看器打开时按 `1` → slister 桥接退出，`LumaPreview.exe` 新进程（pid 5572）12:46:04 打开 `预览 - manual2.pdf` | 进程标题/启动时间；`UseBuiltin` 事件 |
-| **卡死隔离**（挂起的 WLX） | ✅ 测试夹具 `tcbridge_fixture_wdx.dll` 新增 WLX 导出：`ListLoadW` 恒睡 120 秒、`ListGetDetectString` 空串；临时 `plugins.toml` 只放它。12:44:20.3 F3 → 桥接 30176 卡在 `ListLoadW`；**12:44:22 主窗口 `Responding=True` 且 `PrintWindow` 截图成功**；8 秒超时（12:44:28）后看门狗只杀桥接（30176 消失）并回退：`LumaPreview.exe` pid 21300 打开 `预览 - manual2.pdf`；主窗口一直可用 | `p2b-hang-during2.png`（卡死期间主窗口）、`p2b-hang-after.png`（超时后主窗口仍响应）、进程起止时间 |
+| **卡死隔离**（挂起的 WLX） | ✅ 测试夹具 `tcbridge_fixture_wdx.dll` 新增 WLX 导出：`ListLoadW` 睡 120 秒（P2-d 起改为仅文件名含 `hang` 时睡；当次实测文件为 `manual2.pdf`）、`ListGetDetectString` 空串；临时 `plugins.toml` 只放它。12:44:20.3 F3 → 桥接 30176 卡在 `ListLoadW`；**12:44:22 主窗口 `Responding=True` 且 `PrintWindow` 截图成功**；8 秒超时（12:44:28）后看门狗只杀桥接（30176 消失）并回退：`LumaPreview.exe` pid 21300 打开 `预览 - manual2.pdf`；主窗口一直可用 | `p2b-hang-during2.png`（卡死期间主窗口）、`p2b-hang-after.png`（超时后主窗口仍响应）、进程起止时间 |
 | **release 部署** | ✅ `target/release/LumaFiles.exe`（55,980,032 B）+ `luma-tcbridge.exe` 部署到 `D:\SoftDir\Luma`；旧 exe 与真实 `plugins.toml` / `config.toml` 备份为 `.bak-p2c`，真实 `userdata` 保留（`[[content]] dirsizecalc` + `[[viewer]] slister / vlister / dirsizecalccharts`）。以 `manual.pdf` 参数重启真实 app（pid 16512，`D:\SoftDir\Luma`，portable）：WDX `Size` 列正常；12:56:56 F3 → 新桥接 29540（命令行 `-slister-`）开出 1350×930 @ (1245,615) 的 `Lister - [D:\…\f3\manual.pdf]`：深色标题栏、图标、中文菜单栏、PDF 第 1/292 页渲染正常 | `p2c-release-before.png`（主窗口 + WDX 列）、`p2c-release-f3.png`（release 查看器壳子） |
 
 **P2-c 未实测/未做**：`查找` 弹窗没有真实导出 `ListSearchTextW` 的 WLX 可测（本机 slister / vlister / DirSizeCalcCharts 都不导出它；菜单项按预期置灰，代码路径 `ListSearchTextW(lcs_findfirst)` 已接好）；`Ctrl+C` / `Ctrl+A` / `W` / `F` 只接了 `ListSendCommand` 与菜单勾选更新，未做剪贴板和换行/适应窗口的观感实测（slister 导出 `ListSendCommand`，vlister 导出 `ListLoadNextW` 但本实现 N/P 用重新 `ListLoadW` 打开，未接 `ListLoadNextW`）；`F2` 重新加载、`F1`/帮助关于框、浅色主题、窗口位置跨 app 重启持久化未实测；`builtin_first`、缩略图/预览面板嵌入、`lcp_darkmodenative`、编码菜单实际切换内置编码未做。
+
+### P2-d 实测（2026-12-20，查看器缩略图 `ListGetPreviewBitmapW` + 预览面板“在查看器中打开 (F3)”按钮）
+
+**协议 v4**：`Payload::Loaded` 增 `preview_bitmap: bool`（查看器是否导出 `ListGetPreviewBitmapW`；内容插件恒 `false`）；新增 `Request::ViewerThumbnail { file, width, height }` → `Payload::Thumbnail { width, height, bgra }`（顶向下 32 位 BGRA、标准 base64）；新增 `BridgeError::NoPreviewBitmap`（未导出）与 `NoThumbnail`（导出但此文件没图）。
+
+**桥接**（`viewer.rs`）：`WlxPlugin` 探测 `ListGetPreviewBitmapW`；`ViewerReady { detect, preview_bitmap }` 随 `LoadViewer` 回传；查看器线程无需开窗即可处理 `ViewerThumbnail`（`contentbuf` = 文件前 8192 字节、`contentbuflen` 为实际长度；`HBITMAP` 经 `GetDIBits` 读成 32bpp 顶向下 BGRA、全 0 alpha 补 `0xFF`，随即 `DeleteObject`，base64 回传）。**宿主**：`TcViewerPlugin::preview_bitmap_supported()` / `thumbnail(file, width, height) -> Result<Option<TcThumbnail>>`；缩略图调用超时同样只 `kill_bridge`。
+
+**页面**：新增 `explorer/viewer_thumb.rs`。`[[viewer]]` 启用插件按顺序：每个插件文件（按其 mtime 缓存）探测一次 `detect` 与是否导出缩略图函数；只有导出且 detect 匹配（`FORCE=false`，用户配置的 `detect` 优先）才开一个短命桥接取图（6 秒看门狗），成功的图经 `thumbnails::render_image` 进入既有缩略图管线。`thumbnails.rs` 的慢路径在 Shell `Mode::Generate` 无图后调用它（§9.3 顺序：自定义→Shell→查看器插件→类型图标）；因此预览面板、Quick Look（Space）与网格缩略图自动使用。预览面板的“(此文件无预览)”分支在选中文件时多一个 **`在查看器中打开 (F3)`** 按钮（新 i18n 键 9 语言，1187→1188），点击走 `view_in_viewer`（与 F3 同一路径）。测试夹具新增 `ListGetPreviewBitmapW`：按请求尺寸（≤96×64）生成蓝/橙棋盘 + 黄色边框 + 中心红块；`ListLoadW` 改为仅文件名含 `hang` 时睡 120 秒、否则返回 NULL。
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| 插件缩略图进入预览面板 | ✅ debug `plugins.toml` 追加 `zzthumb`（指向夹具）；新文件 `f3\plugin-thumb.xyz`（4 KB 二进制、无 Shell 缩略图）。启动选中它 → Space 快速查看：显示夹具 `ListGetPreviewBitmapW` 生成的蓝橙棋盘图（黄边、红心，约 140×93 显示）、文字“(此文件无预览)”与按钮 `在查看器中打开 (F3)`；桥接进程在取图后退出（无常驻进程） | `p2d-preview-quicklook.png` |
+| 点按钮 `在查看器中打开 (F3)` | ✅ 真实鼠标点击（窗口坐标 470,736，按钮 hover 态）：F3 路径按序尝试查看器（slister/vlister detect 不匹配；charts/夹具不匹配或无窗口）→ 回退 `LumaPreview.exe` pid 24332，13:21:58 打开 `预览 - plugin-thumb.xyz`；Quick Look 保持打开 | `p2d-f3-button2.png`、进程标题/启动时间 |
+| **release 部署** | ✅ `target/release/LumaFiles.exe`（56,022,528 B）+ `luma-tcbridge.exe`（1,090,048 B）部署到 `D:\SoftDir\Luma`；旧 exe/`plugins.toml`/`config.toml` 备份 `.bak-p2d`，真实 profile 保留原 3 个查看器（不含夹具）。以 `plugin-thumb.xyz` 参数重启真实 app（pid 29332）：Alt+Q 打开预览面板 → 显示类型图标、`(此文件无预览)` 与 `在查看器中打开 (F3)` 按钮（真实插件无缩略图导出，故为类型图标）；真实鼠标点击按钮 → `LumaPreview.exe` pid 21452，14:27:52 打开 `预览 - plugin-thumb.xyz`；主窗口 `Responding=True` | `p2d-release-preview.png`、`p2d-release-button.png`、进程标题/启动时间 |
+
+**P2-d 未测/余项**：本机三个真实 WLX（slister / vlister / DirSizeCalcCharts）都不导出 `ListGetPreviewBitmapW`，缩略图只用夹具 WLX 实测；网格视图缩略图未单独截图（与预览共用同一 `thumbnails` 慢路径）；图标（`Kind::Icon`）不走插件缩略图；插件缩略图未做独立磁盘缓存/缓存键加插件 id+mtime（design §9.3 的磁盘缓存部分，目前沿用 `Thumbnails` 的内存槽与重试）；挂起在 `ListGetPreviewBitmapW` 的看门狗未单独注入实测（6 秒超时→`kill_bridge`，与已验证的 `ListLoadW` 同一路径）；真实 WebView2/Chromium WLX 仍未测。
 
 ## 文件系统插件（WFX，P3）
 
@@ -113,7 +129,7 @@ debug 版 LumaFiles（隔离 `target\debug\userdata`；`[[viewer]]` 顺序 slist
 
 ## 未决问题（2026-12-19）
 
-- **P2 目前做到“桥接进程自己的顶层 Lister 壳子 + CLI `noh plugin view` + F3 + TC 风格菜单栏/快捷键/插件切换/回退内置预览/窗口记忆/挂起看门狗 + 设置页查看器列表”**：P2-c 已实测菜单、`N`/`P`/`4`/`1`/`Esc`、深色标题栏、窗口记忆与 8 秒卡死隔离（见上方 P2-c 表）；仍余 `builtin_first`、`ListLoadNextW`、真实 `ListSearchTextW` 插件验证、复制/全选/换行/适应窗口观感、缩略图（`ListGetPreviewBitmapW`）、跨重启窗口位置持久化、`lcp_darkmodenative`。
+- **P2 目前做到“桥接进程自己的顶层 Lister 壳子 + CLI `noh plugin view` + F3 + TC 风格菜单栏/快捷键/插件切换/回退内置预览/窗口记忆/挂起看门狗 + 查看器缩略图（夹具验证）/预览面板‘在查看器中打开 (F3)’按钮 + 设置页查看器列表”**：P2-c 已实测菜单、`N`/`P`/`4`/`1`/`Esc`、深色标题栏、窗口记忆与 8 秒卡死隔离（见上方 P2-c 表）；P2-d 已实测插件缩略图与预览按钮（见 P2-d 表）；仍余 `builtin_first`、`ListLoadNextW`、真实 `ListSearchTextW` 插件验证、复制/全选/换行/适应窗口观感、真实导出缩略图的 WLX（本机无）、缩略图磁盘缓存键、跨重启窗口位置持久化、`lcp_darkmodenative`。
 - **Spike S1 实测失败（2026-12-20）**：跨进程 `WS_CHILD` 子窗口被 gpui 的 DirectX 内容覆盖、拿不到键盘焦点，且子窗口线程卡死会冻结主窗口；结论见上方 S1 表，P2 的预览面板按失败分支只做静态缩略图 + “在查看器中打开（F3）”。待办：后续若要嵌窗口，评估“顶层无边框覆盖窗口”方案；补 WebView2/Chromium 真实插件测试（e）。
 - **`COMMANDER_PATH` / `COMMANDER_INI` 是否足够**：已按设计设置这两个环境变量，但尚未用真实插件独立核实。
 - **`CONTENT_PASSTHROUGH`（`size-through-plugin`）**：尚未实现（P1）。

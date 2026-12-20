@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
 use nohrs_tcbridge_proto::pipe::{PipeReader, PipeWriter, pipe_end};
 use nohrs_tcbridge_proto::{
     Answer, Event, Frame, FrameKind, FrameReader, HANDSHAKE_ID, Payload, Request, read_frame,
@@ -74,6 +75,8 @@ struct Life {
     disabled: bool,
     /// What the plugin answered `ContentGetDetectString`, once it is loaded.
     detect: Option<String>,
+    /// Viewer only: whether the plugin exports `ListGetPreviewBitmapW`.
+    preview_bitmap: bool,
     /// The plugin's fields, asked for once per bridge.
     fields: Option<Arc<[FieldDef]>>,
     last_exit: Option<ExitStatus>,
@@ -430,6 +433,87 @@ impl Inner {
         }
     }
 
+    /// Whether the loaded viewer plugin exports `ListGetPreviewBitmapW` (so
+    /// [`Self::viewer_thumbnail`] can be asked for a picture). Loads the
+    /// plugin when that has not happened yet.
+    pub(super) fn preview_bitmap_supported(&self) -> bool {
+        match self.ensure_running() {
+            Ok(_) => locked(&self.life).preview_bitmap,
+            Err(error) => {
+                tracing::debug!(target: TARGET, "asking the viewer for its thumbnail support: {error}");
+                false
+            }
+        }
+    }
+
+    /// `ListGetPreviewBitmapW` for `file`: the plugin's own thumbnail, when it
+    /// exports the function and makes a picture for this file.
+    ///
+    /// `Ok(None)` is "no picture for this file" (the plugin is not broken).
+    /// A watchdog timeout ends only the bridge, as with a hung `ListLoadW`.
+    pub(super) fn viewer_thumbnail(
+        &self,
+        file: &Path,
+        width: i32,
+        height: i32,
+    ) -> Result<Option<super::TcThumbnail>, PluginError> {
+        let file = path_text(file)?;
+        let running = self.ensure_running()?;
+        let answer = running.call(
+            &Request::ViewerThumbnail {
+                file,
+                width,
+                height,
+            },
+            "ListGetPreviewBitmapW",
+            self.options.timeouts.slow_value,
+            true,
+        );
+        match answer {
+            Ok(Payload::Thumbnail {
+                width,
+                height,
+                bgra,
+            }) => {
+                let pixels = base64::engine::general_purpose::STANDARD
+                    .decode(bgra.as_bytes())
+                    .map_err(|error| {
+                        PluginError::Other(format!(
+                            "the plugin's thumbnail could not be read: {error}"
+                        ))
+                    })?;
+                if width == 0
+                    || height == 0
+                    || width > 2048
+                    || height > 2048
+                    || pixels.len() != width as usize * height as usize * 4
+                {
+                    return Err(PluginError::Other(
+                        "the plugin's thumbnail has a size that does not fit its pixels".into(),
+                    ));
+                }
+                Ok(Some(super::TcThumbnail {
+                    width,
+                    height,
+                    bgra: pixels,
+                }))
+            }
+            Ok(_) => Err(PluginError::Other(
+                "the bridge answered a thumbnail request with something else".into(),
+            )),
+            Err(PluginError::NotSupported) => Ok(None),
+            Err(error @ PluginError::Timeout { .. }) => {
+                tracing::warn!(
+                    target: TARGET,
+                    "the viewer plugin did not make its thumbnail in time; ending its bridge"
+                );
+                self.kill_bridge();
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// Where the viewer window's commands and frames go from now on. The
     /// receiver ends when the bridge and its reader thread do.
     pub(super) fn subscribe_viewer_events(&self) -> Receiver<ViewerEvent> {
@@ -552,8 +636,12 @@ impl Inner {
             Kind::Viewer => "ListSetDefaultParams",
         };
         match running.call(&load, load_call, self.options.timeouts.call, true) {
-            Ok(Payload::Loaded { detect }) => {
+            Ok(Payload::Loaded {
+                detect,
+                preview_bitmap,
+            }) => {
                 life.detect = detect;
+                life.preview_bitmap = preview_bitmap;
                 life.fields = None;
                 life.running = Some(Arc::clone(&running));
                 Ok(running)

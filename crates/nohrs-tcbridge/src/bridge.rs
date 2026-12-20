@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
 use nohrs_tcbridge_proto::pipe::{PipeReader, PipeWriter, pipe_end};
 use nohrs_tcbridge_proto::{
     Answer, BridgeError, Event, Frame, FrameKind, HANDSHAKE_ID, PROTO_VERSION, Payload, Request,
@@ -380,9 +381,12 @@ fn carry_out(
                 };
             }
             match ViewerSession::start(&dll, &ini_name, Arc::clone(writer)) {
-                Ok((session, detect)) => {
+                Ok((session, ready)) => {
                     *viewer = Some(session);
-                    Payload::Loaded { detect }
+                    Payload::Loaded {
+                        detect: ready.detect,
+                        preview_bitmap: ready.preview_bitmap,
+                    }
                 }
                 Err(error) => return Answer::Err { error },
             }
@@ -428,6 +432,29 @@ fn carry_out(
                 Err(error) => return Answer::Err { error },
             }
         }
+        Request::ViewerThumbnail {
+            file,
+            width,
+            height,
+        } => {
+            let made = viewer
+                .as_mut()
+                .ok_or(BridgeError::NotLoaded)
+                .and_then(|session| session.thumbnail(file, width, height));
+            match made {
+                Ok(Some(shot)) => Payload::Thumbnail {
+                    width: shot.width,
+                    height: shot.height,
+                    bgra: base64::engine::general_purpose::STANDARD.encode(&shot.bgra),
+                },
+                Ok(None) => {
+                    return Answer::Err {
+                        error: BridgeError::NoThumbnail,
+                    };
+                }
+                Err(error) => return Answer::Err { error },
+            }
+        }
         Request::LoadContent { dll, ini_name } => match Plugin::load(&dll, &ini_name) {
             Ok(loaded) => {
                 let detect = loaded.detect_string().map(str::to_owned);
@@ -435,7 +462,10 @@ fn carry_out(
                 // Kept from here on: the plugin stays loaded until it is
                 // unloaded, and dropping it would let the DLL go at once.
                 *plugin = Some(loaded);
-                Payload::Loaded { detect }
+                Payload::Loaded {
+                    detect,
+                    preview_bitmap: false,
+                }
             }
             Err(error) => return Answer::Err { error },
         },

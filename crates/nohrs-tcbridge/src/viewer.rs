@@ -25,6 +25,7 @@
 //! one was.
 
 use std::ffi::{CStr, c_char, c_int, c_void};
+use std::io::Read as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
@@ -42,6 +43,10 @@ use windows::Win32::Foundation::{
     LRESULT, RECT, WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Gdi::{
+    BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
+    DeleteObject, GetDIBits, GetObjectW, HBITMAP, HGDIOBJ,
+};
 use windows::Win32::System::LibraryLoader::{
     GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LoadLibraryExW,
@@ -124,6 +129,15 @@ type SetDefaultParams = unsafe extern "system" fn(*mut ListDefaultParamStruct);
 type ListSendCommand = unsafe extern "system" fn(HWND, c_int, c_int) -> c_int;
 /// `int __stdcall ListSearchTextW(HWND ListWin, WCHAR* SearchString, int SearchParameter)`
 type ListSearchTextW = unsafe extern "system" fn(HWND, *mut u16, c_int) -> c_int;
+/// `HBITMAP __stdcall ListGetPreviewBitmapW(WCHAR* FileToLoad, int width, int height, char* contentbuf, int contentbuflen)`
+type GetPreviewBitmapW =
+    unsafe extern "system" fn(*mut u16, c_int, c_int, *mut c_char, c_int) -> HBITMAP;
+
+/// How many leading bytes of the file the SDK hands `ListGetPreviewBitmapW`.
+const THUMBNAIL_HEAD: usize = 8192;
+/// The largest edge of a thumbnail the bridge will ask a plugin for; anything
+/// larger is refused rather than carried over the pipe.
+const MAX_THUMBNAIL_EDGE: i32 = 2048;
 
 /// The plugin window of the open viewer, as an integer (`0` while none is
 /// open). The window procedure is a plain function without a `self`, so the
@@ -210,6 +224,7 @@ struct WlxPlugin {
     list_set_default_params: Option<SetDefaultParams>,
     list_send_command: Option<ListSendCommand>,
     list_search_text_w: Option<ListSearchTextW>,
+    list_get_preview_bitmap_w: Option<GetPreviewBitmapW>,
 }
 
 impl WlxPlugin {
@@ -248,6 +263,7 @@ impl WlxPlugin {
             set_defaults,
             send_command,
             search_text,
+            preview_bitmap,
         ) = unsafe {
             (
                 export::<ListLoadW>(module.0, b"ListLoadW\0"),
@@ -258,6 +274,7 @@ impl WlxPlugin {
                 export::<SetDefaultParams>(module.0, b"ListSetDefaultParams\0"),
                 export::<ListSendCommand>(module.0, b"ListSendCommand\0"),
                 export::<ListSearchTextW>(module.0, b"ListSearchTextW\0"),
+                export::<GetPreviewBitmapW>(module.0, b"ListGetPreviewBitmapW\0"),
             )
         };
         let Some(list_load_w) = list_load_w else {
@@ -276,6 +293,7 @@ impl WlxPlugin {
             list_set_default_params: set_defaults,
             list_send_command: send_command,
             list_search_text_w: search_text,
+            list_get_preview_bitmap_w: preview_bitmap,
         })
     }
 
@@ -366,6 +384,25 @@ pub(crate) struct OpenedWindow {
     pub(crate) title: String,
 }
 
+/// What the viewer thread tells the call thread once a viewer plugin loaded:
+/// its detect string and whether it exports the thumbnail function.
+pub(crate) struct ViewerReady {
+    pub(crate) detect: Option<String>,
+    pub(crate) preview_bitmap: bool,
+}
+
+/// The pixels of one thumbnail the plugin made (`ListGetPreviewBitmapW`):
+/// top-down 32-bit BGRA, `width * height * 4` bytes.
+pub(crate) struct ThumbnailData {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) bgra: Vec<u8>,
+}
+
+/// How long the call thread waits for the viewer thread to answer a
+/// thumbnail request (the host gives up sooner and ends the bridge).
+const THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(30);
+
 enum Command {
     Open {
         request: OpenRequest,
@@ -373,6 +410,13 @@ enum Command {
     },
     Close {
         reply: Sender<Result<(), BridgeError>>,
+    },
+    /// `ListGetPreviewBitmapW` for a file, made on the viewer thread.
+    Thumbnail {
+        file: String,
+        width: i32,
+        height: i32,
+        reply: Sender<Result<Option<ThumbnailData>, BridgeError>>,
     },
     Quit {
         reply: Sender<()>,
@@ -393,7 +437,7 @@ impl ViewerSession {
         dll: &str,
         ini_name: &str,
         writer: Arc<Mutex<PipeWriter>>,
-    ) -> Result<(Self, Option<String>), BridgeError> {
+    ) -> Result<(Self, ViewerReady), BridgeError> {
         let (commands, command_rx) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::channel();
         let dll = dll.to_string();
@@ -406,12 +450,12 @@ impl ViewerSession {
                 BridgeError::Failed(format!("the viewer thread could not be started: {error}"))
             })?;
         match ready_rx.recv_timeout(Duration::from_secs(10)) {
-            Ok(Ok(detect)) => Ok((
+            Ok(Ok(ready)) => Ok((
                 Self {
                     commands,
                     thread: Some(handle),
                 },
-                detect,
+                ready,
             )),
             Ok(Err(error)) => {
                 let _ = handle.join();
@@ -457,6 +501,32 @@ impl ViewerSession {
             )),
         }
     }
+
+    /// Asks the viewer thread for a thumbnail of `file` (`ListGetPreviewBitmapW`).
+    /// `Ok(None)` when the plugin exports the function but returned no bitmap
+    /// for this file. Does not need a window to be open.
+    pub(crate) fn thumbnail(
+        &mut self,
+        file: String,
+        width: i32,
+        height: i32,
+    ) -> Result<Option<ThumbnailData>, BridgeError> {
+        let (reply, answer) = mpsc::channel();
+        self.commands
+            .send(Command::Thumbnail {
+                file,
+                width,
+                height,
+                reply,
+            })
+            .map_err(|_| BridgeError::Failed("the viewer thread is gone".into()))?;
+        match answer.recv_timeout(THUMBNAIL_TIMEOUT) {
+            Ok(result) => result,
+            Err(_) => Err(BridgeError::Failed(
+                "the plugin did not make a thumbnail in time".into(),
+            )),
+        }
+    }
 }
 
 impl Drop for ViewerSession {
@@ -486,6 +556,139 @@ fn send_event(writer: &Mutex<PipeWriter>, event: &Event) {
     {
         eprintln!("luma-tcbridge: could not send a viewer notice: {error}");
     }
+}
+
+/// Makes a thumbnail with the plugin's `ListGetPreviewBitmapW`: the first
+/// [`THUMBNAIL_HEAD`] bytes of the file go in as the SDK's `contentbuf`, the
+/// returned `HBITMAP` comes back as top-down 32-bit BGRA pixels, and the
+/// bitmap is deleted again (the SDK hands its ownership to the caller).
+///
+/// `Ok(None)` when the plugin returned no bitmap (it does not preview this
+/// file); `Err(NoPreviewBitmap)` when it does not export the function at all.
+fn make_thumbnail(
+    plugin: &WlxPlugin,
+    file: &str,
+    width: i32,
+    height: i32,
+) -> Result<Option<ThumbnailData>, BridgeError> {
+    let Some(get) = plugin.list_get_preview_bitmap_w else {
+        return Err(BridgeError::NoPreviewBitmap);
+    };
+    if !(1..=MAX_THUMBNAIL_EDGE).contains(&width) || !(1..=MAX_THUMBNAIL_EDGE).contains(&height) {
+        return Err(BridgeError::BadRequest(format!(
+            "a thumbnail of {width}x{height} is outside 1..={MAX_THUMBNAIL_EDGE}"
+        )));
+    }
+    if !Path::new(file).is_absolute() {
+        return Err(BridgeError::BadRequest(format!(
+            "{file} is not a full path"
+        )));
+    }
+    let file_wide = wide_string(file);
+    let mut content = Vec::with_capacity(THUMBNAIL_HEAD);
+    if let Ok(opened) = std::fs::File::open(file) {
+        // Reading only the leading bytes, as the SDK asks; something that
+        // cannot be read (a folder, a missing file) goes in as an empty buffer.
+        let _ = opened.take(THUMBNAIL_HEAD as u64).read_to_end(&mut content);
+    }
+    content.truncate(THUMBNAIL_HEAD);
+    // SAFETY: the SDK's call, with a zero-ended absolute path, a live
+    // content buffer of the length passed, and a size the SDK allows; the
+    // plugin returns an owned HBITMAP or null. Called on the viewer thread
+    // that loaded the plugin, as the other List* functions are.
+    let bitmap = unsafe {
+        get(
+            file_wide.as_ptr() as *mut u16,
+            width,
+            height,
+            content.as_mut_ptr() as *mut c_char,
+            content.len() as c_int,
+        )
+    };
+    if bitmap.0.is_null() {
+        return Ok(None);
+    }
+    let pixels = bitmap_pixels(bitmap);
+    // SAFETY: the SDK hands the bitmap to the caller, which deletes it once;
+    // it was just made by the plugin for this call and is not used again.
+    let _ = unsafe { DeleteObject(HGDIOBJ(bitmap.0)) };
+    let Some((width, height, bgra)) = pixels else {
+        return Err(BridgeError::Failed(
+            "the plugin's preview bitmap could not be read".into(),
+        ));
+    };
+    Ok(Some(ThumbnailData {
+        width,
+        height,
+        bgra,
+    }))
+}
+
+/// The pixels of a device-dependent bitmap as top-down 32-bit BGRA (the form
+/// the thumbnail pipeline reads; a completely transparent alpha is filled in
+/// as opaque, because GDI does not write the alpha byte).
+fn bitmap_pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
+    let mut info = BITMAP::default();
+    // SAFETY: `bitmap` is the live bitmap from `ListGetPreviewBitmapW` and
+    // `info` is a live out struct of the size passed; the call fills it.
+    let filled = unsafe {
+        GetObjectW(
+            HGDIOBJ(bitmap.0),
+            std::mem::size_of::<BITMAP>() as i32,
+            Some((&mut info as *mut BITMAP).cast()),
+        )
+    };
+    if filled == 0 || info.bmWidth <= 0 || info.bmHeight <= 0 {
+        return None;
+    }
+    let (width, height) = (info.bmWidth, info.bmHeight);
+    if width > MAX_THUMBNAIL_EDGE || height > MAX_THUMBNAIL_EDGE {
+        return None;
+    }
+    let mut header = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            // Negative height asks for rows top-down, the order the pixels
+            // are carried in.
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut buffer = vec![0_u8; width as usize * height as usize * 4];
+    // SAFETY: a memory DC needs no window and is released below.
+    let device = unsafe { CreateCompatibleDC(None) };
+    // SAFETY: `device` is a live DC, `bitmap` a live bitmap, `buffer` is
+    // writable for `width * height * 4` bytes, and `header` is a live
+    // BITMAPINFO describing it; the call writes the pixels into `buffer`.
+    let lines = unsafe {
+        GetDIBits(
+            device,
+            bitmap,
+            0,
+            height as u32,
+            Some(buffer.as_mut_ptr().cast()),
+            &mut header,
+            DIB_RGB_COLORS,
+        )
+    };
+    // SAFETY: the DC was made just above on this thread and is not used again.
+    let _ = unsafe { DeleteDC(device) };
+    if lines != height {
+        return None;
+    }
+    let mut bgra = buffer;
+    // A DDB has no alpha: when every alpha byte is zero the bitmap is opaque.
+    if bgra.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
+        for pixel in bgra.as_chunks_mut::<4>().0 {
+            pixel[3] = 0xFF;
+        }
+    }
+    Some((width as u32, height as u32, bgra))
 }
 
 /// Everything the viewer thread owns while it runs.
@@ -1581,7 +1784,7 @@ fn viewer_thread(
     dll: String,
     ini_name: String,
     writer: Arc<Mutex<PipeWriter>>,
-    ready: Sender<Result<Option<String>, BridgeError>>,
+    ready: Sender<Result<ViewerReady, BridgeError>>,
     commands: Receiver<Command>,
 ) {
     let plugin = match WlxPlugin::load(&dll) {
@@ -1593,7 +1796,14 @@ fn viewer_thread(
     };
     plugin.set_default_params(&ini_name);
     let detect = plugin.detect_string();
-    if ready.send(Ok(detect)).is_err() {
+    let preview_bitmap = plugin.list_get_preview_bitmap_w.is_some();
+    if ready
+        .send(Ok(ViewerReady {
+            detect,
+            preview_bitmap,
+        }))
+        .is_err()
+    {
         return;
     }
     let (ui_tx, ui_rx) = mpsc::channel::<UiEvent>();
@@ -1653,6 +1863,18 @@ fn viewer_thread(
             Ok(Command::Close { reply }) => {
                 viewer.close();
                 let _ = reply.send(Ok(()));
+            }
+            Ok(Command::Thumbnail {
+                file,
+                width,
+                height,
+                reply,
+            }) => {
+                // Runs on the viewer thread beside the window's message pump:
+                // a plugin's thumbnail may take a moment, and it must not
+                // hold up the call thread (or the window) while it does.
+                let outcome = make_thumbnail(&viewer.plugin, &file, width, height);
+                let _ = reply.send(outcome);
             }
             Ok(Command::Quit { reply }) => {
                 viewer.close();

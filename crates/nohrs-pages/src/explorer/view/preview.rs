@@ -354,6 +354,28 @@ pub fn render(
                     .text_color(rgb(theme::muted()))
                     .child(msg.clone()),
             )
+            // A file the pane cannot draw itself can still have a viewer
+            // plugin: F3 (or this button) opens it in the plugin's window.
+            .when(page.preview_path.is_some(), |this| {
+                this.child(
+                    div()
+                        .id("preview-open-in-viewer")
+                        .debug_selector(|| "preview-open-in-viewer".to_string())
+                        .cursor_pointer()
+                        .rounded(px(6.0))
+                        .border_1()
+                        .border_color(rgb(theme::border()))
+                        .px(px(10.0))
+                        .py(px(4.0))
+                        .text_xs()
+                        .text_color(rgb(theme::fg_secondary()))
+                        .hover(|style| style.bg(rgb(theme::bg_hover())))
+                        .child(t!("Abrir no visualizador (F3)"))
+                        .on_click(
+                            cx.listener(|this, _event, window, cx| this.view_in_viewer(window, cx)),
+                        ),
+                )
+            })
             .into_any_element()
     } else {
         div()

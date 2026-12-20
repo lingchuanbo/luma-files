@@ -92,6 +92,18 @@ pub enum Request {
     /// Closes the viewer window [`Request::ViewerOpen`] opened. Answered with
     /// [`Payload::Done`]; a window that is already closed is not an error.
     ViewerClose,
+    /// Asks the loaded viewer plugin for a thumbnail of `file`
+    /// (`ListGetPreviewBitmapW`). Answered with [`Payload::Thumbnail`], or
+    /// [`BridgeError::NoPreviewBitmap`] when the plugin does not export it,
+    /// [`BridgeError::NoThumbnail`] when it exports it but returned none.
+    ViewerThumbnail {
+        /// The file to make a thumbnail of, an absolute path.
+        file: String,
+        /// The largest width of the bitmap wanted, in pixels.
+        width: i32,
+        /// The largest height of the bitmap wanted, in pixels.
+        height: i32,
+    },
     /// Lets the plugin unload cleanly, then ends the bridge. Answered with
     /// [`Payload::Done`].
     Unload,
@@ -136,9 +148,16 @@ pub enum Payload {
     Welcome,
     /// Answer to [`Request::LoadContent`]: the plugin's own detect string, when
     /// it exports one. An empty string means "every file".
+    /// (The viewer's answer to [`Request::LoadViewer`] carries the same
+    /// fields, plus whether it exports the thumbnail function.)
     Loaded {
         /// `None` when the plugin has no `ContentGetDetectString`.
         detect: Option<String>,
+        /// Viewer only: the plugin exports `ListGetPreviewBitmapW`, so it can
+        /// make thumbnails ([`Request::ViewerThumbnail`]). Always `false` for
+        /// content plugins.
+        #[serde(default)]
+        preview_bitmap: bool,
     },
     /// Answer to [`Request::ContentFields`].
     Fields(Vec<Field>),
@@ -151,6 +170,17 @@ pub enum Payload {
         window: u64,
         /// The title the window was created with.
         title: String,
+    },
+    /// Answer to [`Request::ViewerThumbnail`]: the thumbnail the plugin made
+    /// (`ListGetPreviewBitmapW`), as top-down 32-bit BGRA pixels in base64
+    /// (standard alphabet, with padding). `width * height * 4` bytes.
+    Thumbnail {
+        /// Pixel width of the bitmap.
+        width: u32,
+        /// Pixel height of the bitmap.
+        height: u32,
+        /// The pixels: `width * height * 4` bytes, top-down BGRA, base64.
+        bgra: String,
     },
     /// Answer to a call that has nothing to return.
     Done,
@@ -269,6 +299,11 @@ pub enum BridgeError {
     NotAViewerPlugin,
     /// The file only exports the ANSI `ListLoad`; only the Unicode `ListLoadW` is called.
     ViewerAnsiOnly,
+    /// The loaded viewer plugin does not export `ListGetPreviewBitmapW`.
+    NoPreviewBitmap,
+    /// The plugin exports the thumbnail function but returned no bitmap for
+    /// this file (it may not know how to draw a preview of it).
+    NoThumbnail,
     /// A plugin call arrived before [`Request::LoadContent`].
     NotLoaded,
     /// The request itself does not make sense, such as a state this bridge does not know.
@@ -581,6 +616,11 @@ mod tests {
                 labels: None,
             },
             Request::ViewerClose,
+            Request::ViewerThumbnail {
+                file: "C:\\dir\\a.pdf".into(),
+                width: 256,
+                height: 256,
+            },
             Request::Unload,
         ];
         for request in requests {
@@ -636,6 +676,42 @@ mod tests {
             r#"{"state":"delayed","detail":{"placeholder":"…"}}"#
         );
         assert_eq!(wire(&ContentValue::Empty), r#"{"state":"empty"}"#);
+    }
+
+    #[test]
+    fn a_thumbnail_travels_as_base64_pixels_and_loaded_says_if_the_viewer_makes_them() {
+        let payload = Payload::Thumbnail {
+            width: 2,
+            height: 1,
+            bgra: "AAAA/w==".into(),
+        };
+        let frame = Frame::from_json(
+            FrameKind::Response,
+            1,
+            &Answer::Ok {
+                value: payload.clone(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            frame.body::<Answer>().unwrap(),
+            Answer::Ok { value: payload }
+        );
+        assert_eq!(
+            wire(&Payload::Loaded {
+                detect: Some("EXT=\"PDF\"".into()),
+                preview_bitmap: true,
+            }),
+            r#"{"kind":"loaded","data":{"detect":"EXT=\"PDF\"","preview_bitmap":true}}"#
+        );
+        assert_eq!(
+            wire(&BridgeError::NoPreviewBitmap),
+            r#"{"reason":"no_preview_bitmap"}"#
+        );
+        assert_eq!(
+            wire(&BridgeError::NoThumbnail),
+            r#"{"reason":"no_thumbnail"}"#
+        );
     }
 
     #[test]

@@ -48,10 +48,11 @@ use serde::de::DeserializeOwned;
 // and their answer payload (P2-a, 2026-12-20). Version 3 added the viewer
 // window's menu/keyboard channel (`ViewerCommand` / `ViewerBounds` events) and
 // the placement, icon, plugin-menu and label fields of `ViewerOpen` (P2-b
-// shell + Lister commands, 2026-12-20). The two sides are built and shipped
-// together; an older bridge says so at the handshake instead of failing on an
-// unknown call later.
-pub const PROTO_VERSION: u16 = 3;
+// shell + Lister commands, 2026-12-20). Version 4 added viewer thumbnails
+// (`ViewerThumbnail` → `Thumbnail`, and `Loaded.preview_bitmap`) (P2-d,
+// 2026-12-20). The two sides are built and shipped together; an older bridge
+// says so at the handshake instead of failing on an unknown call later.
+pub const PROTO_VERSION: u16 = 4;
 
 /// The largest frame either side accepts (§5.2).
 pub const MAX_FRAME: usize = 64 * 1024 * 1024;

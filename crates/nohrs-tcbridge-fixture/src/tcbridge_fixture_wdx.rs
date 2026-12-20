@@ -620,29 +620,98 @@ fn wait_for_stop() -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Viewer (WLX) exports, added for the P2-c hang isolation test.
+// Viewer (WLX) exports, added for the P2-c hang isolation test and the
+// P2-d thumbnail test.
 //
-// The same DLL also stands in for a viewer plugin that never returns from
-// `ListLoadW`: a plugin stuck there holds the bridge's viewer thread (and its
-// bridge process), which is exactly what the host's watchdog has to survive.
+// `ListLoadW` stands in for a viewer plugin that never returns when the file
+// name contains `hang`: a plugin stuck there holds the bridge's viewer thread
+// (and its bridge process), which is exactly what the host's watchdog has to
+// survive. Other files get no window.
+//
+// `ListGetPreviewBitmapW` stands in for a viewer plugin that makes its own
+// thumbnails: a visible pattern (checkerboard, yellow border, red centre)
+// is drawn into a 32-bit DIB section sized to the request (at most 96×64).
+//
 // `ListGetDetectString` reports the empty detect string ("every file"), so
 // the host tries this viewer for whatever file is handed to it.
 
-/// `HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags)`
-///
-/// Never returns: the stand-in for a viewer plugin hung in `ListLoadW`.
+#[repr(C)]
+struct FixtureBitmapInfoHeader {
+    size: u32,
+    width: i32,
+    height: i32,
+    planes: u16,
+    bit_count: u16,
+    compression: u32,
+    size_image: u32,
+    x_pels_per_meter: i32,
+    y_pels_per_meter: i32,
+    clr_used: u32,
+    clr_important: u32,
+}
+
+#[link(name = "gdi32")]
+unsafe extern "system" {
+    fn CreateDIBSection(
+        hdc: *mut c_void,
+        bitmap_info: *const FixtureBitmapInfoHeader,
+        usage: u32,
+        bits: *mut *mut c_void,
+        section: *mut c_void,
+        offset: u32,
+    ) -> *mut c_void;
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn GetDC(hwnd: *mut c_void) -> *mut c_void;
+    fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
+}
+
+/// Whether the zero-ended UTF-16 file path contains `needle` (ASCII,
+/// case-insensitive).
 ///
 /// # Safety
 ///
-/// Called by the bridge with the arguments the SDK gives; this fixture
-/// ignores them.
+/// `file` is null or a zero-ended UTF-16 string, as the SDK specifies.
+unsafe fn wide_contains(file: *const u16, needle: &str) -> bool {
+    if file.is_null() {
+        return false;
+    }
+    let mut length = 0usize;
+    // SAFETY: a zero-ended string; the bound stops on a runaway pointer.
+    while unsafe { *file.add(length) } != 0 {
+        length += 1;
+        if length > 32768 {
+            return false;
+        }
+    }
+    // SAFETY: `length` code units were just read from `file`, all valid.
+    let text = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(file, length) });
+    text.to_ascii_lowercase()
+        .contains(&needle.to_ascii_lowercase())
+}
+
+/// `HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags)`
+///
+/// Sleeps two minutes when the file name contains `hang` (the stand-in for a
+/// hung viewer); otherwise returns no window, as a plugin that cannot show
+/// this file would.
+///
+/// # Safety
+///
+/// Called by the bridge with the arguments the SDK gives; `file` is a
+/// zero-ended UTF-16 path.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn ListLoadW(
     _parent: *mut c_void,
-    _file: *const u16,
+    file: *const u16,
     _show_flags: c_int,
 ) -> *mut c_void {
-    std::thread::sleep(Duration::from_secs(120));
+    // SAFETY: the bridge passes the SDK's zero-ended path.
+    if unsafe { wide_contains(file, "hang") } {
+        std::thread::sleep(Duration::from_secs(120));
+    }
     std::ptr::null_mut()
 }
 
@@ -667,6 +736,81 @@ pub unsafe extern "system" fn ListGetDetectString(buffer: *mut c_char, maxlen: c
         // zero byte is written inside it.
         unsafe { *buffer = 0 };
     }
+}
+
+/// `HBITMAP __stdcall ListGetPreviewBitmapW(WCHAR* FileToLoad, int width, int height, char* contentbuf, int contentbuflen)`
+///
+/// Returns a freshly made DIB section with a checkerboard pattern, a yellow
+/// border and a red centre square, at most 96×64 and within the requested
+/// box. The caller (TC, or the bridge) owns the HBITMAP and deletes it.
+///
+/// # Safety
+///
+/// Called by the bridge with a zero-ended UTF-16 path and the SDK's sizes;
+/// `contentbuf` is not read here.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn ListGetPreviewBitmapW(
+    _file: *const u16,
+    width: c_int,
+    height: c_int,
+    _contentbuf: *mut c_char,
+    _contentbuflen: c_int,
+) -> *mut c_void {
+    let out_w = width.clamp(16, 96);
+    let out_h = height.clamp(16, 64);
+    let header = FixtureBitmapInfoHeader {
+        size: std::mem::size_of::<FixtureBitmapInfoHeader>() as u32,
+        width: out_w,
+        height: out_h,
+        planes: 1,
+        bit_count: 32,
+        compression: 0, // BI_RGB
+        size_image: (out_w * out_h * 4) as u32,
+        x_pels_per_meter: 0,
+        y_pels_per_meter: 0,
+        clr_used: 0,
+        clr_important: 0,
+    };
+    let mut bits: *mut c_void = std::ptr::null_mut();
+    // SAFETY: a screen DC is asked for (may be null, which CreateDIBSection
+    // accepts) and released again right after; the header is a live local,
+    // and the returned bits pointer is checked before being written to.
+    let screen = unsafe { GetDC(std::ptr::null_mut()) };
+    // SAFETY: `header` lives through the call; DIB_RGB_COLORS is 0.
+    let bitmap =
+        unsafe { CreateDIBSection(screen, &header, 0, &mut bits, std::ptr::null_mut(), 0) };
+    if !screen.is_null() {
+        // SAFETY: `screen` came from GetDC just above and is released once.
+        unsafe { ReleaseDC(std::ptr::null_mut(), screen) };
+    }
+    if bitmap.is_null() || bits.is_null() {
+        return std::ptr::null_mut();
+    }
+    let pixels = out_w as usize * out_h as usize;
+    // SAFETY: `CreateDIBSection` returned a writable 32-bit DIB of
+    // `out_w * out_h` pixels through `bits`.
+    let target = unsafe { std::slice::from_raw_parts_mut(bits as *mut u8, pixels * 4) };
+    for y in 0..out_h {
+        for x in 0..out_w {
+            let border = x < 3 || y < 3 || x >= out_w - 3 || y >= out_h - 3;
+            let centre = (x - out_w / 2).abs() < 9 && (y - out_h / 2).abs() < 7;
+            let (r, g, b) = if border {
+                (245, 205, 40) // yellow frame
+            } else if centre {
+                (225, 35, 45) // red block in the middle
+            } else if (x / 8 + y / 8) % 2 == 0 {
+                (40, 110, 235) // blue checks
+            } else {
+                (245, 130, 30) // orange checks
+            };
+            let at = (y as usize * out_w as usize + x as usize) * 4;
+            target[at] = b;
+            target[at + 1] = g;
+            target[at + 2] = r;
+            target[at + 3] = 0xFF;
+        }
+    }
+    bitmap
 }
 
 fn crash() -> c_int {

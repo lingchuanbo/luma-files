@@ -747,6 +747,17 @@
     "ru": "Открыть в программе по умолчанию",
     "zh": "用默认程序打开"
   },
+  "Abrir no visualizador (F3)": {
+    "de": "Im Betrachter öffnen (F3)",
+    "en": "Open in viewer (F3)",
+    "es": "Abrir en el visor (F3)",
+    "fr": "Ouvrir dans la visionneuse (F3)",
+    "it": "Apri nel visualizzatore (F3)",
+    "ja": "ビューアーで開く (F3)",
+    "pt": "Abrir no visualizador (F3)",
+    "ru": "Открыть в просмотрщике (F3)",
+    "zh": "在查看器中打开 (F3)"
+  },
   "Abrir o diálogo na pasta atual": {
     "de": "Dialog im aktuellen Ordner öffnen",
     "en": "Open the dialog in the current folder",

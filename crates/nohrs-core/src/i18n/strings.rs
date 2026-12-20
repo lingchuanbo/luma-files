@@ -280,6 +280,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Abrir en el programa predeterminado",
     ),
     (
+        "Abrir no visualizador (F3)",
+        "Open in viewer (F3)",
+        "Abrir en el visor (F3)",
+    ),
+    (
         "Abrir o diálogo na pasta atual",
         "Open the dialog in the current folder",
         "Abrir la ventana en la carpeta actual",

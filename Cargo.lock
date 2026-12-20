@@ -4623,6 +4623,7 @@ dependencies = [
 name = "nohrs-plugins"
 version = "0.3.5"
 dependencies = [
+ "base64 0.22.1",
  "nohrs-tcbridge-proto",
  "serde",
  "thiserror 2.0.17",
@@ -4693,6 +4694,7 @@ dependencies = [
 name = "nohrs-tcbridge"
 version = "0.3.5"
 dependencies = [
+ "base64 0.22.1",
  "nohrs-plugins",
  "nohrs-tcbridge-fixture",
  "nohrs-tcbridge-proto",

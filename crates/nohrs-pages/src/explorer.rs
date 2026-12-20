@@ -72,6 +72,9 @@ mod types;
 pub(crate) mod undo;
 /// Rendering of a single explorer pane: header, sidebar, listing, and preview.
 pub mod view;
+/// Viewer-plugin thumbnails (`ListGetPreviewBitmapW`) for the slow
+/// thumbnail workers; see the module's own docs.
+pub(crate) mod viewer_thumb;
 pub(crate) mod waveforms;
 mod workspace_icons;
 mod zoom;

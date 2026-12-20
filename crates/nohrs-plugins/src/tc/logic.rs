@@ -278,6 +278,9 @@ pub(super) fn refused(error: nohrs_tcbridge_proto::BridgeError) -> PluginError {
         BridgeError::ViewerAnsiOnly => PluginError::Other(
             "the plugin offers only the ANSI ListLoad; only the Unicode ListLoadW is called".into(),
         ),
+        // Not an error in a thumbnail ask: the plugin simply has no picture
+        // for this file, or does not make pictures at all.
+        BridgeError::NoPreviewBitmap | BridgeError::NoThumbnail => PluginError::NotSupported,
         BridgeError::NotLoaded => {
             PluginError::Other("the plugin was asked for something before it was loaded".into())
         }
