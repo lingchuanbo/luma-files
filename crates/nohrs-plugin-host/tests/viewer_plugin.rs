@@ -2,6 +2,7 @@
 //! `tests/fixtures/textpeek.wasm` is built from `plugins/textpeek` (the
 //! committed TextPeek example) against the shared WIT.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use nohrs_plugin_host::{HostOptions, PluginManifest, ViewerOptions, WasmDocument, WasmViewer};
@@ -35,7 +36,8 @@ fn textpeek_opens_and_numbers_text_files() {
     std::fs::create_dir_all(scratch.join("data")).unwrap();
     std::fs::create_dir_all(scratch.join("cache")).unwrap();
     let sample = scratch.join("sample.txt");
-    std::fs::write(&sample, "alpha\nbeta\ngamma\n").unwrap();
+    let mut sample_file = std::fs::File::create(&sample).unwrap();
+    sample_file.write_all(b"alpha\nbeta\ngamma\n").unwrap();
 
     let mut viewer = WasmViewer::open(
         manifest,

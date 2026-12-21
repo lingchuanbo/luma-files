@@ -379,3 +379,41 @@ fn test_view_renders_the_textpeek_viewer_document() {
     assert!(text.contains("|    1  Hello from LumaFiles!"), "{text}");
     assert!(text.contains("|    5  Replace this sample"), "{text}");
 }
+
+#[test]
+fn test_fs_lists_the_samplefs_root_and_runs_a_verb() {
+    let root = repo_root();
+    let plugin = root.join("plugins").join("samplefs");
+    let wasm = root
+        .join("crates")
+        .join("nohrs-plugin-host")
+        .join("tests")
+        .join("fixtures")
+        .join("samplefs.wasm");
+    let output = run(&[
+        "plugin",
+        "test-fs",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--path",
+        "\\",
+    ]);
+    let text = stdout(&output);
+    assert!(output.status.success(), "plugin test-fs failed:\n{text}");
+    assert!(text.contains("plugin    samplefs (fs)"), "{text}");
+    assert!(text.contains("root      Sample FS"), "{text}");
+    assert!(text.contains("caps      execute, preview, icons"), "{text}");
+    assert!(text.contains("entries   3"), "{text}");
+    assert!(text.contains("readme.txt"), "{text}");
+    assert!(text.contains("open      \\readme.txt -> Done"), "{text}");
+    assert!(
+        text.contains("preview   \\readme.txt -> 2x2 (16 rgba bytes)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("icon      \\docs -> 1x1 (4 rgba bytes)"),
+        "{text}"
+    );
+}

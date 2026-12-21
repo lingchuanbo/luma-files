@@ -77,10 +77,12 @@
 #![allow(clippy::disallowed_methods)]
 
 mod bindings;
+mod bindings_fs;
 mod bindings_viewer;
 mod blob;
 mod content;
 mod error;
+mod fs;
 mod host;
 mod manifest;
 #[cfg(test)]
@@ -90,6 +92,10 @@ mod viewer;
 
 pub use content::{ContentPlugin, HostOptions};
 pub use error::HostError;
-pub use manifest::{API_VERSION, ContentManifest, PluginManifest, ViewerManifest};
+pub use fs::{
+    WasmExecResult, WasmFsAttrs, WasmFsCapabilities, WasmFsEntry, WasmFsPlugin, WasmFsVerb,
+    WasmTimestamp,
+};
+pub use manifest::{API_VERSION, ContentManifest, FsManifest, PluginManifest, ViewerManifest};
 pub use types::{WasmFieldDef, WasmFieldFlags, WasmFieldKind, WasmFieldResult, WasmFieldValue};
 pub use viewer::{ViewerOptions, WasmDocument, WasmHit, WasmImage, WasmSearchFlags, WasmViewer};

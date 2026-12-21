@@ -29,6 +29,14 @@ pub struct ViewerManifest {
     pub use_in: Vec<String>,
 }
 
+/// The `[fs]` section of a plugin manifest.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FsManifest {
+    /// Optional display name for the plugin's root; when set it overrides the
+    /// guest's `root-name`.
+    pub root_name: Option<String>,
+}
+
 /// A validated `plugin.toml`.
 ///
 /// Unknown fields and unknown sections are ignored, so manifests written for a
@@ -63,6 +71,8 @@ pub struct PluginManifest {
     pub content: ContentManifest,
     /// Parsed `[viewer]` section.
     pub viewer: ViewerManifest,
+    /// Parsed `[fs]` section.
+    pub fs: FsManifest,
 }
 
 /// The raw `[plugin]` table as it appears in TOML.
@@ -108,6 +118,13 @@ struct RawViewer {
     use_in: Vec<String>,
 }
 
+/// The raw `[fs]` table; every field is optional.
+#[derive(Debug, Default, Deserialize)]
+struct RawFs {
+    #[serde(default)]
+    root_name: Option<String>,
+}
+
 /// The raw manifest document.
 #[derive(Debug, Deserialize)]
 struct RawManifest {
@@ -116,6 +133,8 @@ struct RawManifest {
     content: Option<RawContent>,
     #[serde(default)]
     viewer: Option<RawViewer>,
+    #[serde(default)]
+    fs: Option<RawFs>,
 }
 
 impl PluginManifest {
@@ -185,6 +204,11 @@ impl PluginManifest {
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
             .collect();
+        let fs = raw.fs.unwrap_or_default();
+        let root_name = fs
+            .root_name
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
 
         Ok(Self {
             id: plugin.id,
@@ -205,6 +229,7 @@ impl PluginManifest {
                 detect: viewer_detect,
                 use_in,
             },
+            fs: FsManifest { root_name },
         })
     }
 

@@ -7,7 +7,7 @@ use wasmtime::component::{Resource, ResourceTable};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::blob::{Blob, WritableBlob};
-use crate::{bindings, bindings_viewer};
+use crate::{bindings, bindings_fs, bindings_viewer};
 
 /// Target of `host::log` trace events.
 const LOG_TARGET: &str = "nohrs_plugin_host::guest";
@@ -343,5 +343,26 @@ fn map_blob_error_viewer(
     }
 }
 
+/// Map the blob layer's `PluginError` into the filesystem bindings' type.
+fn map_blob_error_fs(
+    error: crate::bindings::lumafiles::plugin::types::PluginError,
+) -> crate::bindings_fs::lumafiles::plugin::types::PluginError {
+    use crate::bindings::lumafiles::plugin::types::PluginError as E;
+    use crate::bindings_fs::lumafiles::plugin::types::PluginError as V;
+    match error {
+        E::NotFound => V::NotFound,
+        E::AccessDenied => V::AccessDenied,
+        E::Exists => V::Exists,
+        E::ExistsResumable => V::ExistsResumable,
+        E::NotSupported => V::NotSupported,
+        E::Aborted => V::Aborted,
+        E::AuthRequired => V::AuthRequired,
+        E::Io(message) => V::Io(message),
+        E::Network(message) => V::Network(message),
+        E::Other(message) => V::Other(message),
+    }
+}
+
 impl_host_imports!(bindings, map_blob_error_content);
 impl_host_imports!(bindings_viewer, map_blob_error_viewer);
+impl_host_imports!(bindings_fs, map_blob_error_fs);

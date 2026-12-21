@@ -1,0 +1,13 @@
+[plugin]
+id = "samplefs"
+name = "SampleFS"
+version = "0.1.0"
+api = "0.2"
+kinds = ["fs"]
+description = "A tiny read-only virtual filesystem for trying WASM filesystem plugins."
+authors = ["LumaFiles plugin author"]
+license = "MIT"
+
+[fs]
+# Optional override for the guest's root-name; remove to use the guest's.
+root_name = "Sample FS"

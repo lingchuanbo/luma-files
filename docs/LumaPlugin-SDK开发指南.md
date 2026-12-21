@@ -282,6 +282,11 @@ interface lifecycle {
 
 ### 3.4 文件系统 `fs-provider`
 
+> 2026-12-22 P4-i：宿主先落地了**结构切片**——`root-name` / `capabilities` / `listing.next` / `list` / `execute` /
+> `disconnect` / `preview` / `icon`；`get-file` / `put-file` / `transfer-within` / `delete` / `make-dir` /
+> `remove-dir` / `set-attrs` / `set-times` 与 WASI sockets/http 尚未实现。为避免与函数 `capabilities` 重名，
+> WIT 中 flags 类型在实现里叫 `fs-capabilities`（Rust 生成 `FsCapabilities`）。完整接口以下方为准，后续补齐。
+
 ```wit
 interface fs-provider {
   use types.{entry, image, plugin-error, timestamp, attrs};

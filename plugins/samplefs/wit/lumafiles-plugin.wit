@@ -1,0 +1,448 @@
+/// LumaFiles native plugin API, version 0.2.0.
+///
+/// This file is the authoritative WIT for the native WASM plugin host and is
+/// copied verbatim into the Rust plugin template (`wit/lumafiles-plugin.wit`).
+/// Plugin authors should not edit their copy.
+package lumafiles:plugin@0.2.0;
+
+/// Types shared by every plugin kind.
+interface types {
+  /// A UTC instant: seconds since the Unix epoch plus a nanosecond fraction.
+  record timestamp {
+    seconds: s64,
+    nanoseconds: u32,
+  }
+
+  /// File attribute bits reported by filesystem plugins.
+  flags attrs {
+    directory,
+    readonly,
+    hidden,
+    system,
+    archive,
+    symlink,
+    executable,
+  }
+
+  /// One directory entry returned by a filesystem plugin.
+  record entry {
+    /// Name only, never a path and never containing a path separator.
+    name: string,
+    attrs: attrs,
+    size: option<u64>,
+    modified: option<timestamp>,
+    created: option<timestamp>,
+    accessed: option<timestamp>,
+    /// Unix permission bits, when known; the host renders them as `rwx`.
+    unix-mode: option<u32>,
+    link-target: option<string>,
+  }
+
+  /// A decoded image: 8-bit RGBA, not premultiplied, row-major.
+  record image {
+    width: u32,
+    height: u32,
+    rgba: list<u8>,
+  }
+
+  /// Error reported by a plugin back to the host.
+  variant plugin-error {
+    not-found,
+    access-denied,
+    exists,
+    exists-resumable,
+    not-supported,
+    aborted,
+    auth-required,
+    io(string),
+    network(string),
+    other(string),
+  }
+
+  /// Read-only handle to the one file the host is currently asking about.
+  /// A plugin cannot use it to reach any other path.
+  resource blob {
+    /// The file name (without directory), for extension checks and display.
+    name: func() -> string;
+    /// Size of the file in bytes.
+    size: func() -> u64;
+    /// Read at most `len` bytes at `offset`. `len` is capped at 4 MiB per call.
+    read: func(offset: u64, len: u32) -> result<list<u8>, plugin-error>;
+  }
+
+  /// Writable handle, passed only for `content::set` when the manifest has
+  /// declared `edit_fields = true`.
+  resource writable-blob {
+    name: func() -> string;
+    size: func() -> u64;
+    read: func(offset: u64, len: u32) -> result<list<u8>, plugin-error>;
+    write: func(offset: u64, data: list<u8>) -> result<_, plugin-error>;
+    truncate: func(len: u64) -> result<_, plugin-error>;
+  }
+}
+
+/// Capabilities the host offers to plugins.
+interface host {
+  use types.{plugin-error};
+
+  /// Log level for `host::log`.
+  enum level {
+    trace,
+    debug,
+    info,
+    warn,
+    error,
+  }
+
+  /// Emit a diagnostic message into the host log.
+  log: func(level: level, message: string);
+
+  /// Per-plugin persistent key-value store. `none` means the key is absent.
+  kv-get: func(key: string) -> option<list<u8>>;
+  kv-set: func(key: string, value: list<u8>);
+  kv-delete: func(key: string);
+
+  /// Credential store (Windows Credential Manager on the host).
+  secret-get: func(name: string) -> option<string>;
+  secret-set: func(name: string, value: string) -> result<_, plugin-error>;
+  secret-delete: func(name: string);
+
+  /// A prompt shown to the user by `host::ask`.
+  record prompt {
+    title: string,
+    message: string,
+    default-value: string,
+  }
+
+  /// Kind of question asked with `host::ask`.
+  variant question {
+    text(prompt),
+    password(prompt),
+    confirm(prompt),
+    choose-folder(prompt),
+  }
+
+  /// Ask the user; returns `none` when the user cancels.
+  ask: func(question: question) -> option<string>;
+
+  /// Show a non-modal notification (rate limited by the host).
+  notify: func(message: string);
+
+  /// The host UI language, e.g. "zh", "en" or "pt".
+  language: func() -> string;
+  /// Whether the host UI currently uses a dark theme.
+  dark-mode: func() -> bool;
+
+  /// A progress reporter. `report` returning `false` means the user asked to
+  /// cancel; the plugin should return `plugin-error::aborted` soon.
+  resource progress {
+    report: func(done: u64, total: option<u64>) -> bool;
+    describe: func(source: string, target: string);
+  }
+}
+
+/// Lifecycle hooks that every plugin exports.
+interface lifecycle {
+  /// Passed to `lifecycle::init`.
+  record plugin-config {
+    /// The API version implemented by the host, e.g. "0.2.1".
+    api-version: string,
+    language: string,
+    /// The JSON last passed to `apply-settings`, when any.
+    settings: option<string>,
+  }
+
+  /// Called once before any other exported function. Returning an error string
+  /// aborts loading the plugin.
+  init: func(config: plugin-config) -> result<_, string>;
+  /// Called once when the host unloads the plugin.
+  shutdown: func();
+
+  /// Optional settings UI description as a JSON Schema (only `string`,
+  /// `number`, `boolean` and `enum` are supported). `none` means the plugin
+  /// has no settings.
+  settings-schema: func() -> option<string>;
+  /// Apply a settings document previously described by `settings-schema`.
+  apply-settings: func(json: string) -> result<_, string>;
+}
+
+/// Content plugins (WDX analogue) provide extra fields for files.
+interface content {
+  use types.{blob, writable-blob, plugin-error, timestamp};
+
+  /// The type of a field value.
+  enum field-kind {
+    int32,
+    int64,
+    float,
+    date,
+    time,
+    datetime,
+    boolean,
+    choice,
+    text,
+    fulltext,
+  }
+
+  /// Behaviour flags of a field.
+  flags field-flags {
+    /// The value can be changed through `set` (requires the `edit_fields`
+    /// permission in the manifest).
+    editable,
+    /// Computing the value may be slow; the host calls `get` with
+    /// `allow-slow = false` first.
+    slow,
+    /// Only compute when the user explicitly asks for it.
+    on-demand,
+  }
+
+  /// Definition of one content field.
+  record field-def {
+    /// Stable name referenced by column definitions and rename placeholders.
+    name: string,
+    kind: field-kind,
+    /// Units the field supports, e.g. `["seconds", "minutes"]`; empty if none.
+    units: list<string>,
+    /// Choice labels; only meaningful for `field-kind::choice`.
+    choices: list<string>,
+    /// `flags` is a WIT keyword, hence the `%` escape; guests still see
+    /// `field-def.flags` in the component type (and `flags` in wit-bindgen
+    /// generated structs).
+    %flags: field-flags,
+    /// Whether the column sorts descending by default.
+    sort-descending: bool,
+  }
+
+  /// A calendar date.
+  record date {
+    year: u16,
+    month: u8,
+    day: u8,
+  }
+
+  /// A wall-clock time of day.
+  record time {
+    hour: u8,
+    minute: u8,
+    second: u8,
+  }
+
+  /// The value of a content field.
+  variant field-value {
+    int(s64),
+    float(f64),
+    boolean(bool),
+    text(string),
+    date(date),
+    time(time),
+    datetime(timestamp),
+    choice(u32),
+  }
+
+  /// Result of asking a plugin for one field value.
+  variant get-result {
+    value(field-value),
+    /// The file does not have this field.
+    empty,
+    /// Computing now would be slow; ask again later with `allow-slow = true`.
+    slow,
+    /// Only compute when the user explicitly asks for it.
+    on-demand,
+    /// The file type is not supported.
+    unsupported,
+  }
+
+  /// Detection string (see the SDK guide §7) used to decide which files are
+  /// offered to this plugin.
+  detect-string: func() -> string;
+  /// The fields this plugin can provide. Field indices are positions in this
+  /// list and must stay stable across versions.
+  fields: func() -> list<field-def>;
+  /// Read the value of `field` for `file`. `unit` indexes `field-def.units`.
+  get: func(file: borrow<blob>, field: u32, unit: u32, allow-slow: bool) -> result<get-result, plugin-error>;
+  /// For `fulltext` fields: return the next chunk of text starting at
+  /// `offset`, or `none` when there is no more text.
+  fulltext: func(file: borrow<blob>, field: u32, offset: u64) -> result<option<string>, plugin-error>;
+  /// Change the value of a field. Only called for `editable` fields of a
+  /// plugin that declared `edit_fields = true`.
+  set: func(file: borrow<writable-blob>, field: u32, unit: u32, value: field-value) -> result<_, plugin-error>;
+  /// Called when the user enters a new directory or refreshes; a plugin may
+  /// use it to drop per-directory caches.
+  dir-changed: func(dir: string);
+}
+
+/// Viewer plugins (WLX analogue) render special file formats.
+interface viewer {
+  use types.{blob, image, plugin-error};
+
+  /// Options for opening a document.
+  record options {
+    wrap: bool,
+    fit: bool,
+    fit-larger-only: bool,
+    center: bool,
+    dark: bool,
+  }
+
+  /// A plain-text document.
+  record text-doc {
+    text: string,
+    monospace: bool,
+    /// Syntax highlighting hint such as "json".
+    syntax: option<string>,
+  }
+
+  /// A table document. More than 100,000 rows should use `rows-at` paging.
+  record table-doc {
+    columns: list<string>,
+    rows: list<list<string>>,
+    total-rows: u64,
+  }
+
+  /// A paginated document rendered on demand through `render-page`.
+  record paged-doc {
+    page-count: u32,
+    page-width: u32,
+    page-height: u32,
+  }
+
+  /// The rendered content of a viewer session.
+  variant document {
+    text(text-doc),
+    image(image),
+    table(table-doc),
+    paged(paged-doc),
+  }
+
+  /// Flags for `session::search`.
+  flags search-flags {
+    match-case,
+    whole-words,
+    backwards,
+  }
+
+  /// A search hit inside a paginated document.
+  record hit {
+    page: u32,
+    start: u32,
+    len: u32,
+  }
+
+  /// An open document owned by the host. The blob passed to `viewer::open` is
+  /// owned by the session.
+  resource session {
+    content: func() -> document;
+    /// Only valid for `table` documents.
+    rows-at: func(offset: u64, count: u32) -> list<list<string>>;
+    /// Only valid for `paged` documents.
+    render-page: func(index: u32, width: u32, height: u32) -> result<image, plugin-error>;
+    /// Only valid for `paged` documents; the host searches text and tables.
+    /// `flags` and `from` are WIT keywords and are escaped with `%`.
+    search: func(query: string, %flags: search-flags, %from: option<hit>) -> option<hit>;
+    set-options: func(options: options);
+  }
+
+  /// Detection string used to pick a viewer for a file.
+  detect-string: func() -> string;
+  /// Open `file`; the blob is owned by the returned session.
+  open: func(file: blob, options: options) -> result<session, plugin-error>;
+  /// Render a thumbnail of `file` at the requested size, if supported.
+  thumbnail: func(file: borrow<blob>, width: u32, height: u32) -> option<image>;
+}
+
+/// Filesystem plugins (P4 slice): browse a virtual tree, run verbs and provide
+/// previews/icons. File transfer (`get-file`/`put-file`) and mutation
+/// (`transfer-within`, `delete`, `make-dir`, `remove-dir`, `set-attrs`,
+/// `set-times`) need WASI streams and are not part of this host slice yet;
+/// a plugin that declares only the capabilities below works unchanged when
+/// those operations are added later.
+interface fs-provider {
+  use types.{entry, image, plugin-error};
+
+  flags fs-capabilities {
+    get,
+    put,
+    rename,
+    copy-within,
+    delete,
+    make-dir,
+    remove-dir,
+    set-attrs,
+    set-times,
+    execute,
+    resume,
+    preview,
+    icons,
+  }
+
+  /// The display name of the plugin's root (`\\Root\…` in the app).
+  root-name: func() -> string;
+  /// Which of the optional operations the plugin supports.
+  capabilities: func() -> fs-capabilities;
+
+  /// One directory listing, fetched in batches by the host. `next` returns an
+  /// empty list at the end.
+  resource listing {
+    next: func(max: u32) -> result<list<entry>, plugin-error>;
+  }
+  /// List the entries of a plugin-internal path (`\` is the root, names are
+  /// separated by `\`).
+  %list: func(path: string) -> result<listing, plugin-error>;
+
+  /// What a double-click or context-menu action asks the plugin to do.
+  variant verb {
+    open,
+    properties,
+    chmod(string),
+    command(string),
+  }
+  /// What came of [`verb`]: handled, open a downloaded local copy, or go to a
+  /// path.
+  variant exec-result {
+    done,
+    open-locally,
+    navigate(string),
+  }
+  /// Run `verb` on a plugin-internal path.
+  execute: func(path: string, verb: verb) -> result<exec-result, plugin-error>;
+
+  /// The root was disconnected or the app is shutting it down.
+  disconnect: func(root: string);
+  /// A quick preview image of a file, or none.
+  preview: func(path: string, width: u32, height: u32) -> option<image>;
+  /// A small icon image for an entry, or none.
+  icon: func(path: string, size: u32) -> option<image>;
+}
+
+/// World exported by a content plugin.
+///
+/// `types` is imported explicitly so that guests receive the host-owned
+/// `blob`/`writable-blob` resources and can call `file.name()`, `file.size()`
+/// and `file.read(...)`; without it the generated guest bindings treat those
+/// types as guest-owned and method calls cannot be linked.
+world content-plugin {
+  import host;
+  import types;
+  export lifecycle;
+  export content;
+}
+
+/// World exported by a viewer plugin.
+world viewer-plugin {
+  import host;
+  import types;
+  export lifecycle;
+  export viewer;
+}
+
+/// World exported by a filesystem plugin.
+///
+/// Network permissions (`wasi:sockets/tcp`, `wasi:http/outgoing-handler`) are
+/// not linked by this host slice yet; a plugin that needs them will be run
+/// with them once the filesystem runtime is extended.
+world fs-plugin {
+  import host;
+  import types;
+  export lifecycle;
+  export fs-provider;
+}

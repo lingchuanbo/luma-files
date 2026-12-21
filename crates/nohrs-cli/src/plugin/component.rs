@@ -13,10 +13,10 @@ use std::process::Command as Process;
 
 use nohrs_plugin_host::{
     ContentPlugin, HostError, HostOptions, PluginManifest, ViewerOptions, WasmDocument,
-    WasmFieldDef, WasmFieldFlags, WasmFieldResult, WasmFieldValue, WasmViewer,
+    WasmFieldDef, WasmFieldFlags, WasmFieldResult, WasmFieldValue, WasmFsPlugin, WasmViewer,
 };
 
-use super::{BuildArgs, DevArgs, InstallArgs, PackArgs, TestArgs, full, refused};
+use super::{BuildArgs, DevArgs, InstallArgs, PackArgs, TestArgs, TestFsArgs, full, refused};
 
 /// The file stem Cargo gives the artifact of a package: `-` becomes `_`.
 fn artifact_stem(name: &str) -> String {
@@ -679,6 +679,188 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         output,
         "note      restart LumaFiles to load it (hot reload is not available yet)"
     )?;
+    Ok(0)
+}
+
+/// [`super::Command::TestFs`]: load a built filesystem plugin through the
+/// host and print its root name, capabilities and one listing.
+pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let dir = match &args.dir {
+        Some(dir) => full(dir),
+        None => std::env::current_dir()?,
+    };
+    let manifest = match PluginManifest::load(&dir) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            return refused(
+                output,
+                &format!("{} is not a plugin directory: {error}", dir.display()),
+            );
+        }
+    };
+    if !manifest.has_kind("fs") {
+        return refused(
+            output,
+            &format!(
+                "{} is not a filesystem plugin (kinds: {:?})",
+                manifest.id, manifest.kinds
+            ),
+        );
+    }
+    let id = manifest.id.clone();
+    let wasm = match locate_component(&dir, &id, args.wasm.as_deref()) {
+        Ok(path) => path,
+        Err(why) => return refused(output, &why),
+    };
+    let scratch = dir.join("target").join("verify").join("p4-data").join(&id);
+    let mut plugin = match WasmFsPlugin::open(
+        manifest,
+        &wasm,
+        HostOptions::new(&id, scratch.join("data"), scratch.join("cache")),
+    ) {
+        Ok(plugin) => plugin,
+        Err(error) => {
+            writeln!(output, "error     {error}")?;
+            return Ok(1);
+        }
+    };
+    writeln!(output, "plugin    {id} (fs)")?;
+    writeln!(output, "manifest  {}", dir.join("plugin.toml").display())?;
+    writeln!(output, "wasm      {}", wasm.display())?;
+    let root = match plugin.root_name() {
+        Ok(root) => root,
+        Err(error) => {
+            writeln!(output, "error     {error}")?;
+            return Ok(1);
+        }
+    };
+    writeln!(output, "root      {root}")?;
+    let caps = match plugin.capabilities() {
+        Ok(caps) => caps,
+        Err(error) => {
+            writeln!(output, "error     {error}")?;
+            return Ok(1);
+        }
+    };
+    let names = [
+        ("get", caps.get),
+        ("put", caps.put),
+        ("rename", caps.rename),
+        ("copy-within", caps.copy_within),
+        ("delete", caps.delete),
+        ("make-dir", caps.make_dir),
+        ("remove-dir", caps.remove_dir),
+        ("set-attrs", caps.set_attrs),
+        ("set-times", caps.set_times),
+        ("execute", caps.execute),
+        ("resume", caps.resume),
+        ("preview", caps.preview),
+        ("icons", caps.icons),
+    ];
+    let list: Vec<&str> = names
+        .iter()
+        .filter(|(_, on)| *on)
+        .map(|(name, _)| *name)
+        .collect();
+    writeln!(
+        output,
+        "caps      {}",
+        if list.is_empty() {
+            "(none)".to_owned()
+        } else {
+            list.join(", ")
+        }
+    )?;
+    let entries = match plugin.list(&args.path, args.max) {
+        Ok(entries) => entries,
+        Err(error) => {
+            writeln!(output, "error     {error}")?;
+            return Ok(1);
+        }
+    };
+    writeln!(output, "path      {}", args.path)?;
+    writeln!(
+        output,
+        "entries   {} (batch max {})",
+        entries.len(),
+        args.max
+    )?;
+    for entry in &entries {
+        let mut flags = String::new();
+        let a = entry.attrs;
+        if a.directory {
+            flags.push('D');
+        }
+        if a.readonly {
+            flags.push('R');
+        }
+        if a.hidden {
+            flags.push('H');
+        }
+        if a.system {
+            flags.push('S');
+        }
+        if a.archive {
+            flags.push('A');
+        }
+        if a.symlink {
+            flags.push('L');
+        }
+        if a.executable {
+            flags.push('X');
+        }
+        let kind = if a.directory { "dir " } else { "file" };
+        let size = entry
+            .size
+            .map(|size| format!("{size} B"))
+            .unwrap_or_else(|| "-".to_owned());
+        let modified = entry
+            .modified
+            .map(|timestamp| format!("modified {}", timestamp.seconds))
+            .unwrap_or_default();
+        writeln!(
+            output,
+            "  {kind} {:<16} {size:>8}  attrs {:<4} {modified}  {}",
+            entry.name,
+            if flags.is_empty() { "-" } else { &flags },
+            entry.link_target.clone().unwrap_or_default()
+        )?;
+    }
+    let parent = if args.path.ends_with('\\') {
+        args.path.clone()
+    } else {
+        format!("{}\\", args.path)
+    };
+    let file = entries
+        .iter()
+        .find(|entry| !entry.is_dir())
+        .map(|entry| format!("{parent}{}", entry.name));
+    if let Some(path) = file {
+        match plugin.execute(&path, nohrs_plugin_host::WasmFsVerb::Open) {
+            Ok(result) => writeln!(output, "open      {path} -> {result:?}")?,
+            Err(error) => writeln!(output, "open      {path} -> error: {error}")?,
+        }
+        if let Ok(Some(image)) = plugin.preview(&path, 2, 2) {
+            writeln!(
+                output,
+                "preview   {path} -> {}x{} ({} rgba bytes)",
+                image.width,
+                image.height,
+                image.rgba.len()
+            )?;
+        }
+    }
+    if let Ok(Some(image)) = plugin.icon("\\docs", 16) {
+        writeln!(
+            output,
+            "icon      \\docs -> {}x{} ({} rgba bytes)",
+            image.width,
+            image.height,
+            image.rgba.len()
+        )?;
+    }
+    plugin.disconnect(&root).ok();
+    plugin.shutdown();
     Ok(0)
 }
 

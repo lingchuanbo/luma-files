@@ -60,6 +60,9 @@ pub enum Command {
     /// Load a built WASM viewer plugin the way the app does and print the
     /// document it renders for a file.
     TestView(TestArgs),
+    /// Load a built WASM filesystem plugin and print its root, capabilities
+    /// and a directory listing.
+    TestFs(TestFsArgs),
 }
 
 /// [`Command::Probe`]'s arguments.
@@ -240,6 +243,25 @@ pub struct InstallArgs {
     pub plugins_file: Option<PathBuf>,
 }
 
+/// [`Command::TestFs`]'s arguments.
+#[derive(Args, Debug)]
+pub struct TestFsArgs {
+    /// The plugin directory (the one holding `plugin.toml`); default: the
+    /// current directory.
+    #[arg(long, value_name = "DIR")]
+    pub dir: Option<PathBuf>,
+    /// The component to load instead of the plugin's `dist/<id>.wasm` or
+    /// release build.
+    #[arg(long, value_name = "WASM")]
+    pub wasm: Option<PathBuf>,
+    /// Plugin-internal path to list (`\` is the root).
+    #[arg(long, value_name = "PATH", default_value = "\\")]
+    pub path: String,
+    /// Maximum entries per `listing.next` batch.
+    #[arg(long, value_name = "N", default_value_t = 8)]
+    pub max: u32,
+}
+
 /// Run a `plugin` command against the real plugin host.
 pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
     match command {
@@ -253,6 +275,7 @@ pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
         Command::Pack(args) => component::pack(args, output),
         Command::Install(args) => component::install(args, output),
         Command::TestView(args) => component::test_view(args, output),
+        Command::TestFs(args) => component::test_fs(args, output),
     }
 }
 

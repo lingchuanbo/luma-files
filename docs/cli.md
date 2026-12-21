@@ -26,6 +26,7 @@
 | [`noh plugin pack`](#87-noh-plugin-pack--lfp-パッケージを作る) | ビルドして `plugin.toml` / `component.wasm` などを `<id>-<version>.lfp` (zip) にまとめる (P4) |
 | [`noh plugin install`](#88-noh-plugin-install--lfp-パッケージをインストールする) | `.lfp` を plugins フォルダーに展開し `plugins.toml` の `[[wasm]]` に登録する (P4、content / viewer) |
 | [`noh plugin test-view`](#89-noh-plugin-test-view--wasm-ビューアープラグインを試す) | ビルドした WASM ビューアープラグインをホストで読み込み、描画結果 (テキスト/画像/表/ページ) を表示する (P4) |
+| [`noh plugin test-fs`](#810-noh-plugin-test-fs--wasm-ファイルシステムプラグインを試す) | ビルドした WASM ファイルシステムプラグインをホストで読み込み、root 名・capabilities・一覧・open/preview/icon を表示する (P4 スライス) |
 
 ---
 
@@ -443,6 +444,26 @@ content / viewer 以外の kind や読み込めないマニフェストは `refu
 `--dir` 既定はカレントディレクトリ、`--wasm` 既定は `noh plugin test` と同じ解決順 (`dist/<id>.wasm` → release ビルド)。
 データ/キャッシュは `<dir>/target/verify/p4-data/<id>/{data,cache}`。viewer でないマニフェスト・ファイル不在・
 ホストエラーは終了コード 1 です。例: `noh plugin test-view --dir plugins/textpeek --file plugins/textpeek/samples/hello.txt`。
+
+
+### 8.10 `noh plugin test-fs` — WASM ファイルシステムプラグインを試す
+
+`noh plugin test-fs [--dir <DIR>] [--wasm <WASM>] [--path <PATH>] [--max <N>]` は `fs-plugin` world の
+コンポーネントを `nohrs_plugin_host::WasmFsPlugin` で読み込み、`plugin` / `manifest` / `wasm` / `root` /
+`caps`（`fs-capabilities` のうち立っているもの、例 `execute, preview, icons`）/ `path` / `entries` を表示します。
+各エントリは `dir` または `file`、名前、サイズ、属性（`D` directory / `R` readonly / `H` hidden / `S` system /
+`A` archive / `L` symlink / `X` executable、無ければ `-`）、modified 秒を表示します。
+続けて一覧中の最初のファイルに `execute(path, Open)` を実行して結果を `open ... -> Done|OpenLocally|Navigate(...)`、
+`preview` が画像を返せば `preview ... -> WxH (N rgba bytes)`、`icon(path, 16)` が返せば `icon ...` を表示します。
+`--path` 既定は `\`（root）、`--max` は `listing.next(max)` のバッチ上限（既定 8）。データ/キャッシュは
+`<dir>/target/verify/p4-data/<id>/{data,cache}`。fs でないマニフェスト・不在ファイル・ホストエラーは終了コード 1 です。
+例: `noh plugin test-fs --dir plugins/samplefs --path '\'`。
+
+> P4-i の fs スライスは `root-name` / `capabilities` / `listing.next` / `list` / `execute` / `disconnect` /
+> `preview` / `icon` を実装します。`get-file` / `put-file` / `transfer-within` / `delete` / `make-dir` /
+> `remove-dir` / `set-attrs` / `set-times`（WASI streams・ネットワーク・変更操作）はまだ WIT/ホストにありません。
+> また WIT では `flags capabilities` と関数 `capabilities` の名前衝突を避けるため flags 型を `fs-capabilities`
+> としています（ゲストでは `FsCapabilities`）。
 
 ---
 
