@@ -52,6 +52,11 @@ pub enum Command {
     /// Build a content plugin and register its directory as a `[[wasm]]`
     /// entry in `plugins.toml` for LumaFiles to load.
     Dev(DevArgs),
+    /// Build a content plugin and pack `plugin.toml` + `component.wasm` and
+    /// friends into a `<id>-<version>.lfp` zip.
+    Pack(PackArgs),
+    /// Install a `.lfp` package into the plugins folder and register it.
+    Install(InstallArgs),
 }
 
 /// [`Command::Probe`]'s arguments.
@@ -200,6 +205,38 @@ pub struct DevArgs {
     pub plugins_file: Option<PathBuf>,
 }
 
+/// [`Command::Pack`]'s arguments.
+#[derive(Args, Debug)]
+pub struct PackArgs {
+    /// The plugin directory (the one holding `plugin.toml`); default: the
+    /// current directory.
+    #[arg(value_name = "DIR", default_value = ".")]
+    pub dir: PathBuf,
+    /// Directory to write `<id>-<version>.lfp` into; default: the current
+    /// directory.
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Use the existing `dist/<id>.wasm` instead of building first.
+    #[arg(long)]
+    pub no_build: bool,
+}
+
+/// [`Command::Install`]'s arguments.
+#[derive(Args, Debug)]
+pub struct InstallArgs {
+    /// The `.lfp` package to install.
+    #[arg(value_name = "FILE")]
+    pub file: PathBuf,
+    /// Where plugin packages are unpacked; default: the active profile's
+    /// plugins folder.
+    #[arg(long, value_name = "DIR")]
+    pub install_dir: Option<PathBuf>,
+    /// The `plugins.toml` to register the plugin in; default: the active
+    /// profile's file.
+    #[arg(long, value_name = "FILE")]
+    pub plugins_file: Option<PathBuf>,
+}
+
 /// Run a `plugin` command against the real plugin host.
 pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
     match command {
@@ -210,6 +247,8 @@ pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
         Command::Build(args) => component::build(args, output),
         Command::Test(args) => component::test(args, output),
         Command::Dev(args) => component::dev(args, output),
+        Command::Pack(args) => component::pack(args, output),
+        Command::Install(args) => component::install(args, output),
     }
 }
 

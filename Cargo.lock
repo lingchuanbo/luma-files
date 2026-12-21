@@ -4759,6 +4759,7 @@ dependencies = [
  "nohrs-store",
  "serde_json",
  "tempfile",
+ "zip",
 ]
 
 [[package]]

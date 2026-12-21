@@ -23,6 +23,8 @@
 | [`noh plugin build`](#84-noh-plugin-build--wasm-プラグインをビルドする) | WASM プラグインを `wasm32-wasip2` 向けにビルドし `dist/<id>.wasm` にコピーする (P4) |
 | [`noh plugin test`](#85-noh-plugin-test--ビルドしたコンテントプラグインを試す) | ビルドした WASM コンテントプラグインをホストで読み込み、検出文字列・フィールド・値を表示する (P4) |
 | [`noh plugin dev`](#86-noh-plugin-dev) | ビルドして `plugins.toml` の `[[wasm]]` に登録（ホットリロードはまだなし） |
+| [`noh plugin pack`](#87-noh-plugin-pack--lfp-パッケージを作る) | ビルドして `plugin.toml` / `component.wasm` などを `<id>-<version>.lfp` (zip) にまとめる (P4) |
+| [`noh plugin install`](#88-noh-plugin-install--lfp-パッケージをインストールする) | `.lfp` を plugins フォルダーに展開し `plugins.toml` の `[[wasm]]` に登録する (P4、content のみ) |
 
 ---
 
@@ -405,6 +407,25 @@ content 以外の kind や読み込めないマニフェストは `refused   …
 `registered <id> -> <dir> in <file>` と `note      restart LumaFiles to load it (hot reload is not available yet)` を表示します。
 **起動中の LumaFiles へのホットリロードはまだありません** — LumaFiles を再起動すると
 `[[wasm]]` のプラグインが列や設定ページに現れます。
+
+
+### 8.7 `noh plugin pack` — `.lfp` パッケージを作る
+
+`noh plugin pack [DIR] [--out DIR] [--no-build]` はプラグインをビルド (既定。`--no-build` なら既存の
+`dist/<id>.wasm` を使用) し、`<out>/<id>-<version>.lfp` (zip、既定の `<out>` はカレントディレクトリ) を書きます。
+パッケージ内容: `plugin.toml`、`component.wasm` (= `dist/<id>.wasm`)、存在すれば `README.md` / `LICENSE` /
+`icon.png` / `i18n/*.toml`。出力は `packed    <path> (<size> bytes)` と `entries   ...`。
+マニフェストやビルドが失敗すれば終了コード 1、`dist/<id>.wasm` が無ければ `refused` で終了コード 1 です。
+
+### 8.8 `noh plugin install` — `.lfp` パッケージをインストールする
+
+`noh plugin install <FILE.lfp> [--install-dir DIR] [--plugins-file FILE]` はパッケージを検証して
+`<install-dir>/<id>/` に展開し (`plugin.toml`、`dist/<id>.wasm`、README/LICENSE/icon/i18n、既存 id は置き換え)、
+`plugins.toml` の `[[wasm]]` に絶対パスの `path` と `enabled = true` を登録します。
+`--install-dir` の既定は現在のプロファイルの `<config>/plugins/wasm`、`--plugins-file` の既定は現在のプロファイルの
+`plugins.toml`。zip 内の絶対パス・`..`・ドライブ文字・バックスラッシュを含むエントリは拒否します。
+出力は `installed <id> <version> -> <dir>`、`registered <id> in <file>`、`note      restart LumaFiles to load it (hot reload is not available yet)`。
+**ホットリロードはまだありません** — LumaFiles を再起動すると読み込まれます。現時点では content プラグインのみインストールできます。
 
 ---
 

@@ -269,3 +269,72 @@ fn tmp_file(content: &str) -> tempfile::NamedTempFile {
     std::fs::write(file.path(), content).unwrap();
     file
 }
+
+#[test]
+fn pack_and_install_round_trip_the_linecount_example() {
+    let root = repo_root();
+    let plugin = root.join("plugins").join("linecount");
+    let dist = plugin.join("dist").join("linecount.wasm");
+    if !dist.is_file() {
+        eprintln!("skipping: linecount.wasm has not been built in this checkout");
+        return;
+    }
+    let scratch = root
+        .join("target")
+        .join("verify")
+        .join(format!("p4-pack-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).unwrap();
+    let out = scratch.join("out");
+    let packed = run(&[
+        "plugin",
+        "pack",
+        plugin.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+        "--no-build",
+    ]);
+    let text = stdout(&packed);
+    assert!(packed.status.success(), "pack failed:\n{text}");
+    assert!(text.contains("packed"), "{text}");
+    let package = out.join("linecount-0.1.0.lfp");
+    assert!(package.is_file(), "{} missing", package.display());
+
+    let install_dir = scratch.join("installed");
+    let plugins_file = scratch.join("plugins.toml");
+    let installed = run(&[
+        "plugin",
+        "install",
+        package.to_str().unwrap(),
+        "--install-dir",
+        install_dir.to_str().unwrap(),
+        "--plugins-file",
+        plugins_file.to_str().unwrap(),
+    ]);
+    let text = stdout(&installed);
+    assert!(installed.status.success(), "install failed:\n{text}");
+    assert!(text.contains("installed linecount 0.1.0"), "{text}");
+    assert!(
+        install_dir
+            .join("linecount")
+            .join("dist")
+            .join("linecount.wasm")
+            .is_file()
+    );
+    let registered = std::fs::read_to_string(&plugins_file).unwrap();
+    assert!(registered.contains("[[wasm]]"), "{registered}");
+    assert!(registered.contains("id = \"linecount\""), "{registered}");
+
+    let tested = run(&[
+        "plugin",
+        "test",
+        "--dir",
+        install_dir.join("linecount").to_str().unwrap(),
+        "--file",
+        plugin.join("samples").join("hello.txt").to_str().unwrap(),
+    ]);
+    let text = stdout(&tested);
+    assert!(tested.status.success(), "installed plugin test failed:\n{text}");
+    assert!(text.contains("  value   5"), "{text}");
+    let _ = std::fs::remove_dir_all(&scratch);
+}
