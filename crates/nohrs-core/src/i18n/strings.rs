@@ -2311,6 +2311,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo abrir la terminal: {error}",
     ),
     (
+        "Não foi possível abrir o visualizador.",
+        "Could not open the viewer.",
+        "No se pudo abrir el visor.",
+    ),
+    (
         "Não foi possível abrir {path}: {error}",
         "Could not open {path}: {error}",
         "No se pudo abrir {path}: {error}",

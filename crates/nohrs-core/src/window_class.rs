@@ -33,3 +33,7 @@ pub const QUICK_MAIN_EDITOR: &str = "LumaFiles_QuickMainEditor_WinClass";
 
 /// The window resident mode keeps open while it waits for its hotkey.
 pub const KEEP_ALIVE: &str = "LumaFiles_KeepAlive_WinClass";
+
+/// The window a native WASM viewer plugin's text or table document opens in
+/// (P4; F3). Its own class so a script can find it apart from the explorer.
+pub const WASM_VIEWER: &str = "LumaFiles_WasmViewer_WinClass";

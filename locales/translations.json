@@ -7644,6 +7644,17 @@
     "ru": "Не удалось открыть терминал: {error}",
     "zh": "无法打开终端：{error}"
   },
+  "Não foi possível abrir o visualizador.": {
+    "de": "Der Viewer konnte nicht geöffnet werden.",
+    "en": "Could not open the viewer.",
+    "es": "No se pudo abrir el visor.",
+    "fr": "Impossible d'ouvrir la visionneuse.",
+    "it": "Impossibile aprire il visualizzatore.",
+    "ja": "ビューアーを開けませんでした。",
+    "pt": "Não foi possível abrir o visualizador.",
+    "ru": "Не удалось открыть просмотрщик.",
+    "zh": "无法打开查看器。"
+  },
   "Não foi possível abrir {path}: {error}": {
     "de": "{path} konnte nicht geöffnet werden: {error}",
     "en": "Could not open {path}: {error}",

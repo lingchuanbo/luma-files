@@ -512,7 +512,21 @@ impl ExplorerPane {
         let work_path = PathBuf::from(&path);
         let (sender, receiver) = async_channel::bounded(1);
         let plugin_path = path.clone();
+        let path_for_ui = path.clone();
         std::thread::spawn(move || {
+            // Native WASM viewer plugins (P4) take the same place as WLX
+            // viewers: first enabled plugin whose detect string claims the
+            // file. They only see local files (plugin files are downloaded
+            // to a local copy first, see below).
+            if !from_plugin && let Some(opened) = super::wasm_viewer::open_document(&work_path) {
+                if sender
+                    .send_blocking((Ok::<_, Opened>(opened), Some(path.clone())))
+                    .is_err()
+                {
+                    tracing::debug!("an F3 outcome arrived after the window went away");
+                }
+                return;
+            }
             let (outcome, fallback_file) = if from_plugin {
                 match super::wfx::materialize(&plugin_path) {
                     Ok(local) => {
@@ -534,15 +548,18 @@ impl ExplorerPane {
                     Some(path.clone()),
                 )
             };
-            if sender.send_blocking((outcome, fallback_file)).is_err() {
+            if sender.send_blocking((Err(outcome), fallback_file)).is_err() {
                 tracing::debug!("an F3 outcome arrived after the window went away");
             }
         });
         cx.spawn_in(window, async move |this, cx| {
-            let Ok((outcome, fallback_file)) = receiver.recv().await else {
+            let Ok((wasm, fallback_file)) = receiver.recv().await else {
                 return;
             };
-            this.update_in(cx, |_pane, window, cx| {
+            let opened = match wasm {
+                Ok(opened) => opened,
+                Err(outcome) => {
+                    this.update_in(cx, |_pane, window, cx| {
                 let fallback = match &outcome {
                     Opened::Plugin { title, plugin } => {
                         tracing::debug!(
@@ -594,6 +611,29 @@ impl ExplorerPane {
                         error = error
                     );
                     window.push_notification(Notification::error(message), cx);
+                }
+                cx.notify();
+                    })
+                    .log_err();
+                    return;
+                }
+            };
+            this.update_in(cx, |_pane, window, cx| {
+                if let Err(error) = super::wasm_viewer::open(
+                    Path::new(&path_for_ui),
+                    opened.plugin.clone(),
+                    opened.title.clone(),
+                    opened.document.clone(),
+                    cx,
+                ) {
+                    tracing::warn!(
+                        target: "lumafiles::plugin",
+                        "the WASM viewer window could not be opened: {error}"
+                    );
+                    window.push_notification(
+                        Notification::error(t!("Não foi possível abrir o visualizador.")),
+                        cx,
+                    );
                 }
                 cx.notify();
             })

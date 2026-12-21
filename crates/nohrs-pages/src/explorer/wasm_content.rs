@@ -57,7 +57,7 @@ pub(crate) fn resolve_path(base: Option<&Path>, path: &Path) -> PathBuf {
 
 /// Finds the manifest and the component for what `path` names (plugin
 /// directory, `plugin.toml`, or a `.wasm` file).
-fn files(path: &Path) -> Result<(PluginManifest, PathBuf), String> {
+pub(crate) fn files(path: &Path) -> Result<(PluginManifest, PathBuf), String> {
     if !path.exists() {
         return Err(format!("{}: no such plugin path", path.display()));
     }

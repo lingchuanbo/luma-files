@@ -7198,6 +7198,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível abrir o visualizador.",
+        [
+            "Impossible d'ouvrir la visionneuse.",
+            "Der Viewer konnte nicht geöffnet werden.",
+            "Impossibile aprire il visualizzatore.",
+            "Не удалось открыть просмотрщик.",
+            "ビューアーを開けませんでした。",
+            "无法打开查看器。",
+        ],
+    ),
+    (
         "Não foi possível abrir {path}: {error}",
         [
             "Impossible d'ouvrir {path} : {error}",
