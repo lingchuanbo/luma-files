@@ -10,10 +10,11 @@
 
 use std::path::Path;
 
+use gpui::KeyDownEvent;
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-    px, rgb, size,
+    App, Bounds, Context, FocusHandle, SharedString, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, px, rgb, size,
 };
 use gpui_component::Root;
 use nohrs_core::config::paths;
@@ -24,8 +25,8 @@ use nohrs_ui::theme::theme;
 
 use super::wasm_content;
 
-/// What a WASM viewer returned for F3: the plugin id, the window title and
-/// the owned document to draw.
+/// What a WASM viewer returned for F3: the plugin id, the window title, the
+/// listing order the viewer walks (N/P) and the owned document to draw.
 pub(crate) struct OpenedWasm {
     /// Plugin id from `plugins.toml`.
     pub(crate) plugin: String,
@@ -33,11 +34,15 @@ pub(crate) struct OpenedWasm {
     pub(crate) title: String,
     /// The text or table document to show.
     pub(crate) document: WasmDocument,
+    /// The listing's file paths, for N / P navigation.
+    pub(crate) entries: Vec<String>,
+    /// The index of the file being shown in `entries`.
+    pub(crate) index: usize,
 }
 
 /// Tries the enabled WASM viewer plugins in `plugins.toml` order. Blocking:
 /// compiles and runs wasmtime, so only call from the F3 worker thread.
-pub(crate) fn open_document(file: &Path) -> Option<OpenedWasm> {
+pub(crate) fn open_document(file: &Path, entries: Vec<String>, index: usize) -> Option<OpenedWasm> {
     let config = plugins_file::load(&paths::plugins_file()).ok()?;
     let base = paths::plugins_file().parent().map(Path::to_path_buf);
     let dark = theme::is_dark();
@@ -89,6 +94,8 @@ pub(crate) fn open_document(file: &Path) -> Option<OpenedWasm> {
                     plugin: plugin.id.clone(),
                     title: format!("Lister - [{}]", file.display()),
                     document,
+                    entries,
+                    index,
                 });
             }
             Ok(_) => {
@@ -110,12 +117,71 @@ pub(crate) fn open_document(file: &Path) -> Option<OpenedWasm> {
 
 /// The window showing one WASM viewer document.
 struct WasmViewerWindow {
+    focus_handle: FocusHandle,
     plugin: String,
+    entries: Vec<String>,
+    index: usize,
     document: WasmDocument,
+    loading: bool,
+}
+
+impl WasmViewerWindow {
+    /// Opens `path` (the entry at `index`) in the background and replaces the
+    /// document when a WASM viewer answers.
+    fn load(&mut self, path: String, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.loading {
+            return;
+        }
+        self.loading = true;
+        cx.notify();
+        let (sender, receiver) = async_channel::bounded(1);
+        let target = path.clone();
+        std::thread::spawn(move || {
+            let opened = open_document(Path::new(&target), Vec::new(), 0);
+            let _ = sender.send_blocking(opened);
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(opened) = receiver.recv().await else {
+                return;
+            };
+            let _ = this.update(cx, |view, cx| {
+                view.loading = false;
+                if let Some(opened) = opened {
+                    view.plugin = opened.plugin;
+                    view.document = opened.document;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// `N` / `Space` / `Right` = next file, `P` / `Backspace` / `Left` =
+    /// previous file; the list wraps, as the WLX lister does.
+    fn step(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.entries.is_empty() || self.loading {
+            return;
+        }
+        let count = self.entries.len() as isize;
+        let next = (self.index as isize + delta).rem_euclid(count) as usize;
+        if next == self.index {
+            return;
+        }
+        self.index = next;
+        let path = self.entries[next].clone();
+        self.load(path, window, cx);
+    }
+
+    fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.entries.get(self.index).cloned() else {
+            return;
+        };
+        self.load(path, window, cx);
+    }
 }
 
 impl Render for WasmViewerWindow {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dark = theme::is_dark();
         let background = if dark { rgb(0x111827) } else { rgb(0xffffff) };
         let foreground = if dark { rgb(0xe5e7eb) } else { rgb(0x1f2937) };
@@ -128,7 +194,13 @@ impl Render for WasmViewerWindow {
             .py(px(6.0))
             .bg(bar_background)
             .text_size(px(12.0))
-            .child(format!("WASM viewer · {}", self.plugin));
+            .child(format!(
+                "WASM viewer · {} · {}/{}{}",
+                self.plugin,
+                self.index + 1,
+                self.entries.len(),
+                if self.loading { " …" } else { "" }
+            ));
         let body: gpui::AnyElement = match &self.document {
             WasmDocument::Text {
                 text,
@@ -195,8 +267,34 @@ impl Render for WasmViewerWindow {
             .size_full()
             .flex()
             .flex_col()
+            .track_focus(&self.focus_handle)
             .bg(background)
             .text_color(foreground)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let key = event.keystroke.key.as_str();
+                let handled = match key {
+                    "escape" => {
+                        window.remove_window();
+                        true
+                    }
+                    "n" | "space" | "right" if !event.keystroke.modifiers.control => {
+                        this.step(1, window, cx);
+                        true
+                    }
+                    "p" | "backspace" | "left" if !event.keystroke.modifiers.control => {
+                        this.step(-1, window, cx);
+                        true
+                    }
+                    "f2" => {
+                        this.reload(window, cx);
+                        true
+                    }
+                    _ => false,
+                };
+                if handled {
+                    cx.stop_propagation();
+                }
+            }))
             .child(header)
             .child(body)
     }
@@ -209,6 +307,8 @@ pub(crate) fn open(
     plugin: String,
     title: String,
     document: WasmDocument,
+    entries: Vec<String>,
+    index: usize,
     cx: &mut App,
 ) -> anyhow::Result<()> {
     let bounds = Bounds::centered(None, size(px(1000.0), px(720.0)), cx);
@@ -230,7 +330,15 @@ pub(crate) fn open(
         ..Default::default()
     };
     cx.open_window(options, |window, cx| {
-        let view = cx.new(|_| WasmViewerWindow { plugin, document });
+        let view = cx.new(|cx| WasmViewerWindow {
+            focus_handle: cx.focus_handle(),
+            plugin,
+            entries,
+            index,
+            document,
+            loading: false,
+        });
+        view.update(cx, |view, _cx| view.focus_handle.focus(window));
         cx.new(|cx| Root::new(view, window, cx))
     })?;
     Ok(())

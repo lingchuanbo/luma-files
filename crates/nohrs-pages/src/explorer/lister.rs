@@ -518,7 +518,10 @@ impl ExplorerPane {
             // viewers: first enabled plugin whose detect string claims the
             // file. They only see local files (plugin files are downloaded
             // to a local copy first, see below).
-            if !from_plugin && let Some(opened) = super::wasm_viewer::open_document(&work_path) {
+            if !from_plugin
+                && let Some(opened) =
+                    super::wasm_viewer::open_document(&work_path, entries.clone(), index)
+            {
                 if sender
                     .send_blocking((Ok::<_, Opened>(opened), Some(path.clone())))
                     .is_err()
@@ -624,6 +627,8 @@ impl ExplorerPane {
                     opened.plugin.clone(),
                     opened.title.clone(),
                     opened.document.clone(),
+                    opened.entries.clone(),
+                    opened.index,
                     cx,
                 ) {
                     tracing::warn!(
