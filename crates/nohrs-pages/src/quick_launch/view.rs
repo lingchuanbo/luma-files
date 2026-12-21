@@ -1321,21 +1321,16 @@ struct Grid {
 
 /// [`Grid`] for a group whose items take `used` cells of `width` by `height`.
 ///
-/// The items are one row that shares the whole width for as long as they fit
-/// in it at the cell size setting: a window pulled wider spreads them out and
-/// leaves no blank side. Past that the lattice has as many columns as fit, and
-/// they share the width the same way. The rows share the height for as many as
-/// fit; rows past those take the smallest gap there is and scroll.
+/// The columns always come from how many tiles of `cell` fit across `width`,
+/// never from how many slots the group happens to occupy: one item in a new
+/// group keeps the same full lattice of empty cells as a full group, so it
+/// cannot collapse the window into a single centered column. Those columns
+/// share the width. The rows share the height for as many as fit; rows past
+/// those take the smallest gap there is and scroll.
 ///
-/// While a filter is typed the lattice keeps as many columns as fit, so the
-/// tiles do not move at every keystroke.
+/// A filter only packs the matches into the first cells of that same lattice.
 fn fitted_grid(width: f32, height: f32, cell: f32, used: usize, packed: bool) -> Grid {
-    let fitting = fit_count(width, cell);
-    let columns = if packed {
-        fitting
-    } else {
-        fitting.min(used.max(1))
-    };
+    let columns = fit_count(width, cell);
     let fill_rows = fit_count(height, cell);
     // The rows the items take, with the empty one §12.1 always adds.
     let rows = if packed {
@@ -2871,40 +2866,49 @@ mod tests {
     /// The default window's content area: 860 by 845 px.
     const CONTENT_AREA: (f32, f32) = (860.0, 845.0);
 
-    /// The items are one row that shares the whole width for as long as they
-    /// fit in it: a window pulled wider spreads them out and leaves no blank
-    /// side. Past that the lattice has as many columns as fit, sharing the width
-    /// the same way.
+    /// The lattice is a property of the window, not of how many items the
+    /// group holds: an empty group, a group with one item and a group with
+    /// thirty items all use the same columns, so tiles keep their places when
+    /// an item is added or removed and every empty cell stays a drop target.
     #[test]
-    fn few_items_are_one_row_that_shares_the_whole_width() {
-        let three = fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 3, false);
-        assert_eq!(three.columns, 3, "one row of three");
-        assert_eq!(three.cell, 64.0, "the setting, whatever the room");
-        assert!((three.column_width * 3.0 - CONTENT_AREA.0).abs() < 0.001);
-        assert!(
-            three.column_width - 64.0 > 64.0,
-            "the gaps are wider than the tiles"
-        );
+    fn the_lattice_keeps_the_same_columns_for_any_item_count() {
+        for used in [0, 1, 3, 30] {
+            let grid = fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, used, false);
+            assert_eq!(grid.columns, 12, "{used} items keep all twelve columns");
+            assert_eq!(grid.cell, 64.0, "the setting, whatever the room");
+            assert!((grid.column_width * 12.0 - CONTENT_AREA.0).abs() < 0.001);
+        }
 
-        // Pulled wider: the same tiles, farther apart.
+        // Pulled wider: more tiles fit in a row, and every column spreads over
+        // the wider window.
         let wider = fitted_grid(CONTENT_AREA.0 * 2.0, CONTENT_AREA.1, 64.0, 3, false);
-        assert_eq!((wider.columns, wider.cell), (3, 64.0));
-        assert!(wider.column_width > three.column_width * 1.9);
+        assert_eq!((wider.columns, wider.cell), (25, 64.0));
+        assert!((wider.column_width * 25.0 - CONTENT_AREA.0 * 2.0).abs() < 0.001);
+    }
 
-        // More items than fit in a row: as many columns as fit, sharing the
-        // width, with only the remainder going into the gaps.
-        let thirty = fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 30, false);
-        assert_eq!(thirty.columns, 12);
-        assert_eq!(thirty.cell, 64.0);
-        assert!((thirty.column_width * 12.0 - CONTENT_AREA.0).abs() < 0.001);
-        assert!(thirty.column_width < 64.0 + CELL_GAP * 2.0);
+    /// A fresh group that gets its first item keeps the same full lattice as
+    /// any other group: the columns come from the window and the cell size,
+    /// not from how many slots happen to be occupied. The reported 814 × 417
+    /// window has a 694 × 381 content area and `cell_size = 64`, so ten columns
+    /// fit and five rows fill the height; the single item takes the first cell
+    /// and the other 49 stay available as empty slots.
+    #[test]
+    fn a_single_item_keeps_the_full_lattice() {
+        let grid = fitted_grid(694.0, 381.0, 64.0, 1, false);
+        assert_eq!(grid.columns, 10, "the window decides the columns");
+        assert_eq!(grid.fill_rows, 5, "and the window decides the rows");
+        assert!((grid.column_width * 10.0 - 694.0).abs() < 0.001);
+        assert!((grid.row_height * 5.0 - 381.0).abs() < 0.001);
 
-        // An empty group has nothing to spread: one column. (Its window shows a
-        // note in place of the grid.)
+        let cells = grid_cells(&[item(0, "GeekUninstaller")], grid.columns);
+        let rows = cells.len().div_ceil(grid.columns).max(grid.fill_rows);
+        assert_eq!(rows, 5);
+        assert_eq!(rows * grid.columns, 50, "five rows of ten cells are drawn");
         assert_eq!(
-            fitted_grid(CONTENT_AREA.0, CONTENT_AREA.1, 64.0, 0, false).columns,
-            1
+            cells[0].as_ref().map(|item| item.name.as_str()),
+            Some("GeekUninstaller")
         );
+        assert!(cells[1..].iter().all(Option::is_none));
     }
 
     /// The rows share the height for as many as fit; when the items need more
