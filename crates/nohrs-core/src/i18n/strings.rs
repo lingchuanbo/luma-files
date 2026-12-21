@@ -331,6 +331,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Adicionar pasta…", "Add folder…", "Añadir carpeta…"),
     (
+        "Adicionar plugin WASM…",
+        "Add WASM plugin…",
+        "Añadir complemento WASM…",
+    ),
+    (
         "Adicionar plugin WFX…",
         "Add WFX plugin…",
         "Añadir complemento WFX…",
@@ -1239,6 +1244,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Elige si las carpetas de Windows se abren aquí. Puedes deshacerlo en cualquier momento, y nada cambia para los demás usuarios del equipo.",
     ),
     (
+        "Escolha um componente WASM (.wasm) ou plugin.toml de um plugin nativo.",
+        "Choose a WASM component (.wasm) or the plugin.toml of a native plugin.",
+        "Elige un componente WASM (.wasm) o el plugin.toml de un complemento nativo.",
+    ),
+    (
         "Escolha um plugin de conteúdo de 64 bits (.wdx64 ou .wdx com cabeçalho PE x64).",
         "Choose a 64-bit content plugin (.wdx64, or .wdx whose PE header says x64).",
         "Elige un complemento de contenido de 64 bits (.wdx64 o .wdx con cabecera PE x64).",
@@ -2087,6 +2097,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Nenhum item neste grupo.",
         "No items in this group.",
         "No hay elementos en este grupo.",
+    ),
+    (
+        "Nenhum plugin WASM nativo ainda.",
+        "No native WASM plugins yet.",
+        "Aún no hay complementos WASM nativos.",
     ),
     (
         "Nenhum plugin de conteúdo ainda.",
@@ -2960,6 +2975,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Pessoa", "Person", "Persona"),
     ("Pessoal", "Personal", "Personal"),
     ("Plugins", "Plugins", "Plugins"),
+    (
+        "Plugins nativos WASM",
+        "Native WASM plugins",
+        "Complementos nativos WASM",
+    ),
     (
         "Pode desfazer com Ctrl+Z",
         "You can undo with Ctrl+Z",

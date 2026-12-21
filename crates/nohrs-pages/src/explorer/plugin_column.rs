@@ -214,6 +214,12 @@ enum Target {
     },
     /// A file system plugin's (WFX) content field (`FsContent*`).
     Wfx { plugin_id: String, field: i32 },
+    /// A native WASM content plugin's field (`lumafiles:plugin/content`).
+    Wasm {
+        plugin_id: String,
+        path: PathBuf,
+        field: u32,
+    },
 }
 
 /// What one background batch came back with.
@@ -293,6 +299,32 @@ pub(crate) fn fetch(
                 };
                 fetched.cells.push(((*column, path.clone()), cell));
             }
+            Target::Wasm {
+                plugin_id,
+                path: plugin_path,
+                field,
+            } => {
+                // A WASM content plugin is handed one local file through a
+                // read-only blob; a plugin file system row has no local path.
+                if super::wfx::is_location(path) {
+                    fetched
+                        .cells
+                        .push(((*column, path.clone()), PluginCell::Empty));
+                    continue;
+                }
+                let result = super::wasm_content::value(
+                    plugin_id,
+                    plugin_path,
+                    Path::new(path),
+                    *field,
+                    0,
+                    slow_allowed,
+                );
+                match outcome(&result, slow_allowed) {
+                    Outcome::Cell(cell) => fetched.cells.push(((*column, path.clone()), cell)),
+                    Outcome::Slow => fetched.slow.push((*column, path.clone())),
+                }
+            }
         }
     }
     fetched
@@ -332,6 +364,21 @@ fn resolve(
     }
     // Not a content plugin: a file system plugin (WFX) may offer the column
     // through `FsContentGetSupportedField` / `FsContentGetValueW`.
+    if let Some(plugin) = file.wasm_plugin(&spec.plugin_id) {
+        if !plugin.enabled {
+            return None;
+        }
+        let path = super::wasm_content::resolve_path(base, &plugin.path);
+        let fields = super::wasm_content::fields(&plugin.id, &path).ok()?;
+        let index = fields
+            .iter()
+            .position(|field| field.name.trim() == spec.field.as_str())?;
+        return Some(Target::Wasm {
+            plugin_id: plugin.id.clone(),
+            path,
+            field: u32::try_from(index).ok()?,
+        });
+    }
     let plugin = file.fs_plugin(&spec.plugin_id)?;
     if !plugin.enabled {
         return None;

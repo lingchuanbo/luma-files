@@ -4834,6 +4834,7 @@ dependencies = [
  "nohrs-core",
  "nohrs-indexer",
  "nohrs-models",
+ "nohrs-plugin-host",
  "nohrs-plugins",
  "nohrs-quickmain",
  "nohrs-services",

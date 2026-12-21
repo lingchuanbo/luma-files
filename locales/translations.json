@@ -912,6 +912,17 @@
     "ru": "Добавить папку…",
     "zh": "添加文件夹…"
   },
+  "Adicionar plugin WASM…": {
+    "de": "WASM-Plugin hinzufügen…",
+    "en": "Add WASM plugin…",
+    "es": "Añadir complemento WASM…",
+    "fr": "Ajouter un plugin WASM…",
+    "it": "Aggiungi plugin WASM…",
+    "ja": "WASM プラグインを追加…",
+    "pt": "Adicionar plugin WASM…",
+    "ru": "Добавить плагин WASM…",
+    "zh": "添加 WASM 插件…"
+  },
   "Adicionar plugin WFX…": {
     "de": "WFX-Plugin hinzufügen…",
     "en": "Add WFX plugin…",
@@ -4080,6 +4091,17 @@
     "ru": "Выберите, открываются ли папки Windows здесь. Это можно отменить в любой момент, и для других пользователей ничего не меняется.",
     "zh": "选择 Windows 的文件夹是否在这里打开。随时可以撤消，电脑上的其他用户不受影响。"
   },
+  "Escolha um componente WASM (.wasm) ou plugin.toml de um plugin nativo.": {
+    "de": "Ein WASM-Komponente (.wasm) oder die plugin.toml eines nativen Plugins wählen.",
+    "en": "Choose a WASM component (.wasm) or the plugin.toml of a native plugin.",
+    "es": "Elige un componente WASM (.wasm) o el plugin.toml de un complemento nativo.",
+    "fr": "Choisissez un composant WASM (.wasm) ou le plugin.toml d'un plugin natif.",
+    "it": "Scegli un componente WASM (.wasm) o il plugin.toml di un plugin nativo.",
+    "ja": "WASM コンポーネント（.wasm）またはネイティブプラグインの plugin.toml を選択してください。",
+    "pt": "Escolha um componente WASM (.wasm) ou plugin.toml de um plugin nativo.",
+    "ru": "Выберите компонент WASM (.wasm) или plugin.toml нативного плагина.",
+    "zh": "选择一个 WASM 组件（.wasm）或原生插件的 plugin.toml。"
+  },
   "Escolha um plugin de conteúdo de 64 bits (.wdx64 ou .wdx com cabeçalho PE x64).": {
     "de": "Ein 64-Bit-Inhalt-Plugin wählen (.wdx64 oder .wdx mit x64-PE-Kopf).",
     "en": "Choose a 64-bit content plugin (.wdx64, or .wdx whose PE header says x64).",
@@ -7006,6 +7028,17 @@
     "ru": "В этой группе нет элементов.",
     "zh": "此分组中没有条目。"
   },
+  "Nenhum plugin WASM nativo ainda.": {
+    "de": "Noch keine nativen WASM-Plugins.",
+    "en": "No native WASM plugins yet.",
+    "es": "Aún no hay complementos WASM nativos.",
+    "fr": "Aucun plugin WASM natif pour l'instant.",
+    "it": "Ancora nessun plugin WASM nativo.",
+    "ja": "ネイティブ WASM プラグインはまだありません。",
+    "pt": "Nenhum plugin WASM nativo ainda.",
+    "ru": "Нативных плагинов WASM пока нет.",
+    "zh": "还没有原生 WASM 插件。"
+  },
   "Nenhum plugin de conteúdo ainda.": {
     "de": "Noch keine Inhalt-Plugins.",
     "en": "No content plugins yet.",
@@ -9425,6 +9458,17 @@
     "pt": "Plugins",
     "ru": "Плагины",
     "zh": "插件"
+  },
+  "Plugins nativos WASM": {
+    "de": "Native WASM-Plugins",
+    "en": "Native WASM plugins",
+    "es": "Complementos nativos WASM",
+    "fr": "Plugins natifs WASM",
+    "it": "Plugin nativi WASM",
+    "ja": "ネイティブ WASM プラグイン",
+    "pt": "Plugins nativos WASM",
+    "ru": "Нативные плагины WASM",
+    "zh": "原生 WASM 插件"
   },
   "Pode desfazer com Ctrl+Z": {
     "de": "Mit Ctrl+Z rückgängig zu machen",

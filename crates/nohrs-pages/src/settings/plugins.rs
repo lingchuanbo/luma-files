@@ -1,15 +1,15 @@
 //! The "Plugins" section of the settings page (design document §12).
 //!
-//! The visible entry point to plugins. Content (WDX), viewer (WLX) and file
-//! system (WFX) plugins each have a card: one row per entry in `plugins.toml`,
-//! with buttons to enable and remove it, and — for content plugins — to read
-//! its fields through the plugin host. The fields are read in a bridge
-//! process, on a background thread — never on the UI thread (design §3).
+//! The visible entry point to plugins. Content (WDX), viewer (WLX), file
+//! system (WFX) and native WASM plugins each have a card: one row per entry in
+//! `plugins.toml`, with buttons to enable and remove it, and to read its
+//! fields through the plugin host. The fields are read in a bridge process or
+//! a WASM host, on a background thread — never on the UI thread (design §3).
 //!
-//! Saving file system plugins forgets the explorer's cached roots and redraws
-//! its windows, so the sidebar offers the new set of roots. Importing from
-//! Total Commander and installing a plugin package belong to later stages and
-//! are only named here.
+//! Saving plugins forgets the explorer's cached roots and WASM hosts and
+//! redraws its windows, so the sidebar offers the new set of roots. Importing
+//! from Total Commander and installing a plugin package belong to later stages
+//! and are only named here.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -24,8 +24,9 @@ use gpui::{
 use nohrs_core::config::paths;
 use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
+use nohrs_plugin_host::{WasmFieldDef, WasmFieldKind};
 use nohrs_plugins::config::{
-    self as plugins_file, ContentPlugin, FsPlugin, PluginsFile, ViewerPlugin,
+    self as plugins_file, ContentPlugin, FsPlugin, PluginsFile, ViewerPlugin, WasmPlugin,
 };
 use nohrs_plugins::content::{FieldDef, FieldKind};
 use nohrs_plugins::host::ContentHost;
@@ -44,22 +45,30 @@ pub(super) enum Action {
     AddViewer,
     /// Pick a `.wfx64` from disk and add it as a file system plugin (`\\\` roots).
     AddFs,
+    /// Pick a `.wasm` component or a native plugin's `plugin.toml` and add it.
+    AddWasm,
     /// Read the fields of the plugin with this id in a bridge process.
     Read(String),
     /// Read the content fields of the file system plugin with this id.
     ReadFs(String),
+    /// Read the fields of the native WASM plugin with this id.
+    ReadWasm(String),
     /// Switch the plugin with this id on or off, and write `plugins.toml`.
     Toggle { id: String, enabled: bool },
     /// Switch the viewer plugin with this id on or off.
     ToggleViewer { id: String, enabled: bool },
     /// Switch the file system plugin with this id on or off.
     ToggleFs { id: String, enabled: bool },
+    /// Switch the native WASM plugin with this id on or off.
+    ToggleWasm { id: String, enabled: bool },
     /// Take the plugin with this id out of `plugins.toml`.
     Remove(String),
     /// Take the viewer plugin with this id out of `plugins.toml`.
     RemoveViewer(String),
     /// Take the file system plugin with this id out of `plugins.toml`.
     RemoveFs(String),
+    /// Take the native WASM plugin with this id out of `plugins.toml`.
+    RemoveWasm(String),
     /// Show or hide one field of the plugin as a file-list column.
     Column { plugin: String, field: String },
 }
@@ -89,6 +98,10 @@ struct State {
     fs_reading: Vec<String>,
     /// What reading a file system plugin's content fields came to, by id.
     fs_readings: HashMap<String, Result<Vec<FsField>, String>>,
+    /// Ids whose native WASM fields are being read right now.
+    wasm_reading: Vec<String>,
+    /// What reading a native WASM plugin's fields came to, by id.
+    wasm_readings: HashMap<String, Result<Vec<WasmFieldDef>, String>>,
 }
 
 /// Entering the section: forget what was read and read `plugins.toml` again,
@@ -158,6 +171,22 @@ fn load(page: &SettingsPage, cx: &mut Context<SettingsPage>) {
                 if enabled.contains(&id) {
                     page.fs_read(id, false, cx);
                 }
+            }
+            // Native WASM plugins follow the same rule: an enabled one is
+            // opened once so its row can offer its fields as columns; a
+            // disabled one is only opened by "Ver campos".
+            let wasm_enabled: Vec<String> = page
+                .plugins
+                .state
+                .borrow()
+                .config
+                .wasm
+                .iter()
+                .filter(|plugin| plugin.enabled)
+                .map(|plugin| plugin.id.clone())
+                .collect();
+            for id in wasm_enabled {
+                page.wasm_read(id, false, cx);
             }
         })
         .log_err();
@@ -526,6 +555,148 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
         )
         .wide(),
     );
+
+    // Native WASM plugins (P4): components listed under `[[wasm]]`. Their
+    // fields are read by the WASM host on a background thread; an enabled
+    // plugin is opened once when the section loads, a disabled one only by
+    // "Ver campos". Saving any change drops the cached hosts (see
+    // `save_plugins`), so a rebuilt component is picked up.
+    let mut wasm_rows: Vec<Row> = Vec::new();
+    let wasm_plugins = state.config.wasm.clone();
+    if wasm_plugins.is_empty() {
+        wasm_rows.push(
+            Row::hint(
+                t!("Nenhum plugin WASM nativo ainda."),
+                t!("Escolha um componente WASM (.wasm) ou plugin.toml de um plugin nativo."),
+                div(),
+            )
+            .wide(),
+        );
+    }
+    for plugin in &wasm_plugins {
+        let id = plugin.id.clone();
+        let enabled = plugin.enabled;
+        let reading = state.wasm_reading.contains(&id);
+        let status = if reading {
+            t!("Lendo os campos…").to_string()
+        } else if let Some(result) = state.wasm_readings.get(&id) {
+            match result {
+                Ok(fields) if wasm_column_fields(fields).next().is_some() => {
+                    wasm_fields_summary(fields)
+                }
+                Ok(_) => String::new(),
+                Err(error) => tf!("Não foi possível ler o plugin: {error}", error = error),
+            }
+        } else {
+            String::new()
+        };
+        let hint = if status.is_empty() {
+            plugin.path.display().to_string()
+        } else {
+            format!("{} · {status}", plugin.path.display())
+        };
+        let mut buttons = div().flex().items_center().gap(px(8.0)).flex_wrap();
+        buttons = buttons.child(url_button(
+            format!("wasm-toggle-{id}"),
+            if enabled {
+                t!("Desativar")
+            } else {
+                t!("Ativar")
+            },
+            Action::ToggleWasm {
+                id: id.clone(),
+                enabled: !enabled,
+            },
+            true,
+            cx,
+        ));
+        buttons = buttons.child(url_button(
+            format!("wasm-read-{id}"),
+            if reading {
+                t!("Lendo os campos…")
+            } else {
+                t!("Ver campos")
+            },
+            Action::ReadWasm(id.clone()),
+            !reading,
+            cx,
+        ));
+        buttons = buttons.child(url_button(
+            format!("wasm-remove-{id}"),
+            t!("Remover"),
+            Action::RemoveWasm(id.clone()),
+            true,
+            cx,
+        ));
+        // The fields a WASM plugin offers are the columns the explorer can
+        // show for its files: each one is a chip that adds or takes away that
+        // column, as for the content and file system plugins.
+        let fields = state
+            .wasm_readings
+            .get(&id)
+            .and_then(|result| result.as_ref().ok());
+        let chips: Vec<AnyElement> = fields
+            .map(|fields| {
+                wasm_column_fields(fields)
+                    .enumerate()
+                    .map(|(index, field)| {
+                        let field_name = field.name.trim().to_string();
+                        let selected =
+                            column_selected(&page.config.ui.plugin_columns, &id, &field_name);
+                        chip_button(
+                            format!("wasm-column-{id}-{index}"),
+                            field_name.clone(),
+                            selected,
+                            Action::Column {
+                                plugin: id.clone(),
+                                field: field_name,
+                            },
+                            !reading,
+                            cx,
+                        )
+                        .into_any_element()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut control = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(8.0))
+            .child(buttons);
+        if !chips.is_empty() {
+            control = control.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .flex_wrap()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(theme::fg_secondary()))
+                            .child(t!("Mostrar como colunas:")),
+                    )
+                    .children(chips),
+            );
+        }
+        wasm_rows.push(Row::hint(plugin.id.clone(), hint, control.into_any_element()).wide());
+    }
+    wasm_rows.push(
+        Row::hint(
+            t!("Adicionar plugin WASM…"),
+            t!("Escolha um componente WASM (.wasm) ou plugin.toml de um plugin nativo."),
+            div().flex().items_center().gap(px(8.0)).child(url_button(
+                "wasm-add".to_string(),
+                t!("Adicionar plugin WASM…"),
+                Action::AddWasm,
+                true,
+                cx,
+            )),
+        )
+        .wide(),
+    );
     drop(state);
 
     let soon = || {
@@ -538,6 +709,7 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
         Group::titled(t!("Conteúdo (WDX)"), content_rows),
         Group::titled(t!("Visualizador (WLX)"), viewer_rows),
         Group::titled(t!("Sistema de arquivos (WFX)"), fs_rows),
+        Group::titled(t!("Plugins nativos WASM"), wasm_rows),
         Group::new(vec![
             Row::hint(
                 t!("Importar do Total Commander…"),
@@ -635,14 +807,18 @@ impl SettingsPage {
             Action::Add => self.plugin_add(cx),
             Action::AddViewer => self.viewer_add(cx),
             Action::AddFs => self.fs_add(cx),
+            Action::AddWasm => self.wasm_add(cx),
             Action::Read(id) => self.plugin_read(id, true, cx),
             Action::ReadFs(id) => self.fs_read(id, true, cx),
+            Action::ReadWasm(id) => self.wasm_read(id, true, cx),
             Action::Toggle { id, enabled } => self.plugin_toggle(&id, enabled, cx),
             Action::ToggleViewer { id, enabled } => self.viewer_toggle(&id, enabled, cx),
             Action::ToggleFs { id, enabled } => self.fs_toggle(&id, enabled, cx),
+            Action::ToggleWasm { id, enabled } => self.wasm_toggle(&id, enabled, cx),
             Action::Remove(id) => self.plugin_remove(&id, cx),
             Action::RemoveViewer(id) => self.viewer_remove(&id, cx),
             Action::RemoveFs(id) => self.fs_remove(&id, cx),
+            Action::RemoveWasm(id) => self.wasm_remove(&id, cx),
             Action::Column { plugin, field } => self.plugin_column_toggle(&plugin, &field, cx),
         }
     }
@@ -784,6 +960,84 @@ impl SettingsPage {
         .detach();
     }
 
+    /// Picks a native WASM plugin (a `.wasm` component or a `plugin.toml`),
+    /// checks off the UI thread that the host can open it and read its fields,
+    /// then appends it to `[[wasm]]` in `plugins.toml` through the same save
+    /// path as the other cards.
+    fn wasm_add(&mut self, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(SharedString::from(t!("Adicionar plugin WASM…"))),
+        });
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let path = absolute(&path);
+            // Settle the id before opening the host: a successful check then
+            // warms the cache the row's first read under that id will use.
+            let Ok(candidate) = this.update(cx, |page, _cx| {
+                page.plugins.state.borrow().config.next_id(&path)
+            }) else {
+                return;
+            };
+            let probe_path = path.clone();
+            let probe_id = candidate;
+            let outcome = cx
+                .background_spawn(async move {
+                    match crate::explorer::wasm_content::fields(&probe_id, &probe_path) {
+                        Ok(_) => Ok(probe_path),
+                        Err(error) => Err(tf!(
+                            "Não foi possível abrir {path}: {error}",
+                            path = probe_path.display(),
+                            error = error
+                        )),
+                    }
+                })
+                .await;
+            let path = match outcome {
+                Ok(path) => path,
+                Err(message) => {
+                    // A manifest or component that does not load is reported
+                    // in the banner and never written to `plugins.toml`.
+                    this.update(cx, |page, cx| {
+                        page.status = Some((message, true));
+                        cx.notify();
+                    })
+                    .log_err();
+                    return;
+                }
+            };
+            this.update(cx, |page, cx| {
+                let (wanted, before, id) = {
+                    let mut state = page.plugins.state.borrow_mut();
+                    let before = state.config.clone();
+                    let id = state.config.next_id(&path);
+                    state.config.wasm.push(WasmPlugin {
+                        id: id.clone(),
+                        path: path.clone(),
+                        enabled: true,
+                    });
+                    state.trouble = None;
+                    (state.config.clone(), before, id)
+                };
+                cx.notify();
+                // Saving invalidates the WASM hosts once `plugins.toml` is
+                // written; the new enabled plugin's fields are then read off
+                // the UI thread like any other.
+                page.save_plugins(wanted, Some(before), cx);
+                page.wasm_read(id, false, cx);
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
     fn viewer_toggle(&mut self, id: &str, enabled: bool, cx: &mut Context<Self>) {
         let wanted = {
             let mut state = self.plugins.state.borrow_mut();
@@ -894,6 +1148,84 @@ impl SettingsPage {
         .detach();
     }
 
+    fn wasm_toggle(&mut self, id: &str, enabled: bool, cx: &mut Context<Self>) {
+        let wanted = {
+            let mut state = self.plugins.state.borrow_mut();
+            let Some(index) = state.config.wasm.iter().position(|plugin| plugin.id == id) else {
+                return;
+            };
+            if state.config.wasm[index].enabled == enabled {
+                return;
+            }
+            state.config.wasm[index].enabled = enabled;
+            state.trouble = None;
+            state.config.clone()
+        };
+        cx.notify();
+        self.save_plugins(wanted, None, cx);
+        // Only an enabled plugin is opened to decorate its row; switching one
+        // on gives a read that failed earlier another try.
+        if enabled {
+            self.wasm_read(id.to_string(), false, cx);
+        }
+    }
+
+    fn wasm_remove(&mut self, id: &str, cx: &mut Context<Self>) {
+        let (wanted, before) = {
+            let mut state = self.plugins.state.borrow_mut();
+            let before = state.config.clone();
+            state.config.wasm.retain(|plugin| plugin.id != id);
+            state.wasm_readings.remove(id);
+            state.wasm_reading.retain(|reading| reading != id);
+            state.trouble = None;
+            (state.config.clone(), before)
+        };
+        cx.notify();
+        self.save_plugins(wanted, Some(before), cx);
+    }
+
+    /// Reads the fields a native WASM plugin offers through the shared WASM
+    /// host, on a background thread. The automatic first read leaves a plugin
+    /// already read alone; `retry` (the "Ver campos" button) reads it again,
+    /// and a plugin removed meanwhile stays gone.
+    fn wasm_read(&mut self, id: String, retry: bool, cx: &mut Context<Self>) {
+        let plugin = match self.plugins.state.borrow().config.wasm_plugin(&id) {
+            Some(plugin) => plugin.clone(),
+            None => return,
+        };
+        {
+            let mut state = self.plugins.state.borrow_mut();
+            if state.wasm_reading.iter().any(|reading| reading == &id) {
+                return;
+            }
+            if !retry && matches!(state.wasm_readings.get(&id), Some(Ok(_))) {
+                return;
+            }
+            if retry {
+                state.wasm_readings.remove(&id);
+            }
+            state.wasm_reading.push(id.clone());
+        }
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let asked = id.clone();
+            let outcome = cx
+                .background_spawn(async move { read_wasm_fields(&plugin, &asked) })
+                .await;
+            this.update(cx, |page, cx| {
+                let mut state = page.plugins.state.borrow_mut();
+                state.wasm_reading.retain(|reading| reading != &id);
+                if state.config.wasm_plugin(&id).is_some() {
+                    state.wasm_readings.insert(id, outcome);
+                }
+                drop(state);
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
     /// Reads a plugin's fields in a bridge process, on a background thread.
     /// `retry` clears a plugin left disabled after crashing too often, which
     /// is what the button does; the automatic first read leaves that state
@@ -982,6 +1314,9 @@ impl SettingsPage {
             match outcome {
                 Ok(()) => {
                     this.update(cx, |_page, cx| {
+                        // `plugins.toml` is written: drop the open WASM hosts so
+                        // a rebuilt or replaced component is reopened from disk.
+                        crate::explorer::wasm_content::invalidate();
                         // Enabling, disabling or removing a WFX plugin changes
                         // what `\\\` lists: forget the explorer's cached roots
                         // and redraw its windows so the sidebar re-reads them.
@@ -998,9 +1333,21 @@ impl SettingsPage {
                             let mut state = page.plugins.state.borrow_mut();
                             if let Some(previous) = rollback {
                                 state.config = previous;
+                                // A WASM plugin that failed to save must not
+                                // keep fields a read started for it produced.
+                                let kept: Vec<String> = state
+                                    .config
+                                    .wasm
+                                    .iter()
+                                    .map(|plugin| plugin.id.clone())
+                                    .collect();
+                                state.wasm_readings.retain(|id, _| kept.contains(id));
                             }
                             state.trouble = Some(message.clone());
                         }
+                        // The check before a failed add may have opened the
+                        // component; what is on disk did not change.
+                        crate::explorer::wasm_content::invalidate();
                         page.status = Some((
                             tf!(
                                 "Não foi possível salvar plugins.toml: {error}",
@@ -1169,6 +1516,35 @@ fn fields_summary(fields: &[FieldDef]) -> String {
     )
 }
 
+/// Reads the fields a native WASM plugin offers through the shared host, off
+/// the UI thread. The plugin path is resolved against `plugins.toml`'s folder
+/// as the explorer's columns resolve it.
+fn read_wasm_fields(plugin: &WasmPlugin, id: &str) -> Result<Vec<WasmFieldDef>, String> {
+    let plugins_path = paths::plugins_file();
+    let path = crate::explorer::wasm_content::resolve_path(plugins_path.parent(), &plugin.path);
+    crate::explorer::wasm_content::fields(id, &path)
+}
+
+/// The fields of a WASM plugin offered as file-list columns: every named field
+/// except full-text ones, which no column can show (as for content plugins).
+fn wasm_column_fields(fields: &[WasmFieldDef]) -> impl Iterator<Item = &WasmFieldDef> {
+    fields
+        .iter()
+        .filter(|field| field.kind != WasmFieldKind::FullText && !field.name.trim().is_empty())
+}
+
+/// The line under a WASM plugin's path once its fields are known.
+fn wasm_fields_summary(fields: &[WasmFieldDef]) -> String {
+    let names: Vec<&str> = wasm_column_fields(fields)
+        .map(|field| field.name.trim())
+        .collect();
+    tf!(
+        "Campos carregados ({count}): {names}",
+        count = names.len(),
+        names = names.join(", ")
+    )
+}
+
 /// Whether `plugin`'s `field` is one of the columns `[ui] plugin_columns`
 /// lists, compared apart from spaces around the separator.
 fn column_selected(columns: &[String], plugin: &str, field: &str) -> bool {
@@ -1237,6 +1613,17 @@ fn absolute(path: &Path) -> PathBuf {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    fn wasm_field(name: &str, kind: WasmFieldKind) -> WasmFieldDef {
+        WasmFieldDef {
+            name: name.into(),
+            kind,
+            units: Vec::new(),
+            choices: Vec::new(),
+            flags: nohrs_plugin_host::WasmFieldFlags::default(),
+            sort_descending: false,
+        }
+    }
 
     #[test]
     fn a_field_chip_adds_and_takes_away_its_column() {
@@ -1363,6 +1750,124 @@ mod tests {
         });
     }
 
+    #[test]
+    fn wasm_fields_are_filtered_and_summarised_for_the_row() {
+        let fields = vec![
+            wasm_field(" Size ", WasmFieldKind::Int64),
+            wasm_field("Full", WasmFieldKind::FullText),
+            wasm_field("   ", WasmFieldKind::Text),
+            wasm_field("Date", WasmFieldKind::DateTime),
+        ];
+        let names: Vec<&str> = wasm_column_fields(&fields)
+            .map(|field| field.name.as_str())
+            .collect();
+        assert_eq!(names, [" Size ", "Date"]);
+        let summary = wasm_fields_summary(&fields);
+        assert!(summary.contains("Size"), "{summary}");
+        assert!(summary.contains("Date"), "{summary}");
+        assert!(!summary.contains("Full"), "{summary}");
+        assert!(summary.contains('2'), "{summary}");
+    }
+
+    /// A configured native WASM plugin's row names its path and the fields
+    /// loaded for it, so its column chips have something to show once the
+    /// background read lands; a row still reading or that failed says so.
+    #[gpui::test]
+    fn a_wasm_row_shows_its_loaded_fields(cx: &mut gpui::TestAppContext) {
+        let page = cx.new(SettingsPage::new);
+        page.update(cx, |page, cx| {
+            page.show_section(crate::settings::SettingsSection::Plugins, cx);
+            {
+                let state = page.plugins.state.get_mut();
+                state.loaded = true;
+                state.loading = false;
+                state.config.wasm.push(WasmPlugin {
+                    id: "linecount".into(),
+                    path: PathBuf::from(r"D:\plugins\linecount"),
+                    enabled: true,
+                });
+                state.config.wasm.push(WasmPlugin {
+                    id: "broken".into(),
+                    path: PathBuf::from(r"D:\plugins\broken"),
+                    enabled: true,
+                });
+                state.config.wasm.push(WasmPlugin {
+                    id: "pending".into(),
+                    path: PathBuf::from(r"D:\plugins\pending"),
+                    enabled: true,
+                });
+                state.wasm_readings.insert(
+                    "linecount".into(),
+                    Ok(vec![
+                        wasm_field("Lines", WasmFieldKind::Int64),
+                        wasm_field("Full", WasmFieldKind::FullText),
+                        wasm_field("Modified", WasmFieldKind::DateTime),
+                    ]),
+                );
+                state
+                    .wasm_readings
+                    .insert("broken".into(), Err("bad component".into()));
+                state.wasm_reading.push("pending".into());
+            }
+            page.config.ui.plugin_columns = vec!["linecount:Lines".into()];
+            let groups = page.groups(crate::settings::SettingsSection::Plugins, cx);
+            let card = groups
+                .iter()
+                .find(|group| group.title == Some(t!("Plugins nativos WASM")))
+                .expect("native WASM plugins have their own card");
+            let row = card
+                .rows
+                .iter()
+                .find(|row| row.label == "linecount")
+                .expect("the configured WASM plugin has a row");
+            let hint = row
+                .hint
+                .as_ref()
+                .expect("the row names its path and fields");
+            assert!(hint.contains(r"D:\plugins\linecount"), "{hint}");
+            assert!(hint.contains("Lines"), "{hint}");
+            assert!(hint.contains("Modified"), "{hint}");
+            assert!(!hint.contains("Full"), "{hint}");
+            let fields = page
+                .plugins
+                .state
+                .borrow()
+                .wasm_readings
+                .get("linecount")
+                .cloned()
+                .expect("the loaded fields are kept")
+                .expect("the loaded fields were read");
+            let names: Vec<&str> = wasm_column_fields(&fields)
+                .map(|field| field.name.trim())
+                .collect();
+            assert_eq!(names, ["Lines", "Modified"]);
+            assert!(column_selected(
+                &page.config.ui.plugin_columns,
+                "linecount",
+                "Lines"
+            ));
+            assert!(!column_selected(
+                &page.config.ui.plugin_columns,
+                "linecount",
+                "Modified"
+            ));
+            let broken = card
+                .rows
+                .iter()
+                .find(|row| row.label == "broken")
+                .and_then(|row| row.hint.as_ref())
+                .expect("the failed plugin has a row");
+            assert!(broken.contains("bad component"), "{broken}");
+            let pending = card
+                .rows
+                .iter()
+                .find(|row| row.label == "pending")
+                .and_then(|row| row.hint.as_ref())
+                .expect("the plugin being read has a row");
+            assert!(pending.contains(t!("Lendo os campos…")), "{pending}");
+        });
+    }
+
     /// The section builds its cards before anything was loaded and names the
     /// plugin kinds the design document lists.
     #[gpui::test]
@@ -1378,7 +1883,11 @@ mod tests {
                 state.loading = false;
             }
             let groups = page.groups(crate::settings::SettingsSection::Plugins, cx);
-            assert_eq!(groups.len(), 4, "content, viewer, file system, import");
+            assert_eq!(
+                groups.len(),
+                5,
+                "content, viewer, file system, wasm, import"
+            );
             assert!(
                 groups[0]
                     .rows
@@ -1403,6 +1912,28 @@ mod tests {
                     .iter()
                     .any(|row| row.label == t!("Adicionar plugin WFX…")),
                 "the file system add row is always offered"
+            );
+            assert!(
+                groups[3].title == Some(t!("Plugins nativos WASM")),
+                "the native WASM plugins have their own card"
+            );
+            assert!(
+                groups[3]
+                    .rows
+                    .iter()
+                    .any(|row| row.label == t!("Nenhum plugin WASM nativo ainda.")),
+                "the WASM card explains when it is empty"
+            );
+            assert!(
+                groups[3]
+                    .rows
+                    .iter()
+                    .any(|row| row.label == t!("Adicionar plugin WASM…")),
+                "the WASM add row is always offered"
+            );
+            assert!(
+                groups[4].title.is_none(),
+                "the import/install card stays last"
             );
         });
     }

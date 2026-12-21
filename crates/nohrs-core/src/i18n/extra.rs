@@ -907,6 +907,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Adicionar plugin WASM…",
+        [
+            "Ajouter un plugin WASM…",
+            "WASM-Plugin hinzufügen…",
+            "Aggiungi plugin WASM…",
+            "Добавить плагин WASM…",
+            "WASM プラグインを追加…",
+            "添加 WASM 插件…",
+        ],
+    ),
+    (
         "Adicionar plugin WFX…",
         [
             "Ajouter un plugin WFX…",
@@ -3915,6 +3926,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Escolha um componente WASM (.wasm) ou plugin.toml de um plugin nativo.",
+        [
+            "Choisissez un composant WASM (.wasm) ou le plugin.toml d'un plugin natif.",
+            "Ein WASM-Komponente (.wasm) oder die plugin.toml eines nativen Plugins wählen.",
+            "Scegli un componente WASM (.wasm) o il plugin.toml di un plugin nativo.",
+            "Выберите компонент WASM (.wasm) или plugin.toml нативного плагина.",
+            "WASM コンポーネント（.wasm）またはネイティブプラグインの plugin.toml を選択してください。",
+            "选择一个 WASM 组件（.wasm）或原生插件的 plugin.toml。",
+        ],
+    ),
+    (
         "Escolha um plugin de conteúdo de 64 bits (.wdx64 ou .wdx com cabeçalho PE x64).",
         [
             "Choisissez un plugin de contenu 64 bits (.wdx64 ou .wdx dont l'en-tête PE indique x64).",
@@ -6601,6 +6623,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Nenhum plugin WASM nativo ainda.",
+        [
+            "Aucun plugin WASM natif pour l'instant.",
+            "Noch keine nativen WASM-Plugins.",
+            "Ancora nessun plugin WASM nativo.",
+            "Нативных плагинов WASM пока нет.",
+            "ネイティブ WASM プラグインはまだありません。",
+            "还没有原生 WASM 插件。",
+        ],
+    ),
+    (
         "Nenhum plugin de conteúdo ainda.",
         [
             "Aucun plugin de contenu pour l'instant.",
@@ -8932,6 +8965,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Плагины",
             "プラグイン",
             "插件",
+        ],
+    ),
+    (
+        "Plugins nativos WASM",
+        [
+            "Plugins natifs WASM",
+            "Native WASM-Plugins",
+            "Plugin nativi WASM",
+            "Нативные плагины WASM",
+            "ネイティブ WASM プラグイン",
+            "原生 WASM 插件",
         ],
     ),
     (

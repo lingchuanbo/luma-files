@@ -1,8 +1,9 @@
 //! `plugins.toml`: the plugins the user added (design document §6).
 //!
 //! Modelled here: `[[content]]` entries (Total Commander content plugins,
-//! WDX), `[[viewer]]` entries (viewer plugins, WLX) and `[[fs]]` entries (file
-//! system plugins, WFX), each pointing at a 64-bit plugin on disk. An unknown
+//! WDX), `[[viewer]]` entries (viewer plugins, WLX), `[[fs]]` entries (file
+//! system plugins, WFX) and `[[wasm]]` entries (native WASM plugins, P4),
+//! each pointing at a 64-bit plugin on disk. An unknown
 //! table is left to the future rather than refused, so a file written by a
 //! newer build is not destroyed by an older one.
 //!
@@ -74,6 +75,22 @@ pub struct FsPlugin {
     pub enabled: bool,
 }
 
+/// One native WASM plugin (P4): a component directory or `.wasm` file whose
+/// manifest (`plugin.toml`) says what it exports. The host reads the manifest
+/// from the path or its parent; see `nohrs_plugin_host::PluginManifest::load`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WasmPlugin {
+    /// Stable name in `plugins.toml`, `[a-z0-9_]{1,32}`, unique across the file.
+    pub id: String,
+    /// The plugin directory, its `plugin.toml`, or a built `.wasm` file. An
+    /// absolute path, or a path relative to `plugins.toml`.
+    pub path: PathBuf,
+    /// Whether the plugin takes part in lookups.
+    #[serde(default = "enabled_by_default")]
+    pub enabled: bool,
+}
+
 /// `plugins.toml` as a whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -86,6 +103,8 @@ pub struct PluginsFile {
     pub viewer: Vec<ViewerPlugin>,
     /// File system plugins (WFX), in the order their roots are offered.
     pub fs: Vec<FsPlugin>,
+    /// Native WASM plugins (P4), in the order they were added.
+    pub wasm: Vec<WasmPlugin>,
 }
 
 impl Default for PluginsFile {
@@ -95,6 +114,7 @@ impl Default for PluginsFile {
             content: Vec::new(),
             viewer: Vec::new(),
             fs: Vec::new(),
+            wasm: Vec::new(),
         }
     }
 }
@@ -165,6 +185,7 @@ impl PluginsFile {
         while self.content.iter().any(|plugin| plugin.id == id)
             || self.viewer.iter().any(|plugin| plugin.id == id)
             || self.fs.iter().any(|plugin| plugin.id == id)
+            || self.wasm.iter().any(|plugin| plugin.id == id)
         {
             id = format!("{base}_{number}");
             number += 1;
@@ -185,6 +206,11 @@ impl PluginsFile {
     /// The file system plugin called `id`, if the list has one.
     pub fn fs_plugin(&self, id: &str) -> Option<&FsPlugin> {
         self.fs.iter().find(|plugin| plugin.id == id)
+    }
+
+    /// The native WASM plugin called `id`, if the list has one.
+    pub fn wasm_plugin(&self, id: &str) -> Option<&WasmPlugin> {
+        self.wasm.iter().find(|plugin| plugin.id == id)
     }
 }
 
@@ -361,6 +387,11 @@ detect = 'EXT="TXT"'
                 root_name: String::new(),
                 enabled: true,
             }],
+            wasm: vec![WasmPlugin {
+                id: "linecount".into(),
+                path: PathBuf::from(r"D:\plugins\linecount"),
+                enabled: true,
+            }],
         };
         save(&path, &first).unwrap();
         assert!(!path.with_extension("toml.tmp").exists());
@@ -369,6 +400,7 @@ detect = 'EXT="TXT"'
         assert!(text.contains("[[content]]"), "{text}");
         assert!(text.contains("[[viewer]]"), "{text}");
         assert!(text.contains("[[fs]]"), "{text}");
+        assert!(text.contains("[[wasm]]"), "{text}");
         assert!(text.contains("enabled = true"), "{text}");
         assert!(
             !text.contains("detect"),
