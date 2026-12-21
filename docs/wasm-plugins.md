@@ -40,7 +40,7 @@ noh plugin dev plugins/myviewer          # 登记到 plugins.toml 后重启 Luma
 ```
 
 - 选中本地文件按 **F3**：按 `plugins.toml` 中已启用的 `[[wasm]]` 顺序找第一个 `kinds` 含 `viewer`、detect 匹配的插件；文档类型 `text` / `table` 在新窗口显示（标题 `Lister - [<file>]`，头部 `WASM viewer · <id> · <i>/<n>`）；`image` / `paged` 暂回落下一个插件或内建预览。
-- 窗口键：`Esc` 关闭；`N`/`Space`/`Right` 下一个；`P`/`Backspace`/`Left` 上一个（循环）；`F2` 重载当前文件。
+- 窗口键：`Esc` 关闭；`N`/`Space`/`Right` 下一个；`P`/`Backspace`/`Left` 上一个（循环）；`F2` 重载当前文件；N/P/F2 会同步更新标题栏为 `Lister - [<当前文件>]`。
 - `[viewer] detect` 覆盖 guest 的 `detect-string`；`use_in` 已解析但尚未分派（WASM 只用于 F3）。
 - 实测 `textpeek`：F3 打开 `hello.txt` 显示 `1 one … 5 five`；`N` 切到 `big.txt`（`1/2`）显示 `line one / xxx… / line three`；`P` 回到 hello；`Esc` 关闭窗口。证据见 `target/verify/p4g-*`、`p4h-*`（被 git 忽略）。
 
@@ -130,7 +130,7 @@ cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语�
 4. **content**：`set`/writable-blob（edit_fields）、真实凭据存储/提问 UI/通知；`fulltext` 搜索接入；detect 过滤（列目前对所有文件取值）；字段单位/choices 的 UI 展示；`[content] detect` 只在 CLI 测试中用于打印，未用于列筛选。
 5. **生命周期/安全**：无 fuel/epoch 看门狗（guest 死循环会阻塞调用线程）；trap 后需丢弃重开；未做签名/SHA-256 校验、网络与文件系统权限的运行时授权；`.lfp` 仅格式校验与安全解包。
 6. **开发体验**：`noh plugin dev` 无热重载（需重启）；`pack` 未做确定性构建/版本校验；设置页安装 `.lfp` 无签名提示；模板只有 Rust。
-7. **布局遗留**：窄窗口下基础列占满宽度，插件列被挤出视口（既有列宽布局行为，非 WASM 特有）；WASM viewer N/P 后 OS 标题栏不更新。
+7. **布局遗留**：窄窗口下基础列占满宽度，插件列被挤出视口（既有列宽布局行为，非 WASM 特有）。
 
 ## 7. 建议的剩余验收顺序
 

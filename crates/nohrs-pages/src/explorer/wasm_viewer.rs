@@ -128,10 +128,13 @@ struct WasmViewerWindow {
 impl WasmViewerWindow {
     /// Opens `path` (the entry at `index`) in the background and replaces the
     /// document when a WASM viewer answers.
-    fn load(&mut self, path: String, _window: &mut Window, cx: &mut Context<Self>) {
+    fn load(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.loading {
             return;
         }
+        // Update the title bar right away so N / P never leaves the previous
+        // file's name above the new document.
+        window.set_window_title(&format!("Lister - [{path}]"));
         self.loading = true;
         cx.notify();
         let (sender, receiver) = async_channel::bounded(1);
