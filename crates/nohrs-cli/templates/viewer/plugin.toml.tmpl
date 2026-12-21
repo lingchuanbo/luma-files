@@ -1,0 +1,21 @@
+# LumaFiles plugin manifest (SDK guide §2).
+#
+# `id` and `name` default to the name given to `noh plugin new`; keep `id`
+# stable once you publish the plugin. `kinds` must match the interfaces the
+# component exports: this template exports the `viewer-plugin` world.
+[plugin]
+id = "{{id}}"
+name = "{{id}}"
+version = "0.1.0"
+api = "0.2"
+kinds = ["viewer"]
+description = "Shows text files with line numbers in LumaFiles."
+authors = ["LumaFiles plugin author"]
+license = "MIT"
+
+[viewer]
+# Optional: override the detect string compiled into the component without a
+# rebuild. When absent or empty, the component's own `detect-string` is used.
+# detect = 'EXT="TXT" | EXT="LOG" | EXT="MD"'
+# Where the app may use the viewer. Omit for the default (`viewer`, i.e. F3).
+use_in = ["viewer", "quick_view"]

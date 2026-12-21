@@ -21,8 +21,8 @@ use nohrs_plugin_host::{
     ContentPlugin, HostError, HostOptions, PluginManifest, WasmFieldDef, WasmFieldResult,
     WasmFieldValue,
 };
-use nohrs_plugins::content::{FieldResult, FieldValue};
 use nohrs_plugins::PluginError;
+use nohrs_plugins::content::{FieldResult, FieldValue};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -62,7 +62,10 @@ fn files(path: &Path) -> Result<(PluginManifest, PathBuf), String> {
         return Err(format!("{}: no such plugin path", path.display()));
     }
     let path = path.to_path_buf();
-    if path.extension().is_some_and(|extension| extension == "wasm") {
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "wasm")
+    {
         let manifest = path
             .parent()
             .and_then(|parent| {
@@ -115,7 +118,8 @@ fn open(plugin_id: &str, path: &Path) -> Result<Arc<Slot>, String> {
         base.join("data").join(plugin_id),
         base.join("cache").join(plugin_id),
     );
-    let mut plugin = ContentPlugin::open(manifest, &wasm, options).map_err(|error| error.to_string())?;
+    let mut plugin =
+        ContentPlugin::open(manifest, &wasm, options).map_err(|error| error.to_string())?;
     let fields = plugin.fields().map_err(|error| error.to_string())?;
     let slot = Arc::new(Slot {
         plugin: Mutex::new(plugin),
@@ -127,23 +131,25 @@ fn open(plugin_id: &str, path: &Path) -> Result<Arc<Slot>, String> {
 
 /// The fields of a WASM content plugin, opening it if needed.
 pub(crate) fn fields(plugin_id: &str, path: &Path) -> Result<Vec<WasmFieldDef>, String> {
+    if let Some(slot) = lock(slots()).get(plugin_id) {
+        return Ok(slot.fields.clone());
+    }
+    // Viewer (and later filesystem) plugins have no content fields; the
+    // settings page still lists them, just without column chips.
+    let (manifest, _) = files(path)?;
+    if !manifest.has_kind("content") {
+        return Ok(Vec::new());
+    }
     Ok(open(plugin_id, path)?.fields.clone())
 }
 
 fn map_value(value: WasmFieldValue, fields: &[WasmFieldDef], field: u32) -> FieldValue {
     match value {
         WasmFieldValue::Int(value) => FieldValue::Int64(value),
-        WasmFieldValue::Float(value) => FieldValue::Float {
-            value,
-            text: None,
-        },
+        WasmFieldValue::Float(value) => FieldValue::Float { value, text: None },
         WasmFieldValue::Boolean(value) => FieldValue::Bool(value),
         WasmFieldValue::Text(text) => FieldValue::Text(text),
-        WasmFieldValue::Date {
-            year,
-            month,
-            day,
-        } => FieldValue::Date {
+        WasmFieldValue::Date { year, month, day } => FieldValue::Date {
             year,
             month: u16::from(month),
             day: u16::from(day),

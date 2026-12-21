@@ -24,7 +24,7 @@
 | [`noh plugin test`](#85-noh-plugin-test--ビルドしたコンテントプラグインを試す) | ビルドした WASM コンテントプラグインをホストで読み込み、検出文字列・フィールド・値を表示する (P4) |
 | [`noh plugin dev`](#86-noh-plugin-dev) | ビルドして `plugins.toml` の `[[wasm]]` に登録（ホットリロードはまだなし） |
 | [`noh plugin pack`](#87-noh-plugin-pack--lfp-パッケージを作る) | ビルドして `plugin.toml` / `component.wasm` などを `<id>-<version>.lfp` (zip) にまとめる (P4) |
-| [`noh plugin install`](#88-noh-plugin-install--lfp-パッケージをインストールする) | `.lfp` を plugins フォルダーに展開し `plugins.toml` の `[[wasm]]` に登録する (P4、content のみ) |
+| [`noh plugin install`](#88-noh-plugin-install--lfp-パッケージをインストールする) | `.lfp` を plugins フォルダーに展開し `plugins.toml` の `[[wasm]]` に登録する (P4、content / viewer) |
 | [`noh plugin test-view`](#89-noh-plugin-test-view--wasm-ビューアープラグインを試す) | ビルドした WASM ビューアープラグインをホストで読み込み、描画結果 (テキスト/画像/表/ページ) を表示する (P4) |
 
 ---
@@ -335,17 +335,18 @@ WebDAV の `Quick connection` は、まだ資格情報 UI が無いため失敗�
 
 ### 8.3 `noh plugin new` — WASM プラグインの雛形を作る (P4)
 
-P4 では **Rust のコンテントプラグインテンプレート**だけを同梱します。
+P4 では **Rust のコンテント / ビューアープラグインテンプレート**を同梱します (`fs` はまだテンプレートがありません)。
 
 ```sh
-noh plugin new linecount                               # ./linecount/ に作成
+noh plugin new linecount                               # ./linecount/ に作成 (content)
+noh plugin new myviewer --kind viewer                  # ビューアープラグイン
 noh plugin new linecount --dir plugins --kind content --lang rust
 ```
 
 | オプション | 動作 |
 |-----------|------|
 | `NAME` | プラグイン名 = ディレクトリ名 = マニフェストの `id`。`[a-z0-9_]{1,32}` |
-| `--kind content\|viewer\|fs` | 作る種類。既定は `content`。`viewer` / `fs` はまだテンプレートが無く、理由を表示して終了コード 1 |
+| `--kind content\|viewer\|fs` | 作る種類。既定は `content`。`fs` はまだテンプレートが無く、理由を表示して終了コード 1 |
 | `--lang rust` | テンプレートの言語。P4 は `rust` のみ |
 | `--dir <DIR>` | 親ディレクトリ。既定はカレントディレクトリ。`<DIR>/<NAME>/` が既にあれば上書きせず拒否 |
 
@@ -356,8 +357,12 @@ release は `opt-level = "s"`、親ワークスペースに属さないための
 コンテントプラグイン)、`samples/hello.txt` (5 行、`Lines` は 5)、`README.md`、`.gitignore`
 (`/target`、`/dist`) です。テンプレートは `noh` に埋め込まれており、リポジトリの外でも動きます。
 
-出力は `created   <作ったディレクトリ>`、`files     <生成したファイル>`、`template  rust content (plugin API 0.2)`、
-`next      cd "<DIR>"` / `noh plugin build` / `noh plugin test --file samples/hello.txt` です。
+`--kind viewer` では `plugin.toml` が `kinds = ["viewer"]` と `[viewer] use_in = ["viewer", "quick_view"]` を持ち、
+`src/lib.rs` は `viewer-plugin` world を実装して `.txt`/`.log`/`.md` を等幅・行番号付きのテキスト文書として返します
+(最大 500 行 / 4 MiB、残りは `… (truncated)`)。他のファイル (`Cargo.toml`、WIT、`samples/hello.txt`、`.gitignore`) は共通です。
+
+出力は `created   <作ったディレクトリ>`、`files     <生成したファイル>`、`template  rust content|viewer (plugin API 0.2)`、
+`next      cd "<DIR>"` / `noh plugin build` / `noh plugin test --file samples/hello.txt` (viewer では `noh plugin test-view --file samples/hello.txt`) です。
 
 ### 8.4 `noh plugin build` — WASM プラグインをビルドする
 
@@ -400,11 +405,11 @@ noh plugin test --file note.txt --wasm path/to/component.wasm
 
 ### 8.6 `noh plugin dev`
 
-`noh plugin dev [DIR] [--plugins-file FILE]` は content プラグインを `noh plugin build` と同じ手順でビルドし、
+`noh plugin dev [DIR] [--plugins-file FILE]` は content / viewer プラグインを `noh plugin build` と同じ手順でビルドし、
 そのディレクトリを `plugins.toml` の `[[wasm]]` に登録します (`path` は絶対パス、同じ id があれば更新して
 `enabled = true`)。既存の `[[content]]` / `[[viewer]]` / `[[fs]]` / `[[wasm]]` は保持します。
 `--plugins-file` を省略すると現在のプロファイルの `plugins.toml` に書き込みます。
-content 以外の kind や読み込めないマニフェストは `refused   …` で終了コード 1、ビルド失敗は Cargo の終了コードを返します。
+content / viewer 以外の kind や読み込めないマニフェストは `refused   …` で終了コード 1、ビルド失敗は Cargo の終了コードを返します。
 `registered <id> -> <dir> in <file>` と `note      restart LumaFiles to load it (hot reload is not available yet)` を表示します。
 **起動中の LumaFiles へのホットリロードはまだありません** — LumaFiles を再起動すると
 `[[wasm]]` のプラグインが列や設定ページに現れます。
@@ -426,7 +431,7 @@ content 以外の kind や読み込めないマニフェストは `refused   …
 `--install-dir` の既定は現在のプロファイルの `<config>/plugins/wasm`、`--plugins-file` の既定は現在のプロファイルの
 `plugins.toml`。zip 内の絶対パス・`..`・ドライブ文字・バックスラッシュを含むエントリは拒否します。
 出力は `installed <id> <version> -> <dir>`、`registered <id> in <file>`、`note      restart LumaFiles to load it (hot reload is not available yet)`。
-**ホットリロードはまだありません** — LumaFiles を再起動すると読み込まれます。現時点では content プラグインのみインストールできます。
+**ホットリロードはまだありません** — LumaFiles を再起動すると読み込まれます。現時点では content / viewer プラグインをインストールできます (`fs` は未対応)。
 
 
 ### 8.9 `noh plugin test-view` — WASM ビューアープラグインを試す

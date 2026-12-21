@@ -346,7 +346,7 @@ pub(super) fn test(args: &TestArgs, output: &mut dyn Write) -> io::Result<u8> {
     Ok(0)
 }
 
-/// [`super::Command::Dev`]: builds the content plugin and registers its
+/// [`super::Command::Dev`]: builds the content/viewer plugin and registers its
 /// directory as a `[[wasm]]` entry. The app reads `plugins.toml` when the
 /// settings page is saved or when it starts, so a restart (not hot reload) is
 /// what picks the plugin up.
@@ -361,10 +361,10 @@ pub(super) fn dev(args: &DevArgs, output: &mut dyn Write) -> io::Result<u8> {
             return Ok(1);
         }
     };
-    if !manifest.has_kind("content") {
+    if !manifest.has_kind("content") && !manifest.has_kind("viewer") {
         writeln!(
             output,
-            "refused   {} is not a content plugin: only the content world can be loaded so far",
+            "refused   {} is not a content or viewer plugin: only the content and viewer worlds can be loaded so far",
             manifest.id
         )?;
         return Ok(1);
@@ -553,10 +553,10 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
             return Ok(1);
         }
     };
-    if !manifest.has_kind("content") {
+    if !manifest.has_kind("content") && !manifest.has_kind("viewer") {
         writeln!(
             output,
-            "refused   {} is not a content plugin: only the content world can be loaded so far",
+            "refused   {} is not a content or viewer plugin: only the content and viewer worlds can be loaded so far",
             manifest.id
         )?;
         return Ok(1);

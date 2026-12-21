@@ -46,7 +46,6 @@ pub(crate) mod place_menu;
 mod places;
 /// Extra columns fed by content plugins (`[ui] plugin_columns`).
 pub(crate) mod plugin_column;
-pub(crate) mod wasm_content;
 mod preview;
 pub(crate) mod preview_listing;
 pub(crate) mod property_column;
@@ -76,6 +75,7 @@ pub mod view;
 /// Viewer-plugin thumbnails (`ListGetPreviewBitmapW`) for the slow
 /// thumbnail workers; see the module's own docs.
 pub(crate) mod viewer_thumb;
+pub(crate) mod wasm_content;
 pub(crate) mod waveforms;
 /// The plugin file system (`\\\Root\…`): WFX roots in the sidebar and listing
 /// plugin directories read through the bridge (P3-b).

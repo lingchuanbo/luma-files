@@ -40,8 +40,8 @@ pub enum Command {
     View(ViewArgs),
     /// List a directory of a file system plugin in a bridge process (P3-a).
     Fs(FsArgs),
-    /// Create a new WASM plugin from the built-in template (P4: the Rust
-    /// content plugin; `--kind viewer` and `--kind fs` are not available yet).
+    /// Create a new WASM plugin from the built-in template (P4: Rust content
+    /// and viewer templates; `--kind fs` is not available yet).
     New(NewArgs),
     /// Build a WASM plugin with Cargo for `wasm32-wasip2` and copy the
     /// component to `<dir>/dist/<id>.wasm`.
@@ -136,9 +136,9 @@ pub struct FsArgs {
 /// The kind of plugin [`Command::New`] should scaffold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum KindArg {
-    /// A content plugin: extra columns for files (the only P4 template).
+    /// A content plugin: extra columns for files.
     Content,
-    /// A viewer plugin: renders special file formats (no template yet).
+    /// A viewer plugin: renders special file formats.
     Viewer,
     /// A file system plugin: browses a virtual or remote tree (no template yet).
     Fs,

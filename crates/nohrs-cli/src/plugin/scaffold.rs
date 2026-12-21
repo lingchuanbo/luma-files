@@ -58,6 +58,39 @@ const TEMPLATE_FILES: &[TemplateFile] = &[
     },
 ];
 
+/// The files `noh plugin new --kind viewer` writes. Shared boilerplate (Cargo
+/// manifest, WIT, sample, `.gitignore`) is the same as the content template.
+const VIEWER_TEMPLATE_FILES: &[TemplateFile] = &[
+    TemplateFile {
+        path: "plugin.toml",
+        content: include_str!("../../templates/viewer/plugin.toml.tmpl"),
+    },
+    TemplateFile {
+        path: "Cargo.toml",
+        content: include_str!("../../templates/Cargo.toml.tmpl"),
+    },
+    TemplateFile {
+        path: "wit/lumafiles-plugin.wit",
+        content: include_str!("../../../nohrs-plugin-host/wit/lumafiles-plugin.wit"),
+    },
+    TemplateFile {
+        path: "src/lib.rs",
+        content: include_str!("../../templates/viewer/lib.rs.tmpl"),
+    },
+    TemplateFile {
+        path: "samples/hello.txt",
+        content: include_str!("../../templates/samples/hello.txt"),
+    },
+    TemplateFile {
+        path: "README.md",
+        content: include_str!("../../templates/viewer/README.md.tmpl"),
+    },
+    TemplateFile {
+        path: ".gitignore",
+        content: include_str!("../../templates/gitignore.tmpl"),
+    },
+];
+
 /// Whether `name` is a valid plugin name: 1 to 32 characters from
 /// `[a-z0-9_]`. This is the manifest's `id` rule (SDK guide §2).
 fn valid_name(name: &str) -> bool {
@@ -92,22 +125,16 @@ fn render(template: &str, id: &str) -> String {
 /// Why scaffolding this kind of plugin is not possible in this release.
 fn unsupported_kind(kind: KindArg) -> Option<String> {
     match kind {
-        KindArg::Content => None,
-        KindArg::Viewer | KindArg::Fs => {
-            let name = match kind {
-                KindArg::Viewer => "viewer",
-                KindArg::Fs => "fs",
-                KindArg::Content => unreachable!("content is handled above"),
-            };
-            Some(format!(
-                "--kind {name} is not available yet: P4 currently ships only the Rust content template (--kind content --lang rust)"
-            ))
-        }
+        KindArg::Content | KindArg::Viewer => None,
+        KindArg::Fs => Some(
+            "--kind fs is not available yet: P4 currently ships the Rust content and viewer templates (--kind content|viewer --lang rust)"
+                .to_owned(),
+        ),
     }
 }
 
 /// [`super::Command::New`]: create `<parent>/<name>/` from the built-in Rust
-/// content template.
+/// content or viewer template.
 pub(super) fn new(args: &NewArgs, output: &mut dyn Write) -> io::Result<u8> {
     if !valid_name(&args.name) {
         return refused(output, &why_bad_name(&args.name));
@@ -115,6 +142,11 @@ pub(super) fn new(args: &NewArgs, output: &mut dyn Write) -> io::Result<u8> {
     if let Some(why) = unsupported_kind(args.kind) {
         return refused(output, &why);
     }
+    let (files, kind_name): (&[TemplateFile], &str) = match args.kind {
+        KindArg::Content => (TEMPLATE_FILES, "content"),
+        KindArg::Viewer => (VIEWER_TEMPLATE_FILES, "viewer"),
+        KindArg::Fs => unreachable!("refused above"),
+    };
     // The language enum has a single variant (Rust); spell the check out so
     // that adding another template later is caught here.
     let LangArg::Rust = args.lang;
@@ -137,7 +169,7 @@ pub(super) fn new(args: &NewArgs, output: &mut dyn Write) -> io::Result<u8> {
         );
     }
 
-    for file in TEMPLATE_FILES {
+    for file in files {
         let path = target.join(file.path);
         if let Some(parent) = path.parent()
             && let Err(error) = fs::create_dir_all(parent)
@@ -156,16 +188,23 @@ pub(super) fn new(args: &NewArgs, output: &mut dyn Write) -> io::Result<u8> {
     }
 
     writeln!(output, "created   {}", target.display())?;
-    let paths = TEMPLATE_FILES
+    let paths = files
         .iter()
         .map(|file| file.path)
         .collect::<Vec<_>>()
         .join(", ");
     writeln!(output, "files     {paths}")?;
-    writeln!(output, "template  rust content (plugin API 0.2)")?;
+    writeln!(output, "template  rust {kind_name} (plugin API 0.2)")?;
     writeln!(output, "next      cd \"{}\"", target.display())?;
     writeln!(output, "next      noh plugin build")?;
-    writeln!(output, "next      noh plugin test --file samples/hello.txt")?;
+    if args.kind == KindArg::Viewer {
+        writeln!(
+            output,
+            "next      noh plugin test-view --file samples/hello.txt"
+        )?;
+    } else {
+        writeln!(output, "next      noh plugin test --file samples/hello.txt")?;
+    }
     Ok(0)
 }
 
@@ -361,21 +400,48 @@ mod tests {
     }
 
     #[test]
-    fn only_the_rust_content_template_is_shipped_in_p4() {
+    fn the_fs_template_is_not_shipped_yet() {
         let tmp = tempfile::tempdir().unwrap();
-        for (kind, word) in [(KindArg::Viewer, "viewer"), (KindArg::Fs, "fs")] {
-            let (code, output) = run_new(&NewArgs {
-                name: "demo".to_owned(),
-                kind,
-                lang: LangArg::Rust,
-                dir: Some(tmp.path().to_path_buf()),
-            });
-            assert_eq!(code, 1, "{output}");
-            assert!(output.contains("not available yet"), "{output}");
-            assert!(output.contains(word), "{output}");
-            assert!(output.contains("Rust content template"), "{output}");
-            assert!(!tmp.path().join("demo").exists());
+        let (code, output) = run_new(&NewArgs {
+            name: "demo".to_owned(),
+            kind: KindArg::Fs,
+            lang: LangArg::Rust,
+            dir: Some(tmp.path().to_path_buf()),
+        });
+        assert_eq!(code, 1, "{output}");
+        assert!(output.contains("not available yet"), "{output}");
+        assert!(output.contains("--kind fs"), "{output}");
+        assert!(output.contains("content and viewer templates"), "{output}");
+        assert!(!tmp.path().join("demo").exists());
+    }
+
+    #[test]
+    fn the_viewer_template_exports_the_viewer_world() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (code, output) = run_new(&NewArgs {
+            name: "demo".to_owned(),
+            kind: KindArg::Viewer,
+            lang: LangArg::Rust,
+            dir: Some(tmp.path().to_path_buf()),
+        });
+        assert_eq!(code, 0, "{output}");
+        assert!(output.contains("template  rust viewer"), "{output}");
+        assert!(output.contains("test-view"), "{output}");
+        let plugin = tmp.path().join("demo");
+        let manifest = fs::read_to_string(plugin.join("plugin.toml")).unwrap();
+        assert!(manifest.contains("kinds = [\"viewer\"]"), "{manifest}");
+        assert!(manifest.contains("[viewer]"), "{manifest}");
+        let lib = fs::read_to_string(plugin.join("src/lib.rs")).unwrap();
+        for line in [
+            "world: \"lumafiles:plugin/viewer-plugin\"",
+            "impl viewer::Guest for Viewer",
+            "impl viewer::GuestSession for ViewerSession",
+            "export!(Viewer);",
+        ] {
+            assert!(lib.contains(line), "src/lib.rs lacks {line:?}");
         }
+        assert!(plugin.join("wit/lumafiles-plugin.wit").is_file());
+        assert!(plugin.join("samples/hello.txt").is_file());
     }
 
     #[test]

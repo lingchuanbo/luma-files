@@ -118,19 +118,29 @@ fn plugin_new_refuses_bad_names_and_the_kinds_without_a_template() {
     );
     assert!(std::fs::read_dir(parent).unwrap().next().is_none());
 
-    for (kind, word) in [("viewer", "viewer"), ("fs", "fs")] {
-        let refused = noh()
-            .args(["plugin", "new", "widget", "--kind", kind, "--dir"])
-            .arg(parent)
-            .output()
-            .expect("noh could not be started");
-        assert!(!refused.status.success(), "{kind} was not refused");
-        let text = stdout(&refused);
-        assert!(text.contains("not available yet"), "{text}");
-        assert!(text.contains(word), "{text}");
-        assert!(text.contains("Rust content template"), "{text}");
-        assert!(!parent.join("widget").exists());
-    }
+    let refused = noh()
+        .args(["plugin", "new", "widget", "--kind", "fs", "--dir"])
+        .arg(parent)
+        .output()
+        .expect("noh could not be started");
+    assert!(!refused.status.success(), "fs was not refused");
+    let text = stdout(&refused);
+    assert!(text.contains("not available yet"), "{text}");
+    assert!(text.contains("--kind fs"), "{text}");
+    assert!(text.contains("content and viewer templates"), "{text}");
+    assert!(!parent.join("widget").exists());
+
+    // Viewer is a shipped template now.
+    let viewer = noh()
+        .args(["plugin", "new", "widget", "--kind", "viewer", "--dir"])
+        .arg(parent)
+        .output()
+        .expect("noh could not be started");
+    let text = stdout(&viewer);
+    assert!(viewer.status.success(), "viewer scaffold failed:\n{text}");
+    assert!(text.contains("rust viewer"), "{text}");
+    let manifest = std::fs::read_to_string(parent.join("widget/plugin.toml")).unwrap();
+    assert!(manifest.contains("kinds = [\"viewer\"]"), "{manifest}");
 }
 
 #[test]
@@ -166,7 +176,7 @@ fn plugin_dev_refuses_a_kind_the_host_cannot_load_yet() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("plugin.toml"),
-        "[plugin]\nid = \"demo\"\nname = \"Demo\"\nversion = \"0.1.0\"\napi = \"0.2\"\nkinds = [\"viewer\"]\n",
+        "[plugin]\nid = \"demo\"\nname = \"Demo\"\nversion = \"0.1.0\"\napi = \"0.2\"\nkinds = [\"fs\"]\n",
     )
     .unwrap();
     let output = run(&[
@@ -179,7 +189,7 @@ fn plugin_dev_refuses_a_kind_the_host_cannot_load_yet() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(!output.status.success());
     let text = stdout(&output);
-    assert!(text.contains("not a content plugin"), "{text}");
+    assert!(text.contains("not a content or viewer plugin"), "{text}");
 }
 
 #[test]
