@@ -1657,6 +1657,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Inicio y otros programas",
     ),
     (
+        "Instalar pacote (.lfp)…",
+        "Install package (.lfp)…",
+        "Instalar paquete (.lfp)…",
+    ),
+    (
+        "Instale um pacote .lfp empacotado por noh plugin pack.",
+        "Install an .lfp package packed with noh plugin pack.",
+        "Instala un paquete .lfp empaquetado con noh plugin pack.",
+    ),
+    (
         "Integração com o Windows",
         "Windows integration",
         "Integración con Windows",
@@ -2391,6 +2401,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo iniciar {name}: {error}",
     ),
     (
+        "Não foi possível instalar o pacote: {error}",
+        "Could not install the package: {error}",
+        "No se pudo instalar el paquete: {error}",
+    ),
+    (
         "Não foi possível ler o arquivo: {error}",
         "Could not read the file: {error}",
         "No se pudo leer el archivo: {error}",
@@ -2834,6 +2849,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Ouvir passando o mouse",
         "Listen on hover",
         "Escuchar al pasar el ratón",
+    ),
+    (
+        "Pacote instalado: {id}",
+        "Package installed: {id}",
+        "Paquete instalado: {id}",
     ),
     ("Padrão", "Default", "Predeterminada"),
     (

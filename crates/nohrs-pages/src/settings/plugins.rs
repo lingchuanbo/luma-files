@@ -8,8 +8,8 @@
 //!
 //! Saving plugins forgets the explorer's cached roots and WASM hosts and
 //! redraws its windows, so the sidebar offers the new set of roots. Importing
-//! from Total Commander and installing a plugin package belong to later stages
-//! and are only named here.
+//! from Total Commander belongs to a later stage; a `.lfp` package can be
+//! installed from the WASM card into `<config>/plugins/wasm/<id>/`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -24,7 +24,7 @@ use gpui::{
 use nohrs_core::config::paths;
 use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
-use nohrs_plugin_host::{WasmFieldDef, WasmFieldKind};
+use nohrs_plugin_host::{PluginManifest, WasmFieldDef, WasmFieldKind};
 use nohrs_plugins::config::{
     self as plugins_file, ContentPlugin, FsPlugin, PluginsFile, ViewerPlugin, WasmPlugin,
 };
@@ -47,6 +47,9 @@ pub(super) enum Action {
     AddFs,
     /// Pick a `.wasm` component or a native plugin's `plugin.toml` and add it.
     AddWasm,
+    /// Pick an `.lfp` package, unpack it into `<config>/plugins/wasm/<id>/`
+    /// and register its directory in `plugins.toml`.
+    InstallWasmPackage,
     /// Read the fields of the plugin with this id in a bridge process.
     Read(String),
     /// Read the content fields of the file system plugin with this id.
@@ -102,6 +105,10 @@ struct State {
     wasm_reading: Vec<String>,
     /// What reading a native WASM plugin's fields came to, by id.
     wasm_readings: HashMap<String, Result<Vec<WasmFieldDef>, String>>,
+    /// Bumped when a WASM plugin's component changes on disk (a package is
+    /// installed or the plugin is removed), so a read started for the old
+    /// component does not land on the new one.
+    wasm_generation: HashMap<String, u64>,
 }
 
 /// Entering the section: forget what was read and read `plugins.toml` again,
@@ -697,6 +704,20 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
         )
         .wide(),
     );
+    wasm_rows.push(
+        Row::hint(
+            t!("Instalar pacote (.lfp)…"),
+            t!("Instale um pacote .lfp empacotado por noh plugin pack."),
+            div().flex().items_center().gap(px(8.0)).child(url_button(
+                "wasm-install-package".to_string(),
+                t!("Instalar pacote (.lfp)…"),
+                Action::InstallWasmPackage,
+                true,
+                cx,
+            )),
+        )
+        .wide(),
+    );
     drop(state);
 
     let soon = || {
@@ -808,6 +829,7 @@ impl SettingsPage {
             Action::AddViewer => self.viewer_add(cx),
             Action::AddFs => self.fs_add(cx),
             Action::AddWasm => self.wasm_add(cx),
+            Action::InstallWasmPackage => self.wasm_install_package(cx),
             Action::Read(id) => self.plugin_read(id, true, cx),
             Action::ReadFs(id) => self.fs_read(id, true, cx),
             Action::ReadWasm(id) => self.wasm_read(id, true, cx),
@@ -1038,6 +1060,75 @@ impl SettingsPage {
         .detach();
     }
 
+    /// Picks an `.lfp` package, unpacks it into the plugins folder off the UI
+    /// thread and registers its directory in `[[wasm]]`. Nothing is changed in
+    /// `plugins.toml` unless the package was unpacked and put in place; a
+    /// failed install leaves the previous plugin and the list as they were.
+    fn wasm_install_package(&mut self, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(SharedString::from(t!("Instalar pacote (.lfp)…"))),
+        });
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let package = absolute(&path);
+            let install_root = paths::active_config_dir().join("plugins").join("wasm");
+            let outcome = cx
+                .background_spawn(async move { install_package(&package, &install_root) })
+                .await;
+            let installed = match outcome {
+                Ok(installed) => installed,
+                Err(error) => {
+                    this.update(cx, |page, cx| {
+                        page.status = Some((
+                            tf!("Não foi possível instalar o pacote: {error}", error = error),
+                            true,
+                        ));
+                        cx.notify();
+                    })
+                    .log_err();
+                    return;
+                }
+            };
+            this.update(cx, |page, cx| {
+                let (wanted, before, id) = {
+                    let mut state = page.plugins.state.borrow_mut();
+                    let before = state.config.clone();
+                    let id = installed.id.clone();
+                    register_installed(&mut state.config, &installed);
+                    // The package may have replaced a plugin that was
+                    // already open: its old fields and any read still on its
+                    // way belong to the previous component, not this one.
+                    *state.wasm_generation.entry(id.clone()).or_insert(0) += 1;
+                    state.wasm_readings.remove(&id);
+                    state.wasm_reading.retain(|reading| reading != &id);
+                    state.trouble = None;
+                    (state.config.clone(), before, id)
+                };
+                page.status = Some((tf!("Pacote instalado: {id}", id = id), false));
+                // The installed component is on disk already; drop cached
+                // hosts before the read so it opens this component, not an
+                // older one cached under the same id.
+                crate::explorer::wasm_content::invalidate();
+                cx.notify();
+                // Saving writes `[[wasm]]`, invalidates the WASM hosts again
+                // and redraws explorer windows; the new enabled plugin's
+                // fields are read off the UI thread like any other.
+                page.save_plugins(wanted, Some(before), cx);
+                page.wasm_read(id, false, cx);
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
     fn viewer_toggle(&mut self, id: &str, enabled: bool, cx: &mut Context<Self>) {
         let wanted = {
             let mut state = self.plugins.state.borrow_mut();
@@ -1175,6 +1266,7 @@ impl SettingsPage {
             let mut state = self.plugins.state.borrow_mut();
             let before = state.config.clone();
             state.config.wasm.retain(|plugin| plugin.id != id);
+            *state.wasm_generation.entry(id.to_string()).or_insert(0) += 1;
             state.wasm_readings.remove(id);
             state.wasm_reading.retain(|reading| reading != id);
             state.trouble = None;
@@ -1193,7 +1285,7 @@ impl SettingsPage {
             Some(plugin) => plugin.clone(),
             None => return,
         };
-        {
+        let generation = {
             let mut state = self.plugins.state.borrow_mut();
             if state.wasm_reading.iter().any(|reading| reading == &id) {
                 return;
@@ -1205,7 +1297,8 @@ impl SettingsPage {
                 state.wasm_readings.remove(&id);
             }
             state.wasm_reading.push(id.clone());
-        }
+            state.wasm_generation.get(&id).copied().unwrap_or(0)
+        };
         cx.notify();
         cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
             let asked = id.clone();
@@ -1215,7 +1308,10 @@ impl SettingsPage {
             this.update(cx, |page, cx| {
                 let mut state = page.plugins.state.borrow_mut();
                 state.wasm_reading.retain(|reading| reading != &id);
-                if state.config.wasm_plugin(&id).is_some() {
+                // A component replaced or removed while this read was on its
+                // way must not receive fields read from the old one.
+                let current = state.wasm_generation.get(&id).copied().unwrap_or(0);
+                if current == generation && state.config.wasm_plugin(&id).is_some() {
                     state.wasm_readings.insert(id, outcome);
                 }
                 drop(state);
@@ -1516,6 +1612,232 @@ fn fields_summary(fields: &[FieldDef]) -> String {
     )
 }
 
+/// What installing an `.lfp` package put on disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct InstalledPackage {
+    /// The id in the package's `plugin.toml`.
+    id: String,
+    /// The directory the package was unpacked into.
+    final_dir: PathBuf,
+}
+
+/// Adds the installed package's directory to `[[wasm]]`, or points an entry
+/// with the same id at it and enables it, as the CLI installer does.
+fn register_installed(file: &mut PluginsFile, installed: &InstalledPackage) {
+    if let Some(existing) = file
+        .wasm
+        .iter_mut()
+        .find(|plugin| plugin.id == installed.id)
+    {
+        existing.path = installed.final_dir.clone();
+        existing.enabled = true;
+    } else {
+        file.wasm.push(WasmPlugin {
+            id: installed.id.clone(),
+            path: installed.final_dir.clone(),
+            enabled: true,
+        });
+    }
+}
+
+/// Whether a zip entry name is a plain relative path that stays inside the
+/// directory the package is unpacked into: no absolute paths, drive letters or
+/// backslashes, and no empty, `.` or `..` segments. Mirrors the CLI installer.
+fn safe_archive_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('/')
+        && !name.starts_with('\\')
+        && !name.contains(':')
+        && !name.contains('\\')
+        && name
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// Installs the `.lfp` package at `package` into `install_root/<id>/`: unpacks
+/// it into a staging directory beside the destination, checks the manifest and
+/// required files, then swaps the staging directory into place, keeping the
+/// previous plugin in a backup directory until the swap has succeeded. On any
+/// failure the staging directory is removed and an existing plugin is left as
+/// it was.
+fn install_package(package: &Path, install_root: &Path) -> Result<InstalledPackage, String> {
+    use std::io::{Read as _, Write as _};
+
+    let file = std::fs::File::open(package)
+        .map_err(|error| format!("cannot open {}: {error}", package.display()))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|error| {
+        format!(
+            "{} is not an .lfp (zip) package: {error}",
+            package.display()
+        )
+    })?;
+
+    // Read the manifest first: its id names the destination, and a package
+    // that is not a plugin is refused before anything is written.
+    let manifest = {
+        let mut entry = archive
+            .by_name("plugin.toml")
+            .map_err(|_| String::from("the package has no plugin.toml"))?;
+        let mut text = String::new();
+        entry
+            .read_to_string(&mut text)
+            .map_err(|error| format!("cannot read plugin.toml: {error}"))?;
+        PluginManifest::from_toml_str(&text)
+            .map_err(|error| format!("plugin.toml is not a valid manifest: {error}"))?
+    };
+    if !manifest
+        .kinds
+        .iter()
+        .any(|kind| matches!(kind.as_str(), "content" | "viewer" | "fs"))
+    {
+        return Err(format!(
+            "plugin.toml declares no supported kind (content, viewer or fs): {}",
+            manifest.kinds.join(", ")
+        ));
+    }
+    // The manifest validation already limits ids to `[a-z0-9_]{1,32}`; check
+    // again here because the id becomes a directory name under `install_root`.
+    if !PluginsFile::valid_id(&manifest.id) {
+        return Err(format!(
+            "plugin id {:?} cannot name an install directory",
+            manifest.id
+        ));
+    }
+
+    std::fs::create_dir_all(install_root)
+        .map_err(|error| format!("cannot create {}: {error}", install_root.display()))?;
+    let install_root =
+        std::path::absolute(install_root).unwrap_or_else(|_| install_root.to_path_buf());
+    let pid = std::process::id();
+    let final_dir = install_root.join(&manifest.id);
+    let staging = install_root.join(format!(".{}.installing-{pid}", manifest.id));
+    let backup = install_root.join(format!(".{}.old-{pid}", manifest.id));
+
+    // A staging directory left over from an interrupted run under the same pid
+    // is not a plugin; start clean.
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging)
+        .map_err(|error| format!("cannot create {}: {error}", staging.display()))?;
+
+    let unpacked = (|| -> Result<(), String> {
+        for index in 0..archive.len() {
+            let mut entry = archive
+                .by_index(index)
+                .map_err(|error| format!("cannot read package entry: {error}"))?;
+            let name = entry.name().to_owned();
+            if entry.is_dir() {
+                // Directory entries are not created; only their names are
+                // checked, so a package cannot point one outside the stage.
+                let directory = name.strip_suffix('/').unwrap_or(&name);
+                if !safe_archive_name(directory) {
+                    return Err(format!("unsafe path in package: {name}"));
+                }
+                continue;
+            }
+            if !safe_archive_name(&name) {
+                return Err(format!("unsafe path in package: {name}"));
+            }
+            let target = staging.join(&name);
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+            }
+            let mut bytes = Vec::new();
+            entry
+                .read_to_end(&mut bytes)
+                .map_err(|error| format!("cannot read {name}: {error}"))?;
+            let mut output = std::fs::File::create(&target)
+                .map_err(|error| format!("cannot create {}: {error}", target.display()))?;
+            output
+                .write_all(&bytes)
+                .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
+        }
+        Ok(())
+    })();
+    if let Err(error) = unpacked {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(error);
+    }
+
+    for required in ["plugin.toml", "component.wasm"] {
+        if !staging.join(required).is_file() {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(format!("the package is missing {required}"));
+        }
+    }
+    // Read the manifest that was actually unpacked, not just the copy the
+    // archive lookup returned: duplicate `plugin.toml` entries must not let
+    // the id used for the directory differ from the one the host will read.
+    let unpacked_manifest = match PluginManifest::load(&staging.join("plugin.toml")) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(format!("the unpacked plugin.toml is invalid: {error}"));
+        }
+    };
+    if unpacked_manifest.id != manifest.id {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(String::from(
+            "the package has conflicting plugin.toml entries",
+        ));
+    }
+
+    // The explorer resolves `dist/<id>.wasm` inside the plugin directory, so
+    // keep the component there and point `[[wasm]]` at the directory.
+    let dist = staging.join("dist");
+    let prepared = std::fs::create_dir_all(&dist).and_then(|()| {
+        std::fs::rename(
+            staging.join("component.wasm"),
+            dist.join(format!("{}.wasm", manifest.id)),
+        )
+    });
+    if let Err(error) = prepared {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(format!(
+            "cannot place the component in {}: {error}",
+            dist.display()
+        ));
+    }
+
+    // Swap the staged plugin in. The old directory is moved aside first and
+    // only removed once the new one is in place; if the swap fails it is moved
+    // back so the previously installed plugin keeps working.
+    let _ = std::fs::remove_dir_all(&backup);
+    if final_dir.exists()
+        && let Err(error) = std::fs::rename(&final_dir, &backup)
+    {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(format!(
+            "cannot move the previous plugin at {} aside: {error}",
+            final_dir.display()
+        ));
+    }
+    if let Err(error) = std::fs::rename(&staging, &final_dir) {
+        let restored = if backup.exists() {
+            std::fs::rename(&backup, &final_dir)
+        } else {
+            Ok(())
+        };
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(match restored {
+            Ok(()) => format!(
+                "cannot place the plugin at {}: {error}",
+                final_dir.display()
+            ),
+            Err(restore_error) => format!(
+                "cannot place the plugin at {}: {error}; the previous plugin could not be restored from {}: {restore_error}",
+                final_dir.display(),
+                backup.display()
+            ),
+        });
+    }
+    let _ = std::fs::remove_dir_all(&backup);
+    Ok(InstalledPackage {
+        id: manifest.id,
+        final_dir,
+    })
+}
+
 /// Reads the fields a native WASM plugin offers through the shared host, off
 /// the UI thread. The plugin path is resolved against `plugins.toml`'s folder
 /// as the explorer's columns resolve it.
@@ -1623,6 +1945,373 @@ mod tests {
             flags: nohrs_plugin_host::WasmFieldFlags::default(),
             sort_descending: false,
         }
+    }
+
+    fn lfp_manifest(id: &str, kinds: &str) -> String {
+        format!(
+            "[plugin]\nid = \"{id}\"\nname = \"Test plugin\"\nversion = \"1.0.0\"\napi = \"0.2\"\nkinds = [{kinds}]\n"
+        )
+    }
+
+    fn lfp_scratch(name: &str) -> PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("nohrs-pages-lfp-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        directory
+    }
+
+    /// Writes a zip (`.lfp`) with these entries, in order, under the raw names
+    /// given: the writer is deliberately not asked to sanitise them.
+    fn write_lfp(path: &Path, entries: &[(&str, &[u8])]) {
+        use std::io::Write as _;
+        let file = std::fs::File::create(path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, bytes) in entries {
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    /// The entries directly under `directory` whose names begin with a dot:
+    /// staging and backup directories are never left behind.
+    fn dotted_entries(directory: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(directory)
+            .unwrap()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| name.starts_with('.'))
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// An installed package lands in `<root>/<id>/` with its component under
+    /// `dist/<id>.wasm`, beside the manifest and optional files, and replaces
+    /// the plugin already installed under that id without leaving staging or
+    /// backup directories behind.
+    #[test]
+    fn installing_a_package_replaces_the_plugin_installed_under_the_same_id() {
+        let scratch = lfp_scratch("replace");
+        let install_root = scratch.join("wasm");
+        let package = scratch.join("linecount-1.0.0.lfp");
+        let manifest = lfp_manifest("linecount", "\"content\"");
+        write_lfp(
+            &package,
+            &[
+                ("plugin.toml", manifest.as_bytes()),
+                ("component.wasm", b"new-component"),
+                ("README.md", b"read me"),
+                ("LICENSE", b"MIT"),
+                ("icon.png", b"png"),
+                ("i18n/pt.toml", b"name = \"Line count\""),
+                ("assets/", b""),
+            ],
+        );
+        // The plugin already installed under the same id, with a file the new
+        // package does not ship.
+        let previous = install_root.join("linecount");
+        std::fs::create_dir_all(previous.join("dist")).unwrap();
+        std::fs::write(
+            previous.join("dist").join("linecount.wasm"),
+            b"old-component",
+        )
+        .unwrap();
+        std::fs::write(
+            previous.join("plugin.toml"),
+            lfp_manifest("linecount", "\"content\""),
+        )
+        .unwrap();
+        std::fs::write(previous.join("old-only.txt"), b"old").unwrap();
+
+        let installed = install_package(&package, &install_root).unwrap();
+        assert_eq!(installed.id, "linecount");
+        let final_dir = &installed.final_dir;
+        assert_eq!(
+            final_dir,
+            &std::path::absolute(&install_root)
+                .unwrap()
+                .join("linecount")
+        );
+        assert_eq!(
+            std::fs::read(final_dir.join("dist").join("linecount.wasm")).unwrap(),
+            b"new-component"
+        );
+        assert!(
+            !final_dir.join("component.wasm").exists(),
+            "the component lives under dist/<id>.wasm"
+        );
+        assert!(
+            !final_dir.join("old-only.txt").exists(),
+            "files of the previous install are gone"
+        );
+        assert_eq!(
+            std::fs::read_to_string(final_dir.join("plugin.toml")).unwrap(),
+            manifest
+        );
+        assert_eq!(
+            std::fs::read(final_dir.join("README.md")).unwrap(),
+            b"read me"
+        );
+        assert_eq!(std::fs::read(final_dir.join("LICENSE")).unwrap(), b"MIT");
+        assert_eq!(std::fs::read(final_dir.join("icon.png")).unwrap(), b"png");
+        assert_eq!(
+            std::fs::read_to_string(final_dir.join("i18n").join("pt.toml")).unwrap(),
+            "name = \"Line count\""
+        );
+        assert_eq!(
+            PluginManifest::load(final_dir).unwrap().id,
+            "linecount",
+            "the installed directory is a plugin the host can load"
+        );
+        assert_eq!(
+            dotted_entries(&install_root),
+            Vec::<String>::new(),
+            "staging and backup directories are removed"
+        );
+
+        // The same package also installs into a root where nothing is there
+        // yet (the first install of a plugin).
+        std::fs::remove_dir_all(final_dir).unwrap();
+        let installed = install_package(&package, &install_root).unwrap();
+        assert_eq!(
+            std::fs::read(installed.final_dir.join("dist").join("linecount.wasm")).unwrap(),
+            b"new-component"
+        );
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// Content, viewer and file system packages, alone or combined, are all
+    /// accepted and get their component under `dist/<id>.wasm`.
+    #[test]
+    fn packages_of_every_supported_kind_are_installed() {
+        let scratch = lfp_scratch("kinds");
+        let install_root = scratch.join("wasm");
+        for (id, kinds) in [
+            ("content_demo", "\"content\""),
+            ("viewer_demo", "\"viewer\""),
+            ("fs_demo", "\"fs\""),
+            ("multi_demo", "\"content\", \"viewer\", \"fs\""),
+        ] {
+            let package = scratch.join(format!("{id}.lfp"));
+            let manifest = lfp_manifest(id, kinds);
+            write_lfp(
+                &package,
+                &[
+                    ("plugin.toml", manifest.as_bytes()),
+                    ("component.wasm", b"component"),
+                ],
+            );
+            let installed = install_package(&package, &install_root)
+                .unwrap_or_else(|error| panic!("{id}: {error}"));
+            assert_eq!(installed.id, id);
+            assert_eq!(
+                std::fs::read(installed.final_dir.join("dist").join(format!("{id}.wasm"))).unwrap(),
+                b"component"
+            );
+        }
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// A package with a traversal, absolute, drive-letter or otherwise unsafe
+    /// entry name is refused before the existing plugin is touched, and the
+    /// staging directory is cleaned up.
+    #[test]
+    fn an_unsafe_package_entry_is_refused_and_keeps_the_installed_plugin() {
+        let scratch = lfp_scratch("unsafe");
+        let install_root = scratch.join("wasm");
+        let existing = install_root.join("demo");
+        std::fs::create_dir_all(existing.join("dist")).unwrap();
+        std::fs::write(existing.join("dist").join("demo.wasm"), b"old-component").unwrap();
+        std::fs::write(
+            existing.join("plugin.toml"),
+            lfp_manifest("demo", "\"content\""),
+        )
+        .unwrap();
+        let manifest = lfp_manifest("demo", "\"content\"");
+        let unsafe_names = [
+            "../evil.txt",
+            "../../evil.txt",
+            "/absolute.txt",
+            "\\absolute.txt",
+            "dir\\evil.txt",
+            "C:evil.txt",
+            "a/../evil.txt",
+            "a/./evil.txt",
+            "a//evil.txt",
+            "./evil.txt",
+            "..",
+            ".",
+            "../evil/",
+            "./",
+        ];
+        for (index, bad) in unsafe_names.iter().enumerate() {
+            let package = scratch.join(format!("unsafe-{index}.lfp"));
+            write_lfp(
+                &package,
+                &[
+                    ("plugin.toml", manifest.as_bytes()),
+                    ("component.wasm", b"new-component"),
+                    (bad, b"evil"),
+                ],
+            );
+            let error = install_package(&package, &install_root)
+                .expect_err("an unsafe entry name is refused");
+            assert!(error.contains("unsafe path"), "{bad:?}: {error}");
+            assert_eq!(
+                std::fs::read(existing.join("dist").join("demo.wasm")).unwrap(),
+                b"old-component",
+                "the installed plugin is untouched after {bad:?}"
+            );
+            assert!(
+                !scratch.join("evil.txt").exists() && !scratch.join("evil").exists(),
+                "nothing was written outside the staging directory for {bad:?}"
+            );
+            assert_eq!(
+                dotted_entries(&install_root),
+                Vec::<String>::new(),
+                "staging is cleaned up after {bad:?}"
+            );
+        }
+        assert!(!safe_archive_name(""));
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// A package missing its manifest or component, not a zip at all, or with
+    /// a manifest the host would not accept is refused, and an existing
+    /// plugin is left exactly as it was.
+    #[test]
+    fn a_broken_package_is_refused_and_keeps_the_installed_plugin() {
+        let scratch = lfp_scratch("broken");
+        let install_root = scratch.join("wasm");
+        let existing = install_root.join("demo");
+        std::fs::create_dir_all(existing.join("dist")).unwrap();
+        std::fs::write(existing.join("dist").join("demo.wasm"), b"old-component").unwrap();
+        std::fs::write(
+            existing.join("plugin.toml"),
+            lfp_manifest("demo", "\"content\""),
+        )
+        .unwrap();
+        let manifest = lfp_manifest("demo", "\"content\"");
+
+        let cases: Vec<(&str, Vec<(&str, Vec<u8>)>, &str)> = vec![
+            (
+                "missing-component.lfp",
+                vec![
+                    ("plugin.toml", manifest.clone().into_bytes()),
+                    ("README.md", b"read me".to_vec()),
+                ],
+                "component.wasm",
+            ),
+            (
+                "missing-manifest.lfp",
+                vec![("component.wasm", b"new-component".to_vec())],
+                "plugin.toml",
+            ),
+            (
+                "invalid-manifest.lfp",
+                vec![
+                    ("plugin.toml", b"this is not toml = = =".to_vec()),
+                    ("component.wasm", b"new-component".to_vec()),
+                ],
+                "plugin.toml",
+            ),
+            (
+                "unsupported-kind.lfp",
+                vec![
+                    (
+                        "plugin.toml",
+                        lfp_manifest("demo", "\"widget\"").into_bytes(),
+                    ),
+                    ("component.wasm", b"new-component".to_vec()),
+                ],
+                "plugin.toml",
+            ),
+        ];
+        for (file_name, entries, expected) in cases {
+            let package = scratch.join(file_name);
+            let borrowed: Vec<(&str, &[u8])> = entries
+                .iter()
+                .map(|(name, bytes)| (*name, bytes.as_slice()))
+                .collect();
+            write_lfp(&package, &borrowed);
+            let error =
+                install_package(&package, &install_root).expect_err("a broken package is refused");
+            assert!(error.contains(expected), "{file_name}: {error}");
+            assert_eq!(
+                std::fs::read(existing.join("dist").join("demo.wasm")).unwrap(),
+                b"old-component",
+                "{file_name} leaves the installed plugin untouched"
+            );
+            assert_eq!(
+                dotted_entries(&install_root),
+                Vec::<String>::new(),
+                "{file_name} leaves no staging directory"
+            );
+        }
+
+        // Not a zip at all.
+        let not_a_zip = scratch.join("not-a-zip.lfp");
+        std::fs::write(&not_a_zip, b"plain text").unwrap();
+        let error = install_package(&not_a_zip, &install_root).expect_err("not a zip");
+        assert!(error.contains("not an .lfp (zip) package"), "{error}");
+        assert_eq!(
+            std::fs::read(existing.join("dist").join("demo.wasm")).unwrap(),
+            b"old-component"
+        );
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+
+        // A missing package file is an error, not a panic.
+        let error = install_package(&scratch.join("absent.lfp"), &install_root).unwrap_err();
+        assert!(error.contains("cannot open"), "{error}");
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// Registering an installed package points a new `[[wasm]]` entry at its
+    /// directory, and re-points and re-enables an existing entry with the
+    /// same id instead of adding a duplicate.
+    #[test]
+    fn an_installed_package_is_registered_in_plugins_toml() {
+        let mut file = PluginsFile::default();
+        let first = InstalledPackage {
+            id: "demo".into(),
+            final_dir: PathBuf::from(r"D:\cfg\plugins\wasm\demo"),
+        };
+        register_installed(&mut file, &first);
+        assert_eq!(
+            file.wasm,
+            [WasmPlugin {
+                id: "demo".into(),
+                path: PathBuf::from(r"D:\cfg\plugins\wasm\demo"),
+                enabled: true,
+            }]
+        );
+
+        file.wasm.push(WasmPlugin {
+            id: "other".into(),
+            path: PathBuf::from(r"D:\dev\other"),
+            enabled: false,
+        });
+        file.wasm[0].enabled = false;
+        file.wasm[0].path = PathBuf::from(r"D:\dev\demo");
+        register_installed(&mut file, &first);
+        assert_eq!(file.wasm.len(), 2, "no duplicate entry for the same id");
+        assert_eq!(file.wasm[0].path, first.final_dir);
+        assert!(file.wasm[0].enabled, "installing enables the plugin");
+        assert_eq!(
+            file.wasm[1],
+            WasmPlugin {
+                id: "other".into(),
+                path: PathBuf::from(r"D:\dev\other"),
+                enabled: false,
+            },
+            "other entries are left alone"
+        );
     }
 
     #[test]
@@ -1930,6 +2619,27 @@ mod tests {
                     .iter()
                     .any(|row| row.label == t!("Adicionar plugin WASM…")),
                 "the WASM add row is always offered"
+            );
+            let add_row = groups[3]
+                .rows
+                .iter()
+                .position(|row| row.label == t!("Adicionar plugin WASM…"))
+                .expect("the WASM add row is always offered");
+            let install_row = groups[3]
+                .rows
+                .iter()
+                .position(|row| row.label == t!("Instalar pacote (.lfp)…"))
+                .expect("the WASM package install row is always offered");
+            assert!(
+                install_row > add_row,
+                "the package install row comes after the add row"
+            );
+            assert_eq!(
+                groups[3].rows[install_row].hint,
+                Some(SharedString::from(t!(
+                    "Instale um pacote .lfp empacotado por noh plugin pack."
+                ))),
+                "the package install row explains what to pick"
             );
             assert!(
                 groups[4].title.is_none(),

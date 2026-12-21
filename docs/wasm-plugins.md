@@ -1,0 +1,139 @@
+# WASM 原生插件（P4）使用与验收说明
+
+> 对应设计文档 §10；接口以 [LumaPlugin-SDK开发指南.md](./LumaPlugin-SDK开发指南.md) §1–§3 为准。
+> 最后更新：2026-12-22（P4-a … P4-l；设置页 `.lfp` 安装见 §3）。本文是 P4 交付面的总览：哪些能力已可用、怎么跑、怎么验、还差什么。
+
+## 1. 一句话状态
+
+| world | WIT | `nohrs-plugin-host` 宿主 | CLI | Rust 模板 | 示例 | 主界面 | 状态 |
+|---|---|---|---|---|---|---|---|
+| **content**（列） | 完整（`content` + blob/kv/host 安全默认；`set`/writable-blob 未实现） | `ContentPlugin`：detect、fields、get（10 种 kind / 5 种结果 / Slow→allow_slow）、fulltext、dir_changed、shutdown；blob 只读 ≤4MiB；guest trap 后不可重入 | `new/build/test/dev`（dev 构建并登记 `plugins.toml`） | ✅ `--kind content` | `plugins/linecount`（Lines:int64） | ✅ `[[wasm]]` + `plugin_columns` 列（WDX→WASM→WFX 顺序）；设置页 WASM 卡片：添加/启停/字段 chips/移除；release 真机验证 | **端到端可用**（首次落地，P4-a/b/c/g） |
+| **viewer**（F3） | 完整（`viewer`：text/image/table/paged、session content/rows-at/render-page/search/set-options、thumbnail） | `WasmViewer`：detect、open_file→`WasmDocument`、content/rows_at/render_page/search/set_options/thumbnail/close_session/shutdown | `new/build/test-view/dev` + `pack/install` | ✅ `--kind viewer` | `plugins/textpeek`（等宽行号文本，≤500 行/4MiB） | ✅ F3：本地文件先试 WASM viewer；文本/表格文档在 `LumaFiles_WasmViewer_WinClass` 窗口显示；Esc 关闭、N/P（Space/Backspace/左右）换文件、F2 重载；release 真机验证 | **文本/表格端到端可用**；image/paged 窗口未绘制（自动回落）；`use_in`/缩略图/内建预览未接（P4-e/f/g/h） |
+| **fs**（虚拟文件系统） | **结构切片**：`fs-provider` 的 root-name/capabilities/listing.next/list/execute/disconnect/preview/icon + `fs-plugin` world；`get-file`/`put-file`/`transfer-within`/`delete`/`make-dir`/`remove-dir`/`set-attrs`/`set-times` 尚未写入；未链接 sockets/http；flags 类型为 `fs-capabilities`（避开与函数 `capabilities` 重名） | `WasmFsPlugin`：open/root_name/capabilities/list(path,max)/execute/disconnect/preview/icon/shutdown；`list` 循环 `listing.next` 到空、校验条目名、`resource_drop` | `new --kind fs`、`build`、`test-fs`、`pack/install`（`dev` 仍只登记 content/viewer） | ✅ `--kind fs` | `plugins/samplefs`（只读虚拟树：`\`→docs/readme.txt/logo.bin，`\docs`→guide.txt/notes.md；分批 listing；open/properties；preview 2×2；icon 1×1） | ❌ 尚未接主界面：`\\Root\…` 侧栏与列表仍只走 WFX TC 桥；设置页只列路径 | **宿主 + CLI + 示例可用**；主界面浏览与写入/传输待做（P4-i/j） |
+
+打包：`noh plugin pack` / `noh plugin install` 对 content / viewer / fs 均可用（`.lfp` zip，安全解包，登记 `[[wasm]]`）。
+
+## 2. 快速上手
+
+所有命令在仓库根执行（先 `cargo build -p nohrs-cli`；`noh` 即 `target/debug/noh.exe`，或用 `cargo run -p nohrs-cli -- …`）。
+
+### 2.1 内容插件（列）
+
+```text
+noh plugin new mycols --kind content --dir plugins
+# 编辑 plugins/mycols/src/lib.rs 的 fields()/get()
+noh plugin build plugins/mycols
+noh plugin test --dir plugins/mycols --file plugins/linecount/samples/hello.txt
+noh plugin dev plugins/mycols            # 构建 + 写入当前 profile 的 plugins.toml [[wasm]]
+```
+
+- 在 `[ui] plugin_columns` 加 `"<id>:<字段名>"`（或设置 → 插件 → 原生 WASM 插件 → 点字段 chip），重启/保存后列出现。
+- 实测 `linecount`：`Lines` 列 `hello.txt=5`、`big.txt=3`（>1 MiB 走 Slow→`allow_slow=true` 重试）。
+
+### 2.2 查看器插件（F3）
+
+```text
+noh plugin new myviewer --kind viewer --dir plugins
+noh plugin build plugins/myviewer
+noh plugin test-view --dir plugins/myviewer --file plugins/myviewer/samples/hello.txt
+noh plugin dev plugins/myviewer          # 登记到 plugins.toml 后重启 LumaFiles
+```
+
+- 选中本地文件按 **F3**：按 `plugins.toml` 中已启用的 `[[wasm]]` 顺序找第一个 `kinds` 含 `viewer`、detect 匹配的插件；文档类型 `text` / `table` 在新窗口显示（标题 `Lister - [<file>]`，头部 `WASM viewer · <id> · <i>/<n>`）；`image` / `paged` 暂回落下一个插件或内建预览。
+- 窗口键：`Esc` 关闭；`N`/`Space`/`Right` 下一个；`P`/`Backspace`/`Left` 上一个（循环）；`F2` 重载当前文件。
+- `[viewer] detect` 覆盖 guest 的 `detect-string`；`use_in` 已解析但尚未分派（WASM 只用于 F3）。
+- 实测 `textpeek`：F3 打开 `hello.txt` 显示 `1 one … 5 five`；`N` 切到 `big.txt`（`1/2`）显示 `line one / xxx… / line three`；`P` 回到 hello；`Esc` 关闭窗口。证据见 `target/verify/p4g-*`、`p4h-*`（被 git 忽略）。
+
+### 2.3 文件系统插件（fs 切片）
+
+```text
+noh plugin new myfs --kind fs --dir plugins
+noh plugin build plugins/myfs
+noh plugin test-fs --dir plugins/myfs --path '\'
+noh plugin test-fs --dir plugins/myfs --path '\docs'
+```
+
+- `test-fs` 打印 `root`、`caps`（flags 中为真的能力）、`entries`（`D/R/H/S/A/L/X` 属性和 modified 秒），并对首个文件执行 `execute(Open)`、若 `preview`/`icon` 返回图像则打印尺寸与字节数。
+- 样例 `plugins/samplefs` 输出：`root Sample FS`、`caps execute, preview, icons`、3 项、`open \readme.txt -> Done`、`preview \readme.txt -> 2x2 (16 rgba bytes)`、`icon \docs -> 1x1 (4 rgba bytes)`。
+- **尚未接主界面**：`\\Root\…` 仍只由 WFX（TC 桥）提供；WASM fs 目前用 `noh plugin test-fs` 验证。
+
+### 2.4 打包与安装
+
+```text
+noh plugin pack plugins/linecount --out dist-lfp
+# → dist-lfp/linecount-0.1.0.lfp（plugin.toml、component.wasm、可选 README/LICENSE/icon/i18n）
+noh plugin install dist-lfp/linecount-0.1.0.lfp
+# 解包到 <config>/plugins/wasm/<id>/（plugin.toml + dist/<id>.wasm），登记 [[wasm]]（绝对路径、enabled=true）
+```
+
+- 安全：拒绝绝对路径、`..`、盘符、反斜杠或空段条目；先解到临时目录再替换，失败不破坏旧版本；要求 `plugin.toml` + `component.wasm`。
+- 安装后重启 LumaFiles 生效（无热重载）；content/viewer 可在应用内使用，fs 用 `noh plugin test-fs --dir <install>/<id>` 验证。
+- 设置页“原生 WASM 插件”卡片也提供 `.lfp` 安装（见 §3）。
+
+## 3. 注册与配置
+
+- `plugins.toml` 新增：
+
+  ```toml
+  [[wasm]]
+  id = "linecount"                       # [a-z0-9_]{1,32}，四类插件间唯一
+  path = 'D:\BoBO\prime-files\plugins\linecount'   # 目录、plugin.toml 或 .wasm；相对路径按 plugins.toml 所在目录解析
+  enabled = true
+  ```
+
+- 组件解析：目录/`plugin.toml` → `dist/<id>.wasm`，否则 `target/wasm32-wasip2/release/<id>.wasm`；`.wasm` 文件取同目录或上级的 `plugin.toml`。
+- 宿主数据：`<config>/plugins/wasm/<id>/{data,cache}` 预挂载为 WASI `/data`、`/cache`；`host::kv-*` 落在 `<data_dir>/kv/<hex>`；`secret-*` 返回安全默认（无凭据库）、`ask` → none、`notify` → tracing info。
+- 设置 → 插件 → **原生 WASM 插件**：列出 `[[wasm]]` 条目（路径 + 字段状态/摘要）；content 条目显示字段 chips（写 `[ui] plugin_columns`）；启用/停用、查看字段、移除；`Adicionar plugin WASM…` 文件选择器选 `.wasm` 或 `plugin.toml`（校验后登记）；`Instalar pacote (.lfp)…` 选择 `noh plugin pack` 生成的 `.lfp`，后台安全解包到 `<config>/plugins/wasm/<id>/` 并登记（详见设计文档 §10 P4-l）。
+- 修改/保存后 `wasm_content::invalidate()` 清空内容宿主缓存；`[[wasm]]` 在每次 F3/列抓取时重新读取。
+
+## 4. 代码地图
+
+| 位置 | 内容 |
+|---|---|
+| `crates/nohrs-plugin-host/wit/lumafiles-plugin.wit` | 权威 WIT：`lumafiles:plugin@0.2.0`；接口 types/host/lifecycle/content/viewer/fs-provider；worlds content-plugin / viewer-plugin / fs-plugin |
+| `crates/nohrs-plugin-host/src/{bindings,bindings_viewer,bindings_fs}.rs` | 三个 world 的 wasmtime bindgen（`with` 映射 blob/writable-blob/progress） |
+| `.../src/host.rs` | `HostState` + `impl_host_imports!` 宏（按 bindings 展开 host/types 导入）；kv/secret/ask/log/notify/language/dark-mode |
+| `.../src/{content,viewer,fs}.rs` | `ContentPlugin` / `WasmViewer` / `WasmFsPlugin` 运行时与类型转换 |
+| `.../src/{manifest,blob,types,error}.rs` | `PluginManifest`（含 `[content]/[viewer]/[fs]` 覆盖）、只读/可写 blob、字段值类型、`HostError` |
+| `.../tests/{content_plugin,viewer_plugin,fs_plugin}.rs` + `tests/fixtures/*.wasm` + `tests/guest` | 真实组件集成测试；fixture 二进制入库（无 wasm target 也能跑测试）；`tests/README.md` 记录重建方法 |
+| `plugins/{linecount,textpeek,samplefs}` | 三个示例（也是模板产物的参考实现）；各自独立 `[workspace]`，`dist/`、`target/` 忽略 |
+| `crates/nohrs-cli/templates/{,viewer/,fs/}` | `noh plugin new` 的 Rust 模板（content/viewer/fs），WIT 经 `include_str!` 来自 host crate |
+| `crates/nohrs-cli/src/plugin{,/scaffold,/component}.rs` | `noh plugin new/build/test/test-view/test-fs/dev/pack/install` |
+| `crates/nohrs-pages/src/explorer/{wasm_content,wasm_viewer,plugin_column}.rs` | 内容列缓存/取值；F3 WASM 选择 + 文档窗口；列解析 WDX→WASM→WFX |
+| `crates/nohrs-pages/src/settings/plugins.rs` | 原生 WASM 插件设置卡片 |
+| `crates/nohrs-core/src/window_class.rs` | `WASM_VIEWER = "LumaFiles_WasmViewer_WinClass"` |
+
+## 5. 验证命令与基线
+
+```powershell
+# 需要 MSVC 环境（vcvars64）与可写的 TEMP/TMP（如仓库 target\tmp）
+$env:CARGO_PROFILE_DEV_DEBUG = "none"
+cargo test -p nohrs-plugin-host                 # 14 unit + 12 content + 1 viewer + 1 fs + 1 doctest
+cargo test -p nohrs-cli --lib -- plugin         # 32 passed
+cargo test -p nohrs-cli --test plugin_wasm      # 8 passed（new/build/test/test-view/test-fs/dev/pack/install）
+cargo clippy -p nohrs-plugin-host --all-targets -- -D warnings
+cargo clippy -p nohrs-cli --lib -- -D warnings
+cargo test -p nohrs-pages --lib -- settings::plugins explorer::wasm_content
+cargo clippy -p nohrs-pages --lib -- -D warnings
+cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语言）
+```
+
+真机证据（`target/verify/` 被 git 忽略，本机保留）：`p4b-release-columns.png`（真实 release `Lines` 列）、`p4b-debug-settings-wasm.png`、`p4g-release-wasm-viewer.png`、`p4h-release-wasm-viewer.png`、`p4-*-cli.out`、`p4i-testfs-root.out`、`p4-new-fs-*.out`；设计文档 §10 的 P4-a … P4-l 段逐条记录了每次变更、实测与限制。
+
+依赖注意：`wasmtime` 52 必须 `default-features = false`（不要 `cache`），否则拉 zstd 0.14→zstd-sys 2.2 破坏 tantivy 的 `zstd/experimental`；`Cargo.lock` 已把 zstd-sys 钉回 2.0.16+zstd.1.5.7。`wasmtime-wasi` 用 `p2` 且 `allow_blocking_current_thread(true)`；每次 `open` 新建 Engine/编译组件（无共享 Engine 缓存）。
+
+## 6. 已知缺口（按优先级）
+
+1. **fs 接主界面**：`\\Root\…` 侧栏/列表/图标/缩略图仍只走 WFX TC 桥；WASM fs 的 `execute`（open/navigate）、`preview`/`icon` 未接入；`disconnect` 未在关闭/切换根时调用。
+2. **fs 写入与传输**：`get-file`/`put-file`（WASI `io/streams` + progress + 取消/续传）、`transfer-within`、`delete`、`make-dir`、`remove-dir`、`set-attrs`、`set-times`；WASI sockets/http 权限（`wasi:sockets/tcp`、`wasi:http/outgoing-handler`）与 `[permissions]` 执行/提示。
+3. **viewer**：`image` / `paged` 文档的窗口绘制（`render_page`、缩放、滚动）；`use_in = viewer|quick_view|thumbnail` 分派；内建预览面板接 WASM viewer；`thumbnail` 接缩略图/图标；F3 查找（`search`）、`1`/`4` 切换、窗口位置记忆；host 测试覆盖了 `render_page`/`rows_at`/`search`/`thumbnail` 吗？——当前真实组件只覆盖 text 路径，image/table/paged/search/thumbnail 仅有宿主 API 与编译期保证，尚无真实 guest 用例。
+4. **content**：`set`/writable-blob（edit_fields）、真实凭据存储/提问 UI/通知；`fulltext` 搜索接入；detect 过滤（列目前对所有文件取值）；字段单位/choices 的 UI 展示；`[content] detect` 只在 CLI 测试中用于打印，未用于列筛选。
+5. **生命周期/安全**：无 fuel/epoch 看门狗（guest 死循环会阻塞调用线程）；trap 后需丢弃重开；未做签名/SHA-256 校验、网络与文件系统权限的运行时授权；`.lfp` 仅格式校验与安全解包。
+6. **开发体验**：`noh plugin dev` 无热重载（需重启）；`pack` 未做确定性构建/版本校验；设置页安装 `.lfp` 无签名提示；模板只有 Rust。
+7. **布局遗留**：窄窗口下基础列占满宽度，插件列被挤出视口（既有列宽布局行为，非 WASM 特有）；WASM viewer N/P 后 OS 标题栏不更新。
+
+## 7. 建议的剩余验收顺序
+
+1. fs 主界面只读闭环：侧栏根 + 列表分页 + 双击 `execute` + `icon`/`preview`；用 `samplefs` 真机验收（可与 WFX 并存）。
+2. fs/viewer 条目详情（detect/use_in/字段能力）；viewer `use_in`/缩略图。
+3. fs 传输/写入（补 WIT + WASI streams + 权限）；`set`/edit_fields；然后写 P4 总结（P4 全部 30 轮 / 或提前完成）并关闭目标。

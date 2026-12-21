@@ -5155,6 +5155,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Instalar pacote (.lfp)…",
+        [
+            "Installer un paquet (.lfp)…",
+            "Paket (.lfp) installieren…",
+            "Installa pacchetto (.lfp)…",
+            "Установить пакет (.lfp)…",
+            "パッケージをインストール（.lfp）…",
+            "安装插件包（.lfp）…",
+        ],
+    ),
+    (
+        "Instale um pacote .lfp empacotado por noh plugin pack.",
+        [
+            "Installez un paquet .lfp créé avec noh plugin pack.",
+            "Ein mit noh plugin pack gepacktes .lfp-Paket installieren.",
+            "Installa un pacchetto .lfp creato con noh plugin pack.",
+            "Установите пакет .lfp, собранный командой noh plugin pack.",
+            "noh plugin pack で作成した .lfp パッケージをインストールします。",
+            "安装由 noh plugin pack 打包的 .lfp 包。",
+        ],
+    ),
+    (
         "Integração com o Windows",
         [
             "Intégration à Windows",
@@ -7374,6 +7396,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível instalar o pacote: {error}",
+        [
+            "Impossible d'installer le paquet : {error}",
+            "Paket konnte nicht installiert werden: {error}",
+            "Impossibile installare il pacchetto: {error}",
+            "Не удалось установить пакет: {error}",
+            "パッケージをインストールできませんでした: {error}",
+            "无法安装插件包：{error}",
+        ],
+    ),
+    (
         "Não foi possível ler o arquivo: {error}",
         [
             "Impossible de lire le fichier : {error}",
@@ -8495,6 +8528,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Прослушивание при наведении",
             "マウスを置いて試聴",
             "悬停试听",
+        ],
+    ),
+    (
+        "Pacote instalado: {id}",
+        [
+            "Paquet installé : {id}",
+            "Paket installiert: {id}",
+            "Pacchetto installato: {id}",
+            "Пакет установлен: {id}",
+            "パッケージをインストールしました: {id}",
+            "插件包已安装：{id}",
         ],
     ),
     (

@@ -5466,6 +5466,28 @@
     "ru": "Запуск и другие программы",
     "zh": "启动和其他程序"
   },
+  "Instalar pacote (.lfp)…": {
+    "de": "Paket (.lfp) installieren…",
+    "en": "Install package (.lfp)…",
+    "es": "Instalar paquete (.lfp)…",
+    "fr": "Installer un paquet (.lfp)…",
+    "it": "Installa pacchetto (.lfp)…",
+    "ja": "パッケージをインストール（.lfp）…",
+    "pt": "Instalar pacote (.lfp)…",
+    "ru": "Установить пакет (.lfp)…",
+    "zh": "安装插件包（.lfp）…"
+  },
+  "Instale um pacote .lfp empacotado por noh plugin pack.": {
+    "de": "Ein mit noh plugin pack gepacktes .lfp-Paket installieren.",
+    "en": "Install an .lfp package packed with noh plugin pack.",
+    "es": "Instala un paquete .lfp empaquetado con noh plugin pack.",
+    "fr": "Installez un paquet .lfp créé avec noh plugin pack.",
+    "it": "Installa un pacchetto .lfp creato con noh plugin pack.",
+    "ja": "noh plugin pack で作成した .lfp パッケージをインストールします。",
+    "pt": "Instale um pacote .lfp empacotado por noh plugin pack.",
+    "ru": "Установите пакет .lfp, собранный командой noh plugin pack.",
+    "zh": "安装由 noh plugin pack 打包的 .lfp 包。"
+  },
   "Integração com o Windows": {
     "de": "Windows-Integration",
     "en": "Windows integration",
@@ -7820,6 +7842,17 @@
     "ru": "Не удалось запустить {name}: {error}",
     "zh": "无法启动 {name}：{error}"
   },
+  "Não foi possível instalar o pacote: {error}": {
+    "de": "Paket konnte nicht installiert werden: {error}",
+    "en": "Could not install the package: {error}",
+    "es": "No se pudo instalar el paquete: {error}",
+    "fr": "Impossible d'installer le paquet : {error}",
+    "it": "Impossibile installare il pacchetto: {error}",
+    "ja": "パッケージをインストールできませんでした: {error}",
+    "pt": "Não foi possível instalar o pacote: {error}",
+    "ru": "Не удалось установить пакет: {error}",
+    "zh": "无法安装插件包：{error}"
+  },
   "Não foi possível ler o arquivo: {error}": {
     "de": "Die Datei konnte nicht gelesen werden: {error}",
     "en": "Could not read the file: {error}",
@@ -8974,6 +9007,17 @@
     "pt": "Ouvir passando o mouse",
     "ru": "Прослушивание при наведении",
     "zh": "悬停试听"
+  },
+  "Pacote instalado: {id}": {
+    "de": "Paket installiert: {id}",
+    "en": "Package installed: {id}",
+    "es": "Paquete instalado: {id}",
+    "fr": "Paquet installé : {id}",
+    "it": "Pacchetto installato: {id}",
+    "ja": "パッケージをインストールしました: {id}",
+    "pt": "Pacote instalado: {id}",
+    "ru": "Пакет установлен: {id}",
+    "zh": "插件包已安装：{id}"
   },
   "Padrão": {
     "de": "Standard",
