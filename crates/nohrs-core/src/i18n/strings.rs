@@ -1192,6 +1192,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Sent to the shelf: {n}",
         "Enviado a la estante: {n}",
     ),
+    ("Enviar", "Upload", "Subir"),
     (
         "Enviar a aba ativa para o painel à direita",
         "Send the active tab to the right pane",
@@ -1201,6 +1202,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Enviar a aba ativa para o painel à esquerda",
         "Send the active tab to the left pane",
         "Enviar la pestaña activa al panel izquierdo",
+    ),
+    (
+        "Enviar o arquivo modificado de volta ao plugin?",
+        "Upload the changed file back to the plugin?",
+        "¿Subir el archivo modificado de vuelta al plugin?",
     ),
     (
         "Enviar para a prateleira",
@@ -2345,6 +2351,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo editar el archivo: {error}",
     ),
     (
+        "Não foi possível enviar de volta ao plugin: {error}",
+        "Could not upload back to the plugin: {error}",
+        "No se pudo subir de vuelta al plugin: {error}",
+    ),
+    (
         "Não foi possível excluir: {error}",
         "Could not delete: {error}",
         "No se pudo eliminar: {error}",
@@ -2546,6 +2557,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "O Windows, os arquivos temporários, o Windows antigo e outras pastas do sistema ficam fora da busca em todo o computador.",
         "Windows, the temporary files, the old Windows and other system folders are left out of the whole-computer search.",
         "Windows, los archivos temporales, el Windows antiguo y otras carpetas del sistema quedan fuera de la búsqueda en todo el equipo.",
+    ),
+    (
+        "O arquivo foi enviado de volta ao plugin.",
+        "The file was uploaded back to the plugin.",
+        "El archivo se subió de vuelta al plugin.",
     ),
     (
         "O arquivo não pôde ser lido",
@@ -4015,6 +4031,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "índice de {age} atrás",
         "index {age} old",
         "índice de hace {age}",
+    ),
+    (
+        "“{name}” foi modificado na cópia local. Enviar de volta ao plugin e substituir o arquivo original?",
+        "“{name}” was changed in the local copy. Upload it back to the plugin and overwrite the original file?",
+        "“{name}” se modificó en la copia local. ¿Subirlo de vuelta al plugin y sobrescribir el archivo original?",
     ),
     (
         "“{name}” já existe em “{folder}”",

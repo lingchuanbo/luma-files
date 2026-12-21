@@ -2011,6 +2011,10 @@ pub(crate) struct ActiveTransfer {
     pub(crate) title: &'static str,
     /// Counters and the Cancel flag, shared with the worker.
     pub(crate) progress: std::sync::Arc<nohrs_services::fs::transfer::TransferProgress>,
+    /// Extra work Cancel has to do for a run the progress flag alone cannot
+    /// stop — a plugin transfer ends its bridge so a plugin stuck inside one
+    /// file answers at once.
+    pub(crate) cancel_hook: Option<Box<dyn Fn() + Send + Sync>>,
 }
 
 #[cfg(test)]

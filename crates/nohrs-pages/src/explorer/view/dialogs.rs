@@ -19,8 +19,132 @@ use nohrs_ui::theme::theme;
 
 use crate::explorer::ExplorerPane;
 use crate::explorer::file_ops::file_name_of;
+use crate::explorer::types::StatusLevel;
 
 impl ExplorerPane {
+    /// Watches the local copy of a plugin file opened with `OpenLocally`: when
+    /// an editor changes it, asks whether to upload it back over the plugin's
+    /// original (`FsPutFileW`, overwrite). One watcher per opened copy; it
+    /// stops when the pane goes away, after 30 minutes, or once it has seen a
+    /// change.
+    pub(crate) fn watch_opened_plugin_file(
+        &mut self,
+        plugin_path: String,
+        local: std::path::PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use nohrs_core::telemetry::LogErr as _;
+        let Some(baseline) = std::fs::metadata(&local)
+            .ok()
+            .map(|meta| (meta.len(), meta.modified().ok()))
+        else {
+            return;
+        };
+        let (sender, receiver) = async_channel::bounded::<()>(1);
+        let watched = local.clone();
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            loop {
+                if sender.is_closed() || started.elapsed() > std::time::Duration::from_secs(30 * 60)
+                {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(600));
+                // Editors that save atomically may briefly have no file at
+                // the path; keep watching through that.
+                let Ok(meta) = std::fs::metadata(&watched) else {
+                    continue;
+                };
+                let current = (meta.len(), meta.modified().ok());
+                if current != baseline {
+                    let _ = sender.send_blocking(());
+                    return;
+                }
+            }
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if receiver.recv().await.is_ok() {
+                this.update_in(cx, |pane, window, cx| {
+                    pane.prompt_upload_back(plugin_path, local, window, cx);
+                })
+                .log_err();
+            }
+        })
+        .detach();
+    }
+
+    /// Asks whether the changed local copy of an opened plugin file should be
+    /// uploaded back over the original.
+    fn prompt_upload_back(
+        &mut self,
+        plugin_path: String,
+        local: std::path::PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name =
+            file_name_of(std::path::Path::new(&plugin_path)).unwrap_or_else(|| plugin_path.clone());
+        let title = t!("Enviar o arquivo modificado de volta ao plugin?").to_string();
+        let body = tf!(
+            "“{name}” foi modificado na cópia local. Enviar de volta ao plugin e substituir o arquivo original?",
+            name = name
+        );
+        let weak = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, _window, _cx| {
+            let weak = weak.clone();
+            let plugin_path = plugin_path.clone();
+            let local = local.clone();
+            dialog
+                .confirm()
+                .title(title.clone())
+                .button_props(DialogButtonProps::default().ok_text(t!("Enviar")))
+                .child(body.clone())
+                .on_ok(move |_, _window, cx| {
+                    weak.update(cx, |pane, cx| {
+                        pane.upload_opened_back(plugin_path.clone(), local.clone(), cx)
+                    })
+                    .log_err();
+                    true
+                })
+        });
+    }
+
+    /// `FsPutFileW` with overwrite for the changed local copy, on a worker;
+    /// refreshes the pane and reports the outcome in the status bar.
+    fn upload_opened_back(
+        &mut self,
+        plugin_path: String,
+        local: std::path::PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        use nohrs_core::telemetry::LogErr as _;
+        let task = cx
+            .background_spawn(async move { super::super::wfx::upload_back(&plugin_path, &local) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |pane, cx| {
+                pane.reload(cx);
+                match result {
+                    Ok(()) => pane.set_status(
+                        StatusLevel::Info,
+                        t!("O arquivo foi enviado de volta ao plugin.").to_string(),
+                    ),
+                    Err(error) => pane.set_status(
+                        StatusLevel::Error,
+                        tf!(
+                            "Não foi possível enviar de volta ao plugin: {error}",
+                            error = error
+                        ),
+                    ),
+                }
+                cx.notify();
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
     /// A plugin directory has no recycle bin: deletion is permanent, so it
     /// always asks first — even when `confirm_permanent_delete` is off for
     /// local folders. The worker lists folders and removes their children

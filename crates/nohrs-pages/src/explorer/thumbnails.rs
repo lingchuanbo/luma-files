@@ -863,8 +863,9 @@ impl Service {
         while let Some(job) = self.fast.next() {
             // A plugin file system entry has no local path for the Shell to
             // look at; its own plugin may draw a preview bitmap
-            // (`FsGetPreviewBitmapW`). Icons keep the built-in folder/file
-            // glyphs, which the listing falls back to when no image comes.
+            // (`FsGetPreviewBitmapW`) or its own list icon
+            // (`FsExtractCustomIconW`). Without one the listing falls back to
+            // the built-in folder/file glyph.
             if super::wfx::is_location(&job.path) {
                 let answer = if job.kind == Kind::Thumbnail {
                     match super::wfx::preview_bitmap(&job.path, job.size) {
@@ -880,10 +881,17 @@ impl Service {
                         },
                     }
                 } else {
-                    Answer {
-                        image: None,
-                        settled: false,
-                        shared: false,
+                    match super::wfx::custom_icon(&job.path, job.size) {
+                        Some(image) => Answer {
+                            image: Some(Arc::new(image)),
+                            settled: true,
+                            shared: false,
+                        },
+                        None => Answer {
+                            image: None,
+                            settled: false,
+                            shared: false,
+                        },
                     }
                 };
                 job.reply.try_send(answer).ok();

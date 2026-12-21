@@ -471,6 +471,7 @@ fn carry_out(
             }
             match FsPlugin::load(&dll, &ini_name) {
                 Ok(loaded) => {
+                    crate::fs::set_progress_sink(Some(Arc::clone(writer)));
                     let root_name = loaded.root_name().to_owned();
                     let background_flags = loaded.background_flags();
                     *fs = Some(loaded);
@@ -572,6 +573,25 @@ fn carry_out(
                 .as_ref()
                 .ok_or(BridgeError::NotLoaded)
                 .and_then(|loaded| loaded.preview_bitmap(&path, width, height));
+            match made {
+                Ok(Some((width, height, bgra))) => Payload::Thumbnail {
+                    width,
+                    height,
+                    bgra: base64::engine::general_purpose::STANDARD.encode(&bgra),
+                },
+                Ok(None) => {
+                    return Answer::Err {
+                        error: BridgeError::NoThumbnail,
+                    };
+                }
+                Err(error) => return Answer::Err { error },
+            }
+        }
+        Request::FsExtractIcon { path, small } => {
+            let made = fs
+                .as_ref()
+                .ok_or(BridgeError::NotLoaded)
+                .and_then(|loaded| loaded.extract_icon(&path, small));
             match made {
                 Ok(Some((width, height, bgra))) => Payload::Thumbnail {
                     width,

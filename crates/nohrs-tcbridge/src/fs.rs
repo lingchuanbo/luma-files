@@ -17,9 +17,11 @@
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use nohrs_tcbridge_proto::{
-    BridgeError, FsContentValue, FsEntry, FsExecuteResult, FsField, FsFieldKind,
+    BridgeError, Event, Frame, FrameKind, FsContentValue, FsEntry, FsExecuteResult, FsField,
+    FsFieldKind, pipe::PipeWriter, write_frame,
 };
 use windows::Win32::Foundation::{ERROR_NO_MORE_FILES, FreeLibrary, GetLastError, HMODULE};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP, HGDIOBJ};
@@ -27,12 +29,14 @@ use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
     LoadLibraryExW,
 };
+use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 use windows::core::{PCSTR, PCWSTR};
 
 use crate::fs_sdk::{
     FS_BITMAP_CACHE, FS_BITMAP_EXTRACTED, FS_EXEC_OK, FS_EXEC_SYMLINK, FS_EXEC_YOURSELF,
-    FT_BOOLEAN, FT_DATE, FT_DATETIME, FT_DELAYED, FT_FIELDEMPTY, FT_FILEERROR, FT_FULLTEXT,
-    FT_MULTIPLECHOICE, FT_NOMOREFIELDS, FT_NOSUCHFIELD, FT_NUMERIC_32, FT_NUMERIC_64,
+    FS_ICON_DELAYED, FS_ICON_EXTRACTED, FS_ICON_EXTRACTED_DESTROY, FS_ICONFLAG_BACKGROUND,
+    FS_ICONFLAG_SMALL, FT_BOOLEAN, FT_DATE, FT_DATETIME, FT_DELAYED, FT_FIELDEMPTY, FT_FILEERROR,
+    FT_FULLTEXT, FT_MULTIPLECHOICE, FT_NOMOREFIELDS, FT_NOSUCHFIELD, FT_NUMERIC_32, FT_NUMERIC_64,
     FT_NUMERIC_FLOATING, FT_ONDEMAND, FT_STRING, FT_STRINGW, FT_TIME, FindFileDataW,
     FsDefaultParamStruct, INTERFACE_VERSION, MAX_PATH,
 };
@@ -85,6 +89,8 @@ type FsStatusInfoW = unsafe extern "system" fn(*mut u16, c_int, c_int);
 /// `int __stdcall FsGetPreviewBitmapW(WCHAR* RemoteName, int width, int height, HBITMAP* ReturnedBitmap)`
 type FsGetPreviewBitmapW =
     unsafe extern "system" fn(*mut u16, c_int, c_int, *mut *mut c_void) -> c_int;
+/// `int __stdcall FsExtractCustomIconW(WCHAR* RemoteName, int ExtractFlags, HICON* TheIcon)`
+type FsExtractCustomIconW = unsafe extern "system" fn(*mut u16, c_int, *mut *mut c_void) -> c_int;
 /// `int __stdcall FsContentGetSupportedField(int FieldIndex, char* FieldName, char* Units, int maxlen)`
 type FsContentGetSupportedField =
     unsafe extern "system" fn(c_int, *mut c_char, *mut c_char, c_int) -> c_int;
@@ -127,9 +133,21 @@ fn wide_string(text: &str) -> Vec<u16> {
 }
 
 /// The callbacks the SDK passes to `FsInitW`. The bridge has no UI to offer:
-/// progress always says "carry on", log lines are ignored for now and a
-/// request for input is answered "no", so a plugin that insists on asking the
-/// user something fails its call with an error instead of hanging.
+/// log lines are ignored for now and a request for input is answered "no", so
+/// a plugin that insists on asking the user something fails its call with an
+/// error instead of hanging. Progress is forwarded to the host as
+/// [`Event::FsProgress`] (the callback always says "carry on": cancelling a
+/// transfer ends its bridge instead).
+static PROGRESS_SINK: OnceLock<Mutex<Option<Arc<Mutex<PipeWriter>>>>> = OnceLock::new();
+
+/// Where the progress callback writes its [`Event::FsProgress`] frames; set
+/// when `LoadFs` has a bridge connection to send them over.
+pub(crate) fn set_progress_sink(writer: Option<Arc<Mutex<PipeWriter>>>) {
+    let sink = PROGRESS_SINK.get_or_init(|| Mutex::new(None));
+    if let Ok(mut sink) = sink.lock() {
+        *sink = writer;
+    }
+}
 ///
 /// # Safety
 ///
@@ -137,10 +155,41 @@ fn wide_string(text: &str) -> Vec<u16> {
 /// only read by the plugin, never used here.
 unsafe extern "system" fn progress(
     _plugin_nr: c_int,
-    _source: *mut u16,
-    _target: *mut u16,
-    _percent_done: c_int,
+    source: *mut u16,
+    target: *mut u16,
+    percent_done: c_int,
 ) -> c_int {
+    let text = |pointer: *mut u16| -> String {
+        if pointer.is_null() {
+            return String::new();
+        }
+        let mut length = 0_usize;
+        // SAFETY: the SDK says the argument is a zero-ended string that lives
+        // for the call; stop at the terminator, at most 32k units.
+        while length < 32_768 && unsafe { *pointer.add(length) } != 0 {
+            length += 1;
+        }
+        // SAFETY: the units up to the terminator (or the cap) were read above.
+        String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(pointer, length) })
+    };
+    let source = text(source);
+    let target = text(target);
+    if let Some(sink) = PROGRESS_SINK.get()
+        && let Ok(sink) = sink.lock()
+        && let Some(writer) = sink.as_ref()
+        && let Ok(frame) = Frame::from_json(
+            FrameKind::Event,
+            0,
+            &Event::FsProgress {
+                source,
+                target,
+                percent: percent_done,
+            },
+        )
+        && let Ok(mut out) = writer.lock()
+    {
+        let _ = write_frame(&mut *out, &frame);
+    }
     0
 }
 
@@ -186,6 +235,7 @@ pub(crate) struct FsPlugin {
     fs_settime_w: Option<FsSetTimeW>,
     fs_statusinfo_w: Option<FsStatusInfoW>,
     fs_getpreviewbitmap_w: Option<FsGetPreviewBitmapW>,
+    fs_extract_custom_icon_w: Option<FsExtractCustomIconW>,
     fs_content_get_supported_field: Option<FsContentGetSupportedField>,
     fs_content_get_value_w: Option<FsContentGetValueW>,
     fs_content_unloading: Option<FsContentPluginUnloading>,
@@ -255,6 +305,7 @@ impl FsPlugin {
                 export::<FsSetTimeW>(module.0, b"FsSetTimeW\0"),
                 export::<FsStatusInfoW>(module.0, b"FsStatusInfoW\0"),
                 export::<FsGetPreviewBitmapW>(module.0, b"FsGetPreviewBitmapW\0"),
+                export::<FsExtractCustomIconW>(module.0, b"FsExtractCustomIconW\0"),
                 export::<FsContentGetSupportedField>(module.0, b"FsContentGetSupportedField\0"),
                 export::<FsContentGetValueW>(module.0, b"FsContentGetValueW\0"),
                 export::<FsContentPluginUnloading>(module.0, b"FsContentPluginUnloading\0"),
@@ -282,6 +333,7 @@ impl FsPlugin {
             fs_settime_w,
             fs_statusinfo_w,
             fs_getpreviewbitmap_w,
+            fs_extract_custom_icon_w,
             fs_content_get_supported_field,
             fs_content_get_value_w,
             fs_content_unloading,
@@ -373,6 +425,7 @@ impl FsPlugin {
             fs_settime_w,
             fs_statusinfo_w,
             fs_getpreviewbitmap_w,
+            fs_extract_custom_icon_w,
             fs_content_get_supported_field,
             fs_content_get_value_w,
             fs_content_unloading,
@@ -691,6 +744,64 @@ impl FsPlugin {
             // EXTRACT_YOURSELF and its variants would have the plugin hand
             // over a local file path; not used by the plugins here.
             Ok(None)
+        }
+    }
+
+    /// `FsExtractCustomIconW`: the plugin's own icon for a file or folder,
+    /// already decoded to top-down BGRA. `Ok(None)` when the plugin has none
+    /// for it (`FS_ICON_USEDEFAULT`), wants it asked again later
+    /// (`FS_ICON_DELAYED`) or returns something that is not an icon.
+    ///
+    /// Ownership follows the SDK: an `FS_ICON_EXTRACTED` handle stays the
+    /// plugin's and is never destroyed here; an `FS_ICON_EXTRACTED_DESTROY`
+    /// handle is destroyed after its pixels have been read.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn extract_icon(
+        &self,
+        path: &str,
+        small: bool,
+    ) -> Result<Option<(u32, u32, Vec<u8>)>, BridgeError> {
+        let extract = required(self.fs_extract_custom_icon_w, "FsExtractCustomIconW")?;
+        if !path.starts_with('\\') {
+            return Err(BridgeError::BadRequest(format!(
+                "a file system plugin path has to start with a backslash, not {path:?}"
+            )));
+        }
+        let mut wide = wide_string(path);
+        let mut returned: *mut c_void = std::ptr::null_mut();
+        let flags = if small { FS_ICONFLAG_SMALL } else { 0 };
+        // SAFETY: `wide` is zero-ended; `returned` is a live out slot for the
+        // HICON the call writes into.
+        let mut code = unsafe { extract(wide.as_mut_ptr(), flags, &mut returned) };
+        if code == FS_ICON_DELAYED && flags & FS_ICONFLAG_BACKGROUND == 0 {
+            // The SDK: a `DELAYED` answer is followed by one more call with
+            // `FS_ICONFLAG_BACKGROUND` set, from a background thread (this
+            // whole bridge call already is one).
+            returned = std::ptr::null_mut();
+            // SAFETY: same live zero-ended path and out slot as above.
+            code = unsafe {
+                extract(
+                    wide.as_mut_ptr(),
+                    flags | FS_ICONFLAG_BACKGROUND,
+                    &mut returned,
+                )
+            };
+        }
+        if returned.is_null() || (code != FS_ICON_EXTRACTED && code != FS_ICON_EXTRACTED_DESTROY) {
+            return Ok(None);
+        }
+        let icon = HICON(returned);
+        let pixels = icon_pixels(icon);
+        if code == FS_ICON_EXTRACTED_DESTROY {
+            // SAFETY: the plugin returned an icon this caller owns; the SDK
+            // says to destroy it once done, and it is not used again.
+            let _ = unsafe { DestroyIcon(icon) };
+        }
+        match pixels {
+            Some(pixels) => Ok(Some(pixels)),
+            None => Err(BridgeError::Failed(
+                "FsExtractCustomIconW returned an icon that could not be read".into(),
+            )),
         }
     }
 
@@ -1052,6 +1163,37 @@ fn entry_from_find_data(data: &FindFileDataW) -> Option<FsEntry> {
         size: data.size(),
         last_write: data.last_write(),
     })
+}
+
+/// The pixels of an `HICON`, through its colour bitmap (or its mask for a
+/// monochrome icon). The two bitmaps `GetIconInfo` hands back are deleted
+/// here; the icon handle itself is left to the caller, which knows from the
+/// SDK's return code whether it may destroy it.
+fn icon_pixels(icon: HICON) -> Option<(u32, u32, Vec<u8>)> {
+    let mut info = ICONINFO::default();
+    // SAFETY: `icon` is a live HICON the plugin just returned and `info` is a
+    // live out struct of the size the call fills.
+    if unsafe { GetIconInfo(icon, &mut info) }.is_err() {
+        return None;
+    }
+    let pixels = if !info.hbmColor.0.is_null() {
+        crate::viewer::bitmap_pixels(info.hbmColor)
+    } else if !info.hbmMask.0.is_null() {
+        crate::viewer::bitmap_pixels(info.hbmMask)
+    } else {
+        None
+    };
+    // SAFETY: `GetIconInfo` created these two bitmaps for the caller; each
+    // non-null one is deleted once here and not used again.
+    unsafe {
+        if !info.hbmColor.0.is_null() {
+            let _ = DeleteObject(HGDIOBJ(info.hbmColor.0));
+        }
+        if !info.hbmMask.0.is_null() {
+            let _ = DeleteObject(HGDIOBJ(info.hbmMask.0));
+        }
+    }
+    pixels
 }
 
 #[cfg(test)]

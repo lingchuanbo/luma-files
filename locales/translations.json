@@ -3970,6 +3970,17 @@
     "ru": "Отправлено на полку: {n}",
     "zh": "已发送到暂存架：{n}"
   },
+  "Enviar": {
+    "de": "Hochladen",
+    "en": "Upload",
+    "es": "Subir",
+    "fr": "Téléverser",
+    "it": "Carica",
+    "ja": "アップロード",
+    "pt": "Enviar",
+    "ru": "Загрузить",
+    "zh": "上传"
+  },
   "Enviar a aba ativa para o painel à direita": {
     "de": "Den aktiven Tab in den rechten Bereich senden",
     "en": "Send the active tab to the right pane",
@@ -3991,6 +4002,17 @@
     "pt": "Enviar a aba ativa para o painel à esquerda",
     "ru": "Отправить активную вкладку на левую панель",
     "zh": "把当前标签发送到左侧栏"
+  },
+  "Enviar o arquivo modificado de volta ao plugin?": {
+    "de": "Geänderte Datei zurück ins Plugin hochladen?",
+    "en": "Upload the changed file back to the plugin?",
+    "es": "¿Subir el archivo modificado de vuelta al plugin?",
+    "fr": "Téléverser le fichier modifié vers le plugin ?",
+    "it": "Caricare il file modificato di nuovo nel plugin?",
+    "ja": "変更したファイルをプラグインにアップロードして戻しますか？",
+    "pt": "Enviar o arquivo modificado de volta ao plugin?",
+    "ru": "Загрузить изменённый файл обратно в плагин?",
+    "zh": "上传修改后的文件回插件？"
   },
   "Enviar para a prateleira": {
     "de": "In die Ablage legen",
@@ -7710,6 +7732,17 @@
     "ru": "Не удалось изменить архив: {error}",
     "zh": "无法编辑压缩包：{error}"
   },
+  "Não foi possível enviar de volta ao plugin: {error}": {
+    "de": "Hochladen zurück ins Plugin nicht möglich: {error}",
+    "en": "Could not upload back to the plugin: {error}",
+    "es": "No se pudo subir de vuelta al plugin: {error}",
+    "fr": "Impossible de téléverser vers le plugin : {error}",
+    "it": "Impossibile caricare di nuovo nel plugin: {error}",
+    "ja": "プラグインにアップロードして戻せませんでした: {error}",
+    "pt": "Não foi possível enviar de volta ao plugin: {error}",
+    "ru": "Не удалось загрузить обратно в плагин: {error}",
+    "zh": "无法上传回插件：{error}"
+  },
   "Não foi possível excluir: {error}": {
     "de": "Löschen nicht möglich: {error}",
     "en": "Could not delete: {error}",
@@ -8182,6 +8215,17 @@
     "pt": "O Windows, os arquivos temporários, o Windows antigo e outras pastas do sistema ficam fora da busca em todo o computador.",
     "ru": "Windows, временные файлы, старый Windows и другие системные папки не попадают в поиск по всему компьютеру.",
     "zh": "Windows 系统目录、临时文件、旧版 Windows 等不进入全盘索引。"
+  },
+  "O arquivo foi enviado de volta ao plugin.": {
+    "de": "Die Datei wurde zurück ins Plugin hochgeladen.",
+    "en": "The file was uploaded back to the plugin.",
+    "es": "El archivo se subió de vuelta al plugin.",
+    "fr": "Le fichier a été téléversé vers le plugin.",
+    "it": "Il file è stato caricato di nuovo nel plugin.",
+    "ja": "ファイルをプラグインにアップロードして戻しました。",
+    "pt": "O arquivo foi enviado de volta ao plugin.",
+    "ru": "Файл загружен обратно в плагин.",
+    "zh": "文件已上传回插件。"
   },
   "O arquivo não pôde ser lido": {
     "de": "Die Datei konnte nicht gelesen werden",
@@ -13209,6 +13253,17 @@
     "pt": "índice de {age} atrás",
     "ru": "индекс {age} назад",
     "zh": "{age}前的索引"
+  },
+  "“{name}” foi modificado na cópia local. Enviar de volta ao plugin e substituir o arquivo original?": {
+    "de": "„{name}“ wurde in der lokalen Kopie geändert. Soll sie zurück ins Plugin hochgeladen und die Originaldatei überschrieben werden?",
+    "en": "“{name}” was changed in the local copy. Upload it back to the plugin and overwrite the original file?",
+    "es": "“{name}” se modificó en la copia local. ¿Subirlo de vuelta al plugin y sobrescribir el archivo original?",
+    "fr": "« {name} » a été modifié dans la copie locale. Le téléverser vers le plugin et remplacer le fichier d'origine ?",
+    "it": "“{name}” è stato modificato nella copia locale. Caricarlo di nuovo nel plugin e sovrascrivere il file originale?",
+    "ja": "ローカルコピーで「{name}」が変更されました。プラグインにアップロードして元のファイルを上書きしますか？",
+    "pt": "“{name}” foi modificado na cópia local. Enviar de volta ao plugin e substituir o arquivo original?",
+    "ru": "Файл «{name}» изменён в локальной копии. Загрузить его обратно в плагин и перезаписать оригинал?",
+    "zh": "“{name}”在本地副本中被修改。要上传回插件并覆盖原文件吗？"
   },
   "“{name}” já existe em “{folder}”": {
     "de": "„{name}“ existiert bereits in „{folder}“",

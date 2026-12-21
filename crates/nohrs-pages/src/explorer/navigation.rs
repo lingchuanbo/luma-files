@@ -746,6 +746,15 @@ impl ExplorerPane {
                             pane.open_entry(&local.to_string_lossy(), modifiers, cx)
                         {
                             tracing::debug!("opening a downloaded plugin file: {error}");
+                        } else {
+                            // The opened copy is the user's to edit: watch it
+                            // and offer to put changes back into the plugin.
+                            pane.watch_opened_plugin_file(
+                                item.path.clone(),
+                                local.clone(),
+                                window,
+                                cx,
+                            );
                         }
                     }
                     Ok(super::wfx::OpenedPlugin::Navigate(target)) => {

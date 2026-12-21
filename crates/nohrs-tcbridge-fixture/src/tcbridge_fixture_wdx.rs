@@ -670,6 +670,8 @@ unsafe extern "system" {
 unsafe extern "system" {
     fn GetDC(hwnd: *mut c_void) -> *mut c_void;
     fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
+    fn LoadIconW(instance: *mut c_void, icon: *const u16) -> *mut c_void;
+    fn CopyIcon(icon: *mut c_void) -> *mut c_void;
 }
 
 /// Whether the zero-ended UTF-16 file path contains `needle` (ASCII,
@@ -856,6 +858,7 @@ const WFX_FS_FILE_NOTFOUND: i32 = 2;
 const WFX_FS_FILE_READERROR: i32 = 3;
 const WFX_FS_FILE_WRITEERROR: i32 = 4;
 const WFX_FS_COPYFLAGS_OVERWRITE: i32 = 1;
+const WFX_FS_FILE_USERABORT: i32 = 5;
 
 const WFX_FT_NOMOREFIELDS: i32 = 0;
 const WFX_FT_NUMERIC_64: i32 = 2;
@@ -1096,15 +1099,56 @@ fn wfx_remove_tree(path: &std::path::Path) -> std::io::Result<()> {
 #[unsafe(no_mangle)]
 /// # Safety
 ///
-/// Called by the bridge as `FsInitW` with callback pointers this fixture
-/// ignores.
+/// Called by the bridge as `FsInitW`; the progress callback is kept so that
+/// `FsGetFileW`/`FsPutFileW` can report progress the way the SDK asks.
 pub unsafe extern "system" fn FsInitW(
     _plugin_nr: c_int,
-    _progress: *mut c_void,
+    progress: *mut c_void,
     _log: *mut c_void,
     _request: *mut c_void,
 ) -> c_int {
+    PROGRESS_PROC.store(progress as usize, Ordering::SeqCst);
     0
+}
+
+/// The `tProgressProcW` the bridge passed to `FsInitW`, as an address (`0`
+/// before `FsInitW`).
+static PROGRESS_PROC: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Calls the bridge's `tProgressProcW` when it was given; its non-zero answer
+/// means the user cancelled.
+fn wfx_progress(source: &str, target: &str, percent: c_int) -> c_int {
+    let address = PROGRESS_PROC.load(Ordering::SeqCst);
+    if address == 0 {
+        return 0;
+    }
+    let callback: unsafe extern "system" fn(c_int, *mut u16, *mut u16, c_int) -> c_int =
+        // SAFETY: the address is the callback pointer the bridge passed to
+        // `FsInitW`, whose signature is `tProgressProcW`.
+        unsafe { std::mem::transmute(address) };
+    let mut source: Vec<u16> = source.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut target: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: both strings are zero-ended and live through the call.
+    unsafe { callback(0, source.as_mut_ptr(), target.as_mut_ptr(), percent) }
+}
+
+/// Reports 0 → 33 → 66 → 100 % (pausing a little at each step so the host's
+/// progress dialog is observable) for `beta.bin`, and just 0 → 100 for the
+/// other files. Returns `true` when the callback asked to abort.
+fn wfx_transfer_progress(source: &str, target: &str, slow: bool) -> bool {
+    if wfx_progress(source, target, 0) != 0 {
+        return true;
+    }
+    if slow {
+        for percent in [33, 66] {
+            std::thread::sleep(Duration::from_millis(2500));
+            if wfx_progress(source, target, percent) != 0 {
+                return true;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(2500));
+    }
+    wfx_progress(source, target, 100) != 0
 }
 
 #[unsafe(no_mangle)]
@@ -1244,6 +1288,12 @@ pub unsafe extern "system" fn FsPutFileW(local: *mut u16, remote: *mut u16, flag
     {
         return WFX_FS_FILE_WRITEERROR;
     }
+    let slow = local
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("beta.bin"));
+    if wfx_transfer_progress(&local.to_string_lossy(), &remote, slow) {
+        return WFX_FS_FILE_USERABORT;
+    }
     match std::fs::copy(&local, &backing) {
         Ok(_) => WFX_FS_FILE_OK,
         Err(_) => WFX_FS_FILE_WRITEERROR,
@@ -1271,6 +1321,10 @@ pub unsafe extern "system" fn FsGetFileW(
     }
     if local.exists() && flags & WFX_FS_COPYFLAGS_OVERWRITE == 0 {
         return WFX_FS_FILE_EXISTS;
+    }
+    let slow = remote.eq_ignore_ascii_case("\\beta.bin");
+    if wfx_transfer_progress(&remote, &local.to_string_lossy(), slow) {
+        return WFX_FS_FILE_USERABORT;
     }
     match std::fs::copy(&backing, &local) {
         Ok(_) => WFX_FS_FILE_OK,
@@ -1593,4 +1647,75 @@ pub unsafe extern "system" fn FsSetTimeW(
 ) -> i32 {
     let text = wfx_text(path);
     i32::from(wfx_backing(&text).is_some_and(|backing| backing.exists()))
+}
+
+/// `IDI_INFORMATION` from `winuser.h`; the other stock icons are beside it.
+const IDI_ERROR: usize = 32513;
+const IDI_QUESTION: usize = 32514;
+const IDI_WARNING: usize = 32515;
+const IDI_INFORMATION: usize = 32516;
+const IDI_SHIELD: usize = 32518;
+
+/// Loads one of Windows' stock icons as a shared `HICON` (never destroyed by
+/// the caller).
+///
+/// # Safety
+///
+/// `LoadIconW` with a null instance and an integer resource id returns a
+/// shared icon owned by the system, or null.
+unsafe fn stock_icon(id: usize) -> *mut c_void {
+    // SAFETY: as described above; the id is one of the `IDI_*` constants.
+    unsafe { LoadIconW(std::ptr::null_mut(), id as *const u16) }
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+///
+/// Called by the bridge as `FsExtractCustomIconW`; `remote` is a zero-ended
+/// UTF-16 path and `returned` a writable out slot for an HICON.
+pub unsafe extern "system" fn FsExtractCustomIconW(
+    remote: *mut u16,
+    flags: c_int,
+    returned: *mut *mut c_void,
+) -> c_int {
+    if returned.is_null() {
+        return 0;
+    }
+    let path = wfx_text(remote);
+    let name = path.rsplit('\\').next().unwrap_or("");
+    let lower = name.to_ascii_lowercase();
+    if lower == "report.pdf" && flags & 2 == 0 {
+        // `FS_ICON_DELAYED`: the bridge asks again with `FS_ICONFLAG_BACKGROUND`.
+        return 3;
+    }
+    let icon = if lower == "alpha.txt" {
+        // A shared stock icon: the plugin still owns it, so the caller must
+        // not destroy it (`FS_ICON_EXTRACTED`).
+        // SAFETY: see `stock_icon`.
+        unsafe { stock_icon(IDI_INFORMATION) }
+    } else if lower == "report.pdf" {
+        // SAFETY: see `stock_icon`.
+        unsafe { stock_icon(IDI_WARNING) }
+    } else if name == "子目录" {
+        // SAFETY: see `stock_icon`.
+        unsafe { stock_icon(IDI_SHIELD) }
+    } else if lower == "empty folder" {
+        // SAFETY: see `stock_icon`.
+        unsafe { stock_icon(IDI_ERROR) }
+    } else if name == "中文 文件.log" {
+        // A copy the caller owns and must destroy (`FS_ICON_EXTRACTED_DESTROY`).
+        // SAFETY: `CopyIcon` duplicates a live stock icon; the copy is freed by
+        // the bridge with DestroyIcon after reading it.
+        unsafe { CopyIcon(stock_icon(IDI_QUESTION)) }
+    } else {
+        std::ptr::null_mut()
+    };
+    if icon.is_null() {
+        // `beta.bin` and anything not listed above: use the default icon.
+        return 0;
+    }
+    // SAFETY: `returned` was checked non-null above and is the caller's out
+    // slot for the HICON.
+    unsafe { *returned = icon };
+    if name == "中文 文件.log" { 2 } else { 1 }
 }

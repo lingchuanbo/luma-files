@@ -188,6 +188,16 @@ pub enum Request {
         /// Largest height wanted.
         height: i32,
     },
+    /// `FsExtractCustomIconW`: an icon the plugin draws for a file or folder.
+    /// Answered with [`Payload::Thumbnail`] (the icon's pixels), or
+    /// [`BridgeError::NoThumbnail`] when the plugin has no icon for it
+    /// (`FS_ICON_USEDEFAULT` / `FS_ICON_DELAYED`).
+    FsExtractIcon {
+        /// The file or folder, with full plugin path.
+        path: String,
+        /// Ask for the small (16×16) variant (`FS_ICONFLAG_SMALL`).
+        small: bool,
+    },
     /// `FsContentGetSupportedField`: the columns the plugin offers.
     FsContentFields,
     /// `FsContentGetValueW`: one field of one file. Answered with
@@ -783,6 +793,18 @@ pub enum Event {
         /// The frame in the bridge's own screen coordinates.
         frame: ViewerFrame,
     },
+    /// A file system plugin reported progress from inside a transfer through
+    /// the `tProgressProcW` callback it got in `FsInitW`. `percent` is the
+    /// progress of the one file being copied (0–100), not of the whole batch.
+    FsProgress {
+        /// The source the plugin named (remote path for a download, local path
+        /// for an upload).
+        source: String,
+        /// The target the plugin named.
+        target: String,
+        /// `PercentDone` as the plugin passed it.
+        percent: i32,
+    },
 }
 
 /// How serious a logged line is.
@@ -920,6 +942,10 @@ mod tests {
                 path: "\\a.txt".into(),
                 width: 96,
                 height: 64,
+            },
+            Request::FsExtractIcon {
+                path: "\\a.txt".into(),
+                small: true,
             },
             Request::FsContentFields,
             Request::FsContentValue {

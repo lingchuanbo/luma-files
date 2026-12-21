@@ -3805,6 +3805,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Enviar",
+        [
+            "Téléverser",
+            "Hochladen",
+            "Carica",
+            "Загрузить",
+            "アップロード",
+            "上传",
+        ],
+    ),
+    (
         "Enviar a aba ativa para o painel à direita",
         [
             "Envoyer l'onglet actif vers le volet de droite",
@@ -3824,6 +3835,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Отправить активную вкладку на левую панель",
             "アクティブなタブを左のペインへ送る",
             "把当前标签发送到左侧栏",
+        ],
+    ),
+    (
+        "Enviar o arquivo modificado de volta ao plugin?",
+        [
+            "Téléverser le fichier modifié vers le plugin ?",
+            "Geänderte Datei zurück ins Plugin hochladen?",
+            "Caricare il file modificato di nuovo nel plugin?",
+            "Загрузить изменённый файл обратно в плагин?",
+            "変更したファイルをプラグインにアップロードして戻しますか？",
+            "上传修改后的文件回插件？",
         ],
     ),
     (
@@ -7264,6 +7286,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível enviar de volta ao plugin: {error}",
+        [
+            "Impossible de téléverser vers le plugin : {error}",
+            "Hochladen zurück ins Plugin nicht möglich: {error}",
+            "Impossibile caricare di nuovo nel plugin: {error}",
+            "Не удалось загрузить обратно в плагин: {error}",
+            "プラグインにアップロードして戻せませんでした: {error}",
+            "无法上传回插件：{error}",
+        ],
+    ),
+    (
         "Não foi possível excluir: {error}",
         [
             "Impossible de supprimer : {error}",
@@ -7727,6 +7760,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Windows, временные файлы, старый Windows и другие системные папки не попадают в поиск по всему компьютеру.",
             "Windows、一時ファイル、以前の Windows などのシステム フォルダーは、コンピューター全体の検索から除外されます。",
             "Windows 系统目录、临时文件、旧版 Windows 等不进入全盘索引。",
+        ],
+    ),
+    (
+        "O arquivo foi enviado de volta ao plugin.",
+        [
+            "Le fichier a été téléversé vers le plugin.",
+            "Die Datei wurde zurück ins Plugin hochgeladen.",
+            "Il file è stato caricato di nuovo nel plugin.",
+            "Файл загружен обратно в плагин.",
+            "ファイルをプラグインにアップロードして戻しました。",
+            "文件已上传回插件。",
         ],
     ),
     (
@@ -12455,6 +12499,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "индекс {age} назад",
             "{age}前のインデックス",
             "{age}前的索引",
+        ],
+    ),
+    (
+        "“{name}” foi modificado na cópia local. Enviar de volta ao plugin e substituir o arquivo original?",
+        [
+            "« {name} » a été modifié dans la copie locale. Le téléverser vers le plugin et remplacer le fichier d'origine ?",
+            "„{name}“ wurde in der lokalen Kopie geändert. Soll sie zurück ins Plugin hochgeladen und die Originaldatei überschrieben werden?",
+            "“{name}” è stato modificato nella copia locale. Caricarlo di nuovo nel plugin e sovrascrivere il file originale?",
+            "Файл «{name}» изменён в локальной копии. Загрузить его обратно в плагин и перезаписать оригинал?",
+            "ローカルコピーで「{name}」が変更されました。プラグインにアップロードして元のファイルを上書きしますか？",
+            "“{name}”在本地副本中被修改。要上传回插件并覆盖原文件吗？",
         ],
     ),
     (

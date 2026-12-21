@@ -272,6 +272,18 @@ pub enum ViewerEvent {
     Bounds(ViewerFrame),
 }
 
+/// Progress a file system plugin reported from inside a transfer through its
+/// `tProgressProcW` callback. `percent` is for the one file being copied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FsProgressEvent {
+    /// The source the plugin named.
+    pub source: String,
+    /// The target the plugin named.
+    pub target: String,
+    /// `PercentDone` as the plugin passed it (0–100 for the current file).
+    pub percent: i32,
+}
+
 /// How a viewer window is to be opened beyond its file and show flags.
 #[derive(Debug, Clone, Default)]
 pub struct ViewerWindowSetup {
@@ -552,6 +564,20 @@ impl TcFsPlugin {
         self.inner.fs_preview_bitmap(path, width, height)
     }
 
+    /// `FsExtractCustomIconW`: the plugin's own icon for an entry, when it
+    /// makes one. `Ok(None)` when the plugin has no icon for it or does not
+    /// export the function.
+    pub fn custom_icon(&self, path: &str, small: bool) -> Result<Option<TcThumbnail>, PluginError> {
+        self.inner.fs_extract_icon(path, small)
+    }
+
+    /// Where the plugin's transfer-progress callbacks go from now on. The
+    /// receiver ends when the bridge and its reader thread do; the next
+    /// subscription replaces the previous one.
+    pub fn subscribe_progress(&self) -> Receiver<FsProgressEvent> {
+        self.inner.subscribe_fs_progress()
+    }
+
     /// `FsContentGetSupportedField`: the content columns the plugin offers.
     pub fn content_fields(&self) -> Result<Vec<FsField>, PluginError> {
         self.inner.fs_content_fields()
@@ -821,6 +847,19 @@ impl Inner {
         _height: i32,
     ) -> Result<Option<TcThumbnail>, PluginError> {
         Err(PluginError::NotSupported)
+    }
+
+    fn fs_extract_icon(
+        &self,
+        _path: &str,
+        _small: bool,
+    ) -> Result<Option<TcThumbnail>, PluginError> {
+        Err(PluginError::NotSupported)
+    }
+
+    fn subscribe_fs_progress(&self) -> Receiver<FsProgressEvent> {
+        let (_sender, receiver) = std::sync::mpsc::channel();
+        receiver
     }
 
     fn fs_content_fields(&self) -> Result<Vec<FsField>, PluginError> {

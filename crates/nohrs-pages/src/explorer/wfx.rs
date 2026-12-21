@@ -25,7 +25,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use gpui::{AppContext as _, Context};
@@ -33,6 +33,7 @@ use nohrs_core::config::paths;
 use nohrs_plugins::config as plugins_file;
 use nohrs_plugins::tc::{FsExecuteResult, TcFsPlugin, TcOptions, Timeouts};
 use nohrs_services::fs::listing::FileEntryDto;
+use nohrs_services::fs::transfer::TransferProgress;
 
 use super::ExplorerPane;
 
@@ -318,7 +319,72 @@ fn plugin_for(root: &FsRoot) -> Result<Arc<TcFsPlugin>, String> {
     .map_err(|error| error.to_string())?;
     let opened = Arc::new(opened);
     lock(sessions()).insert(root.id.clone(), Arc::clone(&opened));
+    watch_progress(&opened);
     Ok(opened)
+}
+
+/// The progress board of the plugin transfer that is running now, if any.
+/// Progress callbacks arrive on the bridge's reader thread and update its
+/// detail line while the worker waits inside `FsGetFileW`/`FsPutFileW`.
+static ACTIVE_TRANSFER: Mutex<Option<Weak<TransferProgress>>> = Mutex::new(None);
+
+/// Names the board the running plugin transfer reports to (`None` when it
+/// finished).
+pub(crate) fn set_transfer_progress(progress: Option<&Arc<TransferProgress>>) {
+    *lock(&ACTIVE_TRANSFER) = progress.map(Arc::downgrade);
+}
+
+/// Reads the `tProgressProcW` events of one cached bridge session and writes
+/// them into the active transfer's detail line. Ends when the bridge does.
+fn watch_progress(plugin: &TcFsPlugin) {
+    let receiver = plugin.subscribe_progress();
+    std::thread::spawn(move || {
+        while let Ok(event) = receiver.recv() {
+            let Some(board) = lock(&ACTIVE_TRANSFER).as_ref().and_then(Weak::upgrade) else {
+                continue;
+            };
+            let source = last_component(&event.source);
+            let target = last_component(&event.target);
+            let percent = event.percent.clamp(0, 100);
+            board.set_detail(format!("{source} → {target} · {percent}%"));
+        }
+    });
+}
+
+fn last_component(text: &str) -> &str {
+    text.rsplit(['\\', '/'])
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(text)
+}
+
+/// Ends the cached bridges of the plugins involved in a transfer the user
+/// cancelled, on a worker thread. A plugin blocked inside one large
+/// `FsGetFileW` answers at once when its bridge ends; the next call starts a
+/// fresh bridge and the transfer worker stops because its board is cancelled.
+pub(crate) fn kill_transfer_bridges(paths: &[PathBuf]) {
+    let mut ids: Vec<String> = Vec::new();
+    for path in paths {
+        if let Ok((root, _)) = resolve(&path.to_string_lossy())
+            && !ids.contains(&root.id)
+        {
+            ids.push(root.id);
+        }
+    }
+    let plugins: Vec<Arc<TcFsPlugin>> = {
+        let sessions = lock(sessions());
+        ids.iter()
+            .filter_map(|id| sessions.get(id).cloned())
+            .collect()
+    };
+    if plugins.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for plugin in plugins {
+            plugin.kill_bridge();
+        }
+    });
 }
 
 /// The root and the plugin-internal path of an explorer plugin path.
@@ -501,6 +567,17 @@ pub(crate) fn open_file(path: &str) -> Result<OpenedPlugin, String> {
     }
 }
 
+/// `FsPutFileW` with overwrite: sends the local copy of an opened plugin file
+/// back over the original after the user confirmed it changed. Blocking; call
+/// from a background worker.
+pub(crate) fn upload_back(plugin_path: &str, local: &Path) -> Result<(), String> {
+    let (root, internal) = resolve(plugin_path)?;
+    let plugin = plugin_for(&root)?;
+    plugin
+        .upload(local, &internal, true)
+        .map_err(|error| format!("{}: {error}", local.display()))
+}
+
 /// `FsGetPreviewBitmapW`: the preview bitmap a file system plugin draws for a
 /// file or folder in thumbnail view. Blocking (a bridge call); called on the
 /// thumbnail worker thread. `None` when the plugin makes none, or does not
@@ -510,7 +587,27 @@ pub(crate) fn preview_bitmap(path: &str, edge: u32) -> Option<gpui::RenderImage>
     let (root, internal) = resolve(path).ok()?;
     let plugin = plugin_for(&root).ok()?;
     let shot = plugin.preview_bitmap(&internal, edge, edge).ok()??;
-    super::thumbnails::render_image(shot.width, shot.height, shot.bgra)
+    bitmap_image(shot.width, shot.height, shot.bgra)
+}
+
+/// The bridge hands pixels over in GDI's BGRA order; the image buffer wants
+/// RGBA. Swapping the red and blue bytes here keeps colours true for both the
+/// plugin's preview bitmaps and its custom icons.
+fn bitmap_image(width: u32, height: u32, mut bgra: Vec<u8>) -> Option<gpui::RenderImage> {
+    for pixel in bgra.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    super::thumbnails::render_image(width, height, bgra)
+}
+
+/// `FsExtractCustomIconW`: the icon the plugin draws for a file or folder,
+/// `None` when it has none (the caller falls back to the built-in glyph).
+pub(crate) fn custom_icon(path: &str, edge: u32) -> Option<gpui::RenderImage> {
+    let (root, internal) = resolve(path).ok()?;
+    let plugin = plugin_for(&root).ok()?;
+    let small = edge <= 24;
+    let shot = plugin.custom_icon(&internal, small).ok()??;
+    bitmap_image(shot.width, shot.height, shot.bgra)
 }
 
 /// Whether `path` is a folder in the plugin (a listing of it succeeds).
@@ -716,14 +813,31 @@ fn free_local_name(dest_dir: &Path, name: &str) -> String {
     }
 }
 
+/// Marks the current step and, for a pause or a Cancel, waits or stops here
+/// (between files, never inside a plugin call). `Err("cancelled")` is how the
+/// caller tells the user's Cancel from a failure.
+fn transfer_step(progress: Option<&TransferProgress>, detail: String) -> Result<(), String> {
+    let Some(progress) = progress else {
+        return Ok(());
+    };
+    progress.set_detail(detail);
+    progress.wait().map_err(|_| "cancelled".to_string())
+}
+
 /// `FsPutFileW` for a file, or `FsMkDirW` + each child for a folder.
 fn upload_tree(
     plugin: &TcFsPlugin,
     local: &Path,
     internal: &str,
     overwrite: bool,
+    progress: Option<&TransferProgress>,
 ) -> Result<(), String> {
+    let name = local
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
     if local.is_dir() {
+        transfer_step(progress, format!("上传文件夹 {name}"))?;
         plugin
             .mkdir(internal)
             .map_err(|error| format!("{}: {error}", local.display()))?;
@@ -733,19 +847,25 @@ fn upload_tree(
             .collect();
         children.sort_by_key(|entry| entry.file_name());
         for child in children {
-            let name = child.file_name().to_string_lossy().into_owned();
+            let child_name = child.file_name().to_string_lossy().into_owned();
             upload_tree(
                 plugin,
                 &child.path(),
-                &child_internal(internal, &name),
+                &child_internal(internal, &child_name),
                 overwrite,
+                progress,
             )?;
         }
         Ok(())
     } else {
+        transfer_step(progress, format!("上传 {name}"))?;
         plugin
             .upload(local, internal, overwrite)
-            .map_err(|error| format!("{}: {error}", local.display()))
+            .map_err(|error| format!("{}: {error}", local.display()))?;
+        if let Some(progress) = progress {
+            progress.file_done();
+        }
+        Ok(())
     }
 }
 
@@ -755,6 +875,7 @@ fn download_tree(
     internal: &str,
     dest: &Path,
     overwrite: bool,
+    progress: Option<&TransferProgress>,
 ) -> Result<(), String> {
     match plugin.list(internal) {
         Ok(entries) => {
@@ -764,37 +885,60 @@ fn download_tree(
                 let child = child_internal(internal, &entry.name);
                 let child_dest = dest.join(&entry.name);
                 if entry.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
-                    download_tree(plugin, &child, &child_dest, overwrite)?;
+                    download_tree(plugin, &child, &child_dest, overwrite, progress)?;
                 } else {
+                    transfer_step(progress, format!("下载 {}", entry.name))?;
                     plugin
                         .download(&child, &child_dest, overwrite)
                         .map_err(|error| format!("{}: {error}", child_dest.display()))?;
+                    if let Some(progress) = progress {
+                        progress.file_done();
+                    }
                 }
             }
             Ok(())
         }
         Err(_) => {
+            let name = dest
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            transfer_step(progress, format!("下载 {name}"))?;
             if let Some(parent) = dest.parent() {
                 std::fs::create_dir_all(parent)
                     .map_err(|error| format!("{}: {error}", parent.display()))?;
             }
             plugin
                 .download(internal, dest, overwrite)
-                .map_err(|error| format!("{}: {error}", dest.display()))
+                .map_err(|error| format!("{}: {error}", dest.display()))?;
+            if let Some(progress) = progress {
+                progress.file_done();
+            }
+            Ok(())
         }
     }
 }
 
-fn upload_to(source: &Path, dest_app: &str, overwrite: bool) -> Result<(), String> {
+fn upload_to(
+    source: &Path,
+    dest_app: &str,
+    overwrite: bool,
+    progress: Option<&TransferProgress>,
+) -> Result<(), String> {
     let (root, dest_internal) = resolve(dest_app)?;
     let plugin = plugin_for(&root)?;
-    upload_tree(&plugin, source, &dest_internal, overwrite)
+    upload_tree(&plugin, source, &dest_internal, overwrite, progress)
 }
 
-fn download_from(source_app: &str, dest: &Path, overwrite: bool) -> Result<(), String> {
+fn download_from(
+    source_app: &str,
+    dest: &Path,
+    overwrite: bool,
+    progress: Option<&TransferProgress>,
+) -> Result<(), String> {
     let (root, internal) = resolve(source_app)?;
     let plugin = plugin_for(&root)?;
-    download_tree(&plugin, &internal, dest, overwrite)
+    download_tree(&plugin, &internal, dest, overwrite, progress)
 }
 
 /// Copies or moves one plugin entry inside the same plugin
@@ -805,11 +949,17 @@ fn copy_or_move_within(
     dest_app: &str,
     move_it: bool,
     overwrite: bool,
+    progress: Option<&TransferProgress>,
 ) -> Result<(), String> {
     let (source_root, source_internal) = resolve(source_app)?;
     let (dest_root, dest_internal) = resolve(dest_app)?;
     if source_root.id == dest_root.id {
         let plugin = plugin_for(&source_root)?;
+        let name = last_component(source_app);
+        transfer_step(
+            progress,
+            format!("{} {name}", if move_it { "移动" } else { "复制" }),
+        )?;
         return if move_it {
             plugin
                 .rename(&source_internal, &dest_internal, overwrite)
@@ -829,8 +979,8 @@ fn copy_or_move_within(
     let _ = std::fs::remove_dir_all(&temp_dir);
     let local_copy = temp_dir.join(download_name(&source_internal));
     let result = (|| {
-        download_from(source_app, &local_copy, true)?;
-        upload_to(&local_copy, dest_app, overwrite)?;
+        download_from(source_app, &local_copy, true, progress)?;
+        upload_to(&local_copy, dest_app, overwrite, progress)?;
         if move_it {
             delete_paths(&[source_app.to_owned()])?;
         }
@@ -851,10 +1001,16 @@ pub(crate) fn transfer(
     sources: &[PathBuf],
     dest_dir: &str,
     move_it: bool,
+    progress: Option<&TransferProgress>,
 ) -> Result<Vec<String>, String> {
     let dest_is_wfx = is_location(dest_dir);
     let mut targets = Vec::new();
     for source in sources {
+        if let Some(progress) = progress
+            && progress.cancelled()
+        {
+            return Err("cancelled".into());
+        }
         let source_text = source.to_string_lossy().into_owned();
         let source_is_wfx = is_location(&source_text);
         let Some(name) = source
@@ -863,6 +1019,7 @@ pub(crate) fn transfer(
         else {
             return Err(format!("{}: no file name", source.display()));
         };
+        transfer_step(progress, format!("准备 {name}"))?;
         if dest_is_wfx {
             let dest_base = dest_dir.trim_end_matches('\\');
             if source_is_wfx {
@@ -875,7 +1032,7 @@ pub(crate) fn transfer(
                 }
                 let target_name = free_wfx_name(dest_dir, &name)?;
                 let dest_app = format!("{dest_base}\\{target_name}");
-                copy_or_move_within(&source_text, &dest_app, move_it, false)?;
+                copy_or_move_within(&source_text, &dest_app, move_it, false, progress)?;
                 targets.push(dest_app);
             } else {
                 if !source.exists() {
@@ -883,7 +1040,7 @@ pub(crate) fn transfer(
                 }
                 let target_name = free_wfx_name(dest_dir, &name)?;
                 let dest_app = format!("{dest_base}\\{target_name}");
-                upload_to(source, &dest_app, true)?;
+                upload_to(source, &dest_app, true, progress)?;
                 targets.push(dest_app);
             }
         } else {
@@ -893,11 +1050,14 @@ pub(crate) fn transfer(
             let local_dir = Path::new(dest_dir);
             let target_name = free_local_name(local_dir, &name);
             let dest = local_dir.join(&target_name);
-            download_from(&source_text, &dest, true)?;
+            download_from(&source_text, &dest, true, progress)?;
             if move_it {
                 delete_paths(std::slice::from_ref(&source_text))?;
             }
             targets.push(dest.to_string_lossy().into_owned());
+        }
+        if let Some(progress) = progress {
+            progress.item_done();
         }
     }
     Ok(targets)

@@ -200,6 +200,39 @@ debug 版 LumaFiles（隔离 `target\debug\userdata`；`[[viewer]]` 顺序 slist
 
 **P3-c 未做/未测（除按用户要求先不做的凭据/WebDAV 外）**：`FsSetCryptCallbackW`/凭据与 WebDAV 连接（`davplug` 的 `Quick connection` 仍会 20s 超时杀桥接）；`FsExtractCustomIconW` 自定义图标（根/条目仍用内置文件夹/文件图标；缩略图用 `FsGetPreviewBitmapW`）；`FsGetLocalNameW`/`FsLinksToLocalFiles`；`FsContentSetValueW`/可编辑列；`FsGetBackgroundFlags` 只读取并显示（`nohrs-plugins` 的 `background_flags()`），**未**接真正的后台传输队列（传输仍在调用线程同步等待，P3.5）；`FsStatusInfoW` 仅桥接自动发 Start/End（`TcFsPlugin::status` 暴露），未由主界面分批编排；打开文件后**未**监视本地副本并提示上传回插件（design §8.4 的上传回部分未做）；`FsExecuteFileW` 仅接 `open`（属性/`chmod`/`quote` 无 UI 入口）；WFX 冲突采用自动编号，未接现有冲突对话框/“应用到全部”/续传（`FS_COPYFLAGS_RESUME` 仅协议/host `download` 支持 overwrite bool，UI 不用）；`FsRenMovFileW` 跨插件经临时副本（测试只覆盖同插件）；删除目录逐个递归（每文件一次调用，未批处理/未后台进度）；`FsPutFileW` 上传目录逐项非原子；拖出到 Explorer 未做（P5）；批量重命名/属性/终端/Everything/快速搜索在插件目录未接或未测（空间地图、空目录清理已禁用/提示；测试了列表、网格、预览、F3、Enter/双击的打开路径）；`FsDisconnectW`/`FsSetAttrW`/`FsSetTimeW` 仅 host/桥接层测试与暴露，主界面无按钮，fixture 只返回存在性 true；未用真实插件测写入/下载（`Uninstaller64` 为卸载项，避免触发卸载器；真实插件只在设置页读取了 3 个内容字段）；跨面板 F5/F6 目标面板不自动刷新；固定 `/tmp` 以外的 `%TEMP%` 权限与 `LUMA_WFX_FIXTURE_ROOT` 仅本机验证。
 
+### P3.5 实测（2026-12-21，WFX 自定义图标、传输进度/暂停/取消、打开后上传回写；凭据与 WebDAV 仍按用户要求暂不做）
+
+**范围**：P3.5 第一批：`FsExtractCustomIconW` 自定义列表图标；插件传输接入现有进度对话框（`tProgressProcW` 进度转发、暂停、取消）；`FS_EXEC_YOURSELF` 下载打开后的本地副本修改监视与“上传回插件”确认（`FsPutFileW` 覆盖）。后台传输仍是**现有**缓存桥接会话上的后台线程 + 进度对话框，未实现 TC 的 `BG_ASK_USER` 独立后台连接。
+
+**协议 v7**：新增 `Request::FsExtractIcon { path, small }` → 复用 `Payload::Thumbnail`（BGRA）/ `BridgeError::NoThumbnail`；新增 `Event::FsProgress { source, target, percent }`（桥接在插件 `tProgressProcW` 回调里发给宿主，`percent` 是当前单个文件的进度）。
+
+**桥接**（`fs.rs`/`fs_sdk.rs`）：`FsExtractCustomIconW` 为可选导出；`small`（列表图标边长 ≤24）传 `FS_ICONFLAG_SMALL`；返回 `FS_ICON_EXTRACTED(1)` 时图标仍归插件、**不** `DestroyIcon`；`FS_ICON_EXTRACTED_DESTROY(2)` 读完像素后 `DestroyIcon`；`FS_ICON_DELAYED(3)` 时按 SDK 以 `FS_ICONFLAG_BACKGROUND` 再调一次（EXE 图标延迟提取）；`USEDEFAULT(0)`/其它/空句柄→`None`。`icon_pixels`：`GetIconInfo`→`bitmap_pixels(hbmColor)`（无彩色位图时 `hbmMask`）→删除两张位图。`tProgressProcW` 回调改为把 `Event::FsProgress` 经 `LoadFs` 时登记的 writer 发出，仍返回 0（取消通过结束桥接实现）。
+
+**宿主**：`TcFsPlugin::custom_icon(path, small) -> Option<TcThumbnail>`、`subscribe_progress() -> Receiver<FsProgressEvent>`；`FsProgressEvent { source, target, percent }`；engine `fs_extract_icon`（`NotSupported`→`None`）与 `Event::FsProgress` 分发；非 Windows stand-in 补齐。
+
+**主界面**：
+- **自定义图标**：`wfx::custom_icon` + `bitmap_image`（桥接 BGRA→RGBA，修正预览位图/图标的红蓝通道）；`thumbnails` 对 WFX 条目的 `Kind::Icon` 优先 `FsExtractCustomIconW`，无图标/未导出时回退内置文件夹/文件字形。预览位图路径同用修正后的 BGRA→RGBA（夹具棋盘颜色现在按设计显示）。
+- **传输进度**：`wfx::transfer(..., progress)` 在顶层条目与树内每个文件之间调用 `progress.wait()`（暂停/取消生效点），更新 detail（`上传/下载/移动/复制 <名>`、`准备 <名>`），完成计 `file_done/item_done`；`start_wfx_transfer` 调 `begin_transfer(if move_it {"移动"} else {"复制"}, count)` 打开现有进度对话框并 `end_transfer` 关闭；缓存会话的 `subscribe_progress` 常驻转发线程把插件进度写成 detail `源 → 目标 · N%`；`ActiveTransfer` 增 `cancel_hook`：取消时除置 cancelled 外，`wfx::kill_transfer_bridges` 在后台结束本次涉及插件的缓存桥接，使卡在单个大文件 `FsGetFileW/FsPutFileW` 内的插件立即返回；取消后状态 `已取消：移动/复制`、不产生目标文件；下一次调用自动重启桥接。取消/失败/成功都 `set_transfer_progress(None)`。
+- **上传回写**：Enter/双击 `FS_EXEC_YOURSELF` 下载并成功 `open_entry` 后，`watch_opened_plugin_file` 以本地副本的 `(len, mtime)` 为基线，每 600ms 轮询（最多 30 分钟；原子保存时文件短暂不存在会继续等；面板关闭即停）；检测到变化后在窗口弹确认框（`Enviar o arquivo modificado de volta ao plugin?` / `“{name}” foi modificado na cópia local. Enviar de volta ao plugin e substituir o arquivo original?`，按钮 Cancel / Enviar）；确认后后台 `upload_back`→`FsPutFileW(overwrite)`，刷新列表，成功状态 `O arquivo foi enviado de volta ao plugin.`，失败 `Não foi possível enviar de volta ao plugin: {error}`。取消/关闭对话框则不再提示该副本。
+- **i18n**：新增 5 键（3 个上传提示/按钮 + 2 个结果状态；源语言为葡萄牙语键，中文等 9 语言齐全），总数 1211 keys × 9 语言；`i18n_generate/check/index` 与 `nohrs-core i18n` 测试通过。
+
+**夹具**：`FsExtractCustomIconW` 用系统图标验证所有权与回退——`alpha.txt`→`IDI_INFORMATION`（`FS_ICON_EXTRACTED`，共享不释放）；`Report.pdf`→先返回 `FS_ICON_DELAYED(3)`，带 `BACKGROUND` 再调时返回 `IDI_WARNING`；`子目录`→`IDI_SHIELD`；`Empty Folder`→`IDI_ERROR`；`中文 文件.log`→`CopyIcon(IDI_QUESTION)` 返回 `FS_ICON_EXTRACTED_DESTROY(2)`（宿主读完释放）；`beta.bin` 及其它→`USEDEFAULT(0)`。`FsInitW` 保存 `tProgressProcW`；`FsGetFileW`/`FsPutFileW` 调用进度回调：普通文件 0→100；`beta.bin` 0→33→66→100，每步停顿 2.5 秒（仅夹具，便于观察进度/取消；传输语义不变）。
+
+**debug 实测（fixture）**：
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| 自定义图标 + 回退 | 插件根列表：Empty Folder=红圈白叉（IDI_ERROR）、子目录=蓝黄盾牌（IDI_SHIELD）、alpha.txt=蓝色信息图标（EXTRACTED 共享，不释放）、Report.pdf=黄色警告三角（DELAYED→BACKGROUND 重试）、中文 文件.log=问号（EXTRACTED_DESTROY，宿主 DestroyIcon 后无崩溃）、beta.bin=内置文件字形（USEDEFAULT 回退）；列 `Kind` 仍正常 | `p35-debug-icons.png` |
+| 传输进度对话框 + 进度事件 | 复制插件 `beta.bin` 到本地 `f3`：出现标题“复制”的进度对话框，detail `beta.bin → beta.bin · 0%`（抓在首个 2.5s 阶段；来自 `Event::FsProgress`，覆盖了 worker 的“下载 beta.bin”），按钮 暂停/取消；最终本地 `target/verify/f3/beta.bin` 5,000,000B 完整落盘 | `p35-debug-transfer-33.png` |
+| 取消传输 | 再次复制 `beta.bin`，在进度阶段点“取消”：对话框关闭，状态栏“已取消：复制”，本地未生成 `beta (2).bin`/半成品；fixture 桥接 35036 被结束，下一次操作自动重启为 5464（不计崩溃） | `p35-debug-transfer-cancel.png` |
+| 打开后上传回写 | Enter `alpha.txt`→Notepad3 打开下载副本（1234B）；外部向副本追加 `P35 EDITED IN LOCAL COPY`（→1260B）；约 1s 后弹“上传修改后的文件回插件？”（正文含文件名、Cancel/上传）；点“上传”后状态栏“文件已上传回插件。”，插件 `alpha.txt` 实际 1260B 且含该文本，列表刷新，桥接复用 5464 | `p35-debug-uploadback-prompt.png`、`p35-debug-uploadback-done.png` |
+
+**release 部署与真实 app 实测**：新 `LumaFiles.exe`（56,689,664B，21:12）与 `luma-tcbridge.exe`（1,369,600B，21:11，含协议 v7）部署到 `D:\\SoftDir\\Luma`；备份 `LumaFiles.exe.bak-p35`、`luma-tcbridge.exe.bak-p35`、`userdata/{plugins,config}.toml.bak-p35`；真实 `config.toml`/`plugins.toml` 未再改动（保留 P3-c 的 `uninstaller64` 列与 `webdav enabled=false`）。重启（pid 16540，hwnd 132464，title `DeepSeek`，Responding=True），点击侧边栏 `Uninstaller64`：170 条列表正常，**每行显示 Uninstaller64 通过 `FsExtractCustomIconW` 提取的真实程序图标**（火绒盾牌、MuMu、NVIDIA、Codex++、ASUS、Visual Studio、Maxon、Android Studio、Microsoft Office、Docker 等；包含 `DELAYED`→`BACKGROUND` 重试路径），单个缓存 `uninstaller64` 桥接（32724）+ 原有 `dirsizecalc`（32760）。未对真实条目做传输/取消/上传回写（避免操作 GB 级安装包或卸载器）；真实插件写/传输以 debug 夹具实测为准。
+
+**测试**：proto 22 passed；bridge bin 22 passed；plugins lib 39 passed；core i18n 9 passed；pages 全量 **856 passed / 2 failed / 13 ignored**（仅已知环境项 `everything::search_tests::windows_own_folders_are_left_out_by_kind`、`status::tests::a_plain_folder_is_not_in_any_checkout`）；clippy `-D warnings` 对 pages / bridge / fixture / plugins 干净。
+
+**P3.5 未做/未测**：`BG_ASK_USER` 与独立后台连接/后台队列未实现（传输仍走缓存插件桥接的调用线程；对支持后台的插件未切 `FS_STATUS_OP_*_MULTI_THREAD`）；**暂停**只在文件之间生效（已实现 `wait()` 检查；本次未单独截 UI 验证）；**取消**会结束插件桥接（连接/会话状态丢失，下一次调用重启并重连；网络插件可能需重新认证）；进度百分比只来自插件的 `tProgressProcW`（当前文件；整批进度条按条目/未知滚动，不显示总字节）；`FsExtractCustomIconW` 未按返回的图标名做宿主级缓存（按路径/尺寸由缩略图缓存缓存；未用 `FS_ICONFLAG_SMALL` 以外的尺寸协商；`EXTRACT_YOURSELF` 不适用）；自定义图标仅用于列表行，网格无缩略图时仍回退内置字形，侧边栏根/标题栏未接；上传回写只覆盖 Enter/双击的 `OpenLocally`（F3/查看器副本不监视），每次打开只提示一次（取消后不再问），600ms 轮询 + `(len, mtime)` 判定，30 分钟超时，确认后直接覆盖（不比较插件端是否被他人改动），未对真实插件测试；凭据与 WebDAV 连接仍未做。
+
 ## 技术验证 S1：把查看器嵌进预览面板（P2 开工前）
 
 | 检查项 | 结果 | 说明 |

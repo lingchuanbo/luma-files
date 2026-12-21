@@ -131,6 +131,19 @@ pub const FS_BITMAP_EXTRACT_YOURSELF_ANDDELETE: i32 = 3;
 /// Added to the above when the caller should cache the image.
 pub const FS_BITMAP_CACHE: i32 = 256;
 
+/// `fsplugin.h`: flags of `FsExtractCustomIconW`.
+pub const FS_ICONFLAG_SMALL: i32 = 1;
+/// The icon is requested for a background dialog.
+pub const FS_ICONFLAG_BACKGROUND: i32 = 2;
+/// `FS_ICON_USEDEFAULT`: the caller should draw the type's default icon.
+pub const FS_ICON_USEDEFAULT: i32 = 0;
+/// The plugin returned an icon it still owns; the caller must not destroy it.
+pub const FS_ICON_EXTRACTED: i32 = 1;
+/// The plugin returned an icon the caller must destroy with `DestroyIcon`.
+pub const FS_ICON_EXTRACTED_DESTROY: i32 = 2;
+/// The plugin will return the icon on a later, background call.
+pub const FS_ICON_DELAYED: i32 = 3;
+
 /// `fsplugin.h`: `FsGetBackgroundFlags` bits.
 pub const BG_DOWNLOAD: i32 = 1;
 /// `BG_UPLOAD`.

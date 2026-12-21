@@ -32,7 +32,7 @@ use super::logic::{
     new_token, path_text, pipe_name_for, refused,
 };
 use super::win;
-use super::{CRASH_LIMIT, Kind, TcOptions, ViewerEvent, ViewerWindowSetup};
+use super::{CRASH_LIMIT, FsProgressEvent, Kind, TcOptions, ViewerEvent, ViewerWindowSetup};
 use crate::content::{ContentState, FieldDef, FieldResult, SortOrder};
 use crate::{PluginError, PluginState};
 
@@ -64,6 +64,9 @@ pub(super) struct Inner {
     /// Where viewer-window events go once a viewer listener subscribed (one
     /// listener; the next subscription replaces it).
     events: Arc<Mutex<Option<Sender<ViewerEvent>>>>,
+    /// Where file system transfer-progress events go once a listener
+    /// subscribed (one listener; the next subscription replaces it).
+    fs_progress: Arc<Mutex<Option<Sender<FsProgressEvent>>>>,
 }
 
 /// What is true of the plugin right now.
@@ -98,6 +101,8 @@ struct Running {
     /// The viewer event listener the bridge's events are handed to, shared
     /// with the [`Inner`] that started it.
     events: Arc<Mutex<Option<Sender<ViewerEvent>>>>,
+    /// The file system progress listener, shared like `events`.
+    fs_progress: Arc<Mutex<Option<Sender<FsProgressEvent>>>>,
 }
 
 struct Pending {
@@ -156,6 +161,7 @@ impl Inner {
             kind,
             life: Arc::new(Mutex::new(Life::default())),
             events: Arc::new(Mutex::new(None)),
+            fs_progress: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -617,6 +623,55 @@ impl Inner {
         }
     }
 
+    /// `FsExtractCustomIconW`: `Ok(None)` when the plugin has no icon for this
+    /// entry or does not export the function.
+    pub(super) fn fs_extract_icon(
+        &self,
+        path: &str,
+        small: bool,
+    ) -> Result<Option<super::TcThumbnail>, PluginError> {
+        let answer = self.fs_call(
+            Request::FsExtractIcon {
+                path: path.to_owned(),
+                small,
+            },
+            "FsExtractCustomIconW",
+        );
+        let payload = match answer {
+            Ok(payload) => payload,
+            Err(PluginError::NotSupported) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        match payload {
+            Payload::Thumbnail {
+                width,
+                height,
+                bgra,
+            } => {
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(bgra)
+                    .map_err(|error| {
+                        PluginError::Other(format!("the custom icon was not base64: {error}"))
+                    })?;
+                let expected = width as usize * height as usize * 4;
+                if bytes.len() != expected {
+                    return Err(PluginError::Other(format!(
+                        "the custom icon is {} bytes, expected {expected}",
+                        bytes.len()
+                    )));
+                }
+                Ok(Some(super::TcThumbnail {
+                    width,
+                    height,
+                    bgra: bytes,
+                }))
+            }
+            _ => Err(PluginError::Other(
+                "the bridge answered a custom icon with something else".into(),
+            )),
+        }
+    }
+
     /// `FsContentGetSupportedField`: the plugin's content columns.
     pub(super) fn fs_content_fields(&self) -> Result<Vec<FsField>, PluginError> {
         match self.fs_call(Request::FsContentFields, "FsContentGetSupportedField")? {
@@ -871,6 +926,13 @@ impl Inner {
         receiver
     }
 
+    /// Where file system transfer-progress events go from now on.
+    pub(super) fn subscribe_fs_progress(&self) -> Receiver<FsProgressEvent> {
+        let (sender, receiver) = mpsc::channel();
+        *locked(&self.fs_progress) = Some(sender);
+        receiver
+    }
+
     pub(super) fn stop(&self, file: &Path) {
         // Nothing running means nothing computing a value.
         let Some(running) = self.running() else {
@@ -1111,6 +1173,7 @@ impl Inner {
             live: Arc::new(Live::new()),
             next_id: AtomicU64::new(1),
             events: Arc::clone(&self.events),
+            fs_progress: Arc::clone(&self.fs_progress),
         });
         let admitted = match handshake(&mut reader, self.options.timeouts.handshake) {
             Ok(hello) => admit_hello(&hello, &token, pid),
@@ -1380,6 +1443,19 @@ fn dispatch(running: &Running, frame: Frame) {
             Ok(Event::ViewerBounds { frame }) => {
                 if let Some(sender) = locked(&running.events).as_ref() {
                     let _ = sender.send(ViewerEvent::Bounds(frame));
+                }
+            }
+            Ok(Event::FsProgress {
+                source,
+                target,
+                percent,
+            }) => {
+                if let Some(sender) = locked(&running.fs_progress).as_ref() {
+                    let _ = sender.send(FsProgressEvent {
+                        source,
+                        target,
+                        percent,
+                    });
                 }
             }
             Ok(Event::Hello { .. }) | Err(_) => {}

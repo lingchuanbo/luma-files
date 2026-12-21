@@ -826,6 +826,7 @@ impl ExplorerPane {
         self.transfer = Some(super::state::ActiveTransfer {
             title,
             progress: progress.clone(),
+            cancel_hook: None,
         });
         progress
     }
@@ -846,6 +847,9 @@ impl ExplorerPane {
     pub(crate) fn cancel_transfer(&mut self, cx: &mut Context<Self>) {
         if let Some(active) = &self.transfer {
             active.progress.cancel();
+            if let Some(cancel) = &active.cancel_hook {
+                cancel();
+            }
             cx.notify();
         }
     }
@@ -1028,11 +1032,38 @@ impl ExplorerPane {
         }
         let dest_text = dest_dir.to_string_lossy().into_owned();
         let count = sources.len();
-        let task =
-            cx.background_spawn(async move { super::wfx::transfer(&sources, &dest_text, move_it) });
+        let title: &'static str = if move_it { "移动" } else { "复制" };
+        let progress = self.begin_transfer(title, count);
+        // Cancel ends the plugin bridges this transfer uses, so a plugin stuck
+        // inside one large file answers at once; the worker then stops at its
+        // next check and the dialog closes as cancelled.
+        let mut cancel_paths = sources.clone();
+        cancel_paths.push(dest_dir.clone());
+        if let Some(active) = self.transfer.as_mut() {
+            active.cancel_hook = Some(Box::new(move || {
+                super::wfx::kill_transfer_bridges(&cancel_paths);
+            }));
+        }
+        super::wfx::set_transfer_progress(Some(&progress));
+        let worker_progress = progress.clone();
+        let task = cx.background_spawn(async move {
+            super::wfx::transfer(&sources, &dest_text, move_it, Some(&worker_progress))
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
+            super::wfx::set_transfer_progress(None);
             this.update(cx, |pane, cx| {
+                let cancelled = progress.cancelled();
+                pane.end_transfer(&progress);
+                if cancelled {
+                    pane.reload(cx);
+                    pane.set_status(
+                        StatusLevel::Info,
+                        format!("已取消：{}", if move_it { "移动" } else { "复制" }),
+                    );
+                    cx.notify();
+                    return;
+                }
                 match result {
                     Ok(targets) => {
                         if from_clipboard && move_it {
