@@ -1,0 +1,40 @@
+[package]
+name = "nohrs-plugin-host"
+description = "Native WASM component plugin host for LumaFiles (lumafiles:plugin@0.2.0)."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[lib]
+name = "nohrs_plugin_host"
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+toml = "0.9"
+tracing.workspace = true
+# Native component runtime. `wasmtime-wasi` supplies the WASI preview 2 host
+# interfaces a `wasm32-wasip2` guest links in (stdio, clocks, random, ...).
+#
+# Features are deliberately minimal: the default set pulls the on-disk
+# compilation cache (`wasmtime-internal-cache` -> zstd 0.14 -> zstd-sys 2.2),
+# whose `experimental` bindings no longer compile alongside the tantivy stack
+# used by `nohrs-services` (ZSTD_copyCCtx/ZSTD_copyDCtx missing). We need only
+# the JIT, the component model and the async plumbing wasmtime-wasi p2 links
+# against. `wasmtime-wasi` is built with `p2` only (no preview 1 / wiggle).
+wasmtime = { version = "52", default-features = false, features = [
+  "anyhow",
+  "async",
+  "component-model",
+  "cranelift",
+  "runtime",
+  "std",
+] }
+wasmtime-wasi = { version = "52", default-features = false, features = ["p2"] }
+
+[lints]
+workspace = true

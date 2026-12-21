@@ -19,6 +19,10 @@
 | [`noh plugin probe`](#8-noh-plugin) | Total Commander プラグインをブリッジプロセスに読み込ませ、フィールドと値を表示 (Windows のみ) |
 | [`noh plugin view`](#8-noh-plugin) | ビューアープラグイン (WLX) の窓をブリッジプロセス内に開いてファイルを表示 (Windows のみ) |
 | [`noh plugin fs`](#8-noh-plugin) | ファイルシステムプラグイン (WFX) をブリッジプロセスに読み込み、ルート名とディレクトリ一覧を表示 (Windows のみ) |
+| [`noh plugin new`](#83-noh-plugin-new--wasm-プラグインの雛形を作る-p4) | WASM ネイティブプラグインの雛形を組み込みの Rust コンテントテンプレートから作る (P4、全プラットフォーム) |
+| [`noh plugin build`](#84-noh-plugin-build--wasm-プラグインをビルドする) | WASM プラグインを `wasm32-wasip2` 向けにビルドし `dist/<id>.wasm` にコピーする (P4) |
+| [`noh plugin test`](#85-noh-plugin-test--ビルドしたコンテントプラグインを試す) | ビルドした WASM コンテントプラグインをホストで読み込み、検出文字列・フィールド・値を表示する (P4) |
+| [`noh plugin dev`](#86-noh-plugin-dev) | 開発モードのインストール (未実装。「not yet available」と表示) |
 
 ---
 
@@ -224,6 +228,9 @@ noh completions fish > ~/.config/fish/completions/noh.fish
 名前付きパイプ越しに問い合わせます ([`LumaPlugin-设计与边界约定.md`](./LumaPlugin-设计与边界约定.md) §5)。
 プラグインが落ちても落ちるのはブリッジプロセスだけです。
 
+§8.3 以降の WASM ネイティブプラグイン用のコマンド (`new` / `build` / `test` / `dev`) は
+Total Commander プラグインとは別系統で、全プラットフォームで使えます (P4)。
+
 ```sh
 # ブリッジプログラムは default-members に含まれないので、併せてビルドする
 cargo build --release -p nohrs-cli -p nohrs-tcbridge
@@ -322,6 +329,76 @@ noh plugin fs "C:\TotalCmd\plugins\webdav\davplug.wfx64" --dir "\Quick connectio
 32 ビットのプラグインや WFX の関数を持たない DLL は `refused <理由>` で断ります。`FsFindFirstW` が
 30 秒答えないときはブリッジだけを終了して `refused` を出します (例: 接続ダイアログを要求する
 WebDAV の `Quick connection` は、まだ資格情報 UI が無いため失敗します)。
+
+### 8.3 `noh plugin new` — WASM プラグインの雛形を作る (P4)
+
+P4 では **Rust のコンテントプラグインテンプレート**だけを同梱します。
+
+```sh
+noh plugin new linecount                               # ./linecount/ に作成
+noh plugin new linecount --dir plugins --kind content --lang rust
+```
+
+| オプション | 動作 |
+|-----------|------|
+| `NAME` | プラグイン名 = ディレクトリ名 = マニフェストの `id`。`[a-z0-9_]{1,32}` |
+| `--kind content\|viewer\|fs` | 作る種類。既定は `content`。`viewer` / `fs` はまだテンプレートが無く、理由を表示して終了コード 1 |
+| `--lang rust` | テンプレートの言語。P4 は `rust` のみ |
+| `--dir <DIR>` | 親ディレクトリ。既定はカレントディレクトリ。`<DIR>/<NAME>/` が既にあれば上書きせず拒否 |
+
+生成物は `plugin.toml` (`id` = `name` = `NAME`、`version = "0.1.0"`、`api = "0.2"`、`kinds = ["content"]`、
+説明・作者、コメントアウトした `[content] detect` の例)、`Cargo.toml` (`cdylib`、`wit-bindgen = "0.57"`、
+release は `opt-level = "s"`、親ワークスペースに属さないための `[workspace]`)、
+`wit/lumafiles-plugin.wit` (ホストと共有する WIT をそのまま埋め込み)、`src/lib.rs` (行数を数える
+コンテントプラグイン)、`samples/hello.txt` (5 行、`Lines` は 5)、`README.md`、`.gitignore`
+(`/target`、`/dist`) です。テンプレートは `noh` に埋め込まれており、リポジトリの外でも動きます。
+
+出力は `created   <作ったディレクトリ>`、`files     <生成したファイル>`、`template  rust content (plugin API 0.2)`、
+`next      cd "<DIR>"` / `noh plugin build` / `noh plugin test --file samples/hello.txt` です。
+
+### 8.4 `noh plugin build` — WASM プラグインをビルドする
+
+```sh
+noh plugin build                       # カレントディレクトリ
+noh plugin build plugins/linecount     # プラグインディレクトリを指定
+```
+
+プラグインディレクトリで `cargo build --target wasm32-wasip2 --release` を実行し (Cargo の標準出力・
+標準エラーはそのまま継承)、`target/wasm32-wasip2/release/<パッケージ名>.wasm` を
+`<dir>/dist/<id>.wasm` にコピーします。Cargo の成果物名に合わせて `-` は `_` に正規化し、
+`plugin.toml` の `id` と Cargo のパッケージ名が違う場合は `Cargo.toml` の `[package] name` を使います。
+`rustup target add wasm32-wasip2` が事前に必要です。
+
+出力は `plugin    <id> <version>`、`dir       <DIR>`、`building  cargo build --target wasm32-wasip2 --release`、
+(Cargo の出力)、`built     <release の wasm>`、`dist      <dist の wasm> (<N> bytes)`、`next      …`。
+Cargo が失敗した場合はその終了コードをそのまま返し、`failed    cargo build <status>` を出します。
+
+### 8.5 `noh plugin test` — ビルドしたコンテントプラグインを試す
+
+```sh
+noh plugin test --file plugins/linecount/samples/hello.txt --dir plugins/linecount
+noh plugin test --file note.txt --wasm path/to/component.wasm
+```
+
+| オプション | 動作 |
+|-----------|------|
+| `--file <FILE>` | 必須。各フィールドの値をこのファイルについて表示する |
+| `--dir <DIR>` | プラグインディレクトリ (`plugin.toml` がある所)。既定はカレントディレクトリ |
+| `--wasm <WASM>` | 読み込むコンポーネントを明示 (カレントディレクトリからの相対パス可)。無ければ `<dir>/dist/<id>.wasm`、次に `<dir>/target/wasm32-wasip2/release/<パッケージ名>.wasm` |
+
+`nohrs-plugin-host` でコンポーネントを読み込み、`plugin`、`manifest`、`wasm`、`file`、`data`、`cache`、
+`detect    <検出文字列>` (`[content] detect` があればそれを優先)、`fields    <件数>`、フィールドごとに
+`field     <index>` と `name` / `kind` / `units` / `choices` / `flags` / `sort`、`value   <値>` を表示します
+(一覧が空なら `(none)`、フラグは `editable` / `slow` / `on-demand`)。
+値はまず速い呼び出し (`allow-slow=false`) で問い合わせ、`slow` / `on demand` が返ったら
+`allow-slow=true` で問い直して `slow -> 5` のように両方を並べます。
+データとキャッシュは `<dir>/target/verify/p4-data/<id>/{data,cache}` に置き、実際の設定フォルダーには
+触れません。読み込めない・値を得られない (`unsupported`、`slow` のまま、エラー) 場合は終了コード 1 です。
+
+### 8.6 `noh plugin dev`
+
+開発モードでのインストール (起動中の LumaFiles への登録と再ビルド時の自動リロード) はまだありません。
+`noh plugin dev` は `dev       not yet available: …` と使い方を表示して終了コード 1 を返します。
 
 ---
 

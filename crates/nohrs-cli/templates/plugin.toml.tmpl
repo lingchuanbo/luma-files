@@ -1,0 +1,20 @@
+# LumaFiles plugin manifest (SDK guide §2).
+#
+# `id` and `name` default to the name given to `noh plugin new`; keep `id`
+# stable once you publish the plugin. `kinds` must match the interfaces the
+# component exports.
+[plugin]
+id = "{{id}}"
+name = "{{id}}"
+version = "0.1.0"
+api = "0.2"
+kinds = ["content"]
+description = "Counts the lines of text files as a content column."
+authors = ["LumaFiles plugin author"]
+license = "MIT"
+
+[content]
+# Optional: uncomment to override the detect string compiled into the
+# component, so the files the plugin is offered for can be changed without a
+# rebuild. When absent or empty, the component's own `detect-string` is used.
+# detect = 'EXT="TXT" | EXT="MD" | EXT="CSV" | EXT="LOG"'

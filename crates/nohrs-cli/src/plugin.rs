@@ -1,10 +1,15 @@
-//! `plugin`: look at a Total Commander plugin from the terminal.
+//! `plugin`: the terminal side of the plugin system.
 //!
-//! So far that is [`probe`], which loads a content plugin through the same
-//! host path the file workspace will use and prints what it has to say: its
-//! detect string, its fields, and — for a file — the value of each of them.
-//! It is the command milestone P0 of the plugin system is checked with
-//! (design document §15).
+//! For Total Commander plugins (P0–P3) [`probe`], [`view`] and [`fs`] load a
+//! native plugin through the same bridge the file workspace uses and print
+//! what it has to say (the P0 milestone is checked with `probe`).
+//!
+//! For native WASM plugins (P4) the module also owns the developer workflow
+//! on [`Command::New`] / [`Command::Build`] / [`Command::Test`] / [`Command::Dev`]:
+//! scaffolding a Rust content plugin from the built-in template
+//! ([`scaffold`]), compiling it for `wasm32-wasip2` and loading it through
+//! `nohrs_plugin_host` to print its detect string, fields and values
+//! ([`component`]). `noh plugin dev` is announced but not implemented yet.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -21,6 +26,9 @@ use nohrs_plugins::tc::{
 };
 use nohrs_plugins::viewer::ViewOptions;
 
+mod component;
+mod scaffold;
+
 /// What can be asked about a plugin.
 #[derive(Subcommand, Debug)]
 pub enum Command {
@@ -31,6 +39,18 @@ pub enum Command {
     View(ViewArgs),
     /// List a directory of a file system plugin in a bridge process (P3-a).
     Fs(FsArgs),
+    /// Create a new WASM plugin from the built-in template (P4: the Rust
+    /// content plugin; `--kind viewer` and `--kind fs` are not available yet).
+    New(NewArgs),
+    /// Build a WASM plugin with Cargo for `wasm32-wasip2` and copy the
+    /// component to `<dir>/dist/<id>.wasm`.
+    Build(BuildArgs),
+    /// Load a built WASM content plugin the way the app does and print its
+    /// detect string, fields and their values for a file.
+    Test(TestArgs),
+    /// Install a plugin into a running LumaFiles in development mode
+    /// (not yet available).
+    Dev,
 }
 
 /// [`Command::Probe`]'s arguments.
@@ -104,12 +124,78 @@ pub struct FsArgs {
     pub ini_dir: Option<PathBuf>,
 }
 
+/// The kind of plugin [`Command::New`] should scaffold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum KindArg {
+    /// A content plugin: extra columns for files (the only P4 template).
+    Content,
+    /// A viewer plugin: renders special file formats (no template yet).
+    Viewer,
+    /// A file system plugin: browses a virtual or remote tree (no template yet).
+    Fs,
+}
+
+/// The language of the template [`Command::New`] should write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum LangArg {
+    /// Rust with wit-bindgen, built for `wasm32-wasip2` (the P4 template).
+    Rust,
+}
+
+/// [`Command::New`]'s arguments.
+#[derive(Args, Debug)]
+pub struct NewArgs {
+    /// Name of the plugin, also its directory and manifest id:
+    /// 1 to 32 characters from `[a-z0-9_]`.
+    #[arg(value_name = "NAME")]
+    pub name: String,
+    /// Which kind of plugin to scaffold. P4 ships only `content`.
+    #[arg(long, value_enum, value_name = "KIND", default_value_t = KindArg::Content)]
+    pub kind: KindArg,
+    /// Language of the template. P4 ships only Rust.
+    #[arg(long, value_enum, value_name = "LANG", default_value_t = LangArg::Rust)]
+    pub lang: LangArg,
+    /// Parent directory in which `<NAME>/` is created; default: the current
+    /// directory. An existing directory is never overwritten.
+    #[arg(long, value_name = "DIR")]
+    pub dir: Option<PathBuf>,
+}
+
+/// [`Command::Build`]'s arguments.
+#[derive(Args, Debug)]
+pub struct BuildArgs {
+    /// The plugin directory (the one holding `plugin.toml`); default: the
+    /// current directory.
+    #[arg(value_name = "DIR", default_value = ".")]
+    pub dir: PathBuf,
+}
+
+/// [`Command::Test`]'s arguments.
+#[derive(Args, Debug)]
+pub struct TestArgs {
+    /// The file to print the plugin's field values for.
+    #[arg(long, value_name = "FILE")]
+    pub file: PathBuf,
+    /// The plugin directory (the one holding `plugin.toml`); default: the
+    /// current directory.
+    #[arg(long, value_name = "DIR")]
+    pub dir: Option<PathBuf>,
+    /// The component to load instead of the plugin's `dist/<id>.wasm` or
+    /// release build.
+    #[arg(long, value_name = "WASM")]
+    pub wasm: Option<PathBuf>,
+}
+
 /// Run a `plugin` command against the real plugin host.
 pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
     match command {
         Command::Probe(args) => probe(args, output),
         Command::View(args) => view(args, output),
         Command::Fs(args) => fs(args, output),
+        Command::New(args) => scaffold::new(args, output),
+        Command::Build(args) => component::build(args, output),
+        Command::Test(args) => component::test(args, output),
+        Command::Dev => component::dev(output),
     }
 }
 
@@ -808,5 +894,163 @@ mod tests {
         assert!(!obtained(&FieldResult::Err(
             nohrs_plugins::PluginError::Crashed
         )));
+    }
+
+    #[test]
+    fn new_takes_a_name_and_optional_kind_language_and_parent() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "new",
+                "linecount",
+                "--kind",
+                "viewer",
+                "--lang",
+                "rust",
+                "--dir",
+                "plugins",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::New(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin new");
+        };
+        assert_eq!(args.name, "linecount");
+        assert_eq!(args.kind, KindArg::Viewer);
+        assert_eq!(args.lang, LangArg::Rust);
+        assert_eq!(args.dir.as_deref(), Some(Path::new("plugins")));
+    }
+
+    #[test]
+    fn new_defaults_to_a_rust_content_plugin_in_the_current_directory() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation =
+            Invocation::try_parse_from(["noh", "plugin", "new", "linecount"].map(OsString::from))
+                .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::New(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin new");
+        };
+        assert_eq!(args.name, "linecount");
+        assert_eq!(args.kind, KindArg::Content);
+        assert_eq!(args.lang, LangArg::Rust);
+        assert!(args.dir.is_none());
+
+        // Only the Rust template exists in P4; anything else is a usage error.
+        assert!(
+            Invocation::try_parse_from(
+                ["noh", "plugin", "new", "demo", "--lang", "typescript"].map(OsString::from)
+            )
+            .is_err()
+        );
+        // Every kind is a valid flag value; `new` refuses viewer/fs itself
+        // with a message instead of clap's generic list of values.
+        for kind in ["content", "viewer", "fs"] {
+            assert!(
+                Invocation::try_parse_from(
+                    ["noh", "plugin", "new", "demo", "--kind", kind].map(OsString::from)
+                )
+                .is_ok(),
+                "--kind {kind} did not parse"
+            );
+        }
+    }
+
+    #[test]
+    fn build_takes_an_optional_directory() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation =
+            Invocation::try_parse_from(["noh", "plugin", "build"].map(OsString::from)).unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Build(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin build");
+        };
+        assert_eq!(args.dir, PathBuf::from("."));
+
+        let invocation = Invocation::try_parse_from(
+            ["noh", "plugin", "build", "plugins/linecount"].map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Build(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin build");
+        };
+        assert_eq!(args.dir, PathBuf::from("plugins/linecount"));
+    }
+
+    #[test]
+    fn test_takes_a_file_and_optional_directory_and_component() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "test",
+                "--file",
+                "samples/hello.txt",
+                "--dir",
+                "plugins/linecount",
+                "--wasm",
+                "dist/linecount.wasm",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Test(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin test");
+        };
+        assert_eq!(args.file, PathBuf::from("samples/hello.txt"));
+        assert_eq!(args.dir.as_deref(), Some(Path::new("plugins/linecount")));
+        assert_eq!(args.wasm.as_deref(), Some(Path::new("dist/linecount.wasm")));
+
+        let invocation = Invocation::try_parse_from(
+            ["noh", "plugin", "test", "--file", "a.txt"].map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Test(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin test");
+        };
+        assert_eq!(args.file, PathBuf::from("a.txt"));
+        assert!(args.dir.is_none());
+        assert!(args.wasm.is_none());
+
+        // `--file` is required.
+        assert!(Invocation::try_parse_from(["noh", "plugin", "test"].map(OsString::from)).is_err());
+    }
+
+    #[test]
+    fn dev_is_a_known_subcommand() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation =
+            Invocation::try_parse_from(["noh", "plugin", "dev"].map(OsString::from)).unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Dev),
+        }) = invocation
+        else {
+            panic!("not a plugin dev");
+        };
     }
 }

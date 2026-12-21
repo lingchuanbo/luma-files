@@ -16,9 +16,9 @@ members = [
   "crates/nohrs-tcbridge",
   "crates/nohrs-tcbridge-fixture",
   "crates/nohrs-plugins",
+  "crates/nohrs-plugin-host",
 ]
 # P4 以降に追加:
-#   "crates/nohrs-plugin-host",
 #   "crates/plugins/*"
 exclude = ["web", "third_party/gpui"]
 

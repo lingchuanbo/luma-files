@@ -1,0 +1,90 @@
+//! Native WASM plugin host for LumaFiles — `lumafiles:plugin@0.2.0`.
+//!
+//! This crate implements the **content** world of the native plugin API:
+//! plugins compiled as WebAssembly components for `wasm32-wasip2` that provide
+//! extra fields for files (the WDX analogue). It is built on
+//! [wasmtime](https://wasmtime.dev) 52 and `wasmtime-wasi` 52 (WASI preview 2,
+//! synchronous linker).
+//!
+//! The authoritative WIT lives in [`wit/lumafiles-plugin.wit`](https://github.com/lingchuanbo/luma-files)
+//! next to this crate and is copied verbatim into the plugin template.
+//!
+//! # What a content plugin can do
+//!
+//! * Read the one file the host is currently asking about through the
+//!   read-only `blob` resource (`name`, `size`, `read`; reads are capped at
+//!   4 MiB per call). It never sees other files or the real path.
+//! * Use a private key-value store backed by files under
+//!   `<data_dir>/kv/<hex key>`.
+//! * Use WASI preview 2 with two preopened directories: `/data` (`data_dir`,
+//!   persistent) and `/cache` (`cache_dir`, disposable).
+//! * Log through `host::log` (forwarded to `tracing`), emit `host::notify`
+//!   (logged at info level), and read `host::language` / `host::dark-mode`.
+//! * `secret-get` returns `none`, `secret-set` returns `not-supported`,
+//!   `secret-delete` is a no-op, `ask` returns `none`, and `progress::report`
+//!   always returns `true` — content plugins do not prompt or cancel.
+//!
+//! # Typical use
+//!
+//! ```no_run
+//! use std::path::Path;
+//! use nohrs_plugin_host::{ContentPlugin, HostOptions, PluginManifest, WasmFieldResult};
+//!
+//! # fn demo() -> Result<(), nohrs_plugin_host::HostError> {
+//! let manifest = PluginManifest::load(Path::new("plugins/linecount"))?;
+//! let mut plugin = ContentPlugin::open(
+//!     manifest,
+//!     Path::new("plugins/linecount/linecount.wasm"),
+//!     HostOptions {
+//!         plugin_id: "linecount".into(),
+//!         data_dir: "appdata/plugins/linecount/data".into(),
+//!         cache_dir: "appdata/plugins/linecount/cache".into(),
+//!         language: "en".into(),
+//!         dark_mode: false,
+//!     },
+//! )?;
+//! let detect = plugin.detect_string()?;
+//! let fields = plugin.fields()?;
+//! if let WasmFieldResult::Value(value) = plugin.get(Path::new("README.md"), 0, 0, true)? {
+//!     println!("{} = {value}", fields[0].name);
+//! }
+//! plugin.shutdown();
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Not in this slice
+//!
+//! * [`ContentPlugin::set`] always returns [`HostError::Unsupported`]; no
+//!   writable-blob is ever handed to a guest.
+//! * No real credential store, prompt UI, or notification surface: those
+//!   imports are wired to the safe defaults listed above.
+//! * The `viewer-plugin` world is declared in the WIT but this crate does not
+//!   load viewer plugins yet; the filesystem world (WASI sockets/http) is not
+//!   in the WIT file yet.
+//! * Guest calls run synchronously with no fuel/epoch watchdog; a plugin that
+//!   loops forever blocks the calling worker thread.
+//! * wasmtime 52 refuses to re-enter a component instance after a trap, so a
+//!   trapped [`ContentPlugin`] must be dropped and reopened. Traps surface as
+//!   [`HostError::Wasm`]; the app uses that as its crash-isolation signal.
+
+// Host I/O in this crate happens on the caller's plugin worker thread (the app
+// is expected to call ContentPlugin from a background thread, never the GPUI
+// foreground thread). The `disallowed_methods` lint targets app/UI code, so it
+// is allowed crate-wide here with this rationale.
+#![allow(clippy::disallowed_methods)]
+
+mod bindings;
+mod blob;
+mod content;
+mod error;
+mod host;
+mod manifest;
+#[cfg(test)]
+mod test_support;
+mod types;
+
+pub use content::{ContentPlugin, HostOptions};
+pub use error::HostError;
+pub use manifest::{API_VERSION, ContentManifest, PluginManifest};
+pub use types::{WasmFieldDef, WasmFieldFlags, WasmFieldKind, WasmFieldResult, WasmFieldValue};

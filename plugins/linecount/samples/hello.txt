@@ -1,0 +1,5 @@
+Hello from LumaFiles!
+This sample has five lines.
+Content plugins count the newline bytes in a file.
+The linecount template reports that count as the Lines column.
+Replace this sample with a file of your own.

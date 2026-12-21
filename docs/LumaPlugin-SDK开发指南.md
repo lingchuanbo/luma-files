@@ -1,7 +1,8 @@
 # LumaFiles 插件 SDK 开发指南 · v0.2（草案）
 
 > 适用于：LumaFiles 插件 API `lumafiles:plugin@0.2.0`，以及 Total Commander 插件兼容层（文件系统 2.1 SE、查看器 2.13、内容 2.12）。
-> 状态：接口已定稿，等待实现。TC 兼容层按 P1（内容）→ P2（查看器）→ P3（文件系统）的顺序上线，WASM 原生插件在 P4 上线。各章节标明了对应阶段。
+> 状态：接口已定稿。TC 兼容层按 P1（内容）→ P2（查看器）→ P3（文件系统）的顺序上线，WASM 原生插件在 P4 上线。各章节标明了对应阶段。
+> 2026-12-21 P4-a：`nohrs-plugin-host` 的 **content world** 已落地，`noh plugin new/build/test` 可生成、构建并测试 Rust 内容插件（示例 `plugins/linecount`）；viewer/fs 运行时与主界面接入为下一批，见 [设计文档 §10](./LumaPlugin-设计与边界约定.md)。
 > 宿主侧的实现规格见 `docs/LumaPlugin-设计与边界约定.md`。
 
 ---

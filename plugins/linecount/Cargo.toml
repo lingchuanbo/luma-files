@@ -1,0 +1,24 @@
+[package]
+name = "linecount"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[lib]
+# A plugin is a WASM component (a cdylib), not a Rust library.
+crate-type = ["cdylib"]
+
+[dependencies]
+# Generates the Rust bindings from `wit/lumafiles-plugin.wit` at compile time.
+# `noh plugin new` resolves 0.57.x; newer patch releases are fine.
+wit-bindgen = "0.57"
+
+[profile.release]
+# Plugins are loaded into the host and shipped in `.lfp` packages, so favour
+# a small component over raw speed.
+opt-level = "s"
+
+# This package is its own workspace root: the template is meant to live
+# anywhere on disk and must not join a parent Cargo workspace.
+[workspace]

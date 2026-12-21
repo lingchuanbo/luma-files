@@ -1,0 +1,254 @@
+//! End-to-end checks of the P4 developer commands through the real `noh`
+//! binary: `noh plugin new` scaffolds a plugin without touching the network
+//! or the repository, `noh plugin dev` says plainly that it is not there yet,
+//! and — when `plugins/linecount/dist/linecount.wasm` has been built — the
+//! committed example is loaded through `nohrs-plugin-host` by
+//! `noh plugin test` and reports the value of `Lines` for its sample file.
+//!
+//! The example's component is deliberately not committed (it is a build
+//! product, ignored via `.gitignore`), so the `plugin test` case skips with a
+//! note when the component has not been built in this checkout; run
+//! `cargo run -p nohrs-cli -- plugin build plugins/linecount` first to
+//! exercise it.
+
+// These tests stage and inspect real files on disk through the CLI; there is
+// no UI thread in a test binary to keep responsive.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::disallowed_methods)]
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+/// The `noh` binary Cargo built for this integration test.
+fn noh() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_noh"))
+}
+
+/// Run `noh` with `args` and return its output; panics with both streams on a
+/// failure to start.
+fn run(args: &[&str]) -> Output {
+    noh().args(args).output().expect("noh could not be started")
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// The repository root: `crates/nohrs-cli/../..`.
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .canonicalize()
+        .expect("the repository root exists")
+}
+
+#[test]
+fn plugin_new_writes_a_buildable_looking_plugin_and_refuses_to_overwrite_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let parent = tmp.path();
+    let output = noh()
+        .args(["plugin", "new", "widget", "--dir"])
+        .arg(parent)
+        .output()
+        .expect("noh could not be started");
+    assert!(
+        output.status.success(),
+        "noh plugin new failed: {}\n{}",
+        stdout(&output),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = stdout(&output);
+    let plugin = parent.join("widget");
+    assert!(text.contains("created"), "{text}");
+    assert!(text.contains(&plugin.display().to_string()), "{text}");
+    assert!(text.contains("next      noh plugin build"), "{text}");
+
+    for relative in [
+        "plugin.toml",
+        "Cargo.toml",
+        "wit/lumafiles-plugin.wit",
+        "src/lib.rs",
+        "samples/hello.txt",
+        "README.md",
+        ".gitignore",
+    ] {
+        assert!(plugin.join(relative).is_file(), "{relative} is missing");
+    }
+    let manifest = std::fs::read_to_string(plugin.join("plugin.toml")).unwrap();
+    assert!(manifest.contains("id = \"widget\""), "{manifest}");
+    assert!(manifest.contains("api = \"0.2\""), "{manifest}");
+    assert!(manifest.contains("kinds = [\"content\"]"), "{manifest}");
+    let cargo = std::fs::read_to_string(plugin.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("crate-type = [\"cdylib\"]"), "{cargo}");
+    assert!(cargo.contains("wit-bindgen = \"0.57\""), "{cargo}");
+    assert!(cargo.contains("[workspace]"), "{cargo}");
+
+    // A second run must not overwrite what the author has since changed.
+    std::fs::write(plugin.join("plugin.toml"), "# edited by the author\n").unwrap();
+    let again = noh()
+        .args(["plugin", "new", "widget", "--dir"])
+        .arg(parent)
+        .output()
+        .expect("noh could not be started");
+    assert!(!again.status.success(), "{}", stdout(&again));
+    let again_text = stdout(&again);
+    assert!(again_text.contains("already exists"), "{again_text}");
+    assert!(again_text.contains("refusing to overwrite"), "{again_text}");
+    assert_eq!(
+        std::fs::read_to_string(plugin.join("plugin.toml")).unwrap(),
+        "# edited by the author\n"
+    );
+}
+
+#[test]
+fn plugin_new_refuses_bad_names_and_the_kinds_without_a_template() {
+    let tmp = tempfile::tempdir().unwrap();
+    let parent = tmp.path();
+
+    let bad = noh()
+        .args(["plugin", "new", "Not-A-Name", "--dir"])
+        .arg(parent)
+        .output()
+        .expect("noh could not be started");
+    assert!(!bad.status.success());
+    assert!(
+        stdout(&bad).contains("not a valid plugin name"),
+        "{}",
+        stdout(&bad)
+    );
+    assert!(std::fs::read_dir(parent).unwrap().next().is_none());
+
+    for (kind, word) in [("viewer", "viewer"), ("fs", "fs")] {
+        let refused = noh()
+            .args(["plugin", "new", "widget", "--kind", kind, "--dir"])
+            .arg(parent)
+            .output()
+            .expect("noh could not be started");
+        assert!(!refused.status.success(), "{kind} was not refused");
+        let text = stdout(&refused);
+        assert!(text.contains("not available yet"), "{text}");
+        assert!(text.contains(word), "{text}");
+        assert!(text.contains("Rust content template"), "{text}");
+        assert!(!parent.join("widget").exists());
+    }
+}
+
+#[test]
+fn plugin_test_explains_how_to_get_a_component_when_none_is_built() {
+    let tmp = tempfile::tempdir().unwrap();
+    let parent = tmp.path();
+    let created = noh()
+        .args(["plugin", "new", "widget", "--dir"])
+        .arg(parent)
+        .output()
+        .expect("noh could not be started");
+    assert!(created.status.success(), "{}", stdout(&created));
+
+    let tested = noh()
+        .args(["plugin", "test", "--file", "samples/hello.txt", "--dir"])
+        .arg(parent.join("widget"))
+        .output()
+        .expect("noh could not be started");
+    assert!(!tested.status.success(), "{}", stdout(&tested));
+    let text = stdout(&tested);
+    assert!(text.contains("no component was produced"), "{text}");
+    assert!(text.contains("noh plugin build"), "{text}");
+    assert!(text.contains("--wasm"), "{text}");
+}
+
+#[test]
+fn plugin_dev_says_it_is_not_available_yet() {
+    let output = run(&["plugin", "dev"]);
+    assert!(!output.status.success());
+    let text = stdout(&output);
+    assert!(text.contains("not yet available"), "{text}");
+    assert!(text.contains("noh plugin build"), "{text}");
+}
+
+#[test]
+fn plugin_test_runs_the_committed_linecount_example() {
+    let root = repo_root();
+    let plugin = root.join("plugins").join("linecount");
+    let dist = plugin.join("dist").join("linecount.wasm");
+    if !dist.is_file() {
+        eprintln!(
+            "skipping: {} has not been built in this checkout; run `cargo run -p nohrs-cli -- plugin build plugins/linecount`",
+            dist.display()
+        );
+        return;
+    }
+    let sample = plugin.join("samples").join("hello.txt");
+    let output = noh()
+        .arg("plugin")
+        .arg("test")
+        .arg("--dir")
+        .arg(&plugin)
+        .arg("--file")
+        .arg(&sample)
+        .output()
+        .expect("noh could not be started");
+    let text = stdout(&output);
+    assert!(
+        output.status.success(),
+        "noh plugin test failed:\n{text}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(text.contains("plugin    linecount 0.1.0"), "{text}");
+    assert!(
+        text.contains("detect    EXT=\"TXT\" | EXT=\"MD\" | EXT=\"CSV\" | EXT=\"LOG\""),
+        "{text}"
+    );
+    assert!(text.contains("fields    1"), "{text}");
+    assert!(text.contains("field     0"), "{text}");
+    assert!(text.contains("  name    Lines"), "{text}");
+    assert!(text.contains("  kind    int64"), "{text}");
+    assert!(text.contains("  units   (none)"), "{text}");
+    assert!(text.contains("  choices (none)"), "{text}");
+    assert!(text.contains("  flags   slow"), "{text}");
+    assert!(text.contains("  sort    descending"), "{text}");
+    assert!(text.contains("  value   5"), "{text}");
+    // Scratch data lives under the plugin's target/verify, not a real profile.
+    assert!(text.contains("p4-data"), "{text}");
+    let scratch = plugin
+        .join("target")
+        .join("verify")
+        .join("p4-data")
+        .join("linecount");
+    assert!(
+        scratch.join("data").is_dir(),
+        "{} was not created",
+        scratch.display()
+    );
+    assert!(
+        scratch.join("cache").is_dir(),
+        "{} was not created",
+        scratch.display()
+    );
+
+    // Another file goes through the same path and counts its own lines.
+    let other = tmp_file("one\ntwo\nthree\n");
+    let output = noh()
+        .arg("plugin")
+        .arg("test")
+        .arg("--dir")
+        .arg(&plugin)
+        .arg("--wasm")
+        .arg(&dist)
+        .arg("--file")
+        .arg(other.path())
+        .output()
+        .expect("noh could not be started");
+    let text = stdout(&output);
+    assert!(output.status.success(), "noh plugin test failed:\n{text}");
+    assert!(text.contains("  value   3"), "{text}");
+}
+
+/// A temporary sample file outside the plugin directory.
+fn tmp_file(content: &str) -> tempfile::NamedTempFile {
+    let file = tempfile::Builder::new()
+        .suffix(".txt")
+        .tempfile()
+        .expect("a temporary sample file");
+    std::fs::write(file.path(), content).unwrap();
+    file
+}
