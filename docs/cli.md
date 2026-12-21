@@ -22,7 +22,7 @@
 | [`noh plugin new`](#83-noh-plugin-new--wasm-プラグインの雛形を作る-p4) | WASM ネイティブプラグインの雛形を組み込みの Rust コンテントテンプレートから作る (P4、全プラットフォーム) |
 | [`noh plugin build`](#84-noh-plugin-build--wasm-プラグインをビルドする) | WASM プラグインを `wasm32-wasip2` 向けにビルドし `dist/<id>.wasm` にコピーする (P4) |
 | [`noh plugin test`](#85-noh-plugin-test--ビルドしたコンテントプラグインを試す) | ビルドした WASM コンテントプラグインをホストで読み込み、検出文字列・フィールド・値を表示する (P4) |
-| [`noh plugin dev`](#86-noh-plugin-dev) | 開発モードのインストール (未実装。「not yet available」と表示) |
+| [`noh plugin dev`](#86-noh-plugin-dev) | ビルドして `plugins.toml` の `[[wasm]]` に登録（ホットリロードはまだなし） |
 
 ---
 
@@ -397,8 +397,14 @@ noh plugin test --file note.txt --wasm path/to/component.wasm
 
 ### 8.6 `noh plugin dev`
 
-開発モードでのインストール (起動中の LumaFiles への登録と再ビルド時の自動リロード) はまだありません。
-`noh plugin dev` は `dev       not yet available: …` と使い方を表示して終了コード 1 を返します。
+`noh plugin dev [DIR] [--plugins-file FILE]` は content プラグインを `noh plugin build` と同じ手順でビルドし、
+そのディレクトリを `plugins.toml` の `[[wasm]]` に登録します (`path` は絶対パス、同じ id があれば更新して
+`enabled = true`)。既存の `[[content]]` / `[[viewer]]` / `[[fs]]` / `[[wasm]]` は保持します。
+`--plugins-file` を省略すると現在のプロファイルの `plugins.toml` に書き込みます。
+content 以外の kind や読み込めないマニフェストは `refused   …` で終了コード 1、ビルド失敗は Cargo の終了コードを返します。
+`registered <id> -> <dir> in <file>` と `note      restart LumaFiles to load it (hot reload is not available yet)` を表示します。
+**起動中の LumaFiles へのホットリロードはまだありません** — LumaFiles を再起動すると
+`[[wasm]]` のプラグインが列や設定ページに現れます。
 
 ---
 

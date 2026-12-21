@@ -9,7 +9,8 @@
 //! scaffolding a Rust content plugin from the built-in template
 //! ([`scaffold`]), compiling it for `wasm32-wasip2` and loading it through
 //! `nohrs_plugin_host` to print its detect string, fields and values
-//! ([`component`]). `noh plugin dev` is announced but not implemented yet.
+//! ([`component`]). `noh plugin dev` builds the plugin and registers it in
+//! `plugins.toml` for the app to load (hot reload is not implemented yet).
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -48,9 +49,9 @@ pub enum Command {
     /// Load a built WASM content plugin the way the app does and print its
     /// detect string, fields and their values for a file.
     Test(TestArgs),
-    /// Install a plugin into a running LumaFiles in development mode
-    /// (not yet available).
-    Dev,
+    /// Build a content plugin and register its directory as a `[[wasm]]`
+    /// entry in `plugins.toml` for LumaFiles to load.
+    Dev(DevArgs),
 }
 
 /// [`Command::Probe`]'s arguments.
@@ -186,6 +187,19 @@ pub struct TestArgs {
     pub wasm: Option<PathBuf>,
 }
 
+/// [`Command::Dev`]'s arguments.
+#[derive(Args, Debug)]
+pub struct DevArgs {
+    /// The plugin directory (the one holding `plugin.toml`); default: the
+    /// current directory.
+    #[arg(value_name = "DIR", default_value = ".")]
+    pub dir: PathBuf,
+    /// The `plugins.toml` to register the plugin in; default: the active
+    /// LumaFiles profile's file.
+    #[arg(long, value_name = "FILE")]
+    pub plugins_file: Option<PathBuf>,
+}
+
 /// Run a `plugin` command against the real plugin host.
 pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
     match command {
@@ -195,7 +209,7 @@ pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
         Command::New(args) => scaffold::new(args, output),
         Command::Build(args) => component::build(args, output),
         Command::Test(args) => component::test(args, output),
-        Command::Dev => component::dev(output),
+        Command::Dev(args) => component::dev(args, output),
     }
 }
 
@@ -1045,12 +1059,15 @@ mod tests {
         use crate::{Cli, Command as Top, Invocation};
 
         let invocation =
-            Invocation::try_parse_from(["noh", "plugin", "dev"].map(OsString::from)).unwrap();
+            Invocation::try_parse_from(["noh", "plugin", "dev", "myplugin"].map(OsString::from))
+                .unwrap();
         let Invocation::Direct(Cli {
-            command: Top::Plugin(Command::Dev),
+            command: Top::Plugin(Command::Dev(args)),
         }) = invocation
         else {
             panic!("not a plugin dev");
         };
+        assert_eq!(args.dir, PathBuf::from("myplugin"));
+        assert!(args.plugins_file.is_none());
     }
 }

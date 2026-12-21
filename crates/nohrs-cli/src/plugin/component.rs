@@ -16,7 +16,7 @@ use nohrs_plugin_host::{
     WasmFieldResult, WasmFieldValue,
 };
 
-use super::{BuildArgs, TestArgs, full, refused};
+use super::{BuildArgs, DevArgs, TestArgs, full, refused};
 
 /// The file stem Cargo gives the artifact of a package: `-` becomes `_`.
 fn artifact_stem(name: &str) -> String {
@@ -346,18 +346,67 @@ pub(super) fn test(args: &TestArgs, output: &mut dyn Write) -> io::Result<u8> {
     Ok(0)
 }
 
-/// [`super::Command::Dev`]: development install into a running LumaFiles is
-/// not part of P4; say so instead of failing silently.
-pub(super) fn dev(output: &mut dyn Write) -> io::Result<u8> {
+/// [`super::Command::Dev`]: builds the content plugin and registers its
+/// directory as a `[[wasm]]` entry. The app reads `plugins.toml` when the
+/// settings page is saved or when it starts, so a restart (not hot reload) is
+/// what picks the plugin up.
+pub(super) fn dev(args: &DevArgs, output: &mut dyn Write) -> io::Result<u8> {
+    use nohrs_plugins::config as plugins_file;
+
+    let dir = args.dir.as_path();
+    let manifest = match PluginManifest::load(dir) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            writeln!(output, "refused   {error}")?;
+            return Ok(1);
+        }
+    };
+    if !manifest.has_kind("content") {
+        writeln!(
+            output,
+            "refused   {} is not a content plugin: only the content world can be loaded so far",
+            manifest.id
+        )?;
+        return Ok(1);
+    }
+    let code = build(
+        &BuildArgs {
+            dir: dir.to_path_buf(),
+        },
+        output,
+    )?;
+    if code != 0 {
+        return Ok(code);
+    }
+    let absolute = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let file_path = args
+        .plugins_file
+        .clone()
+        .unwrap_or_else(nohrs_core::config::paths::plugins_file);
+    let mut file = plugins_file::load(&file_path).map_err(io::Error::other)?;
+    let id = manifest.id.clone();
+    if let Some(existing) = file.wasm.iter_mut().find(|plugin| plugin.id == id) {
+        existing.path = absolute.clone();
+        existing.enabled = true;
+    } else {
+        file.wasm.push(plugins_file::WasmPlugin {
+            id: id.clone(),
+            path: absolute.clone(),
+            enabled: true,
+        });
+    }
+    plugins_file::save(&file_path, &file).map_err(io::Error::other)?;
     writeln!(
         output,
-        "dev       not yet available: installing a plugin into a running LumaFiles and reloading it after each build is not part of this release"
+        "registered {id} -> {} in {}",
+        absolute.display(),
+        file_path.display()
     )?;
     writeln!(
         output,
-        "hint      use `noh plugin build` and `noh plugin test --file <FILE>` until the in-app WASM plugin manager lands"
+        "note      restart LumaFiles to load it (hot reload is not available yet)"
     )?;
-    Ok(1)
+    Ok(0)
 }
 
 /// Print the definition of one field: index, name, kind, units, choices,
@@ -675,13 +724,19 @@ mod tests {
     }
 
     #[test]
-    fn dev_says_plainly_that_it_is_not_available_yet() {
+    fn dev_refuses_a_missing_plugin_directory() {
+        let scratch = tempfile::tempdir().unwrap();
         let mut output = Vec::new();
-        let code = dev(&mut output).unwrap();
+        let code = dev(
+            &DevArgs {
+                dir: scratch.path().join("nope"),
+                plugins_file: None,
+            },
+            &mut output,
+        )
+        .unwrap();
         let text = String::from_utf8(output).unwrap();
         assert_eq!(code, 1);
-        assert!(text.contains("not yet available"), "{text}");
-        assert!(text.contains("noh plugin build"), "{text}");
-        assert!(text.contains("noh plugin test"), "{text}");
+        assert!(text.contains("refused"), "{text}");
     }
 }

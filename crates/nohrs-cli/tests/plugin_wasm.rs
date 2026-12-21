@@ -1,6 +1,6 @@
 //! End-to-end checks of the P4 developer commands through the real `noh`
 //! binary: `noh plugin new` scaffolds a plugin without touching the network
-//! or the repository, `noh plugin dev` says plainly that it is not there yet,
+//! or the repository, `noh plugin dev` validates before registering,
 //! and — when `plugins/linecount/dist/linecount.wasm` has been built — the
 //! committed example is loaded through `nohrs-plugin-host` by
 //! `noh plugin test` and reports the value of `Lines` for its sample file.
@@ -157,12 +157,29 @@ fn plugin_test_explains_how_to_get_a_component_when_none_is_built() {
 }
 
 #[test]
-fn plugin_dev_says_it_is_not_available_yet() {
-    let output = run(&["plugin", "dev"]);
+fn plugin_dev_refuses_a_kind_the_host_cannot_load_yet() {
+    let dir = repo_root()
+        .join("target")
+        .join("verify")
+        .join(format!("p4-dev-refuse-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("plugin.toml"),
+        "[plugin]\nid = \"demo\"\nname = \"Demo\"\nversion = \"0.1.0\"\napi = \"0.2\"\nkinds = [\"viewer\"]\n",
+    )
+    .unwrap();
+    let output = run(&[
+        "plugin",
+        "dev",
+        dir.to_str().unwrap(),
+        "--plugins-file",
+        dir.join("plugins.toml").to_str().unwrap(),
+    ]);
+    let _ = std::fs::remove_dir_all(&dir);
     assert!(!output.status.success());
     let text = stdout(&output);
-    assert!(text.contains("not yet available"), "{text}");
-    assert!(text.contains("noh plugin build"), "{text}");
+    assert!(text.contains("not a content plugin"), "{text}");
 }
 
 #[test]
