@@ -57,6 +57,9 @@ pub enum Command {
     Pack(PackArgs),
     /// Install a `.lfp` package into the plugins folder and register it.
     Install(InstallArgs),
+    /// Load a built WASM viewer plugin the way the app does and print the
+    /// document it renders for a file.
+    TestView(TestArgs),
 }
 
 /// [`Command::Probe`]'s arguments.
@@ -249,6 +252,7 @@ pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
         Command::Dev(args) => component::dev(args, output),
         Command::Pack(args) => component::pack(args, output),
         Command::Install(args) => component::install(args, output),
+        Command::TestView(args) => component::test_view(args, output),
     }
 }
 

@@ -1,0 +1,13 @@
+[plugin]
+id = "textpeek"
+name = "TextPeek"
+version = "0.1.0"
+api = "0.2"
+kinds = ["viewer"]
+description = "Preview text files with line numbers."
+authors = ["LumaFiles plugin author"]
+license = "MIT"
+
+[viewer]
+detect = 'EXT="TXT" | EXT="LOG" | EXT="MD"'
+use_in = ["viewer", "quick_view"]

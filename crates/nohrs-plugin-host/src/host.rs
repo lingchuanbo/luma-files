@@ -6,9 +6,8 @@ use std::path::PathBuf;
 use wasmtime::component::{Resource, ResourceTable};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use crate::bindings::lumafiles::plugin::host::{self, Level, Question};
-use crate::bindings::lumafiles::plugin::types::{self, PluginError};
 use crate::blob::{Blob, WritableBlob};
+use crate::{bindings, bindings_viewer};
 
 /// Target of `host::log` trace events.
 const LOG_TARGET: &str = "nohrs_plugin_host::guest";
@@ -84,20 +83,31 @@ impl WasiView for HostState {
     }
 }
 
-/// Forward a guest log line to `tracing` under the host crate's target.
-fn emit_log(plugin_id: &str, level: Level, message: &str) {
-    match level {
-        Level::Trace => tracing::trace!(target: LOG_TARGET, plugin = %plugin_id, "{message}"),
-        Level::Debug => tracing::debug!(target: LOG_TARGET, plugin = %plugin_id, "{message}"),
-        Level::Info => tracing::info!(target: LOG_TARGET, plugin = %plugin_id, "{message}"),
-        Level::Warn => tracing::warn!(target: LOG_TARGET, plugin = %plugin_id, "{message}"),
-        Level::Error => tracing::error!(target: LOG_TARGET, plugin = %plugin_id, "{message}"),
-    }
-}
-
-impl host::Host for HostState {
-    fn log(&mut self, level: Level, message: String) -> wasmtime::Result<()> {
-        emit_log(&self.plugin_id, level, &message);
+/// Implements the `lumafiles:plugin/host` and `types` imports for one bindgen
+/// module's generated traits. Both the content and viewer worlds import the
+/// same WIT interfaces but bindgen generates a distinct trait set for each
+/// world, so the implementation is expanded once per bindings module.
+macro_rules! impl_host_imports {
+    ($bindings:ident, $map:ident) => {
+impl $bindings::lumafiles::plugin::host::Host for HostState {
+    fn log(&mut self, level: $bindings::lumafiles::plugin::host::Level, message: String) -> wasmtime::Result<()> {
+        match level {
+            $bindings::lumafiles::plugin::host::Level::Trace => {
+                tracing::trace!(target: LOG_TARGET, plugin = %self.plugin_id, "{message}");
+            }
+            $bindings::lumafiles::plugin::host::Level::Debug => {
+                tracing::debug!(target: LOG_TARGET, plugin = %self.plugin_id, "{message}");
+            }
+            $bindings::lumafiles::plugin::host::Level::Info => {
+                tracing::info!(target: LOG_TARGET, plugin = %self.plugin_id, "{message}");
+            }
+            $bindings::lumafiles::plugin::host::Level::Warn => {
+                tracing::warn!(target: LOG_TARGET, plugin = %self.plugin_id, "{message}");
+            }
+            $bindings::lumafiles::plugin::host::Level::Error => {
+                tracing::error!(target: LOG_TARGET, plugin = %self.plugin_id, "{message}");
+            }
+        }
         Ok(())
     }
 
@@ -155,8 +165,8 @@ impl host::Host for HostState {
         &mut self,
         _name: String,
         _value: String,
-    ) -> wasmtime::Result<Result<(), PluginError>> {
-        Ok(Err(PluginError::NotSupported))
+    ) -> wasmtime::Result<Result<(), $bindings::lumafiles::plugin::types::PluginError>> {
+        Ok(Err($bindings::lumafiles::plugin::types::PluginError::NotSupported))
     }
 
     fn secret_delete(&mut self, _name: String) -> wasmtime::Result<()> {
@@ -164,7 +174,7 @@ impl host::Host for HostState {
         Ok(())
     }
 
-    fn ask(&mut self, _question: Question) -> wasmtime::Result<Option<String>> {
+    fn ask(&mut self, _question: $bindings::lumafiles::plugin::host::Question) -> wasmtime::Result<Option<String>> {
         // `ask` is only meaningful while a filesystem plugin is executing an
         // operation; content plugins always get `none`.
         Ok(None)
@@ -184,7 +194,7 @@ impl host::Host for HostState {
     }
 }
 
-impl host::HostProgress for HostState {
+impl $bindings::lumafiles::plugin::host::HostProgress for HostState {
     fn report(
         &mut self,
         _self_: Resource<Progress>,
@@ -210,9 +220,9 @@ impl host::HostProgress for HostState {
     }
 }
 
-impl types::Host for HostState {}
+impl $bindings::lumafiles::plugin::types::Host for HostState {}
 
-impl types::HostBlob for HostState {
+impl $bindings::lumafiles::plugin::types::HostBlob for HostState {
     fn name(&mut self, self_: Resource<Blob>) -> wasmtime::Result<String> {
         let blob = self
             .table
@@ -234,12 +244,12 @@ impl types::HostBlob for HostState {
         self_: Resource<Blob>,
         offset: u64,
         len: u32,
-    ) -> wasmtime::Result<Result<Vec<u8>, PluginError>> {
+    ) -> wasmtime::Result<Result<Vec<u8>, $bindings::lumafiles::plugin::types::PluginError>> {
         let blob = self
             .table
             .get(&self_)
             .map_err(|error| wasmtime::format_err!("invalid blob handle: {error}"))?;
-        Ok(blob.read(offset, len))
+        Ok(blob.read(offset, len).map_err($map))
     }
 
     fn drop(&mut self, rep: Resource<Blob>) -> wasmtime::Result<()> {
@@ -248,7 +258,7 @@ impl types::HostBlob for HostState {
     }
 }
 
-impl types::HostWritableBlob for HostState {
+impl $bindings::lumafiles::plugin::types::HostWritableBlob for HostState {
     fn name(&mut self, self_: Resource<WritableBlob>) -> wasmtime::Result<String> {
         let blob = self
             .table
@@ -270,12 +280,12 @@ impl types::HostWritableBlob for HostState {
         self_: Resource<WritableBlob>,
         offset: u64,
         len: u32,
-    ) -> wasmtime::Result<Result<Vec<u8>, PluginError>> {
+    ) -> wasmtime::Result<Result<Vec<u8>, $bindings::lumafiles::plugin::types::PluginError>> {
         let blob = self
             .table
             .get(&self_)
             .map_err(|error| wasmtime::format_err!("invalid writable-blob handle: {error}"))?;
-        Ok(blob.read(offset, len))
+        Ok(blob.read(offset, len).map_err($map))
     }
 
     fn write(
@@ -283,16 +293,16 @@ impl types::HostWritableBlob for HostState {
         _self_: Resource<WritableBlob>,
         _offset: u64,
         _data: Vec<u8>,
-    ) -> wasmtime::Result<Result<(), PluginError>> {
-        Ok(Err(PluginError::NotSupported))
+    ) -> wasmtime::Result<Result<(), $bindings::lumafiles::plugin::types::PluginError>> {
+        Ok(Err($bindings::lumafiles::plugin::types::PluginError::NotSupported))
     }
 
     fn truncate(
         &mut self,
         _self_: Resource<WritableBlob>,
         _len: u64,
-    ) -> wasmtime::Result<Result<(), PluginError>> {
-        Ok(Err(PluginError::NotSupported))
+    ) -> wasmtime::Result<Result<(), $bindings::lumafiles::plugin::types::PluginError>> {
+        Ok(Err($bindings::lumafiles::plugin::types::PluginError::NotSupported))
     }
 
     fn drop(&mut self, rep: Resource<WritableBlob>) -> wasmtime::Result<()> {
@@ -300,3 +310,38 @@ impl types::HostWritableBlob for HostState {
         Ok(())
     }
 }
+
+    };
+}
+
+/// Identity mapping for the content bindings, whose `PluginError` is what
+/// [`Blob::read`] already returns.
+fn map_blob_error_content(
+    error: crate::bindings::lumafiles::plugin::types::PluginError,
+) -> crate::bindings::lumafiles::plugin::types::PluginError {
+    error
+}
+
+/// Map the blob layer's `PluginError` (generated for the content world) into
+/// the viewer bindings' structurally identical `PluginError`.
+fn map_blob_error_viewer(
+    error: crate::bindings::lumafiles::plugin::types::PluginError,
+) -> crate::bindings_viewer::lumafiles::plugin::types::PluginError {
+    use crate::bindings::lumafiles::plugin::types::PluginError as E;
+    use crate::bindings_viewer::lumafiles::plugin::types::PluginError as V;
+    match error {
+        E::NotFound => V::NotFound,
+        E::AccessDenied => V::AccessDenied,
+        E::Exists => V::Exists,
+        E::ExistsResumable => V::ExistsResumable,
+        E::NotSupported => V::NotSupported,
+        E::Aborted => V::Aborted,
+        E::AuthRequired => V::AuthRequired,
+        E::Io(message) => V::Io(message),
+        E::Network(message) => V::Network(message),
+        E::Other(message) => V::Other(message),
+    }
+}
+
+impl_host_imports!(bindings, map_blob_error_content);
+impl_host_imports!(bindings_viewer, map_blob_error_viewer);

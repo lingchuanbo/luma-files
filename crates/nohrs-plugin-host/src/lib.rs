@@ -59,9 +59,11 @@
 //!   writable-blob is ever handed to a guest.
 //! * No real credential store, prompt UI, or notification surface: those
 //!   imports are wired to the safe defaults listed above.
-//! * The `viewer-plugin` world is declared in the WIT but this crate does not
-//!   load viewer plugins yet; the filesystem world (WASI sockets/http) is not
-//!   in the WIT file yet.
+//! * Viewer plugins: [`WasmViewer`] loads the `viewer-plugin` world and
+//!   exposes `detect_string`, `open_file` (text/image/table/paged documents),
+//!   `content`, `rows_at`, `render_page`, `search`, `set_options`, `thumbnail`
+//!   and `shutdown`. The app does not render WASM viewer documents yet.
+//! * The filesystem world (WASI sockets/http) is not in the WIT file yet.
 //! * Guest calls run synchronously with no fuel/epoch watchdog; a plugin that
 //!   loops forever blocks the calling worker thread.
 //! * wasmtime 52 refuses to re-enter a component instance after a trap, so a
@@ -75,6 +77,7 @@
 #![allow(clippy::disallowed_methods)]
 
 mod bindings;
+mod bindings_viewer;
 mod blob;
 mod content;
 mod error;
@@ -83,8 +86,10 @@ mod manifest;
 #[cfg(test)]
 mod test_support;
 mod types;
+mod viewer;
 
 pub use content::{ContentPlugin, HostOptions};
 pub use error::HostError;
-pub use manifest::{API_VERSION, ContentManifest, PluginManifest};
+pub use manifest::{API_VERSION, ContentManifest, PluginManifest, ViewerManifest};
 pub use types::{WasmFieldDef, WasmFieldFlags, WasmFieldKind, WasmFieldResult, WasmFieldValue};
+pub use viewer::{ViewerOptions, WasmDocument, WasmHit, WasmImage, WasmSearchFlags, WasmViewer};

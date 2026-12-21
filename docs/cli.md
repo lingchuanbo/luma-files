@@ -25,6 +25,7 @@
 | [`noh plugin dev`](#86-noh-plugin-dev) | ビルドして `plugins.toml` の `[[wasm]]` に登録（ホットリロードはまだなし） |
 | [`noh plugin pack`](#87-noh-plugin-pack--lfp-パッケージを作る) | ビルドして `plugin.toml` / `component.wasm` などを `<id>-<version>.lfp` (zip) にまとめる (P4) |
 | [`noh plugin install`](#88-noh-plugin-install--lfp-パッケージをインストールする) | `.lfp` を plugins フォルダーに展開し `plugins.toml` の `[[wasm]]` に登録する (P4、content のみ) |
+| [`noh plugin test-view`](#89-noh-plugin-test-view--wasm-ビューアープラグインを試す) | ビルドした WASM ビューアープラグインをホストで読み込み、描画結果 (テキスト/画像/表/ページ) を表示する (P4) |
 
 ---
 
@@ -426,6 +427,17 @@ content 以外の kind や読み込めないマニフェストは `refused   …
 `plugins.toml`。zip 内の絶対パス・`..`・ドライブ文字・バックスラッシュを含むエントリは拒否します。
 出力は `installed <id> <version> -> <dir>`、`registered <id> in <file>`、`note      restart LumaFiles to load it (hot reload is not available yet)`。
 **ホットリロードはまだありません** — LumaFiles を再起動すると読み込まれます。現時点では content プラグインのみインストールできます。
+
+
+### 8.9 `noh plugin test-view` — WASM ビューアープラグインを試す
+
+`noh plugin test-view --file <FILE> [--dir <DIR>] [--wasm <WASM>]` は `viewer-plugin` world のコンポーネントを
+`nohrs_plugin_host::WasmViewer` で読み込み、`detect-string` と `open` の結果を表示します。
+`plugin` / `manifest` / `wasm` / `file` / `detect` に続き、`document  text (...)`（本文を `  | ` 付きで行表示）、
+`document  image WxH (... rgba bytes)`、`document  table N columns, M rows of T`、`document  paged ...` のいずれかを出力します。
+`--dir` 既定はカレントディレクトリ、`--wasm` 既定は `noh plugin test` と同じ解決順 (`dist/<id>.wasm` → release ビルド)。
+データ/キャッシュは `<dir>/target/verify/p4-data/<id>/{data,cache}`。viewer でないマニフェスト・ファイル不在・
+ホストエラーは終了コード 1 です。例: `noh plugin test-view --dir plugins/textpeek --file plugins/textpeek/samples/hello.txt`。
 
 ---
 

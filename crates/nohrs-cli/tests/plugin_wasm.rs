@@ -334,7 +334,38 @@ fn pack_and_install_round_trip_the_linecount_example() {
         plugin.join("samples").join("hello.txt").to_str().unwrap(),
     ]);
     let text = stdout(&tested);
-    assert!(tested.status.success(), "installed plugin test failed:\n{text}");
+    assert!(
+        tested.status.success(),
+        "installed plugin test failed:\n{text}"
+    );
     assert!(text.contains("  value   5"), "{text}");
     let _ = std::fs::remove_dir_all(&scratch);
+}
+
+#[test]
+fn test_view_renders_the_textpeek_viewer_document() {
+    let root = repo_root();
+    let plugin = root.join("plugins").join("textpeek");
+    let wasm = root
+        .join("crates")
+        .join("nohrs-plugin-host")
+        .join("tests")
+        .join("fixtures")
+        .join("textpeek.wasm");
+    let output = run(&[
+        "plugin",
+        "test-view",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--file",
+        plugin.join("samples").join("hello.txt").to_str().unwrap(),
+    ]);
+    let text = stdout(&output);
+    assert!(output.status.success(), "plugin test-view failed:\n{text}");
+    assert!(text.contains("plugin    textpeek (viewer)"), "{text}");
+    assert!(text.contains("document  text"), "{text}");
+    assert!(text.contains("|    1  Hello from LumaFiles!"), "{text}");
+    assert!(text.contains("|    5  Replace this sample"), "{text}");
 }

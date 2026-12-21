@@ -18,6 +18,17 @@ pub struct ContentManifest {
     pub detect: Option<String>,
 }
 
+/// The `[viewer]` section of a plugin manifest.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ViewerManifest {
+    /// Optional `detect` expression; when present it overrides the guest's
+    /// exported `detect-string`.
+    pub detect: Option<String>,
+    /// Where the app may use the viewer: any of `viewer` (F3), `quick_view`
+    /// and `thumbnail`. Empty means the host's default (`viewer`).
+    pub use_in: Vec<String>,
+}
+
 /// A validated `plugin.toml`.
 ///
 /// Unknown fields and unknown sections are ignored, so manifests written for a
@@ -50,6 +61,8 @@ pub struct PluginManifest {
     pub min_lumafiles: Option<String>,
     /// Parsed `[content]` section.
     pub content: ContentManifest,
+    /// Parsed `[viewer]` section.
+    pub viewer: ViewerManifest,
 }
 
 /// The raw `[plugin]` table as it appears in TOML.
@@ -86,12 +99,23 @@ struct RawContent {
     detect: Option<String>,
 }
 
+/// The raw `[viewer]` table; every field is optional.
+#[derive(Debug, Default, Deserialize)]
+struct RawViewer {
+    #[serde(default)]
+    detect: Option<String>,
+    #[serde(default)]
+    use_in: Vec<String>,
+}
+
 /// The raw manifest document.
 #[derive(Debug, Deserialize)]
 struct RawManifest {
     plugin: RawPlugin,
     #[serde(default)]
     content: Option<RawContent>,
+    #[serde(default)]
+    viewer: Option<RawViewer>,
 }
 
 impl PluginManifest {
@@ -150,6 +174,17 @@ impl PluginManifest {
             .detect
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty());
+        let viewer = raw.viewer.unwrap_or_default();
+        let viewer_detect = viewer
+            .detect
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        let use_in = viewer
+            .use_in
+            .into_iter()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .collect();
 
         Ok(Self {
             id: plugin.id,
@@ -166,6 +201,10 @@ impl PluginManifest {
                 .min_lumafiles
                 .filter(|value| !value.trim().is_empty()),
             content: ContentManifest { detect },
+            viewer: ViewerManifest {
+                detect: viewer_detect,
+                use_in,
+            },
         })
     }
 

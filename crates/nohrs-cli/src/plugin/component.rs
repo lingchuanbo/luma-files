@@ -12,13 +12,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
 use nohrs_plugin_host::{
-    ContentPlugin, HostError, HostOptions, PluginManifest, WasmFieldDef, WasmFieldFlags,
-    WasmFieldResult, WasmFieldValue,
+    ContentPlugin, HostError, HostOptions, PluginManifest, ViewerOptions, WasmDocument,
+    WasmFieldDef, WasmFieldFlags, WasmFieldResult, WasmFieldValue, WasmViewer,
 };
 
-use super::{
-    BuildArgs, DevArgs, InstallArgs, PackArgs, TestArgs, full, refused,
-};
+use super::{BuildArgs, DevArgs, InstallArgs, PackArgs, TestArgs, full, refused};
 
 /// The file stem Cargo gives the artifact of a package: `-` becomes `_`.
 fn artifact_stem(name: &str) -> String {
@@ -480,7 +478,10 @@ pub(super) fn pack(args: &PackArgs, output: &mut dyn Write) -> io::Result<u8> {
         let mut names: Vec<_> = std::fs::read_dir(&i18n)?
             .flatten()
             .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|extension| extension == "toml"))
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "toml")
+            })
             .collect();
         names.sort();
         for source in names {
@@ -526,7 +527,11 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
     let mut archive = match zip::ZipArchive::new(file) {
         Ok(archive) => archive,
         Err(error) => {
-            writeln!(output, "refused   {}: not an .lfp (zip) package: {error}", args.file.display())?;
+            writeln!(
+                output,
+                "refused   {}: not an .lfp (zip) package: {error}",
+                args.file.display()
+            )?;
             return Ok(1);
         }
     };
@@ -561,11 +566,14 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
             .join("plugins")
             .join("wasm")
     });
-    let install_root =
-        std::path::absolute(&install_root).unwrap_or_else(|_| install_root.clone());
+    let install_root = std::path::absolute(&install_root).unwrap_or_else(|_| install_root.clone());
     std::fs::create_dir_all(&install_root)?;
     let final_dir = install_root.join(&manifest.id);
-    let staging = install_root.join(format!(".{}.installing-{}", manifest.id, std::process::id()));
+    let staging = install_root.join(format!(
+        ".{}.installing-{}",
+        manifest.id,
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
     let unpacked = (|| -> io::Result<()> {
@@ -594,12 +602,19 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
     })();
     if let Err(error) = unpacked {
         let _ = std::fs::remove_dir_all(&staging);
-        writeln!(output, "refused   could not unpack {}: {error}", args.file.display())?;
+        writeln!(
+            output,
+            "refused   could not unpack {}: {error}",
+            args.file.display()
+        )?;
         return Ok(1);
     }
     if !staging.join("component.wasm").is_file() || !staging.join("plugin.toml").is_file() {
         let _ = std::fs::remove_dir_all(&staging);
-        writeln!(output, "refused   the package is missing plugin.toml or component.wasm")?;
+        writeln!(
+            output,
+            "refused   the package is missing plugin.toml or component.wasm"
+        )?;
         return Ok(1);
     }
     // The installed component is a `.wasm` named after the id; the explorer
@@ -607,7 +622,10 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
     // the directory and keep the component at the top as `dist/<id>.wasm`.
     let dist = staging.join("dist");
     std::fs::create_dir_all(&dist)?;
-    std::fs::rename(staging.join("component.wasm"), dist.join(format!("{}.wasm", manifest.id)))?;
+    std::fs::rename(
+        staging.join("component.wasm"),
+        dist.join(format!("{}.wasm", manifest.id)),
+    )?;
     let backup = install_root.join(format!(".{}.old-{}", manifest.id, std::process::id()));
     let _ = std::fs::remove_dir_all(&backup);
     if final_dir.exists() {
@@ -616,7 +634,11 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
     if let Err(error) = std::fs::rename(&staging, &final_dir) {
         let _ = std::fs::rename(&backup, &final_dir);
         let _ = std::fs::remove_dir_all(&staging);
-        writeln!(output, "refused   could not place the plugin at {}: {error}", final_dir.display())?;
+        writeln!(
+            output,
+            "refused   could not place the plugin at {}: {error}",
+            final_dir.display()
+        )?;
         return Ok(1);
     }
     let _ = std::fs::remove_dir_all(&backup);
@@ -625,7 +647,11 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         .clone()
         .unwrap_or_else(nohrs_core::config::paths::plugins_file);
     let mut plugins = plugins_file::load(&plugins_path).map_err(io::Error::other)?;
-    if let Some(existing) = plugins.wasm.iter_mut().find(|plugin| plugin.id == manifest.id) {
+    if let Some(existing) = plugins
+        .wasm
+        .iter_mut()
+        .find(|plugin| plugin.id == manifest.id)
+    {
         existing.path = final_dir.clone();
         existing.enabled = true;
     } else {
@@ -653,6 +679,129 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         output,
         "note      restart LumaFiles to load it (hot reload is not available yet)"
     )?;
+    Ok(0)
+}
+
+/// [`super::Command::TestView`]: load a built viewer plugin through the host
+/// and print the document it renders for a file.
+pub(super) fn test_view(args: &TestArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let dir = match &args.dir {
+        Some(dir) => full(dir),
+        None => std::env::current_dir()?,
+    };
+    let manifest = match PluginManifest::load(&dir) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            return refused(
+                output,
+                &format!("{} is not a plugin directory: {error}", dir.display()),
+            );
+        }
+    };
+    if !manifest.has_kind("viewer") {
+        return refused(
+            output,
+            &format!(
+                "{} is not a viewer plugin (kinds: {:?})",
+                manifest.id, manifest.kinds
+            ),
+        );
+    }
+    let id = manifest.id.clone();
+    let wasm = match locate_component(&dir, &id, args.wasm.as_deref()) {
+        Ok(path) => path,
+        Err(why) => return refused(output, &why),
+    };
+    let file = full(&args.file);
+    if !file.is_file() {
+        return refused(
+            output,
+            &format!("{} does not exist or is not a file", file.display()),
+        );
+    }
+    let scratch = dir.join("target").join("verify").join("p4-data").join(&id);
+    let mut viewer = match WasmViewer::open(
+        manifest,
+        &wasm,
+        HostOptions::new(&id, scratch.join("data"), scratch.join("cache")),
+    ) {
+        Ok(viewer) => viewer,
+        Err(error) => {
+            writeln!(output, "error     {error}")?;
+            return Ok(1);
+        }
+    };
+    writeln!(output, "plugin    {id} (viewer)")?;
+    writeln!(output, "manifest  {}", dir.join("plugin.toml").display())?;
+    writeln!(output, "wasm      {}", wasm.display())?;
+    writeln!(output, "file      {}", file.display())?;
+    match viewer.detect_string() {
+        Ok(detect) => writeln!(output, "detect    {detect}")?,
+        Err(error) => {
+            writeln!(output, "error     {error}")?;
+            return Ok(1);
+        }
+    }
+    let document = match viewer.open_file(&file, ViewerOptions::default()) {
+        Ok(document) => document,
+        Err(error) => {
+            writeln!(output, "error     {error}")?;
+            return Ok(1);
+        }
+    };
+    match &document {
+        WasmDocument::Text {
+            text,
+            monospace,
+            syntax,
+        } => {
+            writeln!(
+                output,
+                "document  text ({} lines, monospace={monospace}, syntax={})",
+                text.lines().count(),
+                syntax.as_deref().unwrap_or("none")
+            )?;
+            for line in text.lines() {
+                writeln!(output, "  | {line}")?;
+            }
+        }
+        WasmDocument::Image(image) => {
+            writeln!(
+                output,
+                "document  image {}x{} ({} rgba bytes)",
+                image.width,
+                image.height,
+                image.rgba.len()
+            )?;
+        }
+        WasmDocument::Table {
+            columns,
+            rows,
+            total_rows,
+        } => {
+            writeln!(
+                output,
+                "document  table {} columns, {} rows of {total_rows}",
+                columns.len(),
+                rows.len()
+            )?;
+            writeln!(output, "columns   {}", columns.join(" | "))?;
+            for row in rows {
+                writeln!(output, "  | {}", row.join(" | "))?;
+            }
+        }
+        WasmDocument::Paged {
+            page_count,
+            page_width,
+            page_height,
+        } => {
+            writeln!(
+                output,
+                "document  paged {page_count} pages, {page_width}x{page_height}"
+            )?;
+        }
+    }
+    viewer.shutdown();
     Ok(0)
 }
 
