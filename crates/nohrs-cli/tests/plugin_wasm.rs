@@ -118,19 +118,7 @@ fn plugin_new_refuses_bad_names_and_the_kinds_without_a_template() {
     );
     assert!(std::fs::read_dir(parent).unwrap().next().is_none());
 
-    let refused = noh()
-        .args(["plugin", "new", "widget", "--kind", "fs", "--dir"])
-        .arg(parent)
-        .output()
-        .expect("noh could not be started");
-    assert!(!refused.status.success(), "fs was not refused");
-    let text = stdout(&refused);
-    assert!(text.contains("not available yet"), "{text}");
-    assert!(text.contains("--kind fs"), "{text}");
-    assert!(text.contains("content and viewer templates"), "{text}");
-    assert!(!parent.join("widget").exists());
-
-    // Viewer is a shipped template now.
+    // Viewer is a shipped template.
     let viewer = noh()
         .args(["plugin", "new", "widget", "--kind", "viewer", "--dir"])
         .arg(parent)
@@ -141,6 +129,18 @@ fn plugin_new_refuses_bad_names_and_the_kinds_without_a_template() {
     assert!(text.contains("rust viewer"), "{text}");
     let manifest = std::fs::read_to_string(parent.join("widget/plugin.toml")).unwrap();
     assert!(manifest.contains("kinds = [\"viewer\"]"), "{manifest}");
+
+    // Filesystem is a shipped template too.
+    let fs = noh()
+        .args(["plugin", "new", "vfs", "--kind", "fs", "--dir"])
+        .arg(parent)
+        .output()
+        .expect("noh could not be started");
+    let text = stdout(&fs);
+    assert!(fs.status.success(), "fs scaffold failed:\n{text}");
+    assert!(text.contains("rust fs"), "{text}");
+    let manifest = std::fs::read_to_string(parent.join("vfs/plugin.toml")).unwrap();
+    assert!(manifest.contains("kinds = [\"fs\"]"), "{manifest}");
 }
 
 #[test]

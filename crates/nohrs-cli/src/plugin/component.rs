@@ -364,7 +364,7 @@ pub(super) fn dev(args: &DevArgs, output: &mut dyn Write) -> io::Result<u8> {
     if !manifest.has_kind("content") && !manifest.has_kind("viewer") {
         writeln!(
             output,
-            "refused   {} is not a content or viewer plugin: only the content and viewer worlds can be loaded so far",
+            "refused   {} is not a content or viewer plugin: the app loads only those worlds so far; try an fs plugin with `noh plugin test-fs`",
             manifest.id
         )?;
         return Ok(1);
@@ -553,14 +553,7 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
             return Ok(1);
         }
     };
-    if !manifest.has_kind("content") && !manifest.has_kind("viewer") {
-        writeln!(
-            output,
-            "refused   {} is not a content or viewer plugin: only the content and viewer worlds can be loaded so far",
-            manifest.id
-        )?;
-        return Ok(1);
-    }
+
     let install_root = args.install_dir.clone().unwrap_or_else(|| {
         nohrs_core::config::paths::active_config_dir()
             .join("plugins")

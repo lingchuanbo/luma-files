@@ -1,0 +1,20 @@
+# LumaFiles plugin manifest (SDK guide §2).
+#
+# `id` and `name` default to the name given to `noh plugin new`; keep `id`
+# stable once you publish the plugin. This template exports the `fs-plugin`
+# world (P4 fs slice: browsing, verbs, previews and icons; file transfer and
+# mutation come later).
+[plugin]
+id = "{{id}}"
+name = "{{id}}"
+version = "0.1.0"
+api = "0.2"
+kinds = ["fs"]
+description = "A tiny read-only virtual filesystem."
+authors = ["LumaFiles plugin author"]
+license = "MIT"
+
+[fs]
+# Optional display name for the plugin's root; when set it overrides the
+# guest's exported `root-name`. Remove it to use the guest's name.
+root_name = "{{id}} FS"

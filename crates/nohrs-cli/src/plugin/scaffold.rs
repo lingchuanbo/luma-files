@@ -116,6 +116,39 @@ fn why_bad_name(name: &str) -> String {
     )
 }
 
+/// The files `noh plugin new --kind fs` writes. Shared boilerplate (Cargo
+/// manifest, WIT, sample, `.gitignore`) is the same as the content template.
+const FS_TEMPLATE_FILES: &[TemplateFile] = &[
+    TemplateFile {
+        path: "plugin.toml",
+        content: include_str!("../../templates/fs/plugin.toml.tmpl"),
+    },
+    TemplateFile {
+        path: "Cargo.toml",
+        content: include_str!("../../templates/Cargo.toml.tmpl"),
+    },
+    TemplateFile {
+        path: "wit/lumafiles-plugin.wit",
+        content: include_str!("../../../nohrs-plugin-host/wit/lumafiles-plugin.wit"),
+    },
+    TemplateFile {
+        path: "src/lib.rs",
+        content: include_str!("../../templates/fs/lib.rs.tmpl"),
+    },
+    TemplateFile {
+        path: "samples/hello.txt",
+        content: include_str!("../../templates/samples/hello.txt"),
+    },
+    TemplateFile {
+        path: "README.md",
+        content: include_str!("../../templates/fs/README.md.tmpl"),
+    },
+    TemplateFile {
+        path: ".gitignore",
+        content: include_str!("../../templates/gitignore.tmpl"),
+    },
+];
+
 /// Fill the `{{id}}` placeholder of a template. Templates contain no other
 /// placeholders; tests check that none is left over.
 fn render(template: &str, id: &str) -> String {
@@ -125,16 +158,12 @@ fn render(template: &str, id: &str) -> String {
 /// Why scaffolding this kind of plugin is not possible in this release.
 fn unsupported_kind(kind: KindArg) -> Option<String> {
     match kind {
-        KindArg::Content | KindArg::Viewer => None,
-        KindArg::Fs => Some(
-            "--kind fs is not available yet: P4 currently ships the Rust content and viewer templates (--kind content|viewer --lang rust)"
-                .to_owned(),
-        ),
+        KindArg::Content | KindArg::Viewer | KindArg::Fs => None,
     }
 }
 
 /// [`super::Command::New`]: create `<parent>/<name>/` from the built-in Rust
-/// content or viewer template.
+/// content, viewer or fs template.
 pub(super) fn new(args: &NewArgs, output: &mut dyn Write) -> io::Result<u8> {
     if !valid_name(&args.name) {
         return refused(output, &why_bad_name(&args.name));
@@ -145,7 +174,7 @@ pub(super) fn new(args: &NewArgs, output: &mut dyn Write) -> io::Result<u8> {
     let (files, kind_name): (&[TemplateFile], &str) = match args.kind {
         KindArg::Content => (TEMPLATE_FILES, "content"),
         KindArg::Viewer => (VIEWER_TEMPLATE_FILES, "viewer"),
-        KindArg::Fs => unreachable!("refused above"),
+        KindArg::Fs => (FS_TEMPLATE_FILES, "fs"),
     };
     // The language enum has a single variant (Rust); spell the check out so
     // that adding another template later is caught here.
@@ -202,6 +231,8 @@ pub(super) fn new(args: &NewArgs, output: &mut dyn Write) -> io::Result<u8> {
             output,
             "next      noh plugin test-view --file samples/hello.txt"
         )?;
+    } else if args.kind == KindArg::Fs {
+        writeln!(output, "next      noh plugin test-fs --path '\\'")?;
     } else {
         writeln!(output, "next      noh plugin test --file samples/hello.txt")?;
     }
@@ -400,7 +431,7 @@ mod tests {
     }
 
     #[test]
-    fn the_fs_template_is_not_shipped_yet() {
+    fn the_fs_template_exports_the_fs_world() {
         let tmp = tempfile::tempdir().unwrap();
         let (code, output) = run_new(&NewArgs {
             name: "demo".to_owned(),
@@ -408,11 +439,25 @@ mod tests {
             lang: LangArg::Rust,
             dir: Some(tmp.path().to_path_buf()),
         });
-        assert_eq!(code, 1, "{output}");
-        assert!(output.contains("not available yet"), "{output}");
-        assert!(output.contains("--kind fs"), "{output}");
-        assert!(output.contains("content and viewer templates"), "{output}");
-        assert!(!tmp.path().join("demo").exists());
+        assert_eq!(code, 0, "{output}");
+        assert!(output.contains("template  rust fs"), "{output}");
+        assert!(output.contains("test-fs"), "{output}");
+        let plugin = tmp.path().join("demo");
+        let manifest = fs::read_to_string(plugin.join("plugin.toml")).unwrap();
+        assert!(manifest.contains("kinds = [\"fs\"]"), "{manifest}");
+        assert!(manifest.contains("[fs]"), "{manifest}");
+        assert!(manifest.contains("root_name = \"demo FS\""), "{manifest}");
+        let lib = fs::read_to_string(plugin.join("src/lib.rs")).unwrap();
+        for line in [
+            "world: \"lumafiles:plugin/fs-plugin\"",
+            "impl fs_provider::Guest for SampleFs",
+            "impl fs_provider::GuestListing for SampleListing",
+            "export!(SampleFs);",
+        ] {
+            assert!(lib.contains(line), "src/lib.rs lacks {line:?}");
+        }
+        assert!(plugin.join("wit/lumafiles-plugin.wit").is_file());
+        assert!(plugin.join("samples/hello.txt").is_file());
     }
 
     #[test]
