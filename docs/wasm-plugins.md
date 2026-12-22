@@ -266,3 +266,20 @@ cargo clippy -p nohrs-pages --lib -- -D warnings
 - **Python 模板（P5-b-2）**：`pip install componentize-py` 可用；`new --lang python` 生成 Python 源码与构建脚本；需逐项验证 Python guest 对 WIT 资源（`blob`/`writable-blob`/`progress`）、streams 与 `with:` 映射的绑定生成；中等偏上工作量；watchdog/权限边界同样适用。
 - **临时面板类（P5-b-3，独立大切片）**：WIT 目前无 compare/search 运算符、`FsLinksToLocalFiles`/`FsGetLocalName`；`use_in = quick_view` 已解析但应用无 quick-view 面板/内嵌 WASM viewer 渲染（现有 F3 在独立窗口）；拖出资源管理器需临时下载+本地拖放协调。需先做 WIT 扩展与 UI/安全设计，预计多个迭代。**未在本次实现**。
 - **建议顺序**：P5-b-1 TS 模板 → P5-b-2 Python 模板 → P5-b-3 临时面板/拖出；三者均不改变宿主/WIT 安全边界（不新增网络/权限）。本轮仅评估，未新增模板代码。
+
+## 12. P4.5 + P5-a 总验收（2026-12-22）
+
+**结论：P4.5（看门狗 / `.lfp` 完整性签名 / 传输进度取消 / sockets 权限）与 P5-a（本地+HTTPS 安装、仓库索引/搜索、check、update、rollback、uninstall、Settings 管理 UI）已交付并验收；TS/Python 模板与临时面板完成评估（§11），实现留待 P5-b。** 真实 release app 运行最新构建（pid 2580，sha256 `ca870754e0d1…`，备份 `.bak-p5a3`）。
+
+| 交付 | 关键证据 |
+|---|---|
+| 看门狗（epoch，默认 10s，pause 不扣预算，poison 快速失败/重开） | host `tests/watchdog.rs` 13；三宿主循环夹具 `hang*.wasm`；host 76 tests；CLI `noh plugin test` 对 hang 10s 超时 exit 1（`p4-watchdog-cli.out`） |
+| `.lfp` 校验 + Ed25519 签名 + 信任库 + 安装提示 | package 55+11；CLI plugin_package 5 / plugin_remote 14；CLI 实测篡改拒绝且旧版完好（`p4lfp-cli.out`）；Settings 22（签名/篡改/元数据/动作） |
+| sockets + `[permissions] sockets` 白名单 | `socket_perms.rs` 11（真实 TcpListener 放行/拒绝/bind/listen）；`socket_guest.wasm`；host 76 |
+| 传输字节进度 + 中途暂停/取消 | host fs 8（含 300ms 预算下暂停 900ms 恢复/取消）；wfx 23（24 MiB 上传跨线程暂停/取消）；CLI 2 MiB 往返 129 reports（`p45c` 日志） |
+| 安装登记 + list/uninstall/update/rollback | package `installed.rs`（55 unit 含）；CLI `plugin_dist` 14；CLI e2e `p5a1-cli.out`/`p5a2-cli.out` |
+| HTTPS URL / 仓库 / search / `--check` | package `fetch.rs`/`repository.rs`；CLI `plugin_remote` 14（fake curl shim 全流程）；手动 real-HTTPS smoke 通过（ignored）；`p5a2-cli.out` |
+| Settings 管理 UI（元数据/更新…/回滚/卸载） | pages `settings::plugins` 22；便携 profile 真机：`p5a3-04-plugins-wasm.png`（元数据+按钮）、`p5a3-05-after-rollback.png`（回滚 2.0.0→1.0.0，CLI 同步）、release `p5a3-release-02-plugins.png`；i18n 1243 keys × 9 |
+| 文档/提交 | 设计 §10 P4.5-a…d / P5-a-1…3 / P5-b 评估；本文 §1–§12；cli.md §8.5–§8.14；SDK/plugin-permissions/plugin-distribution 更新；提交链至 `5482b98`（最终验收提交见 `git log -1`） |
+
+**明确未做（后续可选，不影响本轮验收）**：HTTP outgoing（`wasmtime-wasi-http`）与 UDP/监听；`set_attrs`/`set_times`/`execute(Properties)` 的 UI 入口；Settings `.lfp`/更新/卸载的**真实交互**真机验证（自动化中文件选择器未弹出、卸载两击未走通；由测试+CLI e2e 覆盖；安装/更新/卸载/回滚逻辑本身有测试）；真实 profile `.lfp` 安装回归；CLI `package.rs` 与 `managed.rs` DRY；P5-b TS/Python 模板与临时面板的**实现**（仅评估）；`.lfp` 设置安装 toast 截图。以上均已记入 §6/§11/设计 §10。
