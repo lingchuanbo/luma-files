@@ -25,6 +25,9 @@ nohrs-quickmain = { path = "../nohrs-quickmain" }
 # load a content plugin (in a bridge process, on a background thread).
 nohrs-plugins  = { path = "../nohrs-plugins" }
 nohrs-plugin-host = { path = "../nohrs-plugin-host" }
+# `.lfp` package verification (checksums + optional Ed25519 publisher
+# signature) and the shared staging/unpack used by the install button.
+nohrs-plugin-package = { path = "../nohrs-plugin-package" }
 nohrs-ui       = { path = "../nohrs-ui" }
 gpui = "0.2"
 gpui-component = "0.5"

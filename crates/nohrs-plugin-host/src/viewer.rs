@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
+use wasmtime::Store;
 use wasmtime::component::{Component, HasSelf, Linker, Resource, ResourceAny, ResourceTable};
-use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::{FsPerms, WasiCtxBuilder};
 
 use crate::bindings_viewer;
@@ -17,6 +17,7 @@ use crate::content::HostOptions;
 use crate::error::HostError;
 use crate::host::HostState;
 use crate::manifest::{API_VERSION, PluginManifest};
+use crate::watchdog::{SHUTDOWN_TIMEOUT, Watchdog, guard_call, guard_call_with_limit};
 
 /// A decoded RGBA image (four bytes per pixel, row-major, top-left origin).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,9 +132,20 @@ pub struct WasmHit {
 /// Calls are synchronous and not re-entrant; the type is `Send` and belongs on
 /// a background worker. After a guest trap the instance cannot be re-entered
 /// (later calls return [`HostError::Wasm`]), so drop and reopen it.
+///
+/// Every guest entry point (`lifecycle::init`, `shutdown`, `detect-string`,
+/// `open`, the session methods, `thumbnail`, and the resource drop performed
+/// by `close_session`) runs under the epoch watchdog configured by
+/// [`HostOptions::call_timeout`] ([`crate::DEFAULT_CALL_TIMEOUT`] by default).
+/// `shutdown` and `close_session` use a short 250 ms limit when the watchdog
+/// is enabled (`call_timeout: Some`). A call that exceeds its limit returns
+/// [`HostError::Timeout`] and poisons the value:
+/// [`WasmViewer::is_poisoned`] becomes `true` and every later call fails fast
+/// with [`HostError::Timeout`] until the value is dropped and reopened.
 pub struct WasmViewer {
     store: Store<HostState>,
     world: bindings_viewer::ViewerPlugin,
+    watchdog: Watchdog,
     plugin_id: String,
     detect_override: Option<String>,
     session: Option<ResourceAny>,
@@ -150,6 +162,9 @@ impl WasmViewer {
     /// * [`HostError::Wasm`] — the component is invalid, imports do not match,
     ///   instantiation fails, or the guest trapped during `init`.
     /// * [`HostError::Plugin`] — the guest's `init` returned an error string.
+    /// * [`HostError::Timeout`] — the guest exceeded `call_timeout` while
+    ///   instantiating or during `lifecycle::init`; the watchdog is stopped
+    ///   and no viewer value is returned.
     pub fn open(
         manifest: PluginManifest,
         wasm_path: &Path,
@@ -163,18 +178,16 @@ impl WasmViewer {
         std::fs::create_dir_all(&options.data_dir)?;
         std::fs::create_dir_all(&options.cache_dir)?;
 
-        let mut config = Config::new();
-        config.wasm_component_model(true);
-        let engine = Engine::new(&config)
-            .map_err(|error| HostError::wasm(format!("failed to create wasm engine: {error}")))?;
-        let component = Component::from_file(&engine, wasm_path).map_err(|error| {
+        let watchdog = Watchdog::new(options.call_timeout)?;
+        let engine = watchdog.engine();
+        let component = Component::from_file(engine, wasm_path).map_err(|error| {
             HostError::wasm(format!(
                 "failed to load component {}: {error}",
                 wasm_path.display()
             ))
         })?;
 
-        let mut linker: Linker<HostState> = Linker::new(&engine);
+        let mut linker: Linker<HostState> = Linker::new(engine);
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker)
             .map_err(|error| HostError::wasm(format!("failed to link WASI imports: {error}")))?;
         bindings_viewer::ViewerPlugin::add_to_linker::<HostState, HasSelf<HostState>>(
@@ -210,28 +223,25 @@ impl WasmViewer {
             options.language.clone(),
             options.dark_mode,
         );
-        let mut store = Store::new(&engine, state);
-        let world = bindings_viewer::ViewerPlugin::instantiate(&mut store, &component, &linker)
-            .map_err(|error| {
-                HostError::wasm(format!(
-                    "failed to instantiate plugin `{}`: {error}",
-                    manifest.id
-                ))
-            })?;
+        let mut store = Store::new(engine, state);
+        watchdog.idle(&mut store);
+        let world = guard_call(
+            &watchdog,
+            &mut store,
+            &format!("instantiate plugin `{}`", manifest.id),
+            |store| bindings_viewer::ViewerPlugin::instantiate(store, &component, &linker),
+        )?;
         let config = guest_lifecycle::PluginConfig {
             api_version: API_VERSION.to_owned(),
             language: options.language.clone(),
             settings: None,
         };
-        let init = world
-            .lumafiles_plugin_lifecycle()
-            .call_init(&mut store, &config)
-            .map_err(|error| {
-                HostError::wasm(format!(
-                    "plugin `{}` trapped during lifecycle::init: {error}",
-                    manifest.id
-                ))
-            })?;
+        let init = guard_call(
+            &watchdog,
+            &mut store,
+            &format!("plugin `{}` lifecycle::init", manifest.id),
+            |store| world.lumafiles_plugin_lifecycle().call_init(store, &config),
+        )?;
         if let Err(message) = init {
             return Err(HostError::plugin(format!(
                 "plugin `{}` failed to initialize: {message}",
@@ -241,6 +251,7 @@ impl WasmViewer {
         Ok(Self {
             store,
             world,
+            watchdog,
             plugin_id,
             detect_override: manifest.viewer.detect.clone(),
             session: None,
@@ -273,13 +284,17 @@ impl WasmViewer {
     /// # Errors
     ///
     /// [`HostError::Wasm`] when the guest traps; [`HostError::Plugin`] after
-    /// shutdown.
+    /// shutdown; [`HostError::Timeout`] when the guest exceeds the watchdog
+    /// limit (the value is then poisoned).
     pub fn guest_detect_string(&mut self) -> Result<String, HostError> {
         self.ensure_running()?;
-        self.world
-            .lumafiles_plugin_viewer()
-            .call_detect_string(&mut self.store)
-            .map_err(|error| HostError::wasm(format!("viewer::detect-string trapped: {error}")))
+        let world = self.world.lumafiles_plugin_viewer();
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "viewer::detect-string",
+            |store| world.call_detect_string(store),
+        )
     }
 
     /// Open `file` with a new session and return its content. Any previously
@@ -290,6 +305,8 @@ impl WasmViewer {
     /// * [`HostError::Io`] — the host could not open the file.
     /// * [`HostError::Plugin`] — the guest returned a `plugin-error`.
     /// * [`HostError::Wasm`] — the guest trapped.
+    /// * [`HostError::Timeout`] — the guest exceeded the watchdog limit in
+    ///   `open` or `session::content`; the value is then poisoned.
     pub fn open_file(
         &mut self,
         file: &Path,
@@ -297,39 +314,32 @@ impl WasmViewer {
     ) -> Result<WasmDocument, HostError> {
         self.ensure_running()?;
         self.close_session();
+        // A looping guest destructor in `close_session` poisons the value.
+        self.ensure_running()?;
         let blob = Blob::open(file)?;
         let handle =
             self.store.data_mut().table.push(blob).map_err(|error| {
                 HostError::wasm(format!("blob resource table is full: {error}"))
             })?;
         let rep = handle.rep();
-        let opened =
-            self.world
-                .lumafiles_plugin_viewer()
-                .call_open(&mut self.store, handle, options.into());
-        let opened = match opened {
-            Ok(opened) => opened,
-            Err(error) => {
-                let _ = self
-                    .store
-                    .data_mut()
-                    .table
-                    .delete(Resource::<Blob>::new_own(rep));
-                return Err(HostError::wasm(format!("viewer::open trapped: {error}")));
-            }
+        let opened = {
+            let viewer = self.world.lumafiles_plugin_viewer();
+            guard_call(&self.watchdog, &mut self.store, "viewer::open", |store| {
+                viewer.call_open(store, handle, options.into())
+            })
         };
         match opened {
-            Ok(session) => {
+            Ok(Ok(session)) => {
                 self.session = Some(session);
                 self.content()
             }
-            Err(error) => {
-                let _ = self
-                    .store
-                    .data_mut()
-                    .table
-                    .delete(Resource::<Blob>::new_own(rep));
+            Ok(Err(error)) => {
+                self.delete_blob(rep);
                 Err(plugin_error_to_host(error))
+            }
+            Err(error) => {
+                self.delete_blob(rep);
+                Err(error)
             }
         }
     }
@@ -340,14 +350,17 @@ impl WasmViewer {
     ///
     /// [`HostError::Plugin`] when no session is open or after shutdown;
     /// [`HostError::Wasm`] when the guest traps.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn content(&mut self) -> Result<WasmDocument, HostError> {
         self.ensure_running()?;
         let session = self.active_session()?;
         let viewer = self.world.lumafiles_plugin_viewer();
-        let document = viewer
-            .session()
-            .call_content(&mut self.store, session)
-            .map_err(|error| HostError::wasm(format!("session::content trapped: {error}")))?;
+        let document = guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "session::content",
+            |store| viewer.session().call_content(store, session),
+        )?;
         Ok(convert_document(document))
     }
 
@@ -357,14 +370,17 @@ impl WasmViewer {
     ///
     /// [`HostError::Plugin`] when no session is open or after shutdown;
     /// [`HostError::Wasm`] when the guest traps.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn rows_at(&mut self, offset: u64, count: u32) -> Result<Vec<Vec<String>>, HostError> {
         self.ensure_running()?;
         let session = self.active_session()?;
         let viewer = self.world.lumafiles_plugin_viewer();
-        viewer
-            .session()
-            .call_rows_at(&mut self.store, session, offset, count)
-            .map_err(|error| HostError::wasm(format!("session::rows-at trapped: {error}")))
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "session::rows-at",
+            |store| viewer.session().call_rows_at(store, session, offset, count),
+        )
     }
 
     /// Render one page of a paginated document through the guest.
@@ -373,6 +389,7 @@ impl WasmViewer {
     ///
     /// [`HostError::Plugin`] when no session is open, the guest returns a
     /// `plugin-error`, or after shutdown; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn render_page(
         &mut self,
         index: u32,
@@ -382,10 +399,16 @@ impl WasmViewer {
         self.ensure_running()?;
         let session = self.active_session()?;
         let viewer = self.world.lumafiles_plugin_viewer();
-        let image = viewer
-            .session()
-            .call_render_page(&mut self.store, session, index, width, height)
-            .map_err(|error| HostError::wasm(format!("session::render-page trapped: {error}")))?;
+        let image = guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "session::render-page",
+            |store| {
+                viewer
+                    .session()
+                    .call_render_page(store, session, index, width, height)
+            },
+        )?;
         match image {
             Ok(image) => Ok(convert_image(image)),
             Err(error) => Err(plugin_error_to_host(error)),
@@ -398,6 +421,7 @@ impl WasmViewer {
     ///
     /// [`HostError::Plugin`] when no session is open or after shutdown;
     /// [`HostError::Wasm`] when the guest traps.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn search(
         &mut self,
         query: &str,
@@ -428,10 +452,16 @@ impl WasmViewer {
             len: hit.len,
         });
         let viewer = self.world.lumafiles_plugin_viewer();
-        let hit = viewer
-            .session()
-            .call_search(&mut self.store, session, query, flags, from)
-            .map_err(|error| HostError::wasm(format!("session::search trapped: {error}")))?;
+        let hit = guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "session::search",
+            |store| {
+                viewer
+                    .session()
+                    .call_search(store, session, query, flags, from)
+            },
+        )?;
         Ok(hit.map(|hit| WasmHit {
             page: hit.page,
             start: hit.start,
@@ -445,14 +475,21 @@ impl WasmViewer {
     ///
     /// [`HostError::Plugin`] when no session is open or after shutdown;
     /// [`HostError::Wasm`] when the guest traps.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn set_options(&mut self, options: ViewerOptions) -> Result<(), HostError> {
         self.ensure_running()?;
         let session = self.active_session()?;
         let viewer = self.world.lumafiles_plugin_viewer();
-        viewer
-            .session()
-            .call_set_options(&mut self.store, session, options.into())
-            .map_err(|error| HostError::wasm(format!("session::set-options trapped: {error}")))
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "session::set-options",
+            |store| {
+                viewer
+                    .session()
+                    .call_set_options(store, session, options.into())
+            },
+        )
     }
 
     /// Ask the plugin for a thumbnail of `file`, if it supports one.
@@ -461,6 +498,8 @@ impl WasmViewer {
     ///
     /// * [`HostError::Io`] — the host could not open the file.
     /// * [`HostError::Wasm`] — the guest trapped.
+    /// * [`HostError::Timeout`] — the guest exceeded the watchdog limit; the
+    ///   value is then poisoned.
     pub fn thumbnail(
         &mut self,
         file: &Path,
@@ -474,53 +513,100 @@ impl WasmViewer {
                 HostError::wasm(format!("blob resource table is full: {error}"))
             })?;
         let rep = handle.rep();
-        let thumbnail = self.world.lumafiles_plugin_viewer().call_thumbnail(
-            &mut self.store,
-            handle,
-            width,
-            height,
-        );
-        let _ = self
-            .store
-            .data_mut()
-            .table
-            .delete(Resource::<Blob>::new_own(rep));
-        let thumbnail = thumbnail
-            .map_err(|error| HostError::wasm(format!("viewer::thumbnail trapped: {error}")))?;
+        let thumbnail = {
+            let viewer = self.world.lumafiles_plugin_viewer();
+            guard_call(
+                &self.watchdog,
+                &mut self.store,
+                "viewer::thumbnail",
+                |store| viewer.call_thumbnail(store, handle, width, height),
+            )
+        };
+        self.delete_blob(rep);
+        let thumbnail = thumbnail?;
         Ok(thumbnail.map(convert_image))
     }
 
     /// Close the currently open session, if any.
+    ///
+    /// Dropping the session may run guest destructor code; when the watchdog
+    /// is enabled that drop is bounded by a short 250 ms limit. A failure is
+    /// logged and the session handle is forgotten; if the drop timed out the
+    /// value is poisoned like any other timed-out guest call.
     pub fn close_session(&mut self) {
         if let Some(session) = self.session.take() {
-            let _ = session.resource_drop(&mut self.store);
+            if self.is_poisoned() {
+                // The instance is trapped; just forget the handle. The store
+                // and its resource table are dropped with the plugin.
+                return;
+            }
+            if let Err(error) = guard_call_with_limit(
+                &self.watchdog,
+                &mut self.store,
+                "session drop",
+                SHUTDOWN_TIMEOUT,
+                |store| session.resource_drop(store),
+            ) {
+                tracing::warn!(
+                    target: "nohrs_plugin_host",
+                    plugin = %self.plugin_id,
+                    "closing viewer session failed: {error}"
+                );
+            }
         }
     }
 
     /// Call `lifecycle::shutdown` once and close any open session. Idempotent;
     /// also called by `Drop`.
+    ///
+    /// The guest call is bounded by a short 250 ms watchdog limit when the
+    /// watchdog is enabled; a trap or timeout is logged and swallowed and the
+    /// ticker thread is stopped. After an earlier timeout the guest is not
+    /// called at all (the instance cannot be re-entered).
     pub fn shutdown(&mut self) {
         if self.shut_down {
             return;
         }
         self.shut_down = true;
         self.session = None;
-        if let Err(error) = self
-            .world
-            .lumafiles_plugin_lifecycle()
-            .call_shutdown(&mut self.store)
-        {
+        if self.is_poisoned() {
+            tracing::debug!(
+                target: "nohrs_plugin_host",
+                plugin = %self.plugin_id,
+                "skipping lifecycle::shutdown for a viewer stopped by the watchdog"
+            );
+            self.watchdog.stop();
+            return;
+        }
+        let world = self.world.lumafiles_plugin_lifecycle();
+        if let Err(error) = guard_call_with_limit(
+            &self.watchdog,
+            &mut self.store,
+            "lifecycle::shutdown",
+            SHUTDOWN_TIMEOUT,
+            |store| world.call_shutdown(store),
+        ) {
             tracing::warn!(
                 target: "nohrs_plugin_host",
                 plugin = %self.plugin_id,
-                "plugin trapped during lifecycle::shutdown: {error}"
+                "lifecycle::shutdown failed: {error}"
             );
         }
+        self.watchdog.stop();
     }
 
     /// Whether [`WasmViewer::shutdown`] has run.
     pub fn is_shut_down(&self) -> bool {
         self.shut_down
+    }
+
+    /// Whether a guest call was interrupted by the watchdog.
+    ///
+    /// The wasmtime component instance cannot be re-entered after an
+    /// interruption, so a poisoned viewer fails every later guest call fast
+    /// with [`HostError::Timeout`]; drop it and open a fresh instance.
+    pub fn is_poisoned(&self) -> bool {
+        self.store.data().is_poisoned()
     }
 
     fn active_session(&self) -> Result<ResourceAny, HostError> {
@@ -538,9 +624,23 @@ impl WasmViewer {
                 "plugin `{}` has been shut down",
                 self.plugin_id
             )))
+        } else if self.is_poisoned() {
+            Err(HostError::timeout(format!(
+                "an earlier call was interrupted by the watchdog; drop and reopen plugin `{}`",
+                self.plugin_id
+            )))
         } else {
             Ok(())
         }
+    }
+
+    /// Release a host-owned blob after a failed `open`/`thumbnail` call.
+    fn delete_blob(&mut self, rep: u32) {
+        let _ = self
+            .store
+            .data_mut()
+            .table
+            .delete(Resource::<Blob>::new_own(rep));
     }
 }
 

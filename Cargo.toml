@@ -17,6 +17,7 @@ members = [
   "crates/nohrs-tcbridge-fixture",
   "crates/nohrs-plugins",
   "crates/nohrs-plugin-host",
+  "crates/nohrs-plugin-package",
 ]
 # P4 以降に追加:
 #   "crates/plugins/*"

@@ -34,6 +34,9 @@ nohrs-plugins = { path = "../nohrs-plugins" }
 # (`nohrs-plugin-host`), the same library the app uses; `noh plugin new` embeds
 # the shared WIT from that crate in its template.
 nohrs-plugin-host = { path = "../nohrs-plugin-host" }
+# `.lfp` package integrity (SHA-256 checksums) and optional Ed25519 publisher
+# signatures: the same verifier and unpacker the Settings page uses.
+nohrs-plugin-package = { path = "../nohrs-plugin-package" }
 clap.workspace = true
 clap_complete.workspace = true
 serde_json.workspace = true

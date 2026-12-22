@@ -41,6 +41,7 @@
 //!         cache_dir: "appdata/plugins/linecount/cache".into(),
 //!         language: "en".into(),
 //!         dark_mode: false,
+//!         call_timeout: Some(nohrs_plugin_host::DEFAULT_CALL_TIMEOUT),
 //!     },
 //! )?;
 //! let detect = plugin.detect_string()?;
@@ -64,11 +65,23 @@
 //!   `content`, `rows_at`, `render_page`, `search`, `set_options`, `thumbnail`
 //!   and `shutdown`. The app does not render WASM viewer documents yet.
 //! * The filesystem world (WASI sockets/http) is not in the WIT file yet.
-//! * Guest calls run synchronously with no fuel/epoch watchdog; a plugin that
-//!   loops forever blocks the calling worker thread.
+//! * Guest calls run synchronously on the calling worker thread. Each plugin
+//!   has an epoch watchdog ([`HostOptions::call_timeout`], 10 s by default,
+//!   configurable with [`HostOptions::with_call_timeout`] or disabled with
+//!   [`HostOptions::without_call_timeout`]): a guest that loops forever or
+//!   overruns its limit is interrupted and the call returns
+//!   [`HostError::Timeout`]. Limits of the mechanism: interruption is checked
+//!   at wasm loop back-edges and function entries, so it is accurate to about
+//!   the 20 ms ticker interval, and a guest blocked inside a host/WASI import
+//!   is not interrupted until that call returns. `shutdown` and viewer
+//!   session drops use a short 250 ms limit when the watchdog is enabled.
 //! * wasmtime 52 refuses to re-enter a component instance after a trap, so a
 //!   trapped [`ContentPlugin`] must be dropped and reopened. Traps surface as
 //!   [`HostError::Wasm`]; the app uses that as its crash-isolation signal.
+//!   An instance interrupted by the watchdog is poisoned: later calls on the
+//!   same value fail fast with [`HostError::Timeout`] (see `is_poisoned()` on
+//!   [`ContentPlugin`], [`WasmViewer`] and [`WasmFsPlugin`]), `shutdown` skips
+//!   the guest, and the caller must drop the value and open a new instance.
 
 // Host I/O in this crate happens on the caller's plugin worker thread (the app
 // is expected to call ContentPlugin from a background thread, never the GPUI
@@ -89,6 +102,7 @@ mod manifest;
 mod test_support;
 mod types;
 mod viewer;
+mod watchdog;
 
 pub use content::{ContentPlugin, HostOptions};
 pub use error::HostError;
@@ -99,3 +113,4 @@ pub use fs::{
 pub use manifest::{API_VERSION, ContentManifest, FsManifest, PluginManifest, ViewerManifest};
 pub use types::{WasmFieldDef, WasmFieldFlags, WasmFieldKind, WasmFieldResult, WasmFieldValue};
 pub use viewer::{ViewerOptions, WasmDocument, WasmHit, WasmImage, WasmSearchFlags, WasmViewer};
+pub use watchdog::DEFAULT_CALL_TIMEOUT;

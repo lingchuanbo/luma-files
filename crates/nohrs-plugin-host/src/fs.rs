@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
+use wasmtime::Store;
 use wasmtime::component::{Component, HasSelf, Linker, Resource, ResourceTable};
-use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::p2::pipe::{MemoryInputPipe, MemoryOutputPipe};
 use wasmtime_wasi::p2::{DynInputStream, DynOutputStream};
 use wasmtime_wasi::{FsPerms, WasiCtxBuilder};
@@ -23,6 +23,7 @@ use crate::error::HostError;
 use crate::host::{HostState, Progress};
 use crate::manifest::{API_VERSION, PluginManifest};
 use crate::viewer::WasmImage;
+use crate::watchdog::{SHUTDOWN_TIMEOUT, Watchdog, guard_call, guard_call_with_limit};
 
 /// Largest file one `get-file` or `put-file` call may move, and the largest
 /// resulting file size a `put-file` may produce (64 MiB). The host buffers a
@@ -148,9 +149,22 @@ pub enum WasmExecResult {
 /// Holds the wasm store and component instance. Synchronous, not re-entrant,
 /// `Send`; after a guest trap later calls fail with [`HostError::Wasm`] and the
 /// value should be dropped and reopened.
+///
+/// Every guest entry point (`lifecycle::init`, `shutdown`, `root-name`,
+/// `capabilities`, `list`/`listing.next`, the transfers through WASI streams,
+/// mutations, `execute`, `disconnect`, `preview` and `icon`) runs under the
+/// epoch watchdog configured by [`HostOptions::call_timeout`] (10 s by
+/// default). `list` arms one budget for the whole operation, so its
+/// `listing.next` batches share the same deadline as `list` itself.
+/// `shutdown` uses a short 250 ms limit when the watchdog is enabled
+/// (`call_timeout: Some`). A call that exceeds its limit returns
+/// [`HostError::Timeout`] and poisons the value: [`WasmFsPlugin::is_poisoned`]
+/// becomes `true` and every later call fails fast with [`HostError::Timeout`]
+/// until the value is dropped and reopened.
 pub struct WasmFsPlugin {
     store: Store<HostState>,
     world: bindings_fs::FsPlugin,
+    watchdog: Watchdog,
     plugin_id: String,
     root_override: Option<String>,
     shut_down: bool,
@@ -165,6 +179,9 @@ impl WasmFsPlugin {
     /// [`HostError::Io`] if the plugin's data/cache directories cannot be
     /// created, [`HostError::Wasm`] on a load/link/trap error, and
     /// [`HostError::Plugin`] when the guest's `init` returns an error.
+    /// [`HostError::Timeout`] when the guest exceeds `call_timeout` while
+    /// instantiating or during `lifecycle::init`; the watchdog is stopped and
+    /// no plugin value is returned.
     pub fn open(
         manifest: PluginManifest,
         wasm_path: &Path,
@@ -178,17 +195,15 @@ impl WasmFsPlugin {
         std::fs::create_dir_all(&options.data_dir)?;
         std::fs::create_dir_all(&options.cache_dir)?;
 
-        let mut config = Config::new();
-        config.wasm_component_model(true);
-        let engine = Engine::new(&config)
-            .map_err(|error| HostError::wasm(format!("failed to create wasm engine: {error}")))?;
-        let component = Component::from_file(&engine, wasm_path).map_err(|error| {
+        let watchdog = Watchdog::new(options.call_timeout)?;
+        let engine = watchdog.engine();
+        let component = Component::from_file(engine, wasm_path).map_err(|error| {
             HostError::wasm(format!(
                 "failed to load component {}: {error}",
                 wasm_path.display()
             ))
         })?;
-        let mut linker: Linker<HostState> = Linker::new(&engine);
+        let mut linker: Linker<HostState> = Linker::new(engine);
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker)
             .map_err(|error| HostError::wasm(format!("failed to link WASI imports: {error}")))?;
         // Only the lumafiles interfaces: `wasi:io/streams` is already linked by
@@ -234,29 +249,25 @@ impl WasmFsPlugin {
             options.language.clone(),
             options.dark_mode,
         );
-        let mut store = Store::new(&engine, state);
-        let world = bindings_fs::FsPlugin::instantiate(&mut store, &component, &linker).map_err(
-            |error| {
-                HostError::wasm(format!(
-                    "failed to instantiate plugin `{}`: {error}",
-                    manifest.id
-                ))
-            },
+        let mut store = Store::new(engine, state);
+        watchdog.idle(&mut store);
+        let world = guard_call(
+            &watchdog,
+            &mut store,
+            &format!("instantiate plugin `{}`", manifest.id),
+            |store| bindings_fs::FsPlugin::instantiate(store, &component, &linker),
         )?;
         let config = guest_lifecycle::PluginConfig {
             api_version: API_VERSION.to_owned(),
             language: options.language.clone(),
             settings: None,
         };
-        let init = world
-            .lumafiles_plugin_lifecycle()
-            .call_init(&mut store, &config)
-            .map_err(|error| {
-                HostError::wasm(format!(
-                    "plugin `{}` trapped during lifecycle::init: {error}",
-                    manifest.id
-                ))
-            })?;
+        let init = guard_call(
+            &watchdog,
+            &mut store,
+            &format!("plugin `{}` lifecycle::init", manifest.id),
+            |store| world.lumafiles_plugin_lifecycle().call_init(store, &config),
+        )?;
         if let Err(message) = init {
             return Err(HostError::plugin(format!(
                 "plugin `{}` failed to initialize: {message}",
@@ -266,6 +277,7 @@ impl WasmFsPlugin {
         Ok(Self {
             store,
             world,
+            watchdog,
             plugin_id,
             root_override: manifest.fs.root_name.clone(),
             shut_down: false,
@@ -283,15 +295,19 @@ impl WasmFsPlugin {
     /// # Errors
     ///
     /// [`HostError::Wasm`] on a trap; [`HostError::Plugin`] after shutdown.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn root_name(&mut self) -> Result<String, HostError> {
         self.ensure_running()?;
         if let Some(name) = &self.root_override {
             return Ok(name.clone());
         }
         let world = self.world.lumafiles_plugin_fs_provider();
-        world
-            .call_root_name(&mut self.store)
-            .map_err(|error| HostError::wasm(format!("fs-provider::root-name trapped: {error}")))
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::root-name",
+            |store| world.call_root_name(store),
+        )
     }
 
     /// The operations the guest declares it supports.
@@ -299,12 +315,16 @@ impl WasmFsPlugin {
     /// # Errors
     ///
     /// [`HostError::Wasm`] on a trap; [`HostError::Plugin`] after shutdown.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn capabilities(&mut self) -> Result<WasmFsCapabilities, HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        let caps = world.call_capabilities(&mut self.store).map_err(|error| {
-            HostError::wasm(format!("fs-provider::capabilities trapped: {error}"))
-        })?;
+        let caps = guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::capabilities",
+            |store| world.call_capabilities(store),
+        )?;
         Ok(convert_capabilities(caps))
     }
 
@@ -318,46 +338,56 @@ impl WasmFsPlugin {
     /// [`HostError::Io`] when the path is not valid UTF-8, [`HostError::Wasm`]
     /// on a trap, [`HostError::Plugin`] for a guest `plugin-error`, a bad
     /// entry name, or after shutdown.
+    /// [`HostError::Timeout`] when `list` plus all `listing.next` batches
+    /// together exceed the watchdog limit; the value is then poisoned.
     pub fn list(&mut self, path: &str, max: u32) -> Result<Vec<WasmFsEntry>, HostError> {
         self.ensure_running()?;
         let max = max.max(1);
         let world = self.world.lumafiles_plugin_fs_provider();
-        let listing = world
-            .call_list(&mut self.store, path)
-            .map_err(|error| HostError::wasm(format!("fs-provider::list trapped: {error}")))?;
-        let listing = listing.map_err(plugin_error_to_host)?;
-        let mut entries = Vec::new();
-        let outcome = (|| -> Result<(), HostError> {
-            loop {
-                let batch = world
-                    .listing()
-                    .call_next(&mut self.store, listing, max)
-                    .map_err(|error| HostError::wasm(format!("listing::next trapped: {error}")))?
-                    .map_err(plugin_error_to_host)?;
-                if batch.is_empty() {
-                    break;
-                }
-                for entry in batch {
-                    let entry = convert_entry(entry);
-                    if entry.name.is_empty()
-                        || entry.name == "."
-                        || entry.name == ".."
-                        || entry.name.contains('/')
-                        || entry.name.contains('\\')
-                    {
-                        return Err(HostError::plugin(format!(
-                            "plugin `{}` returned an invalid entry name {:?}",
-                            self.plugin_id, entry.name
-                        )));
+        let plugin_id = &self.plugin_id;
+        // One guard covers `list` and every `listing.next` batch, so the
+        // timeout bounds the whole listing operation rather than each call.
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::list",
+            |store| {
+                let listing = match world.call_list(&mut *store, path)? {
+                    Ok(listing) => listing,
+                    Err(error) => return Ok(Err(plugin_error_to_host(error))),
+                };
+                let mut entries = Vec::new();
+                let result = 'batches: loop {
+                    let batch = match world.listing().call_next(&mut *store, listing, max) {
+                        Ok(Ok(batch)) => batch,
+                        Ok(Err(error)) => break 'batches Err(plugin_error_to_host(error)),
+                        // Propagate traps/timeouts so `guard_call` can
+                        // classify them (and poison the instance on timeout).
+                        Err(error) => return Err(error),
+                    };
+                    if batch.is_empty() {
+                        break 'batches Ok(());
                     }
-                    entries.push(entry);
-                }
-            }
-            Ok(())
-        })();
-        let _ = listing.resource_drop(&mut self.store);
-        outcome?;
-        Ok(entries)
+                    for entry in batch {
+                        let entry = convert_entry(entry);
+                        if entry.name.is_empty()
+                            || entry.name == "."
+                            || entry.name == ".."
+                            || entry.name.contains('/')
+                            || entry.name.contains('\\')
+                        {
+                            break 'batches Err(HostError::plugin(format!(
+                                "plugin `{plugin_id}` returned an invalid entry name {:?}",
+                                entry.name
+                            )));
+                        }
+                        entries.push(entry);
+                    }
+                };
+                let _ = listing.resource_drop(&mut *store);
+                Ok(result.map(|()| entries))
+            },
+        )?
     }
 
     /// Download `remote` from the guest into memory, collecting the bytes the
@@ -374,6 +404,8 @@ impl WasmFsPlugin {
     /// [`HostError::Plugin`] when the guest reports a `plugin-error`, the
     /// transfer exceeds [`MAX_TRANSFER_BYTES`], or the plugin is shut down;
     /// [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit; the
+    /// value is then poisoned.
     pub fn get_file(&mut self, remote: &str, offset: u64) -> Result<Vec<u8>, HostError> {
         self.ensure_running()?;
         if offset > MAX_TRANSFER_BYTES {
@@ -391,13 +423,18 @@ impl WasmFsPlugin {
         let (sink_res, progress_res) = self.push_transfer_resources(stream)?;
         let sink_rep = sink_res.rep();
         let progress_rep = progress_res.rep();
-        let world = self.world.lumafiles_plugin_fs_provider();
-        let outcome = world.call_get_file(&mut self.store, remote, sink_res, offset, progress_res);
+        let outcome = {
+            let world = self.world.lumafiles_plugin_fs_provider();
+            guard_call(
+                &self.watchdog,
+                &mut self.store,
+                "fs-provider::get-file",
+                |store| world.call_get_file(store, remote, sink_res, offset, progress_res),
+            )
+        };
         self.release::<DynOutputStream>(sink_rep);
         self.release::<Progress>(progress_rep);
-        outcome
-            .map_err(|error| HostError::wasm(format!("fs-provider::get-file trapped: {error}")))?
-            .map_err(plugin_error_to_host)?;
+        outcome?.map_err(plugin_error_to_host)?;
         Ok(sink.contents().to_vec())
     }
 
@@ -412,6 +449,8 @@ impl WasmFsPlugin {
     /// [`HostError::Plugin`] when the guest reports a `plugin-error`, the
     /// resulting file would exceed [`MAX_TRANSFER_BYTES`], or the plugin is
     /// shut down; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit; the
+    /// value is then poisoned.
     pub fn put_file(
         &mut self,
         remote: &str,
@@ -432,21 +471,28 @@ impl WasmFsPlugin {
         let (source_res, progress_res) = self.push_transfer_resources(source)?;
         let source_rep = source_res.rep();
         let progress_rep = progress_res.rep();
-        let world = self.world.lumafiles_plugin_fs_provider();
-        let outcome = world.call_put_file(
-            &mut self.store,
-            remote,
-            source_res,
-            Some(total),
-            overwrite,
-            offset,
-            progress_res,
-        );
+        let outcome = {
+            let world = self.world.lumafiles_plugin_fs_provider();
+            guard_call(
+                &self.watchdog,
+                &mut self.store,
+                "fs-provider::put-file",
+                |store| {
+                    world.call_put_file(
+                        store,
+                        remote,
+                        source_res,
+                        Some(total),
+                        overwrite,
+                        offset,
+                        progress_res,
+                    )
+                },
+            )
+        };
         self.release::<DynInputStream>(source_rep);
         self.release::<Progress>(progress_rep);
-        outcome
-            .map_err(|error| HostError::wasm(format!("fs-provider::put-file trapped: {error}")))?
-            .map_err(plugin_error_to_host)?;
+        outcome?.map_err(plugin_error_to_host)?;
         Ok(())
     }
 
@@ -457,6 +503,7 @@ impl WasmFsPlugin {
     ///
     /// [`HostError::Plugin`] when the guest reports a `plugin-error` or the
     /// plugin is shut down; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn transfer_within(
         &mut self,
         from: &str,
@@ -466,12 +513,13 @@ impl WasmFsPlugin {
     ) -> Result<(), HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        world
-            .call_transfer_within(&mut self.store, from, to, move_file, overwrite)
-            .map_err(|error| {
-                HostError::wasm(format!("fs-provider::transfer-within trapped: {error}"))
-            })?
-            .map_err(plugin_error_to_host)
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::transfer-within",
+            |store| world.call_transfer_within(store, from, to, move_file, overwrite),
+        )?
+        .map_err(plugin_error_to_host)
     }
 
     /// Delete the file at `path` inside the guest.
@@ -480,13 +528,17 @@ impl WasmFsPlugin {
     ///
     /// [`HostError::Plugin`] when the guest reports a `plugin-error` or the
     /// plugin is shut down; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn delete(&mut self, path: &str) -> Result<(), HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        world
-            .call_delete(&mut self.store, path)
-            .map_err(|error| HostError::wasm(format!("fs-provider::delete trapped: {error}")))?
-            .map_err(plugin_error_to_host)
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::delete",
+            |store| world.call_delete(store, path),
+        )?
+        .map_err(plugin_error_to_host)
     }
 
     /// Create the directory `path` inside the guest.
@@ -495,13 +547,17 @@ impl WasmFsPlugin {
     ///
     /// [`HostError::Plugin`] when the guest reports a `plugin-error` or the
     /// plugin is shut down; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn make_dir(&mut self, path: &str) -> Result<(), HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        world
-            .call_make_dir(&mut self.store, path)
-            .map_err(|error| HostError::wasm(format!("fs-provider::make-dir trapped: {error}")))?
-            .map_err(plugin_error_to_host)
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::make-dir",
+            |store| world.call_make_dir(store, path),
+        )?
+        .map_err(plugin_error_to_host)
     }
 
     /// Remove the empty directory `path` inside the guest.
@@ -510,13 +566,17 @@ impl WasmFsPlugin {
     ///
     /// [`HostError::Plugin`] when the guest reports a `plugin-error` or the
     /// plugin is shut down; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn remove_dir(&mut self, path: &str) -> Result<(), HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        world
-            .call_remove_dir(&mut self.store, path)
-            .map_err(|error| HostError::wasm(format!("fs-provider::remove-dir trapped: {error}")))?
-            .map_err(plugin_error_to_host)
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::remove-dir",
+            |store| world.call_remove_dir(store, path),
+        )?
+        .map_err(plugin_error_to_host)
     }
 
     /// Replace the attributes of `path` inside the guest.
@@ -525,13 +585,18 @@ impl WasmFsPlugin {
     ///
     /// [`HostError::Plugin`] when the guest reports a `plugin-error` or the
     /// plugin is shut down; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn set_attrs(&mut self, path: &str, attrs: WasmFsAttrs) -> Result<(), HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        world
-            .call_set_attrs(&mut self.store, path, convert_attrs_to_guest(attrs))
-            .map_err(|error| HostError::wasm(format!("fs-provider::set-attrs trapped: {error}")))?
-            .map_err(plugin_error_to_host)
+        let attrs = convert_attrs_to_guest(attrs);
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::set-attrs",
+            |store| world.call_set_attrs(store, path, attrs),
+        )?
+        .map_err(plugin_error_to_host)
     }
 
     /// Replace the timestamps of `path` inside the guest; `None` leaves that
@@ -541,6 +606,7 @@ impl WasmFsPlugin {
     ///
     /// [`HostError::Plugin`] when the guest reports a `plugin-error` or the
     /// plugin is shut down; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn set_times(
         &mut self,
         path: &str,
@@ -550,16 +616,21 @@ impl WasmFsPlugin {
     ) -> Result<(), HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        world
-            .call_set_times(
-                &mut self.store,
-                path,
-                modified.map(convert_timestamp_to_guest),
-                created.map(convert_timestamp_to_guest),
-                accessed.map(convert_timestamp_to_guest),
-            )
-            .map_err(|error| HostError::wasm(format!("fs-provider::set-times trapped: {error}")))?
-            .map_err(plugin_error_to_host)
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::set-times",
+            |store| {
+                world.call_set_times(
+                    store,
+                    path,
+                    modified.map(convert_timestamp_to_guest),
+                    created.map(convert_timestamp_to_guest),
+                    accessed.map(convert_timestamp_to_guest),
+                )
+            },
+        )?
+        .map_err(plugin_error_to_host)
     }
 
     /// Run `verb` on a plugin-internal path.
@@ -568,6 +639,7 @@ impl WasmFsPlugin {
     ///
     /// [`HostError::Wasm`] on a trap; [`HostError::Plugin`] for a guest
     /// `plugin-error` or after shutdown.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn execute(&mut self, path: &str, verb: WasmFsVerb) -> Result<WasmExecResult, HostError> {
         self.ensure_running()?;
         let verb = match verb {
@@ -577,10 +649,13 @@ impl WasmFsPlugin {
             WasmFsVerb::Command(command) => Verb::Command(command),
         };
         let world = self.world.lumafiles_plugin_fs_provider();
-        let result = world
-            .call_execute(&mut self.store, path, &verb)
-            .map_err(|error| HostError::wasm(format!("fs-provider::execute trapped: {error}")))?
-            .map_err(plugin_error_to_host)?;
+        let result = guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::execute",
+            |store| world.call_execute(store, path, &verb),
+        )?
+        .map_err(plugin_error_to_host)?;
         Ok(match result {
             ExecResult::Done => WasmExecResult::Done,
             ExecResult::OpenLocally => WasmExecResult::OpenLocally,
@@ -594,12 +669,16 @@ impl WasmFsPlugin {
     /// # Errors
     ///
     /// [`HostError::Wasm`] on a trap; [`HostError::Plugin`] after shutdown.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn disconnect(&mut self, root: &str) -> Result<(), HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        world
-            .call_disconnect(&mut self.store, root)
-            .map_err(|error| HostError::wasm(format!("fs-provider::disconnect trapped: {error}")))
+        guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::disconnect",
+            |store| world.call_disconnect(store, root),
+        )
     }
 
     /// Ask the plugin for a preview image of a file, at most `width`×`height`.
@@ -607,6 +686,7 @@ impl WasmFsPlugin {
     /// # Errors
     ///
     /// [`HostError::Wasm`] on a trap; [`HostError::Plugin`] after shutdown.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn preview(
         &mut self,
         path: &str,
@@ -615,9 +695,12 @@ impl WasmFsPlugin {
     ) -> Result<Option<WasmImage>, HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        let image = world
-            .call_preview(&mut self.store, path, width, height)
-            .map_err(|error| HostError::wasm(format!("fs-provider::preview trapped: {error}")))?;
+        let image = guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::preview",
+            |store| world.call_preview(store, path, width, height),
+        )?;
         Ok(image.map(convert_image))
     }
 
@@ -626,32 +709,54 @@ impl WasmFsPlugin {
     /// # Errors
     ///
     /// [`HostError::Wasm`] on a trap; [`HostError::Plugin`] after shutdown.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit.
     pub fn icon(&mut self, path: &str, size: u32) -> Result<Option<WasmImage>, HostError> {
         self.ensure_running()?;
         let world = self.world.lumafiles_plugin_fs_provider();
-        let image = world
-            .call_icon(&mut self.store, path, size)
-            .map_err(|error| HostError::wasm(format!("fs-provider::icon trapped: {error}")))?;
+        let image = guard_call(
+            &self.watchdog,
+            &mut self.store,
+            "fs-provider::icon",
+            |store| world.call_icon(store, path, size),
+        )?;
         Ok(image.map(convert_image))
     }
 
     /// Call `lifecycle::shutdown` once. Idempotent; also called by `Drop`.
+    ///
+    /// The guest call is bounded by a short 250 ms watchdog limit when the
+    /// watchdog is enabled; a trap or timeout is logged and swallowed and the
+    /// ticker thread is stopped. After an earlier timeout the guest is not
+    /// called at all (the instance cannot be re-entered).
     pub fn shutdown(&mut self) {
         if self.shut_down {
             return;
         }
         self.shut_down = true;
-        if let Err(error) = self
-            .world
-            .lumafiles_plugin_lifecycle()
-            .call_shutdown(&mut self.store)
-        {
+        if self.is_poisoned() {
+            tracing::debug!(
+                target: "nohrs_plugin_host",
+                plugin = %self.plugin_id,
+                "skipping lifecycle::shutdown for a plugin stopped by the watchdog"
+            );
+            self.watchdog.stop();
+            return;
+        }
+        let world = self.world.lumafiles_plugin_lifecycle();
+        if let Err(error) = guard_call_with_limit(
+            &self.watchdog,
+            &mut self.store,
+            "lifecycle::shutdown",
+            SHUTDOWN_TIMEOUT,
+            |store| world.call_shutdown(store),
+        ) {
             tracing::warn!(
                 target: "nohrs_plugin_host",
                 plugin = %self.plugin_id,
-                "plugin trapped during lifecycle::shutdown: {error}"
+                "lifecycle::shutdown failed: {error}"
             );
         }
+        self.watchdog.stop();
     }
 
     /// Whether [`WasmFsPlugin::shutdown`] has run.
@@ -659,10 +764,25 @@ impl WasmFsPlugin {
         self.shut_down
     }
 
+    /// Whether a guest call was interrupted by the watchdog.
+    ///
+    /// The wasmtime component instance cannot be re-entered after an
+    /// interruption, so a poisoned filesystem plugin fails every later guest
+    /// call fast with [`HostError::Timeout`]; drop it and open a fresh
+    /// instance to recover.
+    pub fn is_poisoned(&self) -> bool {
+        self.store.data().is_poisoned()
+    }
+
     fn ensure_running(&self) -> Result<(), HostError> {
         if self.shut_down {
             Err(HostError::plugin(format!(
                 "plugin `{}` has been shut down",
+                self.plugin_id
+            )))
+        } else if self.is_poisoned() {
+            Err(HostError::timeout(format!(
+                "an earlier call was interrupted by the watchdog; drop and reopen plugin `{}`",
                 self.plugin_id
             )))
         } else {

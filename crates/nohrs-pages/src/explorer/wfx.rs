@@ -586,10 +586,10 @@ fn wasm_plugin_for(root: &FsRoot) -> Result<Arc<Mutex<WasmFsPlugin>>, String> {
     Ok(opened)
 }
 
-/// Runs one blocking call on the root's WASM filesystem host. A trap leaves
-/// the wasmtime instance unusable, so the cached host is dropped and the next
-/// call opens a fresh one; a guest plugin error (a missing folder, say) keeps
-/// the healthy instance cached.
+/// Runs one blocking call on the root's WASM filesystem host. A trap or a
+/// watchdog timeout leaves the wasmtime instance unusable, so the cached host
+/// is dropped and the next call opens a fresh one; a guest plugin error (a
+/// missing folder, say) keeps the healthy instance cached.
 fn with_wasm_plugin<T>(
     root: &FsRoot,
     action: impl FnOnce(&mut WasmFsPlugin) -> Result<T, HostError>,
@@ -602,7 +602,7 @@ fn with_wasm_plugin<T>(
     match outcome {
         Ok(value) => Ok(value),
         Err(error) => {
-            if matches!(error, HostError::Wasm(_)) {
+            if matches!(error, HostError::Wasm(_) | HostError::Timeout(_)) {
                 lock(wasm_sessions()).remove(&root.path);
             }
             Err(error.to_string())

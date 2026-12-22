@@ -2855,6 +2855,21 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Package installed: {id}",
         "Paquete instalado: {id}",
     ),
+    (
+        "Pacote instalado: {id}. Assinado, mas o publicador não é confiável (impressão digital {fingerprint}).",
+        "Package installed: {id}. Signed, but the publisher is not trusted (fingerprint {fingerprint}).",
+        "Paquete instalado: {id}. Firmado, pero el publicador no es de confianza (huella {fingerprint}).",
+    ),
+    (
+        "Pacote instalado: {id}. Assinatura válida: {name} ({fingerprint}).",
+        "Package installed: {id}. Valid signature: {name} ({fingerprint}).",
+        "Paquete instalado: {id}. Firma válida: {name} ({fingerprint}).",
+    ),
+    (
+        "Pacote instalado: {id}. O pacote não é assinado: o publicador não pode ser verificado.",
+        "Package installed: {id}. The package is not signed: the publisher cannot be verified.",
+        "Paquete instalado: {id}. El paquete no está firmado: no se puede verificar el publicador.",
+    ),
     ("Padrão", "Default", "Predeterminada"),
     (
         "Padrão para excluir, como *.tmp",

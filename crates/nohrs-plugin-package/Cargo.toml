@@ -1,0 +1,33 @@
+[package]
+name = "nohrs-plugin-package"
+description = "Integrity checksums and optional Ed25519 publisher signatures for LumaFiles .lfp plugin packages."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[lib]
+name = "nohrs_plugin_package"
+path = "src/lib.rs"
+
+[dependencies]
+# Pure-Rust Ed25519: no C toolchain or ring/OpenSSL needed. `2.x` keeps the
+# `SigningKey::from_bytes` / `Verifier` API this crate is written against.
+ed25519-dalek = { version = "2.2", default-features = false, features = ["fast", "std", "zeroize"] }
+# `getrandom` only fills the 32-byte seed in `SigningKey::generate`; the
+# already-locked 0.2 line is reused so no second backend enters the tree.
+getrandom = "0.2"
+serde.workspace = true
+sha2 = "0.10"
+thiserror.workspace = true
+toml = "0.9"
+# Same feature set as the CLI's zip use: deflate in, no bzip2/zstd C libraries.
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

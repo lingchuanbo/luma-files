@@ -407,6 +407,7 @@ noh plugin test --file note.txt --wasm path/to/component.wasm
 `allow-slow=true` で問い直して `slow -> 5` のように両方を並べます。
 データとキャッシュは `<dir>/target/verify/p4-data/<id>/{data,cache}` に置き、実際の設定フォルダーには
 触れません。読み込めない・値を得られない (`unsupported`、`slow` のまま、エラー) 場合は終了コード 1 です。
+各ゲスト呼び出しには **10 秒の epoch ウォッチドッグ**（`HostOptions::DEFAULT_CALL_TIMEOUT`）が付きます。ループするプラグインでは値が `value   error: plugin timed out: …` になり、後続フィールドは `an earlier call was interrupted by the watchdog…` で即失敗し、終了コード 1（プロセス全体は後始末込みで十数秒）。
 
 ### 8.6 `noh plugin dev`
 
@@ -422,26 +423,33 @@ content / viewer 以外の kind や読み込めないマニフェストは `refu
 WASM fs ルートはルート一覧をキャッシュしているため、設定の保存またはアプリ再起動が必要です。
 
 
-### 8.7 `noh plugin pack` — `.lfp` パッケージを作る
+### 8.7 `noh plugin pack` — `.lfp` パッケージを作る（P4.5-b: checksums + 署名）
 
-`noh plugin pack [DIR] [--out DIR] [--no-build]` はプラグインをビルド (既定。`--no-build` なら既存の
+`noh plugin pack [DIR] [--out DIR] [--no-build] [--sign PRIVATE_KEY]` はプラグインをビルド (既定。`--no-build` なら既存の
 `dist/<id>.wasm` を使用) し、`<out>/<id>-<version>.lfp` (zip、既定の `<out>` はカレントディレクトリ) を書きます。
 パッケージ内容: `plugin.toml`、`component.wasm` (= `dist/<id>.wasm`)、存在すれば `README.md` / `LICENSE` /
-`icon.png` / `i18n/*.toml`。出力は `packed    <path> (<size> bytes)` と `entries   ...`。
+`icon.png` / `i18n/*.toml`、**常に `META-INF/checksums.sha256`**（全 payload の SHA-256、アーカイブ名順の規範形式）、
+`--sign` 指定時は **`META-INF/signature.ed25519`**（`lumafiles-lfp-v1\0 || checksums.sha256` への Ed25519 署名）と
+`META-INF/signer.pub`（64 hex 公開鍵）。
+出力: `packed    <path> (<size> bytes)`、`entries   ...`、`checksums <N> files -> META-INF/checksums.sha256`、
+`unsigned  no publisher signature (pass --sign <PRIVATE_KEY> to sign)` または `signed    <full fingerprint> (Ed25519; v1)`。
 マニフェストやビルドが失敗すれば終了コード 1、`dist/<id>.wasm` が無ければ `refused` で終了コード 1 です。
+旧形式（`META-INF` なし）の `.lfp` は引き続き検証で `Unsigned` として扱われます。
 
-### 8.8 `noh plugin install` — `.lfp` パッケージをインストールする
+### 8.8 `noh plugin install` — `.lfp` パッケージをインストールする（検証・署名・信頼）
 
-`noh plugin install <FILE.lfp> [--install-dir DIR] [--plugins-file FILE]` はパッケージを検証して
-`<install-dir>/<id>/` に展開し (`plugin.toml`、`dist/<id>.wasm`、README/LICENSE/icon/i18n、既存 id は置き換え)、
+`noh plugin install <FILE.lfp> [--install-dir DIR] [--plugins-file FILE] [--require-signature] [--trusted-key PUBLIC_KEY]... [--config-dir DIR]`
+はパッケージを**検証してから** `<install-dir>/<id>/` に展開し（`plugin.toml`、`dist/<id>.wasm`、README/LICENSE/icon/i18n、`META-INF` は展開しない、既存 id は置き換え）、
 `plugins.toml` の `[[wasm]]` に絶対パスの `path` と `enabled = true` を登録します。
-`--install-dir` の既定は現在のプロファイルの `<config>/plugins/wasm`、`--plugins-file` の既定は現在のプロファイルの
-`plugins.toml`。zip 内の絶対パス・`..`・ドライブ文字・バックスラッシュを含むエントリは拒否します。
-出力は `installed <id> <version> -> <dir>`、`registered <id> in <file>`、`note      restart LumaFiles to load it (hot reload is not available yet)`。
-**ホットリロードはまだありません** — LumaFiles を再起動すると読み込まれます。content / viewer / fs プラグインをインストールできます (fs は `noh plugin test-fs --dir <install-dir>/<id>` で動作確認できますが、アプリの `\\Root\…` 一覧にはまだ接続されていません)。
 
+- **完全性**: `META-INF/checksums.sha256` と全 payload を照合。改ざん・欠落・余分なエントリ・不正なパス（絶対パス/`..`/ドライブ文字/バックスラッシュ）は `refused …` で終了コード 1、既存のインストールと `plugins.toml` は変更しません（staging + バックアップ交換）。
+- **署名/信頼**: `<config>/trusted-keys.toml`（CLI と Settings が共用）に載る公開鍵の有効署名 → `signature valid: trusted "<name>" (<full fp>)`。署名は有効だが未信頼 → `signature valid: untrusted (<full fp>)` + warning。checksums のみ/旧 unsigned → warning。**既定では未署名・未信頼も警告付きでインストール可**（後方互換）；`--require-signature` は信頼済み有効署名を要求し、未署名/未信頼/不正署名を `refused …` exit 1 にします。`--trusted-key <PUBLIC_KEY>` は今回だけの一時信頼（ストアに書かない）。
+- 既定の `<install-dir>` は現在のプロファイルの `<config>/plugins/wasm`、`--plugins-file` の既定は同 `plugins.toml`；`--config-dir` は既定のインストール先・`plugins.toml`・信頼ストア・相対パスの基準をまとめて切り替えます（テスト/ポータブル用）。
+- 出力: `installed <id> <version> -> <dir>`、`registered <id> in <file>`、`note      content columns and F3 viewers pick up the installed plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart`。
+- `--config-dir` / `--plugins-file` / `--install-dir` を分ければ実プロファイルに触れずに試せます。
 
 ### 8.9 `noh plugin test-view` — WASM ビューアープラグインを試す
+
 
 `noh plugin test-view --file <FILE> [--dir <DIR>] [--wasm <WASM>]` は `viewer-plugin` world のコンポーネントを
 `nohrs_plugin_host::WasmViewer` で読み込み、`detect-string` と `open` の結果を表示します。
@@ -485,6 +493,24 @@ WASM fs ルートはルート一覧をキャッシュしているため、設定
 > **アプリのエクスプローラーはまだ読み取り専用**（WASM fs のルートは閲覧・ナビゲーション・アイコン・プレビューのみ）で、
 > 転送・書き込み・削除は `noh plugin test-fs` とホスト API で確認できます。
 
+
+### 8.11 `noh plugin keygen` / `verify` / `trust` / `untrust` / `keys` — 署名鍵と信頼ストア（P4.5-b）
+
+```sh
+noh plugin keygen [--out PRIVATE_KEY_FILE] [--force]
+noh plugin verify <FILE.lfp> [--trusted-key PUBLIC_KEY]... [--config-dir DIR] [--require-signature]
+noh plugin trust <PUBLIC_KEY> [--name NAME] [--config-dir DIR]
+noh plugin untrust <FINGERPRINT|8桁以上の16進プレフィックス|NAME> [--config-dir DIR]
+noh plugin keys [--config-dir DIR]
+```
+
+- `keygen`: Ed25519 鍵ペアを生成。秘密鍵は 32 バイトシードの 64 hex テキスト（`--out`、既定 `plugin-signing.key`、Unix 0600、Windows はユーザーディレクトリ ACL 依存）、公開鍵は `<out>.pub`（64 hex + 改行）。既存ファイルは `--force` なしで拒否。公開鍵 hex・フル指纹・アプリ表示用 16 hex・`trust`/`sign` の例を表示。
+- 指纹 = `SHA-256(32 バイト公開鍵)` の小文字 hex（64 文字）。アプリ/Settings のメッセージでは先頭 16 hex の短縮形。
+- `verify`: `package` / `plugin <id> <version> (api …; kinds: …)` / `checksums <N> files ok (META-INF/checksums.sha256)`（または `none (legacy package without META-INF)`）/ `signature valid: trusted "<name>" (<fp>)` | `signature valid: untrusted (<fp>)` | `signature none (checksums only: publisher not verified)` | `signature none (unsigned package: publisher not verified)` + 必要なら warning。不正なら `refused …` で exit 1。
+- `trust`: 公開鍵ファイルを `<config>/trusted-keys.toml` に追加（`[[key]] name / public_key / fingerprint`）。`trusted <name> (<full fp>)`、`public key …`、`store …` を表示。`--name` 既定は公開鍵ファイル名 stem。`untrust` は指纹・8 桁以上の hex プレフィックス・名前で削除（曖昧/不明は exit 1）。`keys` は `store …`、`count N`、`key <full fp>  <name>`（空なら `keys      (none)`）。
+- 既存の信頼ストアが壊れている/指纹が一致しない/重複している場合は **fail closed**（検証・インストール・信頼操作がエラー）。ストアが無ければ空として扱います。
+- `--trusted-key <PUBLIC_KEY>` は一時的な信頼で、ストアには書きません。`--config-dir` はストアと既定インストール先を切り替えます（実プロファイルを触らないテストに便利）。
+- 署名/信頼の制限: 失効・有効期限・鍵ローテーション・鍵サーバーは未実装。1 パッケージ 1 署名（Ed25519 のみ）、Windows Authenticode なし。旧 unsigned パッケージとの互換のため、checksums-only パッケージから `META-INF` を全て外すと legacy `Unsigned` に降格します（警告は残り、`--require-signature` では拒否）。署名付きパッケージから checksums を外すと `MissingCompanion` で拒否されます。
 ---
 
 ## 9. 実装メモ

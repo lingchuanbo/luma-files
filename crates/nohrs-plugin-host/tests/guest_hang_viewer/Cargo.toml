@@ -1,0 +1,21 @@
+[package]
+name = "hang-viewer"
+description = "Watchdog test fixture: a viewer plugin that loops on demand."
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.57.1"
+
+# Standalone workspace: built for wasm32-wasip2 on demand, not a member of the
+# LumaFiles workspace.
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

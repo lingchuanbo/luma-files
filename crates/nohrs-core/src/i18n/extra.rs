@@ -8542,6 +8542,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pacote instalado: {id}. Assinado, mas o publicador não é confiável (impressão digital {fingerprint}).",
+        [
+            "Paquet installé : {id}. Signé, mais l'éditeur n'est pas approuvé (empreinte {fingerprint}).",
+            "Paket installiert: {id}. Signiert, aber der Herausgeber ist nicht vertrauenswürdig (Fingerabdruck {fingerprint}).",
+            "Pacchetto installato: {id}. Firmato, ma l'editore non è affidabile (impronta digitale {fingerprint}).",
+            "Пакет установлен: {id}. Подпись есть, но издатель не является доверенным (отпечаток {fingerprint}).",
+            "パッケージをインストールしました: {id}。署名はありますが、発行元は信頼されていません（フィンガープリント {fingerprint}）。",
+            "插件包已安装：{id}。已签名，但发布者不受信任（指纹 {fingerprint}）。",
+        ],
+    ),
+    (
+        "Pacote instalado: {id}. Assinatura válida: {name} ({fingerprint}).",
+        [
+            "Paquet installé : {id}. Signature valide : {name} ({fingerprint}).",
+            "Paket installiert: {id}. Gültige Signatur: {name} ({fingerprint}).",
+            "Pacchetto installato: {id}. Firma valida: {name} ({fingerprint}).",
+            "Пакет установлен: {id}. Подпись действительна: {name} ({fingerprint}).",
+            "パッケージをインストールしました: {id}。署名は有効です: {name} ({fingerprint})。",
+            "插件包已安装：{id}。签名有效：{name}（{fingerprint}）。",
+        ],
+    ),
+    (
+        "Pacote instalado: {id}. O pacote não é assinado: o publicador não pode ser verificado.",
+        [
+            "Paquet installé : {id}. Le paquet n'est pas signé : l'éditeur ne peut pas être vérifié.",
+            "Paket installiert: {id}. Das Paket ist nicht signiert: Der Herausgeber kann nicht überprüft werden.",
+            "Pacchetto installato: {id}. Il pacchetto non è firmato: l'editore non può essere verificato.",
+            "Пакет установлен: {id}. Пакет не подписан: издателя невозможно проверить.",
+            "パッケージをインストールしました: {id}。パッケージは署名されていないため、発行元を確認できません。",
+            "插件包已安装：{id}。该包未签名：无法验证发布者。",
+        ],
+    ),
+    (
         "Padrão",
         [
             "Par défaut",

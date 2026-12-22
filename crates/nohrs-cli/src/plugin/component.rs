@@ -15,7 +15,14 @@ use nohrs_plugin_host::{
     ContentPlugin, HostError, HostOptions, PluginManifest, ViewerOptions, WasmDocument,
     WasmFieldDef, WasmFieldFlags, WasmFieldResult, WasmFieldValue, WasmFsPlugin, WasmViewer,
 };
+use nohrs_plugin_package::{
+    PackageEntry, SigningKey, unpack_package, verify_package, write_package,
+};
 
+use super::package::{
+    add_trusted_keys, config_dir, describe_checksums, describe_signature, load_trust,
+    refuse_not_trusted, warn_untrusted,
+};
 use super::{BuildArgs, DevArgs, InstallArgs, PackArgs, TestArgs, TestFsArgs, full, refused};
 
 /// The file stem Cargo gives the artifact of a package: `-` becomes `_`.
@@ -280,6 +287,9 @@ pub(super) fn test(args: &TestArgs, output: &mut dyn Write) -> io::Result<u8> {
         cache_dir,
         language: "en".to_owned(),
         dark_mode: false,
+        // Same 10 s watchdog as the app: a looping guest must not hang the
+        // CLI forever either.
+        call_timeout: Some(nohrs_plugin_host::DEFAULT_CALL_TIMEOUT),
     };
     let mut plugin = match ContentPlugin::open(manifest, &wasm, options) {
         Ok(plugin) => plugin,
@@ -412,10 +422,11 @@ pub(super) fn dev(args: &DevArgs, output: &mut dyn Write) -> io::Result<u8> {
 
 /// [`super::Command::Pack`]: build (unless `--no-build`) and write a `.lfp`
 /// zip with `plugin.toml`, `component.wasm`, and the optional README, LICENSE,
-/// icon and `i18n/*.toml`.
+/// icon and `i18n/*.toml`. The shared package writer always adds
+/// `META-INF/checksums.sha256`; `--sign <PRIVATE_KEY>` also adds the Ed25519
+/// signature and the signer's public key.
 pub(super) fn pack(args: &PackArgs, output: &mut dyn Write) -> io::Result<u8> {
     use std::io::Read as _;
-    use zip::write::SimpleFileOptions;
 
     let dir = args.dir.as_path();
     let manifest = match PluginManifest::load(dir) {
@@ -447,31 +458,32 @@ pub(super) fn pack(args: &PackArgs, output: &mut dyn Write) -> io::Result<u8> {
         )?;
         return Ok(1);
     }
-    let out_dir = args.out.clone().unwrap_or_else(|| PathBuf::from("."));
-    std::fs::create_dir_all(&out_dir)?;
-    let package = out_dir.join(format!("{}-{}.lfp", manifest.id, manifest.version));
-    let file = std::fs::File::create(&package)?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let mut entries: Vec<String> = Vec::new();
-    let mut add_file = |zip: &mut zip::ZipWriter<std::fs::File>,
-                        archive_name: &str,
-                        source: &Path|
-     -> io::Result<()> {
+    let signing_key = match &args.sign {
+        Some(path) => {
+            let path = full(path);
+            match SigningKey::from_file(&path) {
+                Ok(key) => Some(key),
+                Err(error) => {
+                    writeln!(output, "refused   {error}")?;
+                    return Ok(1);
+                }
+            }
+        }
+        None => None,
+    };
+    let read_entry = |archive_name: &str, source: &Path| -> io::Result<PackageEntry> {
         let mut bytes = Vec::new();
         std::fs::File::open(source)?.read_to_end(&mut bytes)?;
-        zip.start_file(archive_name.to_owned(), options)
-            .map_err(io::Error::other)?;
-        zip.write_all(&bytes)?;
-        entries.push(archive_name.to_owned());
-        Ok(())
+        Ok(PackageEntry::new(archive_name, bytes))
     };
-    add_file(&mut zip, "plugin.toml", &dir.join("plugin.toml"))?;
-    add_file(&mut zip, "component.wasm", &wasm)?;
+    let mut entries = vec![
+        read_entry("plugin.toml", &dir.join("plugin.toml"))?,
+        read_entry("component.wasm", &wasm)?,
+    ];
     for optional in ["README.md", "LICENSE", "icon.png"] {
         let source = dir.join(optional);
         if source.is_file() {
-            add_file(&mut zip, optional, &source)?;
+            entries.push(read_entry(optional, &source)?);
         }
     }
     let i18n = dir.join("i18n");
@@ -489,157 +501,105 @@ pub(super) fn pack(args: &PackArgs, output: &mut dyn Write) -> io::Result<u8> {
             let Some(name) = source.file_name().and_then(|name| name.to_str()) else {
                 continue;
             };
-            add_file(&mut zip, &format!("i18n/{name}"), &source)?;
+            entries.push(read_entry(&format!("i18n/{name}"), &source)?);
         }
     }
-    zip.finish().map_err(io::Error::other)?;
-    let size = std::fs::metadata(&package)?.len();
-    writeln!(output, "packed    {} ({size} bytes)", package.display())?;
-    writeln!(output, "entries   {}", entries.join(", "))?;
-    Ok(0)
-}
-
-/// Whether a zip entry name is a plain relative path that stays inside the
-/// package directory (no absolute paths, no `..`, no drive letters).
-fn safe_archive_name(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with('/')
-        && !name.starts_with('\\')
-        && !name.contains(':')
-        && !name.contains('\\')
-        && name
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-}
-
-/// [`super::Command::Install`]: unpack a `.lfp` package into the plugins
-/// folder and register its directory as `[[wasm]]`.
-pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<u8> {
-    use nohrs_plugins::config as plugins_file;
-    use std::io::Read as _;
-
-    let file = match std::fs::File::open(&args.file) {
-        Ok(file) => file,
-        Err(error) => {
-            writeln!(output, "refused   {}: {error}", args.file.display())?;
-            return Ok(1);
-        }
-    };
-    let mut archive = match zip::ZipArchive::new(file) {
-        Ok(archive) => archive,
-        Err(error) => {
-            writeln!(
-                output,
-                "refused   {}: not an .lfp (zip) package: {error}",
-                args.file.display()
-            )?;
-            return Ok(1);
-        }
-    };
-    let mut manifest_text = String::new();
-    {
-        let mut entry = match archive.by_name("plugin.toml") {
-            Ok(entry) => entry,
-            Err(_) => {
-                writeln!(output, "refused   the package has no plugin.toml")?;
-                return Ok(1);
-            }
-        };
-        entry.read_to_string(&mut manifest_text)?;
-    }
-    let manifest = match PluginManifest::from_toml_str(&manifest_text) {
-        Ok(manifest) => manifest,
+    let out_dir = args.out.clone().unwrap_or_else(|| PathBuf::from("."));
+    let package = out_dir.join(format!("{}-{}.lfp", manifest.id, manifest.version));
+    let packed = match write_package(&package, &entries, signing_key.as_ref()) {
+        Ok(packed) => packed,
         Err(error) => {
             writeln!(output, "refused   {error}")?;
             return Ok(1);
         }
     };
-
-    let install_root = args.install_dir.clone().unwrap_or_else(|| {
-        nohrs_core::config::paths::active_config_dir()
-            .join("plugins")
-            .join("wasm")
-    });
-    let install_root = std::path::absolute(&install_root).unwrap_or_else(|_| install_root.clone());
-    std::fs::create_dir_all(&install_root)?;
-    let final_dir = install_root.join(&manifest.id);
-    let staging = install_root.join(format!(
-        ".{}.installing-{}",
-        manifest.id,
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir_all(&staging)?;
-    let unpacked = (|| -> io::Result<()> {
-        for index in 0..archive.len() {
-            let mut entry = archive.by_index(index).map_err(io::Error::other)?;
-            let name = entry.name().to_owned();
-            if entry.is_dir() {
-                continue;
-            }
-            if !safe_archive_name(&name) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("unsafe path in package: {name}"),
-                ));
-            }
-            let target = staging.join(&name);
-            if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes)?;
-            let mut output_file = std::fs::File::create(&target)?;
-            output_file.write_all(&bytes)?;
-        }
-        Ok(())
-    })();
-    if let Err(error) = unpacked {
-        let _ = std::fs::remove_dir_all(&staging);
-        writeln!(
-            output,
-            "refused   could not unpack {}: {error}",
-            args.file.display()
-        )?;
-        return Ok(1);
-    }
-    if !staging.join("component.wasm").is_file() || !staging.join("plugin.toml").is_file() {
-        let _ = std::fs::remove_dir_all(&staging);
-        writeln!(
-            output,
-            "refused   the package is missing plugin.toml or component.wasm"
-        )?;
-        return Ok(1);
-    }
-    // The installed component is a `.wasm` named after the id; the explorer
-    // resolves `dist/<id>.wasm` or the explicit path, so point `[[wasm]]` at
-    // the directory and keep the component at the top as `dist/<id>.wasm`.
-    let dist = staging.join("dist");
-    std::fs::create_dir_all(&dist)?;
-    std::fs::rename(
-        staging.join("component.wasm"),
-        dist.join(format!("{}.wasm", manifest.id)),
+    writeln!(
+        output,
+        "packed    {} ({} bytes)",
+        packed.path.display(),
+        packed.size
     )?;
-    let backup = install_root.join(format!(".{}.old-{}", manifest.id, std::process::id()));
-    let _ = std::fs::remove_dir_all(&backup);
-    if final_dir.exists() {
-        std::fs::rename(&final_dir, &backup)?;
-    }
-    if let Err(error) = std::fs::rename(&staging, &final_dir) {
-        let _ = std::fs::rename(&backup, &final_dir);
-        let _ = std::fs::remove_dir_all(&staging);
-        writeln!(
+    writeln!(output, "entries   {}", packed.entries.join(", "))?;
+    writeln!(
+        output,
+        "checksums {} files -> META-INF/checksums.sha256",
+        packed.checksums.len()
+    )?;
+    match &packed.signer {
+        Some(public) => writeln!(
             output,
-            "refused   could not place the plugin at {}: {error}",
-            final_dir.display()
-        )?;
-        return Ok(1);
+            "signed    {} (Ed25519; v{})",
+            public.fingerprint(),
+            nohrs_plugin_package::PACKAGE_FORMAT_VERSION
+        )?,
+        None => writeln!(
+            output,
+            "unsigned  no publisher signature (pass --sign <PRIVATE_KEY> to sign)"
+        )?,
     }
-    let _ = std::fs::remove_dir_all(&backup);
+    Ok(0)
+}
+
+/// [`super::Command::Install`]: verify a `.lfp` package (checksums, and the
+/// publisher signature when present), unpack it into the plugins folder and
+/// register its directory as `[[wasm]]`.
+///
+/// Unsigned and untrusted packages still install by default, with their
+/// trust status printed; `--require-signature` refuses them. A tampered or
+/// malformed package is refused before anything is written, and the previous
+/// plugin is left untouched.
+pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<u8> {
+    use nohrs_plugins::config as plugins_file;
+
+    // Trusted keys come from the profile's `trusted-keys.toml`; `--trusted-key`
+    // adds keys for this install only and never writes the store.
+    let config = config_dir(args.config_dir.as_deref());
+    let mut trust = match load_trust(&config) {
+        Ok(trust) => trust,
+        Err(error) => return refused(output, &error),
+    };
+    if let Err(error) = add_trusted_keys(&mut trust, &args.trusted_key) {
+        return refused(output, &error);
+    }
+
+    let package = full(&args.file);
+    let summary = match verify_package(&package, &trust) {
+        Ok(summary) => summary,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    writeln!(output, "package   {}", package.display())?;
+    writeln!(
+        output,
+        "plugin    {} {} (api {}; kinds: {})",
+        summary.manifest.id,
+        summary.manifest.version,
+        summary.manifest.api,
+        summary.manifest.kinds.join(", ")
+    )?;
+    writeln!(output, "checksums {}", describe_checksums(&summary))?;
+    writeln!(output, "signature {}", describe_signature(&summary.status))?;
+    warn_untrusted(output, &summary.status)?;
+    if args.require_signature && !summary.status.is_trusted() {
+        return refuse_not_trusted(output, &summary.status);
+    }
+
+    let install_root = args
+        .install_dir
+        .clone()
+        .unwrap_or_else(|| config.join("plugins").join("wasm"));
+    // `unpack_package` verifies again from the same bytes it writes, stages
+    // beside the destination and swaps with a backup, so a failure leaves an
+    // installed plugin exactly as it was.
+    let installed = match unpack_package(&package, &install_root, &trust) {
+        Ok(installed) => installed,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    let final_dir = installed.final_dir;
+    let manifest = installed.summary.manifest;
     let plugins_path = args
         .plugins_file
         .clone()
-        .unwrap_or_else(nohrs_core::config::paths::plugins_file);
+        .unwrap_or_else(|| config.join("plugins.toml"));
     let mut plugins = plugins_file::load(&plugins_path).map_err(io::Error::other)?;
     if let Some(existing) = plugins
         .wasm
@@ -671,7 +631,7 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
     )?;
     writeln!(
         output,
-        "note      restart LumaFiles to load it (hot reload is not available yet)"
+        "note      content columns and F3 viewers pick up the installed plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart"
     )?;
     Ok(0)
 }

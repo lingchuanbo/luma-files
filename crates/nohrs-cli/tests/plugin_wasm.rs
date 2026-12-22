@@ -313,6 +313,9 @@ fn pack_and_install_round_trip_the_linecount_example() {
 
     let install_dir = scratch.join("installed");
     let plugins_file = scratch.join("plugins.toml");
+    // An empty profile folder for the installer's trust store, so the test
+    // never reads the real user's `trusted-keys.toml`.
+    let config_dir = scratch.join("config");
     let installed = run(&[
         "plugin",
         "install",
@@ -321,6 +324,8 @@ fn pack_and_install_round_trip_the_linecount_example() {
         install_dir.to_str().unwrap(),
         "--plugins-file",
         plugins_file.to_str().unwrap(),
+        "--config-dir",
+        config_dir.to_str().unwrap(),
     ]);
     let text = stdout(&installed);
     assert!(installed.status.success(), "install failed:\n{text}");

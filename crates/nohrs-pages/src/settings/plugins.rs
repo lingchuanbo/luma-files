@@ -24,7 +24,10 @@ use gpui::{
 use nohrs_core::config::paths;
 use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
-use nohrs_plugin_host::{PluginManifest, WasmFieldDef, WasmFieldKind};
+use nohrs_plugin_host::{WasmFieldDef, WasmFieldKind};
+use nohrs_plugin_package::{
+    TrustStatus, TrustStore, short_fingerprint, trusted_keys_path, unpack_package,
+};
 use nohrs_plugins::config::{
     self as plugins_file, ContentPlugin, FsPlugin, PluginsFile, ViewerPlugin, WasmPlugin,
 };
@@ -1079,9 +1082,17 @@ impl SettingsPage {
                 return;
             };
             let package = absolute(&path);
-            let install_root = paths::active_config_dir().join("plugins").join("wasm");
+            let config_dir = paths::active_config_dir();
+            let install_root = config_dir.join("plugins").join("wasm");
             let outcome = cx
-                .background_spawn(async move { install_package(&package, &install_root) })
+                .background_spawn(async move {
+                    // Trusted publisher keys live beside `plugins.toml`; the
+                    // CLI (`noh plugin trust`) writes the same file. A broken
+                    // store is an error, never silently "no keys".
+                    let trust = TrustStore::load(&trusted_keys_path(&config_dir))
+                        .map_err(|error| format!("trusted keys could not be read: {error}"))?;
+                    install_package(&package, &install_root, &trust)
+                })
                 .await;
             let installed = match outcome {
                 Ok(installed) => installed,
@@ -1098,10 +1109,11 @@ impl SettingsPage {
                 }
             };
             this.update(cx, |page, cx| {
-                let (wanted, before, id) = {
+                let (wanted, before, id, status) = {
                     let mut state = page.plugins.state.borrow_mut();
                     let before = state.config.clone();
                     let id = installed.id.clone();
+                    let status = installed.status.clone();
                     register_installed(&mut state.config, &installed);
                     // The package may have replaced a plugin that was
                     // already open: its old fields and any read still on its
@@ -1110,9 +1122,12 @@ impl SettingsPage {
                     state.wasm_readings.remove(&id);
                     state.wasm_reading.retain(|reading| reading != &id);
                     state.trouble = None;
-                    (state.config.clone(), before, id)
+                    (state.config.clone(), before, id, status)
                 };
-                page.status = Some((tf!("Pacote instalado: {id}", id = id), false));
+                // Trusted signatures are good news; unsigned and untrusted
+                // packages still install, but the status line must warn.
+                let warning = !status.is_trusted();
+                page.status = Some((install_status_message(&id, &status), warning));
                 // The installed component is on disk already; drop cached
                 // hosts before the read so it opens this component, not an
                 // older one cached under the same id.
@@ -1619,6 +1634,32 @@ struct InstalledPackage {
     id: String,
     /// The directory the package was unpacked into.
     final_dir: PathBuf,
+    /// How the package's checksums and publisher signature verified.
+    status: TrustStatus,
+}
+
+/// The status line shown after a package was installed: a valid signature
+/// names the trusted publisher, an untrusted one shows the fingerprint to
+/// compare, and an unsigned package says the publisher cannot be verified.
+/// The UI draws anything that is not trusted with the warning colour.
+fn install_status_message(id: &str, status: &TrustStatus) -> String {
+    match status {
+        TrustStatus::SignedTrusted { name, fingerprint } => tf!(
+            "Pacote instalado: {id}. Assinatura válida: {name} ({fingerprint}).",
+            id = id,
+            name = name,
+            fingerprint = short_fingerprint(fingerprint)
+        ),
+        TrustStatus::SignedUntrusted { fingerprint } => tf!(
+            "Pacote instalado: {id}. Assinado, mas o publicador não é confiável (impressão digital {fingerprint}).",
+            id = id,
+            fingerprint = short_fingerprint(fingerprint)
+        ),
+        TrustStatus::Unsigned | TrustStatus::ChecksumsOnly => tf!(
+            "Pacote instalado: {id}. O pacote não é assinado: o publicador não pode ser verificado.",
+            id = id
+        ),
+    }
 }
 
 /// Adds the installed package's directory to `[[wasm]]`, or points an entry
@@ -1640,201 +1681,27 @@ fn register_installed(file: &mut PluginsFile, installed: &InstalledPackage) {
     }
 }
 
-/// Whether a zip entry name is a plain relative path that stays inside the
-/// directory the package is unpacked into: no absolute paths, drive letters or
-/// backslashes, and no empty, `.` or `..` segments. Mirrors the CLI installer.
-fn safe_archive_name(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with('/')
-        && !name.starts_with('\\')
-        && !name.contains(':')
-        && !name.contains('\\')
-        && name
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-}
-
-/// Installs the `.lfp` package at `package` into `install_root/<id>/`: unpacks
-/// it into a staging directory beside the destination, checks the manifest and
-/// required files, then swaps the staging directory into place, keeping the
-/// previous plugin in a backup directory until the swap has succeeded. On any
+/// Installs the `.lfp` package at `package` into `install_root/<id>/`.
+///
+/// The shared package crate verifies the archive first (safe names, required
+/// files, manifest, SHA-256 checksums and, when present, the Ed25519
+/// publisher signature against `trust`), then unpacks the verified bytes into
+/// a staging directory beside the destination and swaps it into place with
+/// the previous plugin kept in a backup until the swap has succeeded. On any
 /// failure the staging directory is removed and an existing plugin is left as
-/// it was.
-fn install_package(package: &Path, install_root: &Path) -> Result<InstalledPackage, String> {
-    use std::io::{Read as _, Write as _};
-
-    let file = std::fs::File::open(package)
-        .map_err(|error| format!("cannot open {}: {error}", package.display()))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|error| {
-        format!(
-            "{} is not an .lfp (zip) package: {error}",
-            package.display()
-        )
-    })?;
-
-    // Read the manifest first: its id names the destination, and a package
-    // that is not a plugin is refused before anything is written.
-    let manifest = {
-        let mut entry = archive
-            .by_name("plugin.toml")
-            .map_err(|_| String::from("the package has no plugin.toml"))?;
-        let mut text = String::new();
-        entry
-            .read_to_string(&mut text)
-            .map_err(|error| format!("cannot read plugin.toml: {error}"))?;
-        PluginManifest::from_toml_str(&text)
-            .map_err(|error| format!("plugin.toml is not a valid manifest: {error}"))?
-    };
-    if !manifest
-        .kinds
-        .iter()
-        .any(|kind| matches!(kind.as_str(), "content" | "viewer" | "fs"))
-    {
-        return Err(format!(
-            "plugin.toml declares no supported kind (content, viewer or fs): {}",
-            manifest.kinds.join(", ")
-        ));
-    }
-    // The manifest validation already limits ids to `[a-z0-9_]{1,32}`; check
-    // again here because the id becomes a directory name under `install_root`.
-    if !PluginsFile::valid_id(&manifest.id) {
-        return Err(format!(
-            "plugin id {:?} cannot name an install directory",
-            manifest.id
-        ));
-    }
-
-    std::fs::create_dir_all(install_root)
-        .map_err(|error| format!("cannot create {}: {error}", install_root.display()))?;
-    let install_root =
-        std::path::absolute(install_root).unwrap_or_else(|_| install_root.to_path_buf());
-    let pid = std::process::id();
-    let final_dir = install_root.join(&manifest.id);
-    let staging = install_root.join(format!(".{}.installing-{pid}", manifest.id));
-    let backup = install_root.join(format!(".{}.old-{pid}", manifest.id));
-
-    // A staging directory left over from an interrupted run under the same pid
-    // is not a plugin; start clean.
-    let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir_all(&staging)
-        .map_err(|error| format!("cannot create {}: {error}", staging.display()))?;
-
-    let unpacked = (|| -> Result<(), String> {
-        for index in 0..archive.len() {
-            let mut entry = archive
-                .by_index(index)
-                .map_err(|error| format!("cannot read package entry: {error}"))?;
-            let name = entry.name().to_owned();
-            if entry.is_dir() {
-                // Directory entries are not created; only their names are
-                // checked, so a package cannot point one outside the stage.
-                let directory = name.strip_suffix('/').unwrap_or(&name);
-                if !safe_archive_name(directory) {
-                    return Err(format!("unsafe path in package: {name}"));
-                }
-                continue;
-            }
-            if !safe_archive_name(&name) {
-                return Err(format!("unsafe path in package: {name}"));
-            }
-            let target = staging.join(&name);
-            if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
-            }
-            let mut bytes = Vec::new();
-            entry
-                .read_to_end(&mut bytes)
-                .map_err(|error| format!("cannot read {name}: {error}"))?;
-            let mut output = std::fs::File::create(&target)
-                .map_err(|error| format!("cannot create {}: {error}", target.display()))?;
-            output
-                .write_all(&bytes)
-                .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
-        }
-        Ok(())
-    })();
-    if let Err(error) = unpacked {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(error);
-    }
-
-    for required in ["plugin.toml", "component.wasm"] {
-        if !staging.join(required).is_file() {
-            let _ = std::fs::remove_dir_all(&staging);
-            return Err(format!("the package is missing {required}"));
-        }
-    }
-    // Read the manifest that was actually unpacked, not just the copy the
-    // archive lookup returned: duplicate `plugin.toml` entries must not let
-    // the id used for the directory differ from the one the host will read.
-    let unpacked_manifest = match PluginManifest::load(&staging.join("plugin.toml")) {
-        Ok(manifest) => manifest,
-        Err(error) => {
-            let _ = std::fs::remove_dir_all(&staging);
-            return Err(format!("the unpacked plugin.toml is invalid: {error}"));
-        }
-    };
-    if unpacked_manifest.id != manifest.id {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(String::from(
-            "the package has conflicting plugin.toml entries",
-        ));
-    }
-
-    // The explorer resolves `dist/<id>.wasm` inside the plugin directory, so
-    // keep the component there and point `[[wasm]]` at the directory.
-    let dist = staging.join("dist");
-    let prepared = std::fs::create_dir_all(&dist).and_then(|()| {
-        std::fs::rename(
-            staging.join("component.wasm"),
-            dist.join(format!("{}.wasm", manifest.id)),
-        )
-    });
-    if let Err(error) = prepared {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(format!(
-            "cannot place the component in {}: {error}",
-            dist.display()
-        ));
-    }
-
-    // Swap the staged plugin in. The old directory is moved aside first and
-    // only removed once the new one is in place; if the swap fails it is moved
-    // back so the previously installed plugin keeps working.
-    let _ = std::fs::remove_dir_all(&backup);
-    if final_dir.exists()
-        && let Err(error) = std::fs::rename(&final_dir, &backup)
-    {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(format!(
-            "cannot move the previous plugin at {} aside: {error}",
-            final_dir.display()
-        ));
-    }
-    if let Err(error) = std::fs::rename(&staging, &final_dir) {
-        let restored = if backup.exists() {
-            std::fs::rename(&backup, &final_dir)
-        } else {
-            Ok(())
-        };
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(match restored {
-            Ok(()) => format!(
-                "cannot place the plugin at {}: {error}",
-                final_dir.display()
-            ),
-            Err(restore_error) => format!(
-                "cannot place the plugin at {}: {error}; the previous plugin could not be restored from {}: {restore_error}",
-                final_dir.display(),
-                backup.display()
-            ),
-        });
-    }
-    let _ = std::fs::remove_dir_all(&backup);
+/// it was. `META-INF/` files are not installed: only verified payload files
+/// land under `install_root/<id>/`, with the component at `dist/<id>.wasm`.
+fn install_package(
+    package: &Path,
+    install_root: &Path,
+    trust: &TrustStore,
+) -> Result<InstalledPackage, String> {
+    let installed =
+        unpack_package(package, install_root, trust).map_err(|error| error.to_string())?;
     Ok(InstalledPackage {
-        id: manifest.id,
-        final_dir,
+        id: installed.summary.manifest.id,
+        final_dir: installed.final_dir,
+        status: installed.summary.status,
     })
 }
 
@@ -1935,6 +1802,8 @@ fn absolute(path: &Path) -> PathBuf {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use nohrs_plugin_host::PluginManifest;
+    use nohrs_plugin_package::{PackageEntry, SigningKey, write_package};
 
     fn wasm_field(name: &str, kind: WasmFieldKind) -> WasmFieldDef {
         WasmFieldDef {
@@ -1961,6 +1830,24 @@ mod tests {
         directory
     }
 
+    /// Calls the installer with an empty trust store, for the packages that
+    /// are unsigned or whose trust is not what the test is about.
+    fn install(package: &Path, install_root: &Path) -> Result<InstalledPackage, String> {
+        install_package(package, install_root, &TrustStore::default())
+    }
+
+    /// Writes a package through the shared writer: always checksummed, signed
+    /// when `signing` is given.
+    fn write_sealed_lfp(path: &Path, id: &str, component: &[u8], signing: Option<&SigningKey>) {
+        let manifest = lfp_manifest(id, "\"content\"");
+        let entries = [
+            PackageEntry::new("plugin.toml", manifest.into_bytes()),
+            PackageEntry::new("component.wasm", component.to_vec()),
+            PackageEntry::new("README.md", b"read me".to_vec()),
+        ];
+        write_package(path, &entries, signing).unwrap();
+    }
+
     /// Writes a zip (`.lfp`) with these entries, in order, under the raw names
     /// given: the writer is deliberately not asked to sanitise them.
     fn write_lfp(path: &Path, entries: &[(&str, &[u8])]) {
@@ -1974,6 +1861,27 @@ mod tests {
             zip.write_all(bytes).unwrap();
         }
         zip.finish().unwrap();
+    }
+
+    /// Reads a package, lets `edit` change its zip entries and writes it back
+    /// under the same path, to build tampered variants of a valid package.
+    fn rewrite_lfp(path: &Path, edit: impl FnOnce(&mut Vec<(String, Vec<u8>)>)) {
+        use std::io::Read as _;
+        let file = std::fs::File::open(path).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).unwrap();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            entries.push((entry.name().to_owned(), bytes));
+        }
+        edit(&mut entries);
+        let borrowed: Vec<(&str, &[u8])> = entries
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+            .collect();
+        write_lfp(path, &borrowed);
     }
 
     /// The entries directly under `directory` whose names begin with a dot:
@@ -2027,7 +1935,7 @@ mod tests {
         .unwrap();
         std::fs::write(previous.join("old-only.txt"), b"old").unwrap();
 
-        let installed = install_package(&package, &install_root).unwrap();
+        let installed = install(&package, &install_root).unwrap();
         assert_eq!(installed.id, "linecount");
         let final_dir = &installed.final_dir;
         assert_eq!(
@@ -2076,7 +1984,7 @@ mod tests {
         // The same package also installs into a root where nothing is there
         // yet (the first install of a plugin).
         std::fs::remove_dir_all(final_dir).unwrap();
-        let installed = install_package(&package, &install_root).unwrap();
+        let installed = install(&package, &install_root).unwrap();
         assert_eq!(
             std::fs::read(installed.final_dir.join("dist").join("linecount.wasm")).unwrap(),
             b"new-component"
@@ -2106,8 +2014,8 @@ mod tests {
                     ("component.wasm", b"component"),
                 ],
             );
-            let installed = install_package(&package, &install_root)
-                .unwrap_or_else(|error| panic!("{id}: {error}"));
+            let installed =
+                install(&package, &install_root).unwrap_or_else(|error| panic!("{id}: {error}"));
             assert_eq!(installed.id, id);
             assert_eq!(
                 std::fs::read(installed.final_dir.join("dist").join(format!("{id}.wasm"))).unwrap(),
@@ -2160,8 +2068,8 @@ mod tests {
                     (bad, b"evil"),
                 ],
             );
-            let error = install_package(&package, &install_root)
-                .expect_err("an unsafe entry name is refused");
+            let error =
+                install(&package, &install_root).expect_err("an unsafe entry name is refused");
             assert!(error.contains("unsafe path"), "{bad:?}: {error}");
             assert_eq!(
                 std::fs::read(existing.join("dist").join("demo.wasm")).unwrap(),
@@ -2178,7 +2086,7 @@ mod tests {
                 "staging is cleaned up after {bad:?}"
             );
         }
-        assert!(!safe_archive_name(""));
+        assert!(!nohrs_plugin_package::safe_archive_name(""));
         let _ = std::fs::remove_dir_all(&scratch);
     }
 
@@ -2240,8 +2148,7 @@ mod tests {
                 .map(|(name, bytes)| (*name, bytes.as_slice()))
                 .collect();
             write_lfp(&package, &borrowed);
-            let error =
-                install_package(&package, &install_root).expect_err("a broken package is refused");
+            let error = install(&package, &install_root).expect_err("a broken package is refused");
             assert!(error.contains(expected), "{file_name}: {error}");
             assert_eq!(
                 std::fs::read(existing.join("dist").join("demo.wasm")).unwrap(),
@@ -2258,7 +2165,7 @@ mod tests {
         // Not a zip at all.
         let not_a_zip = scratch.join("not-a-zip.lfp");
         std::fs::write(&not_a_zip, b"plain text").unwrap();
-        let error = install_package(&not_a_zip, &install_root).expect_err("not a zip");
+        let error = install(&not_a_zip, &install_root).expect_err("not a zip");
         assert!(error.contains("not an .lfp (zip) package"), "{error}");
         assert_eq!(
             std::fs::read(existing.join("dist").join("demo.wasm")).unwrap(),
@@ -2267,7 +2174,7 @@ mod tests {
         assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
 
         // A missing package file is an error, not a panic.
-        let error = install_package(&scratch.join("absent.lfp"), &install_root).unwrap_err();
+        let error = install(&scratch.join("absent.lfp"), &install_root).unwrap_err();
         assert!(error.contains("cannot open"), "{error}");
         let _ = std::fs::remove_dir_all(&scratch);
     }
@@ -2281,6 +2188,7 @@ mod tests {
         let first = InstalledPackage {
             id: "demo".into(),
             final_dir: PathBuf::from(r"D:\cfg\plugins\wasm\demo"),
+            status: TrustStatus::Unsigned,
         };
         register_installed(&mut file, &first);
         assert_eq!(
@@ -2312,6 +2220,222 @@ mod tests {
             },
             "other entries are left alone"
         );
+    }
+
+    /// A signed package's status follows the trust store: untrusted by
+    /// default, trusted once the publisher key is in `trusted-keys.toml` (the
+    /// store the CLI writes and the app reads). Unsigned packages — with
+    /// checksums only, or a legacy zip without `META-INF/` — still install and
+    /// are reported as unsigned so the status line warns.
+    #[test]
+    fn signed_packages_report_trusted_or_untrusted_status_and_unsigned_ones_warn() {
+        let scratch = lfp_scratch("trust-status");
+        let install_root = scratch.join("wasm");
+        let key = SigningKey::generate().unwrap();
+        let public = key.public_key();
+        let signed = scratch.join("signed.lfp");
+        write_sealed_lfp(&signed, "signed_demo", b"component", Some(&key));
+
+        // Nothing trusted yet: the signature is valid but the publisher is not.
+        let empty = TrustStore::default();
+        let installed = install_package(&signed, &install_root, &empty).unwrap();
+        assert_eq!(installed.id, "signed_demo");
+        assert_eq!(
+            installed.status,
+            TrustStatus::SignedUntrusted {
+                fingerprint: public.fingerprint().to_owned()
+            }
+        );
+        let message = install_status_message(&installed.id, &installed.status);
+        assert_eq!(
+            message,
+            tf!(
+                "Pacote instalado: {id}. Assinado, mas o publicador não é confiável (impressão digital {fingerprint}).",
+                id = "signed_demo",
+                fingerprint = public.short_fingerprint()
+            )
+        );
+        assert!(message.contains("signed_demo"), "{message}");
+        assert!(message.contains(public.short_fingerprint()), "{message}");
+        assert!(
+            !message.contains(public.fingerprint()),
+            "the toast shows the short fingerprint, not the full one: {message}"
+        );
+
+        // A trust store loaded from disk, exactly as `wasm_install_package`
+        // does with `<config>/trusted-keys.toml`, makes the publisher trusted.
+        let mut store = TrustStore::default();
+        store.trust("BoBO", &public);
+        let store_path = scratch.join("config").join("trusted-keys.toml");
+        store.save(&store_path).unwrap();
+        let loaded = TrustStore::load(&store_path).unwrap();
+        let installed = install_package(&signed, &install_root, &loaded).unwrap();
+        assert_eq!(
+            installed.status,
+            TrustStatus::SignedTrusted {
+                name: "BoBO".into(),
+                fingerprint: public.fingerprint().to_owned()
+            }
+        );
+        let message = install_status_message(&installed.id, &installed.status);
+        assert_eq!(
+            message,
+            tf!(
+                "Pacote instalado: {id}. Assinatura válida: {name} ({fingerprint}).",
+                id = "signed_demo",
+                name = "BoBO",
+                fingerprint = public.short_fingerprint()
+            )
+        );
+        assert!(message.contains("BoBO"), "{message}");
+        assert!(message.contains(public.short_fingerprint()), "{message}");
+        assert!(!message.contains(public.fingerprint()), "{message}");
+        assert_eq!(
+            std::fs::read(installed.final_dir.join("dist/signed_demo.wasm")).unwrap(),
+            b"component"
+        );
+
+        // Checksums but no signature: installs, reported as checksums-only and
+        // warned about as unsigned.
+        let checksummed = scratch.join("checksummed.lfp");
+        write_sealed_lfp(&checksummed, "checksummed_demo", b"component", None);
+        let installed = install_package(&checksummed, &install_root, &loaded).unwrap();
+        assert_eq!(installed.status, TrustStatus::ChecksumsOnly);
+        let message = install_status_message(&installed.id, &installed.status);
+        assert_eq!(
+            message,
+            tf!(
+                "Pacote instalado: {id}. O pacote não é assinado: o publicador não pode ser verificado.",
+                id = "checksummed_demo"
+            )
+        );
+        assert!(message.contains("checksummed_demo"), "{message}");
+        assert!(message.contains("não é assinado"), "{message}");
+
+        // A legacy zip with no META-INF at all: still installs, flagged as
+        // unsigned (not "signed" and not "invalid").
+        let legacy = scratch.join("legacy.lfp");
+        write_lfp(
+            &legacy,
+            &[
+                (
+                    "plugin.toml",
+                    lfp_manifest("legacy_demo", "\"content\"").as_bytes(),
+                ),
+                ("component.wasm", b"legacy component"),
+            ],
+        );
+        let installed = install_package(&legacy, &install_root, &loaded).unwrap();
+        assert_eq!(installed.status, TrustStatus::Unsigned);
+        assert_eq!(
+            install_status_message(&installed.id, &installed.status),
+            tf!(
+                "Pacote instalado: {id}. O pacote não é assinado: o publicador não pode ser verificado.",
+                id = "legacy_demo"
+            )
+        );
+        assert_eq!(
+            std::fs::read(installed.final_dir.join("dist/legacy_demo.wasm")).unwrap(),
+            b"legacy component"
+        );
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// A tampered package is refused before anything is written, leaving the
+    /// plugin installed under the same id exactly as it was; a package signed
+    /// by a key that is not trusted still installs, but is reported untrusted.
+    #[test]
+    fn a_tampered_package_is_refused_and_keeps_the_installed_plugin() {
+        let scratch = lfp_scratch("tampered-install");
+        let install_root = scratch.join("wasm");
+        let key = SigningKey::generate().unwrap();
+        let public = key.public_key();
+        let mut store = TrustStore::default();
+        store.trust("BoBO", &public);
+
+        let good = scratch.join("good.lfp");
+        write_sealed_lfp(&good, "demo", b"component v1", Some(&key));
+        let installed = install_package(&good, &install_root, &store).unwrap();
+        assert!(matches!(
+            installed.status,
+            TrustStatus::SignedTrusted { .. }
+        ));
+        let final_dir = installed.final_dir.clone();
+        let wasm = final_dir.join("dist").join("demo.wasm");
+        assert_eq!(std::fs::read(&wasm).unwrap(), b"component v1");
+
+        // Flip a byte of the component; the checksum no longer matches.
+        let tampered = scratch.join("tampered.lfp");
+        std::fs::copy(&good, &tampered).unwrap();
+        rewrite_lfp(&tampered, |entries| {
+            let component = &mut entries
+                .iter_mut()
+                .find(|(name, _)| name == "component.wasm")
+                .unwrap()
+                .1;
+            let last = component.len() - 1;
+            component[last] ^= 0x01;
+        });
+        let error = install_package(&tampered, &install_root, &store)
+            .expect_err("a tampered component is refused");
+        assert!(
+            error.contains("checksum mismatch for component.wasm"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&wasm).unwrap(), b"component v1");
+        assert_eq!(
+            dotted_entries(&install_root),
+            Vec::<String>::new(),
+            "nothing is staged for a tampered package"
+        );
+
+        // A changed checksum hash breaks the signature over the checksum file.
+        let bad_checksum = scratch.join("bad-checksum.lfp");
+        std::fs::copy(&good, &bad_checksum).unwrap();
+        rewrite_lfp(&bad_checksum, |entries| {
+            let checksums = &mut entries
+                .iter_mut()
+                .find(|(name, _)| name == "META-INF/checksums.sha256")
+                .unwrap()
+                .1;
+            checksums[0] = if checksums[0] == b'0' { b'1' } else { b'0' };
+        });
+        let error = install_package(&bad_checksum, &install_root, &store)
+            .expect_err("a tampered checksum file is refused");
+        assert!(error.contains("signature is invalid"), "{error}");
+        assert_eq!(std::fs::read(&wasm).unwrap(), b"component v1");
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+
+        // An extra payload file is not covered by the checksum listing.
+        let extra = scratch.join("extra.lfp");
+        std::fs::copy(&good, &extra).unwrap();
+        rewrite_lfp(&extra, |entries| {
+            entries.push(("evil.txt".into(), b"extra".to_vec()));
+        });
+        let error = install_package(&extra, &install_root, &store)
+            .expect_err("an unlisted file is refused");
+        assert!(
+            error.contains("evil.txt") && error.contains("not listed"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&wasm).unwrap(), b"component v1");
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+
+        // Signed by a key the store does not trust: installs, flagged untrusted.
+        let other_key = SigningKey::generate().unwrap();
+        let untrusted = scratch.join("untrusted.lfp");
+        write_sealed_lfp(&untrusted, "demo", b"component v2", Some(&other_key));
+        let installed = install_package(&untrusted, &install_root, &store).unwrap();
+        assert_eq!(
+            installed.status,
+            TrustStatus::SignedUntrusted {
+                fingerprint: other_key.public_key().fingerprint().to_owned()
+            }
+        );
+        assert_eq!(std::fs::read(&wasm).unwrap(), b"component v2");
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 
     #[test]

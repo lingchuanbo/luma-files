@@ -225,8 +225,8 @@ fn map_error(error: HostError) -> FieldResult {
 }
 
 /// One field of one local file. Maps the WASM host's answer to the content
-/// plugin result the explorer's column code already renders; a trap drops the
-/// cached host so the next call opens a fresh one.
+/// plugin result the explorer's column code already renders; a trap or a
+/// watchdog timeout drops the cached host so the next call opens a fresh one.
 pub(crate) fn value(
     plugin_id: &str,
     path: &Path,
@@ -249,7 +249,7 @@ pub(crate) fn value(
         Ok(WasmFieldResult::OnDemand) => FieldResult::OnDemand,
         Ok(WasmFieldResult::Unsupported) => FieldResult::NotSupported,
         Err(error) => {
-            if matches!(error, HostError::Wasm(_)) {
+            if matches!(error, HostError::Wasm(_) | HostError::Timeout(_)) {
                 lock(slots()).remove(plugin_id);
             }
             map_error(error)

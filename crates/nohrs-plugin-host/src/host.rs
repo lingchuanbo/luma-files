@@ -31,6 +31,10 @@ pub(crate) struct HostState {
     data_dir: PathBuf,
     language: String,
     dark_mode: bool,
+    /// Set once a guest call was stopped by the epoch watchdog. wasmtime 52
+    /// cannot re-enter the trapped instance, so every later entry point fails
+    /// fast until the plugin value is dropped and reopened.
+    poisoned: bool,
 }
 
 impl HostState {
@@ -50,7 +54,18 @@ impl HostState {
             data_dir,
             language,
             dark_mode,
+            poisoned: false,
         }
+    }
+
+    /// Whether a guest call was interrupted by the watchdog.
+    pub(crate) fn is_poisoned(&self) -> bool {
+        self.poisoned
+    }
+
+    /// Mark the instance as unusable after an epoch interruption.
+    pub(crate) fn poison(&mut self) {
+        self.poisoned = true;
     }
 
     /// Path of the kv directory (`<data_dir>/kv`).

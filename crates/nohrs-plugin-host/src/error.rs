@@ -4,8 +4,10 @@
 ///
 /// A guest that reports a `plugin-error` (or a `lifecycle::init` failure
 /// string) is surfaced as [`HostError::Plugin`]; traps, malformed components
-/// and engine failures are [`HostError::Wasm`]. Callers that only want to show
-/// a message can use the [`Display`](fmt::Display) implementation.
+/// and engine failures are [`HostError::Wasm`]. A guest call that exceeds
+/// `HostOptions::call_timeout` is interrupted by the watchdog and surfaced as
+/// [`HostError::Timeout`]. Callers that only want to show a message can use
+/// the [`Display`](std::fmt::Display) implementation.
 #[derive(Debug, thiserror::Error)]
 pub enum HostError {
     /// A filesystem operation performed by the host itself failed (reading
@@ -23,6 +25,16 @@ pub enum HostError {
     #[error("wasm error: {0}")]
     Wasm(String),
 
+    /// A guest call exceeded `HostOptions::call_timeout` and was stopped by
+    /// the host's epoch watchdog.
+    ///
+    /// wasmtime cannot re-enter a component instance after it trapped, so the
+    /// interrupted plugin value is poisoned: every later guest call on it
+    /// fails fast with this variant until the caller drops the value and opens
+    /// a fresh instance (see `is_poisoned()` on the plugin types).
+    #[error("plugin timed out: {0}")]
+    Timeout(String),
+
     /// The plugin itself reported an error (a WIT `plugin-error`, a failed
     /// `lifecycle::init`, or use after [`crate::ContentPlugin::shutdown`]).
     #[error("plugin error: {0}")]
@@ -37,6 +49,11 @@ impl HostError {
     /// Convenience constructor for [`HostError::Wasm`].
     pub(crate) fn wasm(message: impl Into<String>) -> Self {
         Self::Wasm(message.into())
+    }
+
+    /// Convenience constructor for [`HostError::Timeout`].
+    pub(crate) fn timeout(message: impl Into<String>) -> Self {
+        Self::Timeout(message.into())
     }
 
     /// Convenience constructor for [`HostError::Manifest`].

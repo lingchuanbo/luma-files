@@ -102,6 +102,7 @@ impl Sandbox {
             cache_dir: self.cache_dir(),
             language: "zh".to_owned(),
             dark_mode: true,
+            call_timeout: Some(nohrs_plugin_host::DEFAULT_CALL_TIMEOUT),
         }
     }
 

@@ -28,6 +28,7 @@ use nohrs_plugins::tc::{
 use nohrs_plugins::viewer::ViewOptions;
 
 mod component;
+mod package;
 mod scaffold;
 
 /// What can be asked about a plugin.
@@ -53,10 +54,23 @@ pub enum Command {
     /// entry in `plugins.toml` for LumaFiles to load.
     Dev(DevArgs),
     /// Build a content plugin and pack `plugin.toml` + `component.wasm` and
-    /// friends into a `<id>-<version>.lfp` zip.
+    /// friends into a `<id>-<version>.lfp` zip, always with SHA-256 checksums
+    /// and optionally signed with `--sign <PRIVATE_KEY>`.
     Pack(PackArgs),
-    /// Install a `.lfp` package into the plugins folder and register it.
+    /// Verify a `.lfp` package's checksums and signature, then install it into
+    /// the plugins folder and register it.
     Install(InstallArgs),
+    /// Generate an Ed25519 publisher key pair: a private seed file and the
+    /// public key file to hand out and trust.
+    Keygen(KeygenArgs),
+    /// Verify an `.lfp` package's checksums and signature without installing.
+    Verify(VerifyArgs),
+    /// Trust a publisher's Ed25519 public key in `trusted-keys.toml`.
+    Trust(TrustArgs),
+    /// Stop trusting a publisher key (fingerprint, unique prefix or name).
+    Untrust(UntrustArgs),
+    /// List the publisher keys trusted in `trusted-keys.toml`.
+    Keys(KeysArgs),
     /// Load a built WASM viewer plugin the way the app does and print the
     /// document it renders for a file.
     TestView(TestArgs),
@@ -225,6 +239,10 @@ pub struct PackArgs {
     /// Use the existing `dist/<id>.wasm` instead of building first.
     #[arg(long)]
     pub no_build: bool,
+    /// Sign the package with this Ed25519 private key file (written by
+    /// `noh plugin keygen`). The public key is embedded in the package.
+    #[arg(long, value_name = "PRIVATE_KEY")]
+    pub sign: Option<PathBuf>,
 }
 
 /// [`Command::Install`]'s arguments.
@@ -241,6 +259,89 @@ pub struct InstallArgs {
     /// profile's file.
     #[arg(long, value_name = "FILE")]
     pub plugins_file: Option<PathBuf>,
+    /// Refuse packages that are unsigned, whose publisher key is not trusted,
+    /// or whose checksums or signature do not verify.
+    #[arg(long)]
+    pub require_signature: bool,
+    /// Trust this Ed25519 public key file for this install only; repeatable.
+    /// To trust a publisher permanently use `noh plugin trust`.
+    #[arg(long = "trusted-key", value_name = "PUBLIC_KEY")]
+    pub trusted_key: Vec<PathBuf>,
+    /// Profile config directory: `trusted-keys.toml` is read from here, and
+    /// the default plugins folder and `plugins.toml` are under it. Default:
+    /// the active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+}
+
+/// [`Command::Keygen`]'s arguments.
+#[derive(Args, Debug)]
+pub struct KeygenArgs {
+    /// Where to write the private key file; the public key is written beside
+    /// it with a `.pub` extension. Default: `plugin-signing.key` in the
+    /// current directory.
+    #[arg(long, value_name = "PRIVATE_KEY")]
+    pub out: Option<PathBuf>,
+    /// Overwrite an existing private/public key file.
+    #[arg(long)]
+    pub force: bool,
+}
+
+/// [`Command::Verify`]'s arguments.
+#[derive(Args, Debug)]
+pub struct VerifyArgs {
+    /// The `.lfp` package to verify.
+    #[arg(value_name = "FILE")]
+    pub file: PathBuf,
+    /// Trust this Ed25519 public key file for this check only; repeatable.
+    #[arg(long = "trusted-key", value_name = "PUBLIC_KEY")]
+    pub trusted_key: Vec<PathBuf>,
+    /// Profile config directory holding `trusted-keys.toml`; default: the
+    /// active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+    /// Exit non-zero unless the package is signed by a trusted key.
+    #[arg(long)]
+    pub require_signature: bool,
+}
+
+/// [`Command::Trust`]'s arguments.
+#[derive(Args, Debug)]
+pub struct TrustArgs {
+    /// The publisher's public key file (64 hex characters, written by
+    /// `noh plugin keygen`).
+    #[arg(value_name = "PUBLIC_KEY")]
+    pub public_key: PathBuf,
+    /// Name shown when a package signed by this key is installed; default:
+    /// the public key file's stem.
+    #[arg(long, value_name = "NAME")]
+    pub name: Option<String>,
+    /// Profile config directory holding `trusted-keys.toml`; default: the
+    /// active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+}
+
+/// [`Command::Untrust`]'s arguments.
+#[derive(Args, Debug)]
+pub struct UntrustArgs {
+    /// Full fingerprint, an unambiguous fingerprint prefix (at least 8 hex
+    /// characters), or the exact trusted publisher name.
+    #[arg(value_name = "FINGERPRINT")]
+    pub fingerprint: String,
+    /// Profile config directory holding `trusted-keys.toml`; default: the
+    /// active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+}
+
+/// [`Command::Keys`]'s arguments.
+#[derive(Args, Debug)]
+pub struct KeysArgs {
+    /// Profile config directory holding `trusted-keys.toml`; default: the
+    /// active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
 }
 
 /// [`Command::TestFs`]'s arguments.
@@ -295,6 +396,11 @@ pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
         Command::Dev(args) => component::dev(args, output),
         Command::Pack(args) => component::pack(args, output),
         Command::Install(args) => component::install(args, output),
+        Command::Keygen(args) => package::keygen(args, output),
+        Command::Verify(args) => package::verify(args, output),
+        Command::Trust(args) => package::trust(args, output),
+        Command::Untrust(args) => package::untrust(args, output),
+        Command::Keys(args) => package::keys(args, output),
         Command::TestView(args) => component::test_view(args, output),
         Command::TestFs(args) => component::test_fs(args, output),
     }

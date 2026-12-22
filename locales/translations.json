@@ -9019,6 +9019,39 @@
     "ru": "Пакет установлен: {id}",
     "zh": "插件包已安装：{id}"
   },
+  "Pacote instalado: {id}. Assinado, mas o publicador não é confiável (impressão digital {fingerprint}).": {
+    "de": "Paket installiert: {id}. Signiert, aber der Herausgeber ist nicht vertrauenswürdig (Fingerabdruck {fingerprint}).",
+    "en": "Package installed: {id}. Signed, but the publisher is not trusted (fingerprint {fingerprint}).",
+    "es": "Paquete instalado: {id}. Firmado, pero el publicador no es de confianza (huella {fingerprint}).",
+    "fr": "Paquet installé : {id}. Signé, mais l'éditeur n'est pas approuvé (empreinte {fingerprint}).",
+    "it": "Pacchetto installato: {id}. Firmato, ma l'editore non è affidabile (impronta digitale {fingerprint}).",
+    "ja": "パッケージをインストールしました: {id}。署名はありますが、発行元は信頼されていません（フィンガープリント {fingerprint}）。",
+    "pt": "Pacote instalado: {id}. Assinado, mas o publicador não é confiável (impressão digital {fingerprint}).",
+    "ru": "Пакет установлен: {id}. Подпись есть, но издатель не является доверенным (отпечаток {fingerprint}).",
+    "zh": "插件包已安装：{id}。已签名，但发布者不受信任（指纹 {fingerprint}）。"
+  },
+  "Pacote instalado: {id}. Assinatura válida: {name} ({fingerprint}).": {
+    "de": "Paket installiert: {id}. Gültige Signatur: {name} ({fingerprint}).",
+    "en": "Package installed: {id}. Valid signature: {name} ({fingerprint}).",
+    "es": "Paquete instalado: {id}. Firma válida: {name} ({fingerprint}).",
+    "fr": "Paquet installé : {id}. Signature valide : {name} ({fingerprint}).",
+    "it": "Pacchetto installato: {id}. Firma valida: {name} ({fingerprint}).",
+    "ja": "パッケージをインストールしました: {id}。署名は有効です: {name} ({fingerprint})。",
+    "pt": "Pacote instalado: {id}. Assinatura válida: {name} ({fingerprint}).",
+    "ru": "Пакет установлен: {id}. Подпись действительна: {name} ({fingerprint}).",
+    "zh": "插件包已安装：{id}。签名有效：{name}（{fingerprint}）。"
+  },
+  "Pacote instalado: {id}. O pacote não é assinado: o publicador não pode ser verificado.": {
+    "de": "Paket installiert: {id}. Das Paket ist nicht signiert: Der Herausgeber kann nicht überprüft werden.",
+    "en": "Package installed: {id}. The package is not signed: the publisher cannot be verified.",
+    "es": "Paquete instalado: {id}. El paquete no está firmado: no se puede verificar el publicador.",
+    "fr": "Paquet installé : {id}. Le paquet n'est pas signé : l'éditeur ne peut pas être vérifié.",
+    "it": "Pacchetto installato: {id}. Il pacchetto non è firmato: l'editore non può essere verificato.",
+    "ja": "パッケージをインストールしました: {id}。パッケージは署名されていないため、発行元を確認できません。",
+    "pt": "Pacote instalado: {id}. O pacote não é assinado: o publicador não pode ser verificado.",
+    "ru": "Пакет установлен: {id}. Пакет не подписан: издателя невозможно проверить.",
+    "zh": "插件包已安装：{id}。该包未签名：无法验证发布者。"
+  },
   "Padrão": {
     "de": "Standard",
     "en": "Default",
