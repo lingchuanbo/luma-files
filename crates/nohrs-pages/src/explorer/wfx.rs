@@ -978,7 +978,7 @@ fn bitmap_image(width: u32, height: u32, mut bgra: Vec<u8>) -> Option<gpui::Rend
 /// Premultiply and swap red and blue here, or a WASM icon or preview would
 /// show its colours wrong (the samplefs blue icon rendered orange in the app
 /// before this conversion).
-fn rgba_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<gpui::RenderImage> {
+pub(crate) fn rgba_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<gpui::RenderImage> {
     if rgba.len() != width as usize * height as usize * 4 {
         return None;
     }

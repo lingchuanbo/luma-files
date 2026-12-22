@@ -1,0 +1,13 @@
+[plugin]
+id = "pixpeek"
+name = "PixPeek"
+version = "0.1.0"
+api = "0.2"
+kinds = ["viewer"]
+description = "Shows .pix images (width u16 LE, height u16 LE, RGBA bytes) as an image document."
+authors = ["LumaFiles plugin author"]
+license = "MIT"
+
+[viewer]
+detect = 'EXT="PIX"'
+use_in = ["viewer", "quick_view"]

@@ -4,17 +4,18 @@
 //!
 //! The plugin is loaded and the document is rendered off the UI thread (the
 //! caller runs [`open_document`] on its F3 worker); the window only displays
-//! the owned [`WasmDocument`]. Image and paged documents are not drawn by this
-//! window yet, so those files fall through to the next plugin or the built-in
-//! preview. The bridge the plugin runs in is wasmtime inside LumaFiles.
+//! the owned [`WasmDocument`]: text, tables and images are drawn; paged
+//! documents are not drawn by this window yet, so those files fall through to
+//! the next plugin or the built-in preview. The bridge the plugin runs in is
+//! wasmtime inside LumaFiles.
 
 use std::path::Path;
 
 use gpui::KeyDownEvent;
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, FocusHandle, SharedString, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, div, px, rgb, size,
+    App, Bounds, Context, FocusHandle, ImageSource, ObjectFit, SharedString, TitlebarOptions,
+    Window, WindowBounds, WindowOptions, div, img, px, rgb, size,
 };
 use gpui_component::Root;
 use nohrs_core::config::paths;
@@ -89,7 +90,11 @@ pub(crate) fn open_document(file: &Path, entries: Vec<String>, index: usize) -> 
         let opened = viewer.open_file(file, options);
         viewer.shutdown();
         match opened {
-            Ok(document @ (WasmDocument::Text { .. } | WasmDocument::Table { .. })) => {
+            Ok(
+                document @ (WasmDocument::Text { .. }
+                | WasmDocument::Table { .. }
+                | WasmDocument::Image(_)),
+            ) => {
                 return Some(OpenedWasm {
                     plugin: plugin.id.clone(),
                     title: format!("Lister - [{}]", file.display()),
@@ -99,7 +104,7 @@ pub(crate) fn open_document(file: &Path, entries: Vec<String>, index: usize) -> 
                 });
             }
             Ok(_) => {
-                // Image / paged documents are not drawn by the WASM window yet.
+                // Paged documents are not drawn by the WASM window yet.
                 continue;
             }
             Err(error) => {
@@ -261,7 +266,30 @@ impl Render for WasmViewerWindow {
                     .children(body_rows)
                     .into_any_element()
             }
-            WasmDocument::Image(_) | WasmDocument::Paged { .. } => div()
+            WasmDocument::Image(image) => {
+                match super::wfx::rgba_image(image.width, image.height, image.rgba.clone()) {
+                    Some(render) => div()
+                        .id("wasm-viewer-image")
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .overflow_scroll()
+                        .child(
+                            img(ImageSource::Render(std::sync::Arc::new(render)))
+                                .max_w_full()
+                                .max_h_full()
+                                .object_fit(ObjectFit::Contain),
+                        )
+                        .into_any_element(),
+                    None => div()
+                        .p(px(16.0))
+                        .child("The viewer returned an invalid image document.")
+                        .into_any_element(),
+                }
+            }
+            WasmDocument::Paged { .. } => div()
                 .p(px(16.0))
                 .child("This document kind is not drawn by the WASM viewer window yet.")
                 .into_any_element(),
