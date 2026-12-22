@@ -445,7 +445,8 @@ WASM fs ルートはルート一覧をキャッシュしているため、設定
 - **完全性**: `META-INF/checksums.sha256` と全 payload を照合。改ざん・欠落・余分なエントリ・不正なパス（絶対パス/`..`/ドライブ文字/バックスラッシュ）は `refused …` で終了コード 1、既存のインストールと `plugins.toml` は変更しません（staging + バックアップ交換）。
 - **署名/信頼**: `<config>/trusted-keys.toml`（CLI と Settings が共用）に載る公開鍵の有効署名 → `signature valid: trusted "<name>" (<full fp>)`。署名は有効だが未信頼 → `signature valid: untrusted (<full fp>)` + warning。checksums のみ/旧 unsigned → warning。**既定では未署名・未信頼も警告付きでインストール可**（後方互換）；`--require-signature` は信頼済み有効署名を要求し、未署名/未信頼/不正署名を `refused …` exit 1 にします。`--trusted-key <PUBLIC_KEY>` は今回だけの一時信頼（ストアに書かない）。
 - 既定の `<install-dir>` は現在のプロファイルの `<config>/plugins/wasm`、`--plugins-file` の既定は同 `plugins.toml`；`--config-dir` は既定のインストール先・`plugins.toml`・信頼ストア・相対パスの基準をまとめて切り替えます（テスト/ポータブル用）。
-- 出力: `installed <id> <version> -> <dir>`、`registered <id> in <file>`、`note      content columns and F3 viewers pick up the installed plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart`。
+- 出力: `installed <id> <version> -> <dir>`、`registered <id> in <file>`、`recorded  <id> in <registry>`（P5-a-1: `<install root>/installed.toml`）、`note      content columns and F3 viewers pick up the installed plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart`。
+- **インストール登録（P5-a-1）**: 解包の前に `<install root>/installed.toml` を読み込んで検証し、壊れていれば何も変更せず `refused` exit 1。解包・`plugins.toml` 登録の後にメタデータ（`source` = 絶対 `.lfp` パス、`sha256` = `.lfp` ファイル自体の SHA-256、`signature` = 検証時の信頼状態、`installed_at`、`install_dir`）を記録します。メタデータ書き込みに失敗した場合は `refused   the plugin was unpacked and registered, but its metadata could not be recorded: …` で exit 1。同じ id の再インストールは新規インストール扱いで、以前の `previous` が指すロールバック地点（`<id>.prev`）を破棄します。登録表・各コマンドの詳細は §8.12–§8.13。
 - `--config-dir` / `--plugins-file` / `--install-dir` を分ければ実プロファイルに触れずに試せます。
 
 ### 8.9 `noh plugin test-view` — WASM ビューアープラグインを試す
@@ -463,8 +464,10 @@ WASM fs ルートはルート一覧をキャッシュしているため、設定
 ### 8.10 `noh plugin test-fs` — WASM ファイルシステムプラグインを試す
 
 `noh plugin test-fs [--dir <DIR>] [--wasm <WASM>] [--path <PATH>] [--max <N>] [--put <PATH> --input <FILE> [--overwrite]] [--get <PATH> [--out <FILE>]] [--offset <N>]`
-は `fs-plugin` world のコンポーネントを `nohrs_plugin_host::WasmFsPlugin` で読み込み、`plugin` / `manifest` / `wasm` / `root` /
-`caps`（`fs-capabilities` のうち立っているもの、例 `get, put, rename, copy-within, delete, make-dir, remove-dir, set-attrs, set-times, execute, resume, preview, icons`）/ `path` / `entries` を表示します。
+は `fs-plugin` world のコンポーネントを `nohrs_plugin_host::WasmFsPlugin` で読み込み、`plugin` / `manifest` / `wasm` / `sockets` /
+`root` / `caps`（`fs-capabilities` のうち立っているもの、例 `get, put, rename, copy-within, delete, make-dir, remove-dir, set-attrs, set-times, execute, resume, preview, icons`）/ `path` / `entries` を表示します。
+`sockets` は `[permissions] sockets` が無ければ `sockets   (none)`、あれば正規化されたルールをカンマ区切りで表示します
+（例: `sockets   127.0.0.1:2222, sftp.example.com:22, [::1]:*`）。
 各エントリは `dir` または `file`、名前、サイズ、属性（`D` directory / `R` readonly / `H` hidden / `S` system /
 `A` archive / `L` symlink / `X` executable、無ければ `-`）、modified 秒を表示します。
 続けて一覧中の最初のファイルに `execute(path, Open)` を実行して結果を `open ... -> Done|OpenLocally|Navigate(...)`、
@@ -480,19 +483,23 @@ WASM fs ルートはルート一覧をキャッシュしているため、設定
   `--put` と `--get` を同じコマンドに指定する（例: `noh plugin test-fs --dir plugins/samplefs --put '\new.txt' --input samples/readme.txt --get '\new.txt' --path '\'`）。
 - `--offset` は `--get`/`--put` 両方のバイト位置（再開）に使う。転送はホストのメモリに全体を載せるため **64 MiB 上限**。
 - P4.5-c 以降、`--put`/`--get` は progress 付き API を使い、`put`/`get` 行の後に `progress  put \\big.bin: 129 reports, 2097152/2097152 bytes`（guest の `progress.report` 回数と累計/総バイト）を表示します。SampleFS は 16 KiB ごとに報告し、`false` を返されると中断、`put` は EOF+サイズ検証後にのみコミットします（キャンセルされた上書きは旧内容を保持）。
+- **`[permissions] sockets`（P4.5-d）**: fs プラグインは manifest の `[permissions] sockets = ["host:port", ...]` でアウトバウンド TCP を許可できます。host は IPv4 リテラル / 角括弧付き IPv6 / 具体的な DNS 名 / `*`、port は `1..=65535` または `*` のみ。**`*.example.com:22` のようなドメイン名ワイルドカードは manifest 読み込み時に拒否**されます（`refused … is not a plugin directory: … permissions.sockets[i] …`）。省略・空リストは sockets 無効（TCP/UDP/名前解決すべて拒否）。具体的な DNS 名は `open` 時に一度だけ解決され（DNS 変更は再実行が必要）、解決失敗は ``error     invalid plugin manifest: invalid `permissions.sockets`: …`` で exit 1。接続時に許可済み IP:port への `TcpConnect` のみ通し、明示 bind/listen/accept・UDP・HTTP は使えません。詳細は [wasm-plugins.md](./wasm-plugins.md) §2.3/§10.1、[設計 §10 P4.5-d](./LumaPlugin-设计与边界约定.md)、[SDK §8](./LumaPlugin-SDK开发指南.md)。
 
 `--path` 既定は `\`（root）、`--max` は `listing.next(max)` のバッチ上限（既定 8）。データ/キャッシュは
 `<dir>/target/verify/p4-data/<id>/{data,cache}`。fs でないマニフェスト・不在ファイル・ホストエラーは終了コード 1 です。
 例: `noh plugin test-fs --dir plugins/samplefs --path '\'`。
 
-> P4-s の fs 実装は `root-name` / `capabilities` / `listing.next` / `list` / `get-file` / `put-file` / `transfer-within` /
-> `delete` / `make-dir` / `remove-dir` / `set-attrs` / `set-times` / `execute` / `disconnect` / `preview` / `icon` を
-> サポートします。WIT は `use wasi:io/streams@0.2.0`（依存は `wit/deps/io.wit`、wasmtime-wasi 52 の wasi:io WIT を
-> 0.2.0 に合わせたもの）を参照し、world `fs-plugin` は `import wasi:io/streams@0.2.0` を持ちます。**sockets/http と
-> ネットワーク権限はまだリンクしていません**。また WIT では `flags capabilities` と関数 `capabilities` の名前衝突を避けるため
-> flags 型を `fs-capabilities`（ゲストでは `FsCapabilities`）、予約語の引数は `%from`/`%move` としています。
-> **アプリのエクスプローラーはまだ読み取り専用**（WASM fs のルートは閲覧・ナビゲーション・アイコン・プレビューのみ）で、
-> 転送・書き込み・削除は `noh plugin test-fs` とホスト API で確認できます。
+> P4-s/P4.5-c/P4.5-d 更新: fs 実装は `root-name` / `capabilities` / `listing.next` / `list` / `get-file` / `put-file` /
+> `transfer-within` / `delete` / `make-dir` / `remove-dir` / `set-attrs` / `set-times` / `execute` / `disconnect` / `preview` /
+> `icon` をサポートします。world `fs-plugin` の WASI インポートは `wasi:io/{error,poll,streams}`、`wasi:clocks/monotonic-clock`、
+> `wasi:sockets/{network,instance-network,tcp,tcp-create-socket,ip-name-lookup}`（すべて `@0.2.0`、計 9 個）で、依存は
+> `wit/deps/{io,clocks,sockets}.wit`（wasmtime-wasi 52 の WIT を 0.2.0 に合わせたもの）です。**sockets** は上記の
+> `[permissions] sockets` で許可されたアウトバウンド TCP のみ利用可能（HTTP は未リンク、UDP は未インポート、bind/listen は拒否）。
+> また WIT では `flags capabilities` と関数 `capabilities` の名前衝突を避けるため flags 型を `fs-capabilities`
+> （ゲストでは `FsCapabilities`）、予約語の引数は `%from`/`%move` としています。
+> **アプリのエクスプローラーは P4-t 以降 WASM fs ルートで読み書き・転送可能**（P4-s 時点の読み取り専用は解消済み。
+> `set_attrs`/`set_times`/`execute(Properties)` の UI は未接続）。`[permissions] sockets` の構文・マッチング・制限は
+> [wasm-plugins.md](./wasm-plugins.md) §2.3/§10.1 を参照。
 
 
 ### 8.11 `noh plugin keygen` / `verify` / `trust` / `untrust` / `keys` — 署名鍵と信頼ストア（P4.5-b）
@@ -512,6 +519,139 @@ noh plugin keys [--config-dir DIR]
 - 既存の信頼ストアが壊れている/指纹が一致しない/重複している場合は **fail closed**（検証・インストール・信頼操作がエラー）。ストアが無ければ空として扱います。
 - `--trusted-key <PUBLIC_KEY>` は一時的な信頼で、ストアには書きません。`--config-dir` はストアと既定インストール先を切り替えます（実プロファイルを触らないテストに便利）。
 - 署名/信頼の制限: 失効・有効期限・鍵ローテーション・鍵サーバーは未実装。1 パッケージ 1 署名（Ed25519 のみ）、Windows Authenticode なし。旧 unsigned パッケージとの互換のため、checksums-only パッケージから `META-INF` を全て外すと legacy `Unsigned` に降格します（警告は残り、`--require-signature` では拒否）。署名付きパッケージから checksums を外すと `MissingCompanion` で拒否されます。
+### 8.12 `noh plugin list` — インストール済みプラグインと登録表（P5-a-1）
+
+```sh
+noh plugin list [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
+```
+
+`noh plugin install` / Settings の `.lfp` インストール / `update` / `rollback` が記録する**インストール登録表** `installed.toml` と `plugins.toml` を突き合わせ、管理対象プラグインを一覧します。
+
+- **場所**: `<install root>/installed.toml`。既定の `<install root>` は現在のプロファイルの `<config>/plugins/wasm` なので、既定では `<config>/plugins/wasm/installed.toml`。`--install-dir DIR` を渡すと `<DIR>/installed.toml`（相対パスは絶対化）になり、プラグインディレクトリも同じ `<DIR>/<id>` に置かれます。`--plugins-file` の既定は `<config>/plugins.toml`、`--config-dir` は既定の `<config>`（インストール先・`plugins.toml`・`trusted-keys.toml`）をまとめて切り替えます。Settings のインストールは常に `<active config>/plugins/wasm/installed.toml` に書きます。
+- **形式 v1**（TOML、メタデータのみ。payload や `plugins.toml` は別ファイル）:
+
+  ```toml
+  version = 1
+
+  [[plugin]]
+  id = "linecount"
+  version = "0.2.0"
+  source = 'D:\packages\linecount-0.2.0.lfp'   # CLI は絶対パス、Settings は settings:<絶対パス>
+  sha256 = "<64 hex: インストールした .lfp ファイル自体の SHA-256>"  # 展開ディレクトリのハッシュではない
+  signature = "trusted"                       # trusted | untrusted | checksums-only | unsigned
+  fingerprint = "<64 hex>"                    # 署名付きのとき
+  signer = "BoBO"                             # trusted のとき
+  installed_at = 1767...                      # Unix 秒
+  install_dir = 'D:\...\plugins\wasm\linecount'
+  previous = { version = "0.1.0", sha256 = "<64 hex>", source = 'D:\packages\linecount-0.1.0.lfp', backup_dir = "linecount.prev", signature = "trusted", fingerprint = "<64 hex>", signer = "BoBO" }
+  ```
+
+  `signature` はインストール/更新/ロールバック時点の信頼状態のスナップショットで、`trusted`（信頼ストアの鍵による有効署名）、`untrusted`（有効署名だが鍵は未信頼）、`checksums-only`（checksum のみ）、`unsigned`（旧形式で `META-INF` なし）。`previous` は `noh plugin update` が成功したときだけ存在し、置き換えた版のメタデータとバックアップディレクトリ `<id>.prev` を記録します（保存するロールバック地点は常に 1 つ）。
+- **fail closed**: 登録表が存在しなければ空として扱います。存在するのに読めない・TOML が壊れている・`version` が 1 でない・必須項目が不正・id 重複などの場合は、`list` を含む全管理コマンド（`install` / `list` / `uninstall` / `update` / `rollback`）が変更前に `refused … installed registry …` で終了コード 1 になります。壊れた登録表を空として扱うことはありません。書き込みは同ディレクトリの一時ファイル + rename で原子的に行います。
+- **インストールとの関係**: `noh plugin install` は展開前に登録表を検証し、成功後に `source`（絶対 `.lfp` パス）・`sha256`・`signature` 等を記録して `recorded  <id> in <registry>` を表示します（§8.8）。同じ id の再インストールは新規インストールで、以前の `previous` と `<id>.prev` を破棄します。Settings の `.lfp` インストールも `install_managed_package` 経由で `source = settings:<絶対 .lfp パス>` として記録します。逆に Settings の「移除」ボタンは `plugins.toml` の `[[wasm]]` を消すだけで、インストール先ディレクトリと登録表の記録は残ります（`list` では `unregistered managed`、掃除は CLI `uninstall`）。
+- **出力**: 先頭に `root      <install root>`、`registry  <installed.toml のフルパス>`、`file      <plugins.toml のフルパス>`、`count     <行数>`。行はまず `plugins.toml` の `[[wasm]]` 順、続いて登録表だけに残る（`plugins.toml` に対応エントリがない）プラグインを登録順に並べます。各プラグインは次の形です。
+
+  ```text
+  # 登録表にも plugins.toml にもある管理対象
+  plugin    linecount 0.2.0  enabled  managed
+  path      D:\...\plugins\wasm\linecount
+  source    D:\packages\linecount-0.2.0.lfp
+  sha256    <64 hex>
+  signature trusted "BoBO" (0123456789abcdef)
+  previous  0.1.0 (backup linecount.prev)
+
+  # plugins.toml にあるが登録表にない（dev ビルドや手動登録）
+  plugin    devplug  -  disabled  managed: no (dev/unmanaged)
+  path      D:\...\plugins\devplug
+  source    -
+  sha256    -
+  signature none (not recorded)
+
+  # 登録表にはあるが plugins.toml にエントリがない（Settings の「移除」後など）
+  plugin    linecount 0.1.0  unregistered  managed
+  path      D:\...\plugins\wasm\linecount
+  source    ...
+  sha256    ...
+  signature ...
+  ```
+
+  `signature` 行の表記は記録値に応じて `trusted "<signer>" (<先頭16 hex>)` / `untrusted (<先頭16 hex>)` / `checksums-only (publisher not verified)` / `unsigned (no checksums)`。`previous` 行はロールバック地点があるときだけ出ます。`enabled`/`disabled` は `plugins.toml` の `[[wasm]] enabled`、`path` はそのエントリのパスです（`unregistered` は記録された `install_dir`、無ければ `<install root>/<id>`）。
+- **空・終了コード**: どちらにもエントリが無ければ `count     0` と `plugins   (none)` を出して終了コード 0。登録表が壊れている場合や `plugins.toml` が読めない/壊れている場合は `refused …` で終了コード 1。
+- **注意**: `list` が表示する `signature` は**記録時点**の信頼状態です。その後 `noh plugin trust` / `untrust` で信頼ストアを変えても既存レコードは書き換わりません（再検証は `noh plugin verify` 等で行う）。また CLI は起動中の LumaFiles を検知しません（反映には再起動または Settings 保存が必要）。
+
+### 8.13 `noh plugin uninstall` / `update` / `rollback` — 管理対象プラグインの削除・更新・巻き戻し（P5-a-1）
+
+```sh
+noh plugin uninstall <ID> [--purge] [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
+noh plugin update <ID> [--from FILE.lfp] [--require-signature] [--trusted-key PUBLIC_KEY]... [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
+noh plugin rollback <ID> [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
+```
+
+3 コマンドとも、操作対象は `<install root>/installed.toml` に記録された**管理対象（managed）**プラグインだけです。dev ビルドや手動登録のエントリ、未記録の id は拒否され、ファイルは変更されません。共通の `--install-dir` / `--plugins-file` / `--config-dir` の意味は §8.12 と同じです。登録表が壊れている場合は 3 コマンドとも変更前に `refused …` exit 1。管理対象ディレクトリ `<install root>/<id>`・バックアップ `<install root>/<id>.prev`・`--purge` 対象の `data/<id>`/`cache/<id>` は、実際のディレクトリがインストールルート内に収まっているか（symlink/junction で外へ解決されないか）を検査し、少しでも外れる場合は拒否します。`[[wasm]]` エントリが同じ id で別パスを指している場合も拒否します（`--plugins-file` で対応するファイルを指定）。
+
+#### `noh plugin uninstall <ID> [--purge]`
+
+- `<install root>/<id>` とロールバックバックアップ `<install root>/<id>.prev` をインストールルート内の隠し退避名へ移動してから、`plugins.toml` からその id の `[[wasm]]` エントリだけを削除して保存し、登録表から id を削除して保存します。`plugins.toml` や登録表の書き込みに失敗した場合はディレクトリを元に戻し（`plugins.toml` も復旧）、プラグインはインストールされたままにします。成功後に退避したディレクトリを削除します。
+- 既定ではプラグインのデータとキャッシュを**残します**: `<install root>/data/<id>`（host KV を含む）と `<install root>/cache/<id>`。出力は `kept data …` / `kept cache …`。`--purge` を付けると両方を再帰的に削除し `purged data …` / `purged cache …`（存在しなければ `(not present)`）を出します。
+- 出力（成功時）:
+
+  ```text
+  removed   D:\...\plugins\wasm\linecount (linecount 0.1.0)
+  removed   D:\...\plugins\wasm\linecount.prev (rollback backup)   # バックアップがあった場合
+  unregistered linecount from D:\...\plugins.toml
+  kept data D:\...\plugins\wasm\data\linecount                    # --purge なら purged data ...
+  kept cache D:\...\plugins\wasm\cache\linecount                  # --purge なら purged cache ...
+  note      restart LumaFiles or save the Settings page so it drops the cached plugin root/host for linecount
+  ```
+
+  既にインストール先ディレクトリが無い場合は `removed   <dir> (already absent)`、`plugins.toml` にエントリが無い場合は `unregistered <id> (no entry in <plugins.toml>)`。Settings の「移除」後など `unregistered managed` の状態でもそのまま削除できます。
+- 終了コード: 成功 0。管理対象でない・不正な id・パス検査失敗・書き込み失敗は `refused   …` で 1（変更なし）。登録・削除は成功したが退避ディレクトリや `data`/`cache` の削除に失敗した場合は `warning   could not delete/purge …; remove it by hand` を出して 1（手動掃除が必要）。
+- 完了後は LumaFiles を再起動するか Settings を保存して、キャッシュされたプラグインルート/ホストを解放させます（CLI は起動中のアプリを検知できません）。
+
+#### `noh plugin update <ID> [--from FILE.lfp] [--require-signature] [--trusted-key PUBLIC_KEY]...`
+
+- 更新パッケージ: `--from` があればそのローカル `.lfp`、無ければ登録表の `source`（`settings:` 接頭辞は剥がす）をローカルパスとして使います。`://` を含む URL（`--from` でも記録 `source` でも）と、存在しない記録元ファイルは「ダウンロード未実装 / ローカルに無い」と明確に `refused` exit 1 で拒否します。**URL やリポジトリからのダウンロードは行いません**。
+- 検証: `install` と同じく完全性（checksum）・署名・信頼ストア（`<config>/trusted-keys.toml`）を検証します。`--require-signature` は信頼済み有効署名を要求し、`--trusted-key <PUBLIC_KEY>` は今回だけの一時信頼（ストアには書かない、複数指定可）。検証ログとして `package` / `plugin <id> <version> (api …; kinds: …)` / `checksums …` / `signature …` と、未署名・未信頼時の warning を出します（`verify` と同表記）。
+- バージョン: パッケージ id が `<ID>` と一致し、バージョンが**ドット区切りの純数字**で現在より**厳密に新しい**こと（例: `0.2.0 > 0.1.0`、`1.0` と `1.0.0` は等しい）。等しい場合は `up to date <id> <version> (nothing changed)` を出して**終了コード 0**（何も変更しない）。より古い・プレリリース等の非数値バージョン・別 id・改ざん・`--require-signature` 不合格は `refused` exit 1 で、現在の版・登録表・既存バックアップは一切変わりません。
+- 手順: 新パッケージを検証してインストールルート内の隠し staging ディレクトリへ展開 → 既存 `<id>` を `<id>.prev` に、staging を `<id>` に交換 → 登録表に新メタデータと `previous`（置き換えた版の version/sha256/source/署名情報、`backup_dir = "<id>.prev"`）を保存 → 古いバックアップを削除。**古いバックアップは置き換えられ、回転地点は常に直近の 1 つだけ**です。`plugins.toml` は書き換えません（`[[wasm]]` があれば従来どおり管理ディレクトリを指している必要があります）。展開・交換・保存のどこで失敗してもディレクトリ/バックアップを元に戻し、現在の版を維持します。
+- 出力（成功時）:
+
+  ```text
+  package   D:\packages\linecount-0.2.0.lfp
+  plugin    linecount 0.2.0 (api 0.2; kinds: content)
+  checksums 1 files ok (META-INF/checksums.sha256)
+  signature none (checksums only: publisher not verified)
+  warning   the package is not signed; checksums only detect corruption, the publisher cannot be verified
+  updated   linecount 0.1.0 -> 0.2.0
+  backup    D:\...\plugins\wasm\linecount.prev (rollback with `noh plugin rollback linecount`)
+  note      content columns and F3 viewers pick up the updated plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart
+  ```
+
+  終了コード 0（成功 / `up to date`）。検証・バージョン・登録表・書き込みの失敗は 1。更新後は content 列/F3 は次回使用で新しいコンポーネントを拾いますが、WASM fs ルートと開いている Settings は設定保存または再起動が必要です。
+
+#### `noh plugin rollback <ID>`
+
+- `<ID>` が管理対象で、登録表に `previous` があり、`<install root>/<id>.prev` が存在する実ディレクトリで、その中の `plugin.toml` が記録された previous の id/version と一致し、`dist/<id>.wasm` を持っていることが条件です。どれか欠ける・不一致（バックアップが別物/壊れている）・現在の版が無い/ディレクトリでない・書き込み失敗は `refused` exit 1 で、現在の版とバックアップは変更しません。`previous` が無い（未更新、または既にロールバック済み）場合は `… has no previous version to roll back to`。
+- 現在の `<id>` を隠し名へ移し、`<id>.prev` を `<id>` に戻し、登録表を previous の version/sha256/source と署名情報へ戻して `previous` を消去します（`installed_at` は現在時刻に更新）。previous に署名情報が無い手書きレコードは `checksums-only` として復元し、**trusted には昇格させません**。登録表の保存に失敗したら両方のディレクトリを元へ戻します。成功後に置き換え前の新しい版ディレクトリを削除します。
+- 出力（成功時）:
+
+  ```text
+  rolled back linecount 0.2.0 -> 0.1.0
+  signature trusted "BoBO" (0123456789abcdef)
+  backup    none (rolled-back version removed; use `noh plugin update linecount --from <FILE>` to roll forward)
+  note      content columns and F3 viewers pick up the restored plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart
+  ```
+
+- 終了コード: 成功 0、拒否 1。**ロールバックは一方通行**で、バックアップは消費されます（もう一度 rollback しても `previous` が無いので拒否）。元の新しい版へ戻す（前へ進める）には、その版の `.lfp` を `noh plugin update <ID> --from <FILE>` で再適用します。新しい版ディレクトリの削除に失敗した場合は `warning   could not delete the rolled-back-from install at …` を出して終了コード 1（手動削除が必要）。
+
+#### 共通の制限（P5-a-1）
+
+- URL/リポジトリからのダウンロード、自動更新チェック/通知、バージョン固定・チャネルは未実装。`update` はローカル `.lfp` または記録済みのローカル `source` のみ。
+- 更新時に権限の差分を比較して再同意を求める仕組みはありません（manifest は新パッケージのものをそのまま使用）。ロールバック地点は 1 つだけで、多段ロールバックや roll-forward 専用コマンドはありません。
+- `list` の信任表示は記録時点のスナップショットです。`uninstall`/`update`/`rollback` は起動中の LumaFiles を検知できないため、反映には再起動または Settings 保存が必要です。
+- Settings 側には `list`/`update`/`rollback`/`uninstall` の管理 UI はなく、管理は CLI のみです。Settings の `.lfp` インストールは `install_managed_package` で登録表を先に検証し、ディレクトリ展開と登録表保存の後に `plugins.toml` を保存します（その保存が失敗した場合は `unregistered managed` が残り、CLI `uninstall` で掃除できます）。CLI `install` で登録表の保存に失敗した場合は `refused` exit 1 となり、ディレクトリ/`[[wasm]]` が既に更新されている可能性があるため、表示に従って再試行または手動確認してください。
+- 実装とテストの全体は [wasm-plugins.md](./wasm-plugins.md) §2.5/§10.2 を参照。回帰は `cargo test -p nohrs-cli --test plugin_dist`（14 件）と `nohrs-plugin-package` 38 件、`settings::plugins` 16 件で確認しています。
+
 ---
 
 ## 9. 実装メモ

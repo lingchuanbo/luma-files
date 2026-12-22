@@ -20,14 +20,22 @@
 wit_bindgen::generate!({
     path: "wit",
     world: "lumafiles:plugin/fs-plugin",
-    // The fs world imports `wasi:io/streams@0.2.0` (for `input-stream` and
-    // `output-stream`), which in turn uses `wasi:io/error` and `wasi:io/poll`.
-    // Generate those three WASI interfaces in-crate, so the guest needs no
+    // The fs world imports WASI streams (`input-stream`/`output-stream`) plus
+    // the sockets/clocks interfaces a network-backed plugin may use; the
+    // sockets are gated by the manifest's `[permissions] sockets` allowlist.
+    // This guest uses only streams, but wit-bindgen needs every imported WASI
+    // interface mapped. Generate them all in-crate, so the guest needs no
     // extra `wasi` dependency.
     with: {
         "wasi:io/error@0.2.0": generate,
         "wasi:io/poll@0.2.0": generate,
         "wasi:io/streams@0.2.0": generate,
+        "wasi:clocks/monotonic-clock@0.2.0": generate,
+        "wasi:sockets/network@0.2.0": generate,
+        "wasi:sockets/instance-network@0.2.0": generate,
+        "wasi:sockets/tcp@0.2.0": generate,
+        "wasi:sockets/tcp-create-socket@0.2.0": generate,
+        "wasi:sockets/ip-name-lookup@0.2.0": generate,
     },
 });
 

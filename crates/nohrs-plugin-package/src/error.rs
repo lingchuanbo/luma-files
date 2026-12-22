@@ -122,4 +122,8 @@ pub enum PackageError {
     /// Staging the verified plugin into its final directory failed.
     #[error("{0}")]
     Install(String),
+    /// The installed-plugin registry (`installed.toml`) could not be read,
+    /// parsed, validated or written.
+    #[error("{0}")]
+    Registry(String),
 }

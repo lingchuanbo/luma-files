@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::error::HostError;
+use crate::sockets::SocketRule;
 
 /// The API version implemented by this host. Passed to `lifecycle::init` and
 /// used to validate the manifest's `plugin.api` field.
@@ -52,12 +53,30 @@ pub struct FsManifest {
     pub root_name: Option<String>,
 }
 
+/// The `[permissions]` section of a plugin manifest.
+///
+/// Only `sockets` is understood by this host; unknown keys (for example a
+/// future `network` key) are ignored like unknown top-level sections.
+/// Declaring no socket rules means the plugin gets no socket access at all:
+/// filesystem plugins are denied TCP, UDP and name lookup until the manifest
+/// lists at least one rule.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Permissions {
+    /// Validated outbound TCP allowlist from `[permissions] sockets = [...]`.
+    ///
+    /// Each entry is `host:port`; see [`SocketRule`] for the accepted forms
+    /// and the module docs for matching semantics. Empty means "no sockets".
+    pub sockets: Vec<SocketRule>,
+}
+
 /// A validated `plugin.toml`.
 ///
 /// Unknown fields and unknown sections are ignored, so manifests written for a
 /// newer host still load as long as the fields this host knows about are
 /// valid. `authors` and `description` default to empty; `license`, `homepage`,
-/// `icon` and `min_lumafiles` are optional.
+/// `icon` and `min_lumafiles` are optional. `[permissions] sockets` entries
+/// are validated here (see [`Permissions`] and [`SocketRule`]); a malformed
+/// entry is rejected with [`HostError::Manifest`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginManifest {
     /// Globally unique plugin id, `[a-z0-9_]{1,32}`.
@@ -88,6 +107,8 @@ pub struct PluginManifest {
     pub viewer: ViewerManifest,
     /// Parsed `[fs]` section.
     pub fs: FsManifest,
+    /// Parsed and validated `[permissions]` section.
+    pub permissions: Permissions,
 }
 
 /// The raw `[plugin]` table as it appears in TOML.
@@ -140,6 +161,15 @@ struct RawFs {
     root_name: Option<String>,
 }
 
+/// The raw `[permissions]` table; only `sockets` is known. Unknown keys are
+/// ignored for forward compatibility (a manifest may already carry an
+/// unrelated permission such as `network`).
+#[derive(Debug, Default, Deserialize)]
+struct RawPermissions {
+    #[serde(default)]
+    sockets: Vec<String>,
+}
+
 /// The raw manifest document.
 #[derive(Debug, Deserialize)]
 struct RawManifest {
@@ -150,6 +180,8 @@ struct RawManifest {
     viewer: Option<RawViewer>,
     #[serde(default)]
     fs: Option<RawFs>,
+    #[serde(default)]
+    permissions: Option<RawPermissions>,
 }
 
 impl PluginManifest {
@@ -224,6 +256,19 @@ impl PluginManifest {
             .root_name
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty());
+        let raw_permissions = raw.permissions.unwrap_or_default();
+        let sockets = raw_permissions
+            .sockets
+            .iter()
+            .enumerate()
+            .map(|(index, raw)| {
+                SocketRule::parse(raw).map_err(|why| {
+                    HostError::manifest(format!(
+                        "`permissions.sockets[{index}]` ({raw:?}) is invalid: {why}"
+                    ))
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(Self {
             id: plugin.id,
@@ -245,6 +290,7 @@ impl PluginManifest {
                 use_in,
             },
             fs: FsManifest { root_name },
+            permissions: Permissions { sockets },
         })
     }
 
@@ -357,6 +403,9 @@ whatever = 1
         );
         assert!(manifest.has_kind("content"));
         assert!(!manifest.has_kind("viewer"));
+        // The legacy `[permissions] network` key is unknown and ignored; no
+        // `sockets` rules means no socket access.
+        assert!(manifest.permissions.sockets.is_empty());
     }
 
     #[test]
@@ -374,6 +423,81 @@ whatever = 1
         assert_eq!(manifest.content.detect, None);
         assert!(manifest.has_kind("viewer"));
         assert!(manifest.has_kind("fs"));
+        assert!(manifest.permissions.sockets.is_empty());
+    }
+
+    #[test]
+    fn permissions_sockets_are_parsed_and_validated() {
+        let text = format!(
+            "{}[permissions]\nsockets = [\"127.0.0.1:2222\", \"Sftp.Example.COM.:22\", \"[::1]:*\", \"*:8022\"]\nunknown_key = true\n",
+            manifest_text("sftpdemo", "0.2", "\"fs\"")
+        );
+        let manifest = PluginManifest::from_toml_str(&text).expect("valid sockets permission");
+        let rules: Vec<String> = manifest
+            .permissions
+            .sockets
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            rules,
+            ["127.0.0.1:2222", "sftp.example.com:22", "[::1]:*", "*:8022"]
+        );
+        assert_eq!(
+            manifest.permissions.sockets[1].host,
+            crate::sockets::SocketHost::Name("sftp.example.com".to_owned())
+        );
+        assert!(manifest.permissions.sockets[1].is_hostname());
+    }
+
+    #[test]
+    fn malformed_socket_rules_are_manifest_errors() {
+        for bad in [
+            "*.example.com:22",
+            "example.com",
+            "example.com:0",
+            "example.com:65536",
+            "example.com:abc",
+            ":22",
+            "",
+            "  ",
+            "[::1:22",
+            "https://example.com:22",
+        ] {
+            let text = format!(
+                "{}[permissions]\nsockets = [\"127.0.0.1:22\", {bad:?}]\n",
+                manifest_text("demo", "0.2", "\"fs\"")
+            );
+            let error = PluginManifest::from_toml_str(&text)
+                .err()
+                .unwrap_or_else(|| panic!("{bad:?} should be rejected"));
+            match &error {
+                HostError::Manifest(message) => {
+                    assert!(message.contains("permissions.sockets[1]"), "{message}");
+                    assert!(message.contains(bad), "{message}");
+                }
+                other => panic!("expected manifest error for {bad:?}, got {other:?}"),
+            }
+        }
+
+        let wrong_type = format!(
+            "{}[permissions]\nsockets = \"127.0.0.1:22\"\n",
+            manifest_text("demo", "0.2", "\"fs\"")
+        );
+        assert!(matches!(
+            PluginManifest::from_toml_str(&wrong_type),
+            Err(HostError::Manifest(_))
+        ));
+
+        // `sockets` on a non-fs plugin is still validated, not silently ignored.
+        let content_plugin = format!(
+            "{}[permissions]\nsockets = [\"*.example.com:22\"]\n",
+            manifest_text("demo", "0.2", "\"content\"")
+        );
+        assert!(matches!(
+            PluginManifest::from_toml_str(&content_plugin),
+            Err(HostError::Manifest(_))
+        ));
     }
 
     #[test]

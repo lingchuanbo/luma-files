@@ -160,9 +160,9 @@ use_in = ["viewer", "quick_view", "thumbnail"]
 root_name = "示例云盘"
 
 [permissions]                       # 详见 §8；不需要的权限一律不要写
-network = ["api.example.com"]
-sockets = ["*.example.com:22"]
-edit_fields = false
+network = ["api.example.com"]       # 预留，本版不生效（HTTP 未链接）
+sockets = ["sftp.example.com:22", "127.0.0.1:2222"]  # 仅 fs；具体主机名/IP + 端口；不支持 *.example.com
+edit_fields = false                 # 预留，尚未实现
 ```
 
 - `kinds` 必须和组件实际导出的接口一致，否则安装时报错。
@@ -282,18 +282,21 @@ interface lifecycle {
 
 ### 3.4 文件系统 `fs-provider`
 
-> 2026-12-22 P4-s：`fs-provider` 已**全部落地**——`root-name` / `capabilities` / `listing.next` / `list` /
-> `get-file` / `put-file` / `transfer-within` / `delete` / `make-dir` / `remove-dir` / `set-attrs` / `set-times` /
-> `execute` / `disconnect` / `preview` / `icon`；`use wasi:io/streams@0.2.0.{input-stream, output-stream}`，world
-> `fs-plugin` 额外 `import wasi:io/streams@0.2.0`，依赖 `wit/deps/io.wit`（wasmtime-wasi 52.0.0 的 wasi:io WIT，包版本改为
-> 0.2.0）。**sockets/http 与网络权限尚未链接**，WASI 文件系统仅 `/data` `/cache` 预挂载。实现约定：
-> 为避免与函数 `capabilities` 重名，WIT flags 类型叫 `fs-capabilities`（Rust 生成 `FsCapabilities`）；保留字参数写作
-> `%from` / `%move`（guest Rust 签名里是 `from` / `move_`）；`put-file` 的 `size` 是**结果文件的总大小**（`offset + 本次
-> 源字节数`），`overwrite` 只在 `offset == 0` 且目标已存在时需要（否则 `plugin-error::exists`），`offset > 0` 表示在已有
-> 文件该字节位置续写（缺失或越界报错）；`get-file` 的 `offset` 是下载起始字节位置。宿主的 `progress.report` 目前恒返回
-> `true`（不取消），传调整体缓冲在宿主内存中、**上限 64 MiB**；`noh plugin test-fs` 每次是全新 guest 实例（`--put` 在
-> 列表前、`--get` 在列表后，可与 `--offset/--overwrite/--out/--input` 组合）。**应用内 `\\Root\…` 仍只读**（浏览/导航/
-> 图标/预览；写入/传输/下载/F3/上传回写尚未接新宿主 API）。
+> 2026-12-22（P4-s 落地；P4.5-c / P4-t / P4.5-d 更新）：`fs-provider` 已**全部落地**——`root-name` / `capabilities` /
+> `listing.next` / `list` / `get-file` / `put-file` / `transfer-within` / `delete` / `make-dir` / `remove-dir` / `set-attrs` /
+> `set-times` / `execute` / `disconnect` / `preview` / `icon`。`use wasi:io/streams@0.2.0.{input-stream, output-stream}`；
+> world `fs-plugin` 另导入 `wasi:io/{error,poll}@0.2.0`、`wasi:clocks/monotonic-clock@0.2.0`、
+> `wasi:sockets/{network,instance-network,tcp,tcp-create-socket,ip-name-lookup}@0.2.0`（共 9 个 WASI 导入），依赖
+> `wit/deps/{io,clocks,sockets}.wit`（wasmtime-wasi 52.0.0 的 WIT，包版本改为 0.2.0；来源同 `io.wit`）。**sockets**：仅 fs 可按
+> `[permissions] sockets` 使用出站 TCP（无规则全拒；HTTP 未链接、UDP 接口未导入；语法/匹配/限制见 §8 与设计文档 §10 P4.5-d）；
+> **应用内自 P4-t 起已读写**（浏览/导航/图标/预览/下载/新建/重命名/删除/复制/移动/剪切；`set-attrs`/`set-times`/`Properties`
+> 的 UI 尚未接）；WASI 文件系统仅 `/data` `/cache` 预挂载。实现约定：为避免与函数 `capabilities` 重名，WIT flags 类型叫
+> `fs-capabilities`（Rust 生成 `FsCapabilities`）；保留字参数写作 `%from` / `%move`（guest Rust 签名里是 `from` / `move_`）；
+> `put-file` 的 `size` 是**结果文件的总大小**（`offset + 本次源字节数`），`overwrite` 只在 `offset == 0` 且目标已存在时需要
+> （否则 `plugin-error::exists`），`offset > 0` 表示在已有文件该字节位置续写（缺失或越界报错）；`get-file` 的 `offset` 是下载
+> 起始字节位置。P4.5-c 起 `progress.report` 的返回值由宿主 reporter 决定（`get_file_with_progress`/`put_file_with_progress` 可
+> 取消/暂停，app 层按文件/项取消；无 reporter 的旧 API 恒 `true`），传调整体缓冲仍在宿主内存、**上限 64 MiB**；
+> `noh plugin test-fs` 每次是全新 guest 实例（`--put` 在列表前、`--get` 在列表后，可与 `--offset/--overwrite/--out/--input` 组合）。
 
 ```wit
 interface fs-provider {
@@ -426,16 +429,48 @@ interface content {
 ### 3.7 World
 
 ```wit
-world content-plugin { import host; export lifecycle; export content; }
-world viewer-plugin  { import host; export lifecycle; export viewer; }
+world content-plugin { import host; import types; export lifecycle; export content; }
+world viewer-plugin  { import host; import types; export lifecycle; export viewer; }
 world fs-plugin {
   import host;
-  import wasi:sockets/tcp@0.2.0;                 // 需要 sockets 权限
-  import wasi:http/outgoing-handler@0.2.0;       // 需要 network 权限
+  import types;
+  import wasi:io/error@0.2.0;
+  import wasi:io/poll@0.2.0;
+  import wasi:io/streams@0.2.0;
+  import wasi:clocks/monotonic-clock@0.2.0;
+  import wasi:sockets/network@0.2.0;
+  import wasi:sockets/instance-network@0.2.0;
+  import wasi:sockets/tcp@0.2.0;
+  import wasi:sockets/tcp-create-socket@0.2.0;
+  import wasi:sockets/ip-name-lookup@0.2.0;
   export lifecycle;
   export fs-provider;
 }
 ```
+
+> `content-plugin` / `viewer-plugin` 的 `import types;` 让 guest 能调用宿主持有的 blob 资源；`fs-plugin` 的 9 个 WASI 导入均须列出。权威定义以 `crates/nohrs-plugin-host/wit/lumafiles-plugin.wit` 为准，`wit/deps/` 随附 `io.wit`、`clocks.wit`、`sockets.wit`（模板 `noh plugin new` 三种 kind 都会生成这三份依赖）。
+>
+> **Rust guest 注意（fs world）**：`wit_bindgen::generate!` 必须为全部 9 个 WASI 导入接口提供映射，即使插件只用 streams（否则 wit-bindgen 缺 trait/生成失败）。模板与 `plugins/samplefs` 的写法是：
+>
+> ```rust
+> wit_bindgen::generate!({
+>     path: "wit",
+>     world: "lumafiles:plugin/fs-plugin",
+>     with: {
+>         "wasi:io/error@0.2.0": generate,
+>         "wasi:io/poll@0.2.0": generate,
+>         "wasi:io/streams@0.2.0": generate,
+>         "wasi:clocks/monotonic-clock@0.2.0": generate,
+>         "wasi:sockets/network@0.2.0": generate,
+>         "wasi:sockets/instance-network@0.2.0": generate,
+>         "wasi:sockets/tcp@0.2.0": generate,
+>         "wasi:sockets/tcp-create-socket@0.2.0": generate,
+>         "wasi:sockets/ip-name-lookup@0.2.0": generate,
+>     },
+> });
+> ```
+>
+> 这样 guest 无需额外 `wasi` 依赖。`/data`、`/cache` 由宿主预挂载；网络能力受 manifest `[permissions] sockets` 门控（见 §8）。
 
 同时提供多种类型时，在你自己的 WIT 里组合：
 
@@ -592,15 +627,21 @@ EXT="PSD" | EXT="PSB"
 
 ## 8. 权限
 
-在 `plugin.toml` 的 `[permissions]` 里声明，安装时会征求用户同意。规则沿用 `docs/plugin-permissions.md`，以下几点和插件类型直接相关：
+在 `plugin.toml` 的 `[permissions]` 里声明；规则沿用 `docs/plugin-permissions.md`。当前宿主只识别并强制 `sockets`（尚无运行时同意/撤销 UI，权限只由 manifest 声明）；以下几点和插件类型直接相关：
 
 | 权限 | 用途 | 说明 |
 |---|---|---|
 | （不需要声明） | 读取用户正在查看或处理的文件 | 通过 `blob` 句柄提供；查看器和内容插件一般**什么权限都不需要** |
-| `network = ["api.example.com"]` | HTTPS 请求 | 只允许列出的域名 |
-| `sockets = ["host:port"]` | 原始 TCP，例如 SFTP、FTP | 本版新增 |
-| `edit_fields = true` | 修改文件元数据（内容插件的 `set`） | 宿主只会传入用户选中的那些文件的可写句柄 |
-| `read_paths` / `write_paths` | 读写任意本地路径 | 很少需要；需要说明理由，否则商店审核不通过 |
+| `sockets = ["host:port", ...]` | fs 插件的出站 TCP（原始 TCP，例如 SFTP/FTP 客户端） | **本版唯一实际强制执行的网络权限**。host = IPv4 字面量（`127.0.0.1`）、方括号 IPv6（`[::1]`）、具体 DNS 名（如 `sftp.example.com`）或 `*`；port = `1..=65535` 或 `*`；例：`"127.0.0.1:2222"`、`"[::1]:22"`、`"127.0.0.1:*"`、`"*:22"`、`"*:*"`。**`*.example.com:22` 这类通配域名不支持，在 manifest 加载时即被拒绝**。省略或空列表 = 无 socket 访问。具体主机名在 `open` 时解析一次并快照 IP（DNS 变化需重开；解析失败 `open` 报错）；连接时仅放行到允许 IP:port 的 `TcpConnect`（IPv4-mapped IPv6 等同 IPv4）；仅放行未绑定 socket 的隐式 port-0 bind，显式 bind/listen/accept 与所有 UDP 均拒；有任一规则时 WASI 名字解析启用且不做主机过滤；HTTP 未链接、UDP 未导入 |
+| `network = ["api.example.com"]` | HTTPS 请求 | 规划项；当前宿主未链接 HTTP、不解释该键（不会授予能力），无 `network` 同意流程 |
+| `edit_fields = true` | 修改文件元数据（内容插件的 `set`） | 规划项；`set`/writable-blob 尚未实现，当前被忽略 |
+| `read_paths` / `write_paths` | 读写任意本地路径 | 规划项；当前仅预挂载 `/data` `/cache`，未实现任意路径授权 |
+
+补充（P4.5-d）：
+
+- 规则语法在**任何 kind** 的 manifest 上都会校验：空条目、缺 `:port`、端口 `0`/超 `65535`/非数字、未加括号的 IPv6、scheme/路径、空白、通配域名等都会让 manifest 加载失败（`HostError::Manifest`，消息含 `permissions.sockets[<i>]`）；未知的 `[permissions]` 键则按未知字段忽略。
+- 仅 fs 插件实际使用 sockets（content/viewer world 没有 WASI sockets 导入）。匹配粒度是 `open` 时解析出的 IP 地址与端口，而不是域名后缀；需要任意地址时写 `*`（`*:*` 即不限制出站 TCP 目标）。
+- 不支持入站监听/显式绑定、UDP、Unix socket、HTTP；具体实现/测试/限制详见 [wasm-plugins.md](./wasm-plugins.md) §2.3/§10.1 与 [LumaPlugin-设计与边界约定.md](./LumaPlugin-设计与边界约定.md) §10 P4.5-d。
 
 ---
 
@@ -608,21 +649,23 @@ EXT="PSD" | EXT="PSB"
 
 | 命令 | 作用 |
 |---|---|
-| `noh plugin test --file <样本>` | 不打开界面，打印内容插件的全部字段值，以及查看器插件 `content()` 的摘要 |
-| `noh plugin test --fs --list "\\"` | 在命令行调用文件系统插件列目录 |
-| `noh plugin dev` | 开发模式安装到正在运行的 LumaFiles，重新 build 后自动重载；开发模式下的插件在设置页带“开发”标记 |
+| `noh plugin new <name> --kind content\|viewer\|fs [--dir DIR]` | 生成对应 world 的 Rust 模板与 `wit/deps/{io,clocks,sockets}.wit`（拒绝覆盖已有目录） |
+| `noh plugin test --file <样本> [--dir <DIR>]` | 不打开界面，打印内容插件的全部字段值与值（含 Slow→allow_slow 重试）；见 [cli.md](./cli.md) §8.5 |
+| `noh plugin test-view --file <样本> [--dir <DIR>]` | 查看器插件：打印 detect 与打开的文档（text/image/table/paged）；见 [cli.md](./cli.md) §8.9 |
+| `noh plugin test-fs [--dir <DIR>] [--path <PATH>] [--put …] [--get …]` | 文件系统插件：打印 `sockets`、root、caps、entries、open/preview/icon；`--put/--get` 可测传输；每次是全新 guest 实例；见 [cli.md](./cli.md) §8.10 |
+| `noh plugin dev [DIR]` | 构建 content/viewer 插件并登记到 `plugins.toml` 的 `[[wasm]]`（fs 仍拒绝；不会常驻监听/自动重载运行中的 app）。重建后 content 列/F3 在下次使用时按指纹重开宿主；WASM fs 根与已打开的设置页需保存设置或重启 |
 | `noh plugin probe <dll>` | 检查 TC 原生插件：位数、检测字符串、字段列表；加 `--file <文件>` 还打印这个文件的每个字段值（见 §11） |
 
-- 日志：`log()` 的输出写到 `{日志目录}/plugins/<插件id>.log`，设置页的“查看日志”按钮可以直接打开。
-- 插件 panic 时，宿主会记录 panic 信息，这次调用按 `other` 错误处理，插件实例会被重建。连续 3 次 panic 后插件会被禁用。
-- 建议在 `samples/` 里放真实样本，在 CI 中运行 `noh plugin test`。
+- 日志：`log()` 经宿主的 `tracing` 输出（带插件 id）；`notify` 目前只记 tracing info；`progress.report` 由宿主 reporter 决定返回值（见 §3.4）。
+- 每次 guest 调用默认有 **10 秒** epoch 看门狗（`HostOptions::with_call_timeout` 可调、`without_call_timeout` 关闭）。guest 陷入 trap 或超时后该实例不可重入（超时后后续调用快速返回 `HostError::Timeout`），宿主会丢弃缓存并在下次使用时重新打开；没有自动重启/三次禁用计数器。
+- 建议在 `samples/` 里放真实样本，在 CI 中运行 `noh plugin test` / `test-view` / `test-fs`。
 
 ---
 
 ## 10. 打包与发布
 
 ```bash
-noh plugin pack        # 生成 linecount-1.0.0.lfp（zip 格式）
+noh plugin pack [DIR] [--out DIR] [--no-build] [--sign PRIVATE_KEY]   # 生成 <out>/<id>-<version>.lfp（zip）
 ```
 
 `.lfp` 包内结构：
@@ -630,14 +673,13 @@ noh plugin pack        # 生成 linecount-1.0.0.lfp（zip 格式）
 ```text
 plugin.toml
 component.wasm
-icon.png
-i18n/*.toml
-README.md
-LICENSE
+[README.md, LICENSE, icon.png, i18n/*.toml]       # 存在则打入
+META-INF/checksums.sha256                          # 恒写：全部 payload 的 SHA-256
+[META-INF/signature.ed25519, META-INF/signer.pub]  # --sign 时
 ```
 
-- 用户把 `.lfp` 拖进 LumaFiles，或者在设置页点“安装插件包…”即可安装。
-- 发布到插件商店的流程见 `docs/plugin-distribution.md`。
+- 安装：`noh plugin install <FILE.lfp>`，或设置 → 插件 → 原生 WASM 插件 → `Instalar pacote (.lfp)…`；安装前校验收录的完整性/签名/信任库（`trusted-keys.toml`，`noh plugin trust` 管理）。默认未签名/未受信任也警告后安装，`--require-signature` 要求受信任的有效签名。安装会登记 `plugins.toml` 的 `[[wasm]]` 与 `<install root>/installed.toml`（见 [cli.md](./cli.md) §8.8/§8.12–§8.13）。
+- 更新/回滚/卸载：`noh plugin update <ID> [--from FILE.lfp] [--require-signature]`、`rollback <ID>`、`uninstall <ID> [--purge]`（仅托管插件；无 URL 自动下载/更新检查；一个回滚点）。拖放安装未实现；插件商店/在线分发流程仍见 `docs/plugin-distribution.md`（尚未接入）。
 
 ---
 

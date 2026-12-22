@@ -44,6 +44,31 @@ host_apis    = ["launcher.contribute", "explorer.decorate"]
 | プロトコル | HTTPS のみ。HTTP は dev mode のみ許可 |
 | リダイレクト | 同一 host への redirect のみ追従 |
 
+#### WASI sockets (`[permissions] sockets` — fs プラグイン、P4.5-d で実装済み)
+
+上表は将来の `network`（HTTP/HTTPS）権限の設計であり、現行ホストでは未実装です。一方、**ファイルシステム (fs) プラグイン向けの `sockets` は実装済み**で、WASI sockets による**アウトバウンド TCP 接続のみ**を許可します（SFTP クライアント等を想定）。
+
+```toml
+[permissions]
+sockets = ["127.0.0.1:2222", "sftp.example.com:22", "[::1]:22", "127.0.0.1:*", "*:22", "*:*"]
+```
+
+| 観点 | 仕様 |
+|------|------|
+| 対象 | fs プラグインのみ（content/viewer world は sockets をインポートしない）。ルール省略または空 `[]` は **socket アクセス一切なし**（TCP/UDP/名前解決すべて拒否） |
+| host の形式 | IPv4 リテラル（`127.0.0.1`）、角括弧付き IPv6（`[::1]`）、具体的な DNS 名（`sftp.example.com`）、または `*`（任意アドレス） |
+| port の形式 | `1..=65535` の TCP ポート、または `*`（任意ポート） |
+| ワイルドカード | **`*.example.com:22` のようなドメイン名ワイルドカードはサポート外**。manifest 読み込み時に `HostError::Manifest` で拒否される（ホストは解決後の IP アドレスしか見えず、ドメイン接尾辞を強制できないため）。任意アドレスは `*` を使う |
+| マニフェスト検証 | 空エントリ、ポート 0/範囲外/非数値、`:` の欠落、角括弧なし IPv6、scheme/パス、空白、`*.` 等は読み込み時に拒否。未知の `[permissions]` キーは無視されるが、`sockets` の不正エントリは非 fs プラグインでも拒否 |
+| 名前解決 | 具体的な DNS 名は `WasmFsPlugin::open` 時に `ToSocketAddrs` で **一度だけ解決**し、そのインスタンスの IP スナップショットを作る。DNS が変わったらプラグインを開き直す必要がある。解決できないルールは黙って全拒否せず、`open` が `HostError::Manifest` で失敗する |
+| マッチング | wasmtime-wasi の `socket_addr_check` が受け取る**解決済み IP:port** に対して `open` 時のスナップショットと比較。IPv4-mapped IPv6（`::ffff:127.0.0.1`）は IPv4 として比較。host/port はそれぞれ `*` で任意を許容 |
+| 許可される用途 | `TcpConnect` で、かつ許可された IP:port への接続のみ。未バインド socket の接続時に wasmtime が行う暗黙の bind（未指定アドレス・port 0）のみ許可 |
+| 拒否される用途 | 明示的な bind（実アドレス）、`TcpListen`、`TcpAccept`、すべての UDP 用途。`wasi:http` はリンクされず、UDP インターフェースもインポートされない |
+| 名前解決の扱い | ルールが 1 件以上あれば `allow_tcp` と `allow_ip_name_lookup` が有効（UDP は常に無効）。**WASI の名前解決自体はホストによる絞り込みを受けない**（接続先 IP:port のみフィルタ） |
+| 同意・失効 | 現行は manifest 宣言のみで強制。実行時の同意プロンプト、権限の付与/取消 UI、ルールの動的変更は未実装 |
+
+詳細・テスト・制限は [LumaPlugin-设计与边界约定.md](./LumaPlugin-设计与边界约定.md) §10 P4.5-d、[LumaPlugin-SDK开发指南.md](./LumaPlugin-SDK开发指南.md) §8、[wasm-plugins.md](./wasm-plugins.md) §2.3/§10.1 を参照。
+
 ### 1.3 プロセス
 
 | 観点 | 仕様 |
@@ -65,6 +90,8 @@ host_apis    = ["launcher.contribute", "explorer.decorate"]
 manifest に未知 key があれば:
 - production: **install 拒否**
 - alpha バージョン: warning ログ + 無視 (forward-compat のため)
+
+> 現行の WASM ホスト（P4.5-d）は、互換性のため未知の `[permissions]` キー（`network` 等）を無視し、`sockets` のみを認識・強制する。`sockets` の構文エラーはこの限りではなく、manifest 読み込み時に必ず拒否される。
 
 ---
 
@@ -152,7 +179,7 @@ wasmtime-wasi は tokio 依存 ([ADR 0004](./adr/0004-remove-tokio.md) §6)。�
 | メモリ分離 | wasmtime engine が物理メモリを分離 (plugin は host メモリを直接読めない) |
 | WASI Capability | `WasiCtxBuilder` で **何も渡さない** (デフォルトで全閉)、必要な capability のみ明示的に渡す |
 | File capability | `wasi:filesystem/preopens` で `read_paths` / `write_paths` をマウント |
-| Network capability | `wasi:sockets/...` は使わず、host import `network.http-fetch` 経由のみ |
+| Network capability | fs プラグインは manifest の `[permissions] sockets` がある場合のみ `wasi:sockets` を利用可能。ルール省略/空なら TCP・UDP・名前解決すべて拒否。許可リストの解決済み IP:port へのアウトバウンド TCP `TcpConnect`（と未バインド socket の暗黙 bind）のみ通し、明示 bind/listen/accept と UDP は拒否。`wasi:http` は未リンク（`network` の host import 方式は未実装の設計） |
 
 ### 3.2 層 2: capability filter (host functions)
 
@@ -226,6 +253,8 @@ manifest が要求してもブロックされる操作:
 | **network: link-local / private IP** | `169.254.0.0/16`, `192.168.0.0/16`, `10.0.0.0/8`, `172.16.0.0/12` | SSRF 防御 |
 
 これらは host 実装側で hardcoded、user override 不可。
+
+> 注: 現行の `[permissions] sockets`（fs の WASI TCP 許可リスト、§1.2）は将来の `network` HTTP 権限とは別物で、この hard ban 表の対象ではない。`sockets` は manifest に明示列挙した `host:port` だけを許可し、`127.0.0.1:2222` のような loopback や具体的な DNS 名も指定できる（テストも loopback を使用）。上表の localhost/private IP 禁止は `network` 権限の設計に対するもので、`network` 自体が未実装の現時点では適用されていない。
 
 ---
 

@@ -59,6 +59,7 @@
 
 mod checksum;
 mod error;
+mod installed;
 mod keys;
 mod package;
 mod trust;
@@ -67,6 +68,11 @@ pub use checksum::{
     ChecksumEntry, parse_checksum_file, render_checksum_file, sha256_hex, verify_checksums,
 };
 pub use error::PackageError;
+pub use installed::{
+    INSTALLED_REGISTRY_FILE, INSTALLED_REGISTRY_VERSION, InstalledPlugin, InstalledRegistry,
+    InstalledSignature, PreviousInstall, backup_dir, describe_recorded_signature,
+    installed_registry_path, is_valid_plugin_id, now_unix_seconds, sha256_file,
+};
 pub use keys::{
     KeyFiles, PublicKey, SigningKey, public_key_path, signing_message, verify_signature,
     write_key_pair,

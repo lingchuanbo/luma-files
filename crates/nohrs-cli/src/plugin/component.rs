@@ -550,6 +550,10 @@ pub(super) fn pack(args: &PackArgs, output: &mut dyn Write) -> io::Result<u8> {
 /// malformed package is refused before anything is written, and the previous
 /// plugin is left untouched.
 pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<u8> {
+    use nohrs_plugin_package::{
+        InstalledPlugin, InstalledRegistry, backup_dir, installed_registry_path, now_unix_seconds,
+        sha256_file,
+    };
     use nohrs_plugins::config as plugins_file;
 
     // Trusted keys come from the profile's `trusted-keys.toml`; `--trusted-key`
@@ -584,10 +588,25 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         return refuse_not_trusted(output, &summary.status);
     }
 
-    let install_root = args
-        .install_dir
-        .clone()
-        .unwrap_or_else(|| config.join("plugins").join("wasm"));
+    let install_root = full(
+        &args
+            .install_dir
+            .clone()
+            .unwrap_or_else(|| config.join("plugins").join("wasm")),
+    );
+    let registry_path = installed_registry_path(&install_root);
+    // Read (and validate) the installed registry before touching the install
+    // folder: a corrupt registry refuses the install rather than leaving a
+    // plugin on disk that no command can manage. The package hash is taken
+    // from the same file that was just verified, before anything is unpacked.
+    let mut registry = match InstalledRegistry::load(&install_root) {
+        Ok(registry) => registry,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    let package_sha256 = match sha256_file(&package) {
+        Ok(sha256) => sha256,
+        Err(error) => return refused(output, &error.to_string()),
+    };
     // `unpack_package` verifies again from the same bytes it writes, stages
     // beside the destination and swaps with a backup, so a failure leaves an
     // installed plugin exactly as it was.
@@ -597,6 +616,7 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
     };
     let final_dir = installed.final_dir;
     let manifest = installed.summary.manifest;
+    let status = installed.summary.status;
     let plugins_path = args
         .plugins_file
         .clone()
@@ -617,6 +637,33 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         });
     }
     plugins_file::save(&plugins_path, &plugins).map_err(io::Error::other)?;
+    // Record installed-package metadata after unpack + registration. A
+    // reinstall is a fresh install, not an update: any rollback point from an
+    // earlier update is dropped and its backup folder removed below.
+    let stale_backup = registry
+        .get(&manifest.id)
+        .and_then(|old| old.previous.as_ref())
+        .and_then(|_| backup_dir(&install_root, &manifest.id));
+    let record = InstalledPlugin::from_verified(
+        &manifest.id,
+        &manifest.version,
+        &status,
+        &final_dir,
+        package.display().to_string(),
+        package_sha256,
+        now_unix_seconds(),
+    );
+    registry.upsert(record);
+    if let Err(error) = registry.save(&install_root) {
+        writeln!(
+            output,
+            "refused   the plugin was unpacked and registered, but its metadata could not be recorded: {error}"
+        )?;
+        return Ok(1);
+    }
+    if let Some(path) = stale_backup {
+        let _ = std::fs::remove_dir_all(path);
+    }
     writeln!(
         output,
         "installed {} {} -> {}",
@@ -629,6 +676,12 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         "registered {} in {}",
         manifest.id,
         plugins_path.display()
+    )?;
+    writeln!(
+        output,
+        "recorded  {} in {}",
+        manifest.id,
+        registry_path.display()
     )?;
     writeln!(
         output,
@@ -725,6 +778,12 @@ pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u
         );
     }
     let id = manifest.id.clone();
+    let socket_rules: Vec<String> = manifest
+        .permissions
+        .sockets
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     let wasm = match locate_component(&dir, &id, args.wasm.as_deref()) {
         Ok(path) => path,
         Err(why) => return refused(output, &why),
@@ -744,6 +803,15 @@ pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u
     writeln!(output, "plugin    {id} (fs)")?;
     writeln!(output, "manifest  {}", dir.join("plugin.toml").display())?;
     writeln!(output, "wasm      {}", wasm.display())?;
+    writeln!(
+        output,
+        "sockets   {}",
+        if socket_rules.is_empty() {
+            "(none)".to_owned()
+        } else {
+            socket_rules.join(", ")
+        }
+    )?;
     let root = match plugin.root_name() {
         Ok(root) => root,
         Err(error) => {

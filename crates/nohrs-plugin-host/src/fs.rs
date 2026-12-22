@@ -2,7 +2,11 @@
 //! virtual tree, transferring files through WASI streams (`get-file` /
 //! `put-file`), mutating entries, running verbs and reading previews/icons.
 //!
-//! Sockets/http are not linked; see the `fs-provider` WIT comments.
+//! WASI sockets are linked by wasmtime-wasi (`add_to_linker_sync`), but every
+//! socket use is gated by the manifest's `[permissions] sockets` allowlist
+//! (see [`crate::sockets`] and [`WasmFsPlugin::open`]): with no rules TCP, UDP
+//! and name lookup are denied; with rules only outbound TCP connects to an
+//! allowed resolved address/port succeed. HTTP is not linked.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -24,6 +28,7 @@ use crate::content::HostOptions;
 use crate::error::HostError;
 use crate::host::{HostState, Progress};
 use crate::manifest::{API_VERSION, PluginManifest};
+use crate::sockets::SocketAllowlist;
 use crate::viewer::WasmImage;
 use crate::watchdog::{SHUTDOWN_TIMEOUT, Watchdog, guard_call, guard_call_with_limit};
 
@@ -172,6 +177,13 @@ pub enum WasmExecResult {
 /// [`HostError::Cancelled`], which leaves this value usable). While the
 /// reporter runs, the watchdog ticker is held: time spent paused inside a
 /// reporter does not count against the watchdog's per-call budget.
+///
+/// Network access follows the manifest's `[permissions] sockets` allowlist
+/// for the whole lifetime of this value: no rules denies TCP/UDP/DNS, rules
+/// permit only outbound TCP connects to the listed resolved address/port
+/// pairs (host names are resolved once in [`WasmFsPlugin::open`]) and enable
+/// WASI hostname lookup. Binds, listeners, accepts and UDP are always denied.
+/// See [`crate::SocketRule`] for the rule syntax and matching semantics.
 pub struct WasmFsPlugin {
     store: Store<HostState>,
     world: bindings_fs::FsPlugin,
@@ -190,6 +202,8 @@ impl WasmFsPlugin {
     /// [`HostError::Io`] if the plugin's data/cache directories cannot be
     /// created, [`HostError::Wasm`] on a load/link/trap error, and
     /// [`HostError::Plugin`] when the guest's `init` returns an error.
+    /// [`HostError::Manifest`] when a `[permissions] sockets` host name cannot
+    /// be resolved (socket rules cannot be enforced for this instance).
     /// [`HostError::Timeout`] when the guest exceeds `call_timeout` while
     /// instantiating or during `lifecycle::init`; the watchdog is stopped and
     /// no plugin value is returned.
@@ -237,6 +251,29 @@ impl WasmFsPlugin {
 
         let mut wasi = WasiCtxBuilder::new();
         wasi.allow_blocking_current_thread(true);
+        // Build the socket allowlist before instantiating anything: host-name
+        // rules are resolved once here, and an unresolvable rule fails fast
+        // when opening instead of silently denying every connection.
+        let allowlist =
+            SocketAllowlist::resolve(&manifest.permissions.sockets).map_err(|error| {
+                HostError::manifest(format!("invalid `permissions.sockets`: {error}"))
+            })?;
+        let sockets_enabled = !allowlist.is_empty();
+        // wasmtime-wasi's address check sees the resolved `SocketAddr`; only
+        // outbound TCP connects to an allowed address/port pass (plus the
+        // implicit unspecified-address ephemeral bind of an unbound socket).
+        wasi.socket_addr_check(move |addr, use_| {
+            let allowed = allowlist.allows(addr, use_);
+            Box::pin(async move { allowed })
+        });
+        // No rules: TCP socket creation, UDP and name lookup all fail with
+        // permission denied. With rules: TCP and (needed for host-name rules)
+        // WASI name lookup are enabled; UDP stays off; the address check above
+        // still filters every TCP connect. Only `TcpConnect` and the implicit
+        // bind are permitted by `SocketAllowlist::allows`.
+        wasi.allow_tcp(sockets_enabled);
+        wasi.allow_udp(false);
+        wasi.allow_ip_name_lookup(sockets_enabled);
         wasi.preopened_dir(&options.data_dir, "/data", FsPerms::ReadWrite)
             .map_err(|error| {
                 HostError::wasm(format!(

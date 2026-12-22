@@ -4,9 +4,10 @@
 //! Nothing here reads the repository at run time. Every template file is
 //! pulled in with [`include_str!`], including the shared WIT, which is
 //! included straight from `crates/nohrs-plugin-host/wit/lumafiles-plugin.wit`
-//! (together with its `wit/deps/io.wit` WASI dependency) so that a generated
-//! plugin can never drift from the interface the host implements. The
-//! templates live in `crates/nohrs-cli/templates/`.
+//! (together with its `wit/deps/io.wit`, `wit/deps/clocks.wit` and
+//! `wit/deps/sockets.wit` WASI dependencies) so that a generated plugin can
+//! never drift from the interface the host implements. The templates live in
+//! `crates/nohrs-cli/templates/`.
 
 use std::fs;
 use std::io::{self, Write};
@@ -46,6 +47,14 @@ const TEMPLATE_FILES: &[TemplateFile] = &[
         content: include_str!("../../../nohrs-plugin-host/wit/deps/io.wit"),
     },
     TemplateFile {
+        path: "wit/deps/clocks.wit",
+        content: include_str!("../../../nohrs-plugin-host/wit/deps/clocks.wit"),
+    },
+    TemplateFile {
+        path: "wit/deps/sockets.wit",
+        content: include_str!("../../../nohrs-plugin-host/wit/deps/sockets.wit"),
+    },
+    TemplateFile {
         path: "src/lib.rs",
         content: include_str!("../../templates/lib.rs.tmpl"),
     },
@@ -81,6 +90,14 @@ const VIEWER_TEMPLATE_FILES: &[TemplateFile] = &[
     TemplateFile {
         path: "wit/deps/io.wit",
         content: include_str!("../../../nohrs-plugin-host/wit/deps/io.wit"),
+    },
+    TemplateFile {
+        path: "wit/deps/clocks.wit",
+        content: include_str!("../../../nohrs-plugin-host/wit/deps/clocks.wit"),
+    },
+    TemplateFile {
+        path: "wit/deps/sockets.wit",
+        content: include_str!("../../../nohrs-plugin-host/wit/deps/sockets.wit"),
     },
     TemplateFile {
         path: "src/lib.rs",
@@ -143,6 +160,14 @@ const FS_TEMPLATE_FILES: &[TemplateFile] = &[
     TemplateFile {
         path: "wit/deps/io.wit",
         content: include_str!("../../../nohrs-plugin-host/wit/deps/io.wit"),
+    },
+    TemplateFile {
+        path: "wit/deps/clocks.wit",
+        content: include_str!("../../../nohrs-plugin-host/wit/deps/clocks.wit"),
+    },
+    TemplateFile {
+        path: "wit/deps/sockets.wit",
+        content: include_str!("../../../nohrs-plugin-host/wit/deps/sockets.wit"),
     },
     TemplateFile {
         path: "src/lib.rs",
@@ -338,6 +363,8 @@ mod tests {
             "Cargo.toml",
             "wit/lumafiles-plugin.wit",
             "wit/deps/io.wit",
+            "wit/deps/clocks.wit",
+            "wit/deps/sockets.wit",
             "src/lib.rs",
             "samples/hello.txt",
             "README.md",
@@ -389,10 +416,18 @@ mod tests {
         );
         assert!(wit.contains("world content-plugin"));
         assert!(wit.contains("import types;"));
-        // The WASI streams dependency the shared WIT refers to travels with it.
+        // The WASI dependencies the shared WIT refers to travel with it.
         assert_eq!(
             fs::read_to_string(plugin.join("wit/deps/io.wit")).unwrap(),
             include_str!("../../../nohrs-plugin-host/wit/deps/io.wit")
+        );
+        assert_eq!(
+            fs::read_to_string(plugin.join("wit/deps/clocks.wit")).unwrap(),
+            include_str!("../../../nohrs-plugin-host/wit/deps/clocks.wit")
+        );
+        assert_eq!(
+            fs::read_to_string(plugin.join("wit/deps/sockets.wit")).unwrap(),
+            include_str!("../../../nohrs-plugin-host/wit/deps/sockets.wit")
         );
 
         let lib = fs::read_to_string(plugin.join("src/lib.rs")).unwrap();
@@ -477,6 +512,8 @@ mod tests {
         }
         assert!(plugin.join("wit/lumafiles-plugin.wit").is_file());
         assert!(plugin.join("wit/deps/io.wit").is_file());
+        assert!(plugin.join("wit/deps/clocks.wit").is_file());
+        assert!(plugin.join("wit/deps/sockets.wit").is_file());
         assert!(plugin.join("samples/hello.txt").is_file());
     }
 
@@ -507,6 +544,8 @@ mod tests {
         }
         assert!(plugin.join("wit/lumafiles-plugin.wit").is_file());
         assert!(plugin.join("wit/deps/io.wit").is_file());
+        assert!(plugin.join("wit/deps/clocks.wit").is_file());
+        assert!(plugin.join("wit/deps/sockets.wit").is_file());
         assert!(plugin.join("samples/hello.txt").is_file());
     }
 

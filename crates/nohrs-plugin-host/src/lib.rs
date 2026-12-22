@@ -72,7 +72,14 @@
 //!   exposes `detect_string`, `open_file` (text/image/table/paged documents),
 //!   `content`, `rows_at`, `render_page`, `search`, `set_options`, `thumbnail`
 //!   and `shutdown`. The app does not render WASM viewer documents yet.
-//! * The filesystem world (WASI sockets/http) is not in the WIT file yet.
+//! * Filesystem plugins may use outbound TCP (and WASI hostname lookup)
+//!   through the `wasi:sockets` imports in the `fs-plugin` world, but only
+//!   when the manifest opts in with `[permissions] sockets = ["host:port",
+//!   ...]`. Without rules every socket operation is denied. Rules are checked
+//!   against the resolved address/port at connect time: concrete IPs or host
+//!   names (resolved once when the plugin opens), `*` for any address/port;
+//!   wildcard host names are rejected, and binds, listeners, UDP and HTTP are
+//!   not permitted. See [`SocketRule`] for the syntax and matching details.
 //! * Guest calls run synchronously on the calling worker thread. Each plugin
 //!   has an epoch watchdog ([`HostOptions::call_timeout`], 10 s by default,
 //!   configurable with [`HostOptions::with_call_timeout`] or disabled with
@@ -111,6 +118,7 @@ mod error;
 mod fs;
 mod host;
 mod manifest;
+mod sockets;
 #[cfg(test)]
 mod test_support;
 mod types;
@@ -123,7 +131,10 @@ pub use fs::{
     MAX_TRANSFER_BYTES, WasmExecResult, WasmFsAttrs, WasmFsCapabilities, WasmFsEntry, WasmFsPlugin,
     WasmFsVerb, WasmTimestamp,
 };
-pub use manifest::{API_VERSION, ContentManifest, FsManifest, PluginManifest, ViewerManifest};
+pub use manifest::{
+    API_VERSION, ContentManifest, FsManifest, Permissions, PluginManifest, ViewerManifest,
+};
+pub use sockets::{SocketHost, SocketPort, SocketRule};
 pub use types::{WasmFieldDef, WasmFieldFlags, WasmFieldKind, WasmFieldResult, WasmFieldValue};
 pub use viewer::{ViewerOptions, WasmDocument, WasmHit, WasmImage, WasmSearchFlags, WasmViewer};
 pub use watchdog::DEFAULT_CALL_TIMEOUT;

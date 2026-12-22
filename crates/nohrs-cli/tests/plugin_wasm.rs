@@ -68,6 +68,8 @@ fn plugin_new_writes_a_buildable_looking_plugin_and_refuses_to_overwrite_it() {
         "Cargo.toml",
         "wit/lumafiles-plugin.wit",
         "wit/deps/io.wit",
+        "wit/deps/clocks.wit",
+        "wit/deps/sockets.wit",
         "src/lib.rs",
         "samples/hello.txt",
         "README.md",

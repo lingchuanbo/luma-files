@@ -60,6 +60,20 @@ pub enum Command {
     /// Verify a `.lfp` package's checksums and signature, then install it into
     /// the plugins folder and register it.
     Install(InstallArgs),
+    /// List the native WASM plugins in `plugins.toml`, with the installed
+    /// package metadata (version, source, package SHA-256, signature) for
+    /// plugins installed from an `.lfp`.
+    List(ListArgs),
+    /// Uninstall a plugin that was installed from an `.lfp`: take it out of
+    /// `plugins.toml`, remove its managed install folder and metadata, and
+    /// keep its data and cache unless `--purge` is given.
+    Uninstall(UninstallArgs),
+    /// Update an installed plugin to a newer `.lfp` package (from `--from` or
+    /// from its recorded local source), keeping the replaced version as one
+    /// rollback backup.
+    Update(UpdateArgs),
+    /// Roll an installed plugin back to the version kept by its last update.
+    Rollback(RollbackArgs),
     /// Generate an Ed25519 publisher key pair: a private seed file and the
     /// public key file to hand out and trust.
     Keygen(KeygenArgs),
@@ -274,6 +288,100 @@ pub struct InstallArgs {
     pub config_dir: Option<PathBuf>,
 }
 
+/// [`Command::List`]'s arguments.
+#[derive(Args, Debug)]
+pub struct ListArgs {
+    /// Profile config directory: the default install folder and `plugins.toml`
+    /// are under it. Default: the active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+    /// Where packages are installed; default: `<config dir>/plugins/wasm`.
+    /// The installed registry is `<DIR>/installed.toml`.
+    #[arg(long, value_name = "DIR")]
+    pub install_dir: Option<PathBuf>,
+    /// The `plugins.toml` to read; default: `<config dir>/plugins.toml`.
+    #[arg(long, value_name = "FILE")]
+    pub plugins_file: Option<PathBuf>,
+}
+
+/// [`Command::Uninstall`]'s arguments.
+#[derive(Args, Debug)]
+pub struct UninstallArgs {
+    /// Id of the managed plugin to uninstall (as shown by `noh plugin list`).
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// Also delete the plugin's `data/<id>` and `cache/<id>` folders; default:
+    /// keep them so re-installing keeps the plugin's data.
+    #[arg(long)]
+    pub purge: bool,
+    /// Profile config directory: the default install folder and `plugins.toml`
+    /// are under it. Default: the active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+    /// Where packages are installed; default: `<config dir>/plugins/wasm`.
+    /// The installed registry is `<DIR>/installed.toml`.
+    #[arg(long, value_name = "DIR")]
+    pub install_dir: Option<PathBuf>,
+    /// The `plugins.toml` to unregister from; default:
+    /// `<config dir>/plugins.toml`.
+    #[arg(long, value_name = "FILE")]
+    pub plugins_file: Option<PathBuf>,
+}
+
+/// [`Command::Update`]'s arguments.
+#[derive(Args, Debug)]
+pub struct UpdateArgs {
+    /// Id of the installed plugin to update.
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// Newer `.lfp` package to install; default: the local `.lfp` path (or
+    /// `settings:<path>`) recorded when the plugin was installed. URLs are not
+    /// downloaded yet.
+    #[arg(long, value_name = "FILE")]
+    pub from: Option<PathBuf>,
+    /// Refuse packages that are unsigned, whose publisher key is not trusted,
+    /// or whose checksums or signature do not verify.
+    #[arg(long)]
+    pub require_signature: bool,
+    /// Trust this Ed25519 public key file for this update only; repeatable.
+    /// To trust a publisher permanently use `noh plugin trust`.
+    #[arg(long = "trusted-key", value_name = "PUBLIC_KEY")]
+    pub trusted_key: Vec<PathBuf>,
+    /// Profile config directory: `trusted-keys.toml` is read from here, and
+    /// the default install folder and `plugins.toml` are under it. Default:
+    /// the active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+    /// Where packages are installed; default: `<config dir>/plugins/wasm`.
+    /// The installed registry is `<DIR>/installed.toml`.
+    #[arg(long, value_name = "DIR")]
+    pub install_dir: Option<PathBuf>,
+    /// The `plugins.toml` whose entry (when present) must point at the managed
+    /// install folder; default: `<config dir>/plugins.toml`.
+    #[arg(long, value_name = "FILE")]
+    pub plugins_file: Option<PathBuf>,
+}
+
+/// [`Command::Rollback`]'s arguments.
+#[derive(Args, Debug)]
+pub struct RollbackArgs {
+    /// Id of the installed plugin to roll back.
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// Profile config directory: the default install folder and `plugins.toml`
+    /// are under it. Default: the active LumaFiles profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+    /// Where packages are installed; default: `<config dir>/plugins/wasm`.
+    /// The installed registry is `<DIR>/installed.toml`.
+    #[arg(long, value_name = "DIR")]
+    pub install_dir: Option<PathBuf>,
+    /// The `plugins.toml` whose entry (when present) must point at the managed
+    /// install folder; default: `<config dir>/plugins.toml`.
+    #[arg(long, value_name = "FILE")]
+    pub plugins_file: Option<PathBuf>,
+}
+
 /// [`Command::Keygen`]'s arguments.
 #[derive(Args, Debug)]
 pub struct KeygenArgs {
@@ -396,6 +504,10 @@ pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
         Command::Dev(args) => component::dev(args, output),
         Command::Pack(args) => component::pack(args, output),
         Command::Install(args) => component::install(args, output),
+        Command::List(args) => package::list(args, output),
+        Command::Uninstall(args) => package::uninstall(args, output),
+        Command::Update(args) => package::update(args, output),
+        Command::Rollback(args) => package::rollback(args, output),
         Command::Keygen(args) => package::keygen(args, output),
         Command::Verify(args) => package::verify(args, output),
         Command::Trust(args) => package::trust(args, output),
@@ -1262,5 +1374,132 @@ mod tests {
         };
         assert_eq!(args.dir, PathBuf::from("myplugin"));
         assert!(args.plugins_file.is_none());
+    }
+
+    #[test]
+    fn installed_package_commands_take_their_documented_flags() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "list",
+                "--config-dir",
+                "cfg",
+                "--install-dir",
+                "root",
+                "--plugins-file",
+                "p.toml",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::List(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin list");
+        };
+        assert_eq!(args.config_dir.as_deref(), Some(Path::new("cfg")));
+        assert_eq!(args.install_dir.as_deref(), Some(Path::new("root")));
+        assert_eq!(args.plugins_file.as_deref(), Some(Path::new("p.toml")));
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "uninstall",
+                "linecount",
+                "--purge",
+                "--config-dir",
+                "cfg",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Uninstall(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin uninstall");
+        };
+        assert_eq!(args.id, "linecount");
+        assert!(args.purge);
+        assert_eq!(args.config_dir.as_deref(), Some(Path::new("cfg")));
+        assert!(args.install_dir.is_none());
+        assert!(args.plugins_file.is_none());
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "update",
+                "linecount",
+                "--from",
+                "new.lfp",
+                "--require-signature",
+                "--trusted-key",
+                "a.pub",
+                "--trusted-key",
+                "b.pub",
+                "--config-dir",
+                "cfg",
+                "--install-dir",
+                "root",
+                "--plugins-file",
+                "p.toml",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Update(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin update");
+        };
+        assert_eq!(args.id, "linecount");
+        assert_eq!(args.from.as_deref(), Some(Path::new("new.lfp")));
+        assert!(args.require_signature);
+        assert_eq!(
+            args.trusted_key,
+            [PathBuf::from("a.pub"), PathBuf::from("b.pub")]
+        );
+        assert_eq!(args.config_dir.as_deref(), Some(Path::new("cfg")));
+        assert_eq!(args.install_dir.as_deref(), Some(Path::new("root")));
+        assert_eq!(args.plugins_file.as_deref(), Some(Path::new("p.toml")));
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "rollback",
+                "linecount",
+                "--config-dir",
+                "cfg",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Rollback(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin rollback");
+        };
+        assert_eq!(args.id, "linecount");
+        assert_eq!(args.config_dir.as_deref(), Some(Path::new("cfg")));
+        assert!(args.install_dir.is_none());
+        assert!(args.plugins_file.is_none());
+
+        // Every one of the installed-package commands requires an id.
+        for subcommand in ["uninstall", "update", "rollback"] {
+            assert!(
+                Invocation::try_parse_from(["noh", "plugin", subcommand].map(OsString::from))
+                    .is_err(),
+                "{subcommand} parsed without an id"
+            );
+        }
     }
 }

@@ -353,6 +353,11 @@ interface viewer {
 /// Filesystem plugins: browse a virtual tree, transfer files through WASI
 /// streams, mutate entries, run verbs and provide previews/icons. A plugin
 /// only receives calls for operations it declares in `capabilities`.
+///
+/// A filesystem plugin may also open outbound TCP connections through
+/// `wasi:sockets/tcp`, but only to addresses allowed by the manifest's
+/// `[permissions] sockets = ["host:port", ...]` allowlist. Without socket
+/// rules every socket operation is denied. See the `fs-plugin` world.
 interface fs-provider {
   use types.{entry, image, plugin-error, timestamp, attrs};
   use host.{progress};
@@ -463,13 +468,27 @@ world viewer-plugin {
 
 /// World exported by a filesystem plugin.
 ///
-/// Network permissions (`wasi:sockets/tcp`, `wasi:http/outgoing-handler`) are
-/// not linked by this host slice yet; a plugin that needs them will be run
-/// with them once the filesystem runtime is extended.
+/// Besides WASI streams and clocks, the world imports the WASI sockets
+/// interfaces a network-backed filesystem plugin (for example SFTP) needs to
+/// make outbound TCP connections and resolve host names. They are gated by
+/// the manifest's `[permissions] sockets` allowlist: with no rules, TCP, UDP
+/// and name lookup are all denied. With rules, only `tcp-socket.start-connect`
+/// to an allowed resolved address/port succeeds; binding (`TcpBind` other than
+/// the implicit unspecified-address ephemeral bind, `TcpListen`, `TcpAccept`),
+/// UDP and HTTP are not permitted. UDP interfaces are deliberately not
+/// imported and `wasi:http` is not linked by this host slice.
 world fs-plugin {
   import host;
   import types;
+  import wasi:io/error@0.2.0;
+  import wasi:io/poll@0.2.0;
   import wasi:io/streams@0.2.0;
+  import wasi:clocks/monotonic-clock@0.2.0;
+  import wasi:sockets/network@0.2.0;
+  import wasi:sockets/instance-network@0.2.0;
+  import wasi:sockets/tcp@0.2.0;
+  import wasi:sockets/tcp-create-socket@0.2.0;
+  import wasi:sockets/ip-name-lookup@0.2.0;
   export lifecycle;
   export fs-provider;
 }

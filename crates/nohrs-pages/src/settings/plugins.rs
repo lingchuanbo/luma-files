@@ -26,7 +26,9 @@ use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
 use nohrs_plugin_host::{WasmFieldDef, WasmFieldKind};
 use nohrs_plugin_package::{
-    TrustStatus, TrustStore, short_fingerprint, trusted_keys_path, unpack_package,
+    InstalledPlugin, InstalledRegistry, TrustStatus, TrustStore, backup_dir,
+    installed_registry_path, now_unix_seconds, sha256_file, short_fingerprint, trusted_keys_path,
+    unpack_package,
 };
 use nohrs_plugins::config::{
     self as plugins_file, ContentPlugin, FsPlugin, PluginsFile, ViewerPlugin, WasmPlugin,
@@ -1083,7 +1085,6 @@ impl SettingsPage {
             };
             let package = absolute(&path);
             let config_dir = paths::active_config_dir();
-            let install_root = config_dir.join("plugins").join("wasm");
             let outcome = cx
                 .background_spawn(async move {
                     // Trusted publisher keys live beside `plugins.toml`; the
@@ -1091,7 +1092,7 @@ impl SettingsPage {
                     // store is an error, never silently "no keys".
                     let trust = TrustStore::load(&trusted_keys_path(&config_dir))
                         .map_err(|error| format!("trusted keys could not be read: {error}"))?;
-                    install_package(&package, &install_root, &trust)
+                    install_managed_package(&package, &config_dir, &trust)
                 })
                 .await;
             let installed = match outcome {
@@ -1632,6 +1633,8 @@ fn fields_summary(fields: &[FieldDef]) -> String {
 struct InstalledPackage {
     /// The id in the package's `plugin.toml`.
     id: String,
+    /// The version in the package's `plugin.toml`.
+    version: String,
     /// The directory the package was unpacked into.
     final_dir: PathBuf,
     /// How the package's checksums and publisher signature verified.
@@ -1700,9 +1703,62 @@ fn install_package(
         unpack_package(package, install_root, trust).map_err(|error| error.to_string())?;
     Ok(InstalledPackage {
         id: installed.summary.manifest.id,
+        version: installed.summary.manifest.version,
         final_dir: installed.final_dir,
         status: installed.summary.status,
     })
+}
+
+/// Installs a package for the Settings page and records its metadata in
+/// `<config_dir>/plugins/wasm/installed.toml`, so packages installed here are
+/// managed by `noh plugin list`, `update`, `rollback` and `uninstall` too.
+///
+/// The source is recorded as `settings:<absolute package path>`. The registry
+/// is loaded (and validated) before unpacking, so a corrupt registry refuses
+/// the install before anything on disk changes; the package is then unpacked
+/// with [`install_package`] and the metadata is saved before this returns
+/// (a registry write failure is reported as an install error). A fresh
+/// install/reinstall clears any rollback point from an earlier update and
+/// removes its `<id>.prev` backup, like `noh plugin install`.
+///
+/// `config_dir` is a parameter so tests can point it at a scratch config and
+/// never touch the active profile; `wasm_install_package` passes
+/// `paths::active_config_dir()`.
+fn install_managed_package(
+    package: &Path,
+    config_dir: &Path,
+    trust: &TrustStore,
+) -> Result<InstalledPackage, String> {
+    let install_root = config_dir.join("plugins").join("wasm");
+    let mut registry = InstalledRegistry::load(&install_root).map_err(|error| error.to_string())?;
+    let package = std::path::absolute(package).unwrap_or_else(|_| package.to_path_buf());
+    let package_sha256 = sha256_file(&package).map_err(|error| error.to_string())?;
+    let installed = install_package(&package, &install_root, trust)?;
+    let source = format!("settings:{}", package.display());
+    let stale_backup = registry
+        .get(&installed.id)
+        .and_then(|old| old.previous.as_ref())
+        .and_then(|_| backup_dir(&install_root, &installed.id));
+    let record = InstalledPlugin::from_verified(
+        &installed.id,
+        &installed.version,
+        &installed.status,
+        &installed.final_dir,
+        source,
+        package_sha256,
+        now_unix_seconds(),
+    );
+    registry.upsert(record);
+    registry.save(&install_root).map_err(|error| {
+        format!(
+            "the package was unpacked, but its installed metadata could not be recorded in {}: {error}",
+            installed_registry_path(&install_root).display(),
+        )
+    })?;
+    if let Some(path) = stale_backup {
+        let _ = std::fs::remove_dir_all(path);
+    }
+    Ok(installed)
 }
 
 /// Reads the fields a native WASM plugin offers through the shared host, off
@@ -2187,6 +2243,7 @@ mod tests {
         let mut file = PluginsFile::default();
         let first = InstalledPackage {
             id: "demo".into(),
+            version: "1.0.0".into(),
             final_dir: PathBuf::from(r"D:\cfg\plugins\wasm\demo"),
             status: TrustStatus::Unsigned,
         };
@@ -2220,6 +2277,73 @@ mod tests {
             },
             "other entries are left alone"
         );
+    }
+
+    /// Packages installed through the Settings path
+    /// (`install_managed_package`, which `wasm_install_package` calls) record
+    /// their metadata in `<config>/plugins/wasm/installed.toml` with a
+    /// `settings:` source, so the CLI can list, update, roll back and
+    /// uninstall them too. A corrupt registry refuses the install before the
+    /// package is unpacked. The scratch config is never the active profile.
+    #[test]
+    fn settings_install_records_managed_metadata_for_the_cli() {
+        let scratch = lfp_scratch("settings-record");
+        let config = scratch.join("config");
+        let install_root = config.join("plugins").join("wasm");
+        let key = SigningKey::generate().unwrap();
+        let public = key.public_key();
+        let package = scratch.join("demo-1.0.0.lfp");
+        write_sealed_lfp(&package, "demo", b"component", Some(&key));
+        let mut store = TrustStore::default();
+        store.trust("BoBO", &public);
+
+        let installed = install_managed_package(&package, &config, &store).unwrap();
+        assert_eq!(installed.id, "demo");
+        assert_eq!(installed.version, "1.0.0");
+        let package_abs = std::path::absolute(&package).unwrap();
+        let registry = InstalledRegistry::load(&install_root).unwrap();
+        let record = registry.get("demo").unwrap();
+        assert_eq!(record.version, "1.0.0");
+        assert_eq!(record.source, format!("settings:{}", package_abs.display()));
+        assert_eq!(
+            record.sha256,
+            nohrs_plugin_package::sha256_file(&package).unwrap()
+        );
+        assert_eq!(
+            record.signature,
+            nohrs_plugin_package::InstalledSignature::Trusted
+        );
+        assert_eq!(record.fingerprint.as_deref(), Some(public.fingerprint()));
+        assert_eq!(record.signer.as_deref(), Some("BoBO"));
+        assert_eq!(
+            record.install_dir.as_deref(),
+            Some(installed.final_dir.as_path())
+        );
+        assert!(record.previous.is_none());
+        assert!(installed.final_dir.join("dist").join("demo.wasm").is_file());
+        assert!(installed_registry_path(&install_root).is_file());
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+
+        // Reinstalling is a fresh install: one metadata entry, still managed.
+        let again = install_managed_package(&package, &config, &store).unwrap();
+        assert_eq!(again.final_dir, installed.final_dir);
+        let registry = InstalledRegistry::load(&install_root).unwrap();
+        assert_eq!(registry.len(), 1);
+        assert_eq!(
+            registry.get("demo").unwrap().source,
+            format!("settings:{}", package_abs.display())
+        );
+
+        // A corrupt registry refuses the install before anything is unpacked.
+        let bad_config = scratch.join("bad-config");
+        let bad_root = bad_config.join("plugins").join("wasm");
+        std::fs::create_dir_all(&bad_root).unwrap();
+        std::fs::write(bad_root.join("installed.toml"), b"not toml = =").unwrap();
+        let error = install_managed_package(&package, &bad_config, &store).unwrap_err();
+        assert!(error.contains("installed registry"), "{error}");
+        assert!(!bad_root.join("demo").exists());
+        assert_eq!(dotted_entries(&bad_root), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 
     /// A signed package's status follows the trust store: untrusted by

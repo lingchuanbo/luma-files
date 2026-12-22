@@ -10,8 +10,9 @@ components built for `wasm32-wasip2`:
 | `fixtures/hang.wasm` | `tests/guest_hang/` (content world) | Watchdog fixture: `get` on field 0 (`Loop`) and `fulltext`/`dir-changed` spin forever; `get` on field 1 (`Sleep`) sleeps 40 ms then returns `"slept"`; field 2 (`Value`) returns `"ok"`. Drives `tests/watchdog.rs`. |
 | `fixtures/hang_viewer.wasm` | `tests/guest_hang_viewer/` (viewer world) | Watchdog fixture: a file name containing `loop-open`, `loop-thumb`, `loop-content`, `loop-render`, `loop-rows`, `loop-search`, `loop-options` or `loop-shutdown` makes the matching guest entry point spin forever; other names open a normal one-page document. |
 | `fixtures/hang_fs.wasm` | `tests/guest_hang_fs/` (fs world, a copy of SampleFS) | Watchdog fixture: `root_name`/`capabilities` always spin; every other entry point spins when its path/remote argument contains `loop` (`list("\\loop-next")` spins in `listing.next`). Normal arguments behave like SampleFS. |
+| `fixtures/socket_guest.wasm` | `tests/guest_socket/` (fs world) | Socket-permission fixture: `execute(path, verb::command("connect host:port"))` opens one outbound TCP connection through `wasi:sockets`, sends `ping\n` and returns the reply (trimmed) as `navigate(reply)`; `"bind"` and `"listen"` probe bind/listen denial. Drives `tests/socket_perms.rs`, which pairs it with a local `TcpListener` and manifests with/without `[permissions] sockets`. |
 
-Both are test data only; plugin authors never need them.
+These are test data only; plugin authors never need them.
 
 ## Rebuilding the fixtures
 
@@ -71,4 +72,18 @@ cargo build --release --target wasm32-wasip2 `
   --target-dir target/verify/p4-watchdog-guest-fs
 copy target/verify/p4-watchdog-guest-fs/wasm32-wasip2/release/hang_fs.wasm `
   crates/nohrs-plugin-host/tests/fixtures/hang_fs.wasm
+```
+
+### Rebuilding the socket-permission fixture
+
+`tests/guest_socket/` is another standalone workspace crate using the real WIT
+in `../../wit` (including the `wasi:sockets` imports gated by
+`[permissions] sockets`). Built the same way:
+
+```powershell
+cargo build --release --target wasm32-wasip2 `
+  --manifest-path crates/nohrs-plugin-host/tests/guest_socket/Cargo.toml `
+  --target-dir target/verify/p4-socket-guest
+copy target/verify/p4-socket-guest/wasm32-wasip2/release/socket_guest.wasm `
+  crates/nohrs-plugin-host/tests/fixtures/socket_guest.wasm
 ```
