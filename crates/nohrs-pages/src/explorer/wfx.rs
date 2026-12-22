@@ -15,17 +15,19 @@
 //! asked for is loaded once when the cache is filled.
 //!
 //! Next to the WFX plugins, `[[wasm]]` entries whose manifest declares the
-//! `fs` kind are offered as read-only roots in the same list. They run in
-//! wasmtime inside LumaFiles (`WasmFsPlugin`) instead of a bridge process; the
-//! compiled instance is kept for the run, so the sidebar and every listing
-//! reuse it. Listing, `open` (including navigation), previews and icons go
-//! through the WASM host; this slice has no file transfer, so anything that
-//! would write to or download from a WASM root answers with
-//! [`WASM_READ_ONLY`] instead of reaching the TC bridge.
+//! `fs` kind are offered as roots in the same list. They run in wasmtime
+//! inside LumaFiles (`WasmFsPlugin`) instead of a bridge process; the compiled
+//! instance is kept for the run, so the sidebar and every listing reuse it.
+//! Listing, `open` (including navigation), previews and icons go through the
+//! WASM host, and so do downloads and uploads: file bytes move through its
+//! WASI-stream `get-file`/`put-file` calls (at most `MAX_TRANSFER_BYTES` per
+//! file), while mkdir, rename, copy/move and delete use `make-dir`,
+//! `transfer-within`, `delete` and `remove-dir`. A WASM root is never handed
+//! to the TC bridge.
 //!
-//! Opening WFX files, previews, transfers and deleting arrive in later P3
-//! steps; the explorer's own guards keep those from being tried on a plugin
-//! path.
+//! Opening WFX files, previews, transfers and deleting go through the bridge
+//! (`TcFsPlugin`); for a WASM root the same explorer entry points use the WASM
+//! host instead.
 
 // Every file system plugin call blocks (it talks to a bridge process); they
 // all run on the explorer's background workers, never on the UI thread.
@@ -40,7 +42,8 @@ use std::time::Duration;
 use gpui::{AppContext as _, Context};
 use nohrs_core::config::paths;
 use nohrs_plugin_host::{
-    HostError, HostOptions, PluginManifest, WasmExecResult, WasmFsEntry, WasmFsPlugin, WasmFsVerb,
+    HostError, HostOptions, MAX_TRANSFER_BYTES, PluginManifest, WasmExecResult, WasmFsEntry,
+    WasmFsPlugin, WasmFsVerb,
 };
 use nohrs_plugins::config as plugins_file;
 use nohrs_plugins::tc::{FsExecuteResult, TcFsPlugin, TcOptions, Timeouts};
@@ -64,10 +67,6 @@ const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 /// one (1970-01-01 UTC), in seconds.
 const FILETIME_UNIX_OFFSET: u64 = 11_644_473_600;
 
-/// What every entry point that would write to — or download from — a WASM
-/// filesystem root answers. The WASM host slice is read-only.
-const WASM_READ_ONLY: &str = "WASM filesystem plugins are read-only in this build";
-
 /// Everything needed to reopen a WASM filesystem root's host. Boxed inside
 /// [`FsBackend`] so a root list of mostly WFX roots stays small.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +86,7 @@ pub(crate) struct WasmRoot {
 pub(crate) enum FsBackend {
     /// A Total Commander file system plugin (WFX) DLL.
     Tc,
-    /// A read-only WASM filesystem plugin (`[[wasm]]` with kind `fs`).
+    /// A WASM filesystem plugin (`[[wasm]]` with kind `fs`).
     Wasm(Box<WasmRoot>),
 }
 
@@ -378,8 +377,8 @@ fn collect_tc_roots(
     }
 }
 
-/// Appends one read-only root per enabled `[[wasm]]` entry whose manifest has
-/// the `fs` kind, after the WFX roots, and returns the opened hosts keyed by
+/// Appends one root per enabled `[[wasm]]` entry whose manifest has the `fs`
+/// kind, after the WFX roots, and returns the opened hosts keyed by
 /// root path. An entry whose manifest or component is missing is skipped with
 /// a warning; it never takes the WFX roots down with it.
 fn collect_wasm_roots(
@@ -524,7 +523,10 @@ fn plugin_for(root: &FsRoot) -> Result<Arc<TcFsPlugin>, String> {
     // A WASM root must never be handed to the TC bridge, even when a WFX
     // plugin happens to share its id.
     if root.is_wasm() {
-        return Err(WASM_READ_ONLY.to_owned());
+        return Err(format!(
+            "the plugin root {:?} is not a WFX file system plugin",
+            root.name
+        ));
     }
     if let Some(found) = lock(sessions()).get(&root.id) {
         return Ok(Arc::clone(found));
@@ -608,20 +610,34 @@ fn with_wasm_plugin<T>(
     }
 }
 
-/// Refuses a WASM root for an operation the read-only slice does not support
-/// (any write, transfer or download); TC roots pass through untouched.
-fn ensure_tc_root(root: &FsRoot) -> Result<(), String> {
-    if root.is_wasm() {
-        Err(WASM_READ_ONLY.to_owned())
-    } else {
-        Ok(())
-    }
-}
-
 /// Whether `path` is inside a WASM filesystem root; local paths, the root
 /// list and WFX paths are not.
 fn is_wasm_location(path: &str) -> bool {
     resolve(path).is_ok_and(|(root, _)| root.is_wasm())
+}
+
+/// Reads one plugin-internal file of a WASM root into memory (`get-file`).
+/// The host caps a transfer at [`MAX_TRANSFER_BYTES`].
+fn wasm_read_file(root: &FsRoot, internal: &str) -> Result<Vec<u8>, String> {
+    with_wasm_plugin(root, |plugin| plugin.get_file(internal, 0))
+}
+
+/// Uploads `data` to one plugin-internal file of a WASM root (`put-file`,
+/// offset 0, replacing an existing file when `overwrite`). The host refuses
+/// more than [`MAX_TRANSFER_BYTES`]; checking here too keeps an oversized local
+/// file out of the guest altogether.
+fn wasm_write_file(
+    root: &FsRoot,
+    internal: &str,
+    data: &[u8],
+    overwrite: bool,
+) -> Result<(), String> {
+    if data.len() as u64 > MAX_TRANSFER_BYTES {
+        return Err(format!(
+            "upload to {internal:?} exceeds the {MAX_TRANSFER_BYTES}-byte transfer limit"
+        ));
+    }
+    with_wasm_plugin(root, |plugin| plugin.put_file(internal, data, overwrite, 0))
 }
 
 /// The progress board of the plugin transfer that is running now, if any.
@@ -790,6 +806,16 @@ pub(crate) fn read_location(path: &str) -> Result<Vec<FileEntryDto>, String> {
 /// writable even where the system temp folder is not, and removed with the
 /// profile's cache.
 fn open_cache_dir() -> PathBuf {
+    // Tests keep their downloaded copies and transfer scratch below the
+    // scratch profile too, never in the user's real cache.
+    #[cfg(test)]
+    if let Some(config_file) = lock(&TEST_PLUGINS_FILE).clone() {
+        return config_file
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("cache")
+            .join("wfx-open");
+    }
     paths::active_config_dir().join("cache").join("wfx-open")
 }
 
@@ -831,27 +857,49 @@ fn download_name(internal: &str) -> String {
     }
 }
 
-/// Downloads a plugin file (`FsGetFileW`) to a local copy for preview, the
-/// built-in viewer or the system's default program, and returns that copy.
-/// Blocking: call from a background worker, never the UI thread.
+/// Downloads a plugin file (`FsGetFileW` for WFX, `get-file` over WASI streams
+/// for WASM) to a local copy for preview, the built-in viewer or the system's
+/// default program, and returns that copy. Both backends use the same cache
+/// layout below the profile, so F3, the preview pane and upload-back after an
+/// edit work the same way. Blocking: call from a background worker, never the
+/// UI thread.
 pub(crate) fn materialize(path: &str) -> Result<PathBuf, String> {
     let (root, internal) = resolve(path)?;
-    // The WASM host slice has no get-file; F3 / preview download is not
-    // available for a WASM root yet.
-    ensure_tc_root(&root)?;
     if internal == "\\" || internal.ends_with('\\') {
         return Err("a plugin directory can not be downloaded as a file".into());
     }
-    let plugin = plugin_for(&root)?;
     let directory = open_cache_dir()
         .join(&root.id)
         .join(format!("{:016x}", cache_key(&internal)));
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("{} could not be made: {error}", directory.display()))?;
     let target = directory.join(download_name(&internal));
-    if let Err(error) = plugin.download(&internal, &target, true) {
-        let _ = std::fs::remove_file(&target);
-        return Err(error.to_string());
+    match &root.backend {
+        FsBackend::Tc => {
+            let plugin = plugin_for(&root)?;
+            if let Err(error) = plugin.download(&internal, &target, true) {
+                let _ = std::fs::remove_file(&target);
+                return Err(error.to_string());
+            }
+        }
+        FsBackend::Wasm(_) => {
+            let bytes = match wasm_read_file(&root, &internal) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    // Do not leave an older copy of the file where a viewer
+                    // would open it as if it were the current one.
+                    let _ = std::fs::remove_file(&target);
+                    return Err(error);
+                }
+            };
+            if let Err(error) = std::fs::write(&target, &bytes) {
+                let _ = std::fs::remove_file(&target);
+                return Err(format!(
+                    "{} could not be written: {error}",
+                    target.display()
+                ));
+            }
+        }
     }
     Ok(target)
 }
@@ -908,36 +956,51 @@ pub(crate) fn open_file(path: &str) -> Result<OpenedPlugin, String> {
         FsBackend::Wasm(_) => {
             let outcome =
                 with_wasm_plugin(&root, |plugin| plugin.execute(&internal, WasmFsVerb::Open))?;
-            wasm_opened(&root, outcome)
+            wasm_opened(&root, outcome, path)
         }
     }
 }
 
 /// What a WASM filesystem plugin's answer to `open` means for the explorer.
-/// `OpenLocally` would need the get-file transfer the host slice does not
-/// have yet, so it is an error rather than a silent no-op.
-fn wasm_opened(root: &FsRoot, outcome: WasmExecResult) -> Result<OpenedPlugin, String> {
+/// `OpenLocally` downloads the file with `get-file` and hands back the local
+/// copy (`materialize`), just like the TC bridge's `FS_EXEC_YOURSELF`.
+fn wasm_opened(root: &FsRoot, outcome: WasmExecResult, path: &str) -> Result<OpenedPlugin, String> {
     match outcome {
         WasmExecResult::Done => Ok(OpenedPlugin::Done),
-        WasmExecResult::OpenLocally => {
-            Err("opening a WASM filesystem file locally is not supported yet".into())
-        }
+        WasmExecResult::OpenLocally => Ok(OpenedPlugin::Local(materialize(path)?)),
         WasmExecResult::Navigate(target) => {
             Ok(OpenedPlugin::Navigate(navigate_target(root, &target)))
         }
     }
 }
 
-/// `FsPutFileW` with overwrite: sends the local copy of an opened plugin file
-/// back over the original after the user confirmed it changed. Blocking; call
-/// from a background worker.
+/// `FsPutFileW` (WFX) / `put-file` (WASM) with overwrite: sends the local copy
+/// of an opened plugin file back over the original after the user confirmed it
+/// changed. Blocking; call from a background worker.
 pub(crate) fn upload_back(plugin_path: &str, local: &Path) -> Result<(), String> {
     let (root, internal) = resolve(plugin_path)?;
-    ensure_tc_root(&root)?;
-    let plugin = plugin_for(&root)?;
-    plugin
-        .upload(local, &internal, true)
-        .map_err(|error| format!("{}: {error}", local.display()))
+    match &root.backend {
+        FsBackend::Tc => {
+            let plugin = plugin_for(&root)?;
+            plugin
+                .upload(local, &internal, true)
+                .map_err(|error| format!("{}: {error}", local.display()))
+        }
+        FsBackend::Wasm(_) => {
+            if let Ok(metadata) = std::fs::metadata(local)
+                && metadata.len() > MAX_TRANSFER_BYTES
+            {
+                return Err(format!(
+                    "{}: upload exceeds the {MAX_TRANSFER_BYTES}-byte transfer limit",
+                    local.display()
+                ));
+            }
+            let bytes =
+                std::fs::read(local).map_err(|error| format!("{}: {error}", local.display()))?;
+            wasm_write_file(&root, &internal, &bytes, true)
+                .map_err(|error| format!("{}: {error}", local.display()))
+        }
+    }
 }
 
 /// `FsGetPreviewBitmapW` (WFX) / `fs-provider::preview` (WASM): the preview
@@ -1073,6 +1136,13 @@ fn child_internal(parent: &str, name: &str) -> String {
     format!("{parent}\\{name}")
 }
 
+/// A plugin-internal path with its trailing separator removed. The root stays
+/// `\`; every other path becomes `\Name` / `\Dir\Name`.
+fn canonical_internal(internal: &str) -> &str {
+    let trimmed = internal.trim_end_matches('\\');
+    if trimmed.is_empty() { "\\" } else { trimmed }
+}
+
 /// A name typed by the user for a new folder or a rename: one path component,
 /// nothing Windows or a plugin could read as a path of its own.
 fn valid_child_name(name: &str) -> Result<&str, String> {
@@ -1089,23 +1159,32 @@ fn valid_child_name(name: &str) -> Result<&str, String> {
     Ok(name)
 }
 
-/// `FsMkDirW`: creates one folder in the plugin directory `cwd`. Blocking.
+/// `FsMkDirW` (WFX) / `make-dir` (WASM): creates one folder in the plugin
+/// directory `cwd`. Blocking.
 pub(crate) fn create_folder(cwd: &str, name: &str) -> Result<(), String> {
     let (root, internal) = resolve(cwd)?;
-    ensure_tc_root(&root)?;
     let name = valid_child_name(name)?;
-    let plugin = plugin_for(&root)?;
     let target = child_internal(&internal, name);
-    plugin.mkdir(&target).map_err(|error| error.to_string())
+    match &root.backend {
+        FsBackend::Tc => {
+            let plugin = plugin_for(&root)?;
+            plugin.mkdir(&target).map_err(|error| error.to_string())
+        }
+        FsBackend::Wasm(_) => with_wasm_plugin(&root, |plugin| plugin.make_dir(&target)),
+    }
 }
 
-/// `FsRenMovFileW` (move): renames a file or folder inside its plugin. Returns
-/// the new explorer path. Blocking.
+/// `FsRenMovFileW` (WFX) / `transfer-within` (WASM): renames a file or folder
+/// inside its plugin. A WASM directory is copied to the new name child by
+/// child and the old tree removed (the guest's `transfer-within` moves files
+/// only). Returns the new explorer path. Blocking.
 pub(crate) fn rename(old_path: &str, new_name: &str) -> Result<String, String> {
     let (root, internal) = resolve(old_path)?;
-    ensure_tc_root(&root)?;
     let new_name = valid_child_name(new_name)?;
-    let trimmed = internal.trim_end_matches('\\');
+    let trimmed = canonical_internal(&internal);
+    if trimmed == "\\" {
+        return Err("a plugin root can not be renamed".into());
+    }
     let Some((parent_internal, _old_name)) = trimmed.rsplit_once('\\') else {
         return Err("a plugin root can not be renamed".into());
     };
@@ -1115,10 +1194,19 @@ pub(crate) fn rename(old_path: &str, new_name: &str) -> Result<String, String> {
         parent_internal
     };
     let target = child_internal(parent_internal, new_name);
-    let plugin = plugin_for(&root)?;
-    plugin
-        .rename(&internal, &target, false)
-        .map_err(|error| error.to_string())?;
+    match &root.backend {
+        FsBackend::Tc => {
+            let plugin = plugin_for(&root)?;
+            plugin
+                .rename(&internal, &target, false)
+                .map_err(|error| error.to_string())?;
+        }
+        FsBackend::Wasm(_) => {
+            if trimmed != target {
+                wasm_copy_tree(&root, trimmed, &target, true, false, None)?;
+            }
+        }
+    }
     let parent_app = old_path
         .trim_end_matches('\\')
         .rsplit_once('\\')
@@ -1161,38 +1249,49 @@ fn remove_tree(plugin: &TcFsPlugin, internal: &str, app_path: &str) -> Result<()
         .map_err(|error| format!("{app_path}: {error}"))
 }
 
-/// Permanently deletes plugin files/folders (`FsDeleteFileW`, `FsRemoveDirW`
-/// recursively). Blocking; no recycle bin. Callers confirm first.
+/// Permanently deletes plugin files/folders: `FsDeleteFileW`/`FsRemoveDirW`
+/// for WFX, `delete`/`remove-dir` for WASM (children first, so non-empty
+/// folders go too). Blocking; no recycle bin. Callers confirm first.
 pub(crate) fn delete_paths(paths: &[String]) -> Result<(), String> {
-    // Check every path first so a WASM root in the selection refuses the
-    // whole delete before anything is removed.
+    // Resolve every path first, as before: a bad path fails the whole delete
+    // before anything is removed.
     let mut resolved = Vec::with_capacity(paths.len());
     for path in paths {
         let (root, internal) = resolve(path)?;
-        ensure_tc_root(&root)?;
         resolved.push((path, root, internal));
     }
     for (path, root, internal) in resolved {
-        let trimmed = internal.trim_end_matches('\\');
-        let Some((parent_internal, name)) = trimmed.rsplit_once('\\') else {
-            return Err("a plugin root can not be deleted".into());
-        };
-        let parent_internal = if parent_internal.is_empty() {
-            "\\"
-        } else {
-            parent_internal
-        };
-        let plugin = plugin_for(&root)?;
-        let kinds = dir_kinds(&plugin, parent_internal)?;
-        let Some((_, is_dir)) = kinds.iter().find(|(known, _)| known == name) else {
-            return Err(format!("{path}: no such file or folder in the plugin"));
-        };
-        if *is_dir {
-            remove_tree(&plugin, &internal, path)?;
-        } else {
-            plugin
-                .delete_file(&internal)
-                .map_err(|error| format!("{path}: {error}"))?;
+        match &root.backend {
+            FsBackend::Tc => {
+                let trimmed = internal.trim_end_matches('\\');
+                let Some((parent_internal, name)) = trimmed.rsplit_once('\\') else {
+                    return Err("a plugin root can not be deleted".into());
+                };
+                let parent_internal = if parent_internal.is_empty() {
+                    "\\"
+                } else {
+                    parent_internal
+                };
+                let plugin = plugin_for(&root)?;
+                let kinds = dir_kinds(&plugin, parent_internal)?;
+                let Some((_, is_dir)) = kinds.iter().find(|(known, _)| known == name) else {
+                    return Err(format!("{path}: no such file or folder in the plugin"));
+                };
+                if *is_dir {
+                    remove_tree(&plugin, &internal, path)?;
+                } else {
+                    plugin
+                        .delete_file(&internal)
+                        .map_err(|error| format!("{path}: {error}"))?;
+                }
+            }
+            FsBackend::Wasm(_) => {
+                let trimmed = canonical_internal(&internal);
+                if trimmed == "\\" {
+                    return Err("a plugin root can not be deleted".into());
+                }
+                wasm_remove_tree(&root, trimmed, path)?;
+            }
         }
     }
     Ok(())
@@ -1260,6 +1359,249 @@ fn transfer_step(progress: Option<&TransferProgress>, detail: String) -> Result<
     };
     progress.set_detail(detail);
     progress.wait().map_err(|_| "cancelled".to_string())
+}
+
+/// Whether a plugin-internal path of a WASM root is a directory: the root
+/// always is, otherwise its parent's listing says so. A missing entry is not a
+/// directory (the caller's next guest call reports it as not found).
+fn wasm_internal_is_dir(root: &FsRoot, internal: &str) -> Result<bool, String> {
+    let internal = canonical_internal(internal);
+    if internal == "\\" {
+        return Ok(true);
+    }
+    let Some((parent, name)) = internal.rsplit_once('\\') else {
+        return Ok(false);
+    };
+    let parent = if parent.is_empty() { "\\" } else { parent };
+    let entries = with_wasm_plugin(root, |plugin| plugin.list(parent, 64))?;
+    Ok(entries
+        .iter()
+        .any(|entry| entry.name == name && entry.attrs.directory))
+}
+
+/// Deletes a WASM file or directory tree bottom-up: `delete` for files,
+/// `remove-dir` for directories once their children are gone. The root itself
+/// is never removed, and only names the guest listed are joined to paths.
+fn wasm_remove_tree(root: &FsRoot, internal: &str, app_path: &str) -> Result<(), String> {
+    let internal = canonical_internal(internal);
+    if internal == "\\" {
+        return Err("a plugin root can not be removed".into());
+    }
+    let is_dir =
+        wasm_internal_is_dir(root, internal).map_err(|error| format!("{app_path}: {error}"))?;
+    if !is_dir {
+        return with_wasm_plugin(root, |plugin| plugin.delete(internal))
+            .map_err(|error| format!("{app_path}: {error}"));
+    }
+    let entries = with_wasm_plugin(root, |plugin| plugin.list(internal, 64))
+        .map_err(|error| format!("{app_path}: {error}"))?;
+    for entry in entries {
+        let child = child_internal(internal, &entry.name);
+        let child_app = format!("{}\\{}", app_path.trim_end_matches('\\'), entry.name);
+        if entry.attrs.directory {
+            wasm_remove_tree(root, &child, &child_app)?;
+        } else {
+            with_wasm_plugin(root, |plugin| plugin.delete(&child))
+                .map_err(|error| format!("{child_app}: {error}"))?;
+        }
+    }
+    with_wasm_plugin(root, |plugin| plugin.remove_dir(internal))
+        .map_err(|error| format!("{app_path}: {error}"))
+}
+
+/// Copies (or, when `move_it`, moves) one entry inside a WASM root: each file
+/// goes through `transfer-within`; a directory is created with `make-dir` and
+/// its children are copied recursively (the guest's `transfer-within` only
+/// handles files), then the emptied source directory is removed with
+/// `remove-dir` for a move.
+fn wasm_copy_tree(
+    root: &FsRoot,
+    from: &str,
+    to: &str,
+    move_it: bool,
+    overwrite: bool,
+    progress: Option<&TransferProgress>,
+) -> Result<(), String> {
+    let from = canonical_internal(from);
+    let to = canonical_internal(to);
+    let from_is_dir = wasm_internal_is_dir(root, from)?;
+    // Copying or moving a folder into one of its own subfolders would recurse
+    // forever: refuse before creating any destination directory.
+    if from_is_dir
+        && to.len() > from.len()
+        && to.starts_with(from)
+        && to.as_bytes()[from.len()] == b'\\'
+    {
+        return Err(format!("{to}: a folder can not be copied into itself"));
+    }
+    if !from_is_dir {
+        with_wasm_plugin(root, |plugin| {
+            plugin.transfer_within(from, to, move_it, overwrite)
+        })
+        .map_err(|error| format!("{to}: {error}"))?;
+        if let Some(progress) = progress {
+            progress.file_done();
+        }
+        return Ok(());
+    }
+    if overwrite && wasm_internal_is_dir(root, to).unwrap_or(false) {
+        wasm_remove_tree(root, to, to)?;
+    }
+    with_wasm_plugin(root, |plugin| plugin.make_dir(to))
+        .map_err(|error| format!("{to}: {error}"))?;
+    let entries = with_wasm_plugin(root, |plugin| plugin.list(from, 64))?;
+    for entry in entries {
+        let child_from = child_internal(from, &entry.name);
+        let child_to = child_internal(to, &entry.name);
+        if entry.attrs.directory {
+            wasm_copy_tree(root, &child_from, &child_to, move_it, overwrite, progress)?;
+        } else {
+            transfer_step(
+                progress,
+                format!("{} {}", if move_it { "移动" } else { "复制" }, entry.name),
+            )?;
+            with_wasm_plugin(root, |plugin| {
+                plugin.transfer_within(&child_from, &child_to, move_it, overwrite)
+            })
+            .map_err(|error| format!("{child_to}: {error}"))?;
+            if let Some(progress) = progress {
+                progress.file_done();
+            }
+        }
+    }
+    if move_it {
+        with_wasm_plugin(root, |plugin| plugin.remove_dir(from))
+            .map_err(|error| format!("{from}: {error}"))?;
+    }
+    Ok(())
+}
+
+/// `put-file` for a file, or `make-dir` + each child for a folder, into a WASM
+/// root. Mirrors [`upload_tree`] for the bridge.
+fn wasm_upload_tree(
+    root: &FsRoot,
+    local: &Path,
+    internal: &str,
+    overwrite: bool,
+    progress: Option<&TransferProgress>,
+) -> Result<(), String> {
+    let name = local
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if local.is_dir() {
+        transfer_step(progress, format!("上传文件夹 {name}"))?;
+        with_wasm_plugin(root, |plugin| plugin.make_dir(internal))
+            .map_err(|error| format!("{}: {error}", local.display()))?;
+        let mut children: Vec<_> = std::fs::read_dir(local)
+            .map_err(|error| format!("{}: {error}", local.display()))?
+            .flatten()
+            .collect();
+        children.sort_by_key(|entry| entry.file_name());
+        for child in children {
+            let child_name = child.file_name().to_string_lossy().into_owned();
+            wasm_upload_tree(
+                root,
+                &child.path(),
+                &child_internal(internal, &child_name),
+                overwrite,
+                progress,
+            )?;
+        }
+        Ok(())
+    } else {
+        transfer_step(progress, format!("上传 {name}"))?;
+        if let Ok(metadata) = std::fs::metadata(local)
+            && metadata.len() > MAX_TRANSFER_BYTES
+        {
+            return Err(format!(
+                "{}: upload exceeds the {MAX_TRANSFER_BYTES}-byte transfer limit",
+                local.display()
+            ));
+        }
+        let bytes =
+            std::fs::read(local).map_err(|error| format!("{}: {error}", local.display()))?;
+        wasm_write_file(root, internal, &bytes, overwrite)
+            .map_err(|error| format!("{}: {error}", local.display()))?;
+        if let Some(progress) = progress {
+            progress.file_done();
+        }
+        Ok(())
+    }
+}
+
+/// Writes a local file downloaded from a WASM root, refusing to overwrite an
+/// existing local path unless `overwrite` is set.
+fn write_local_file(dest: &Path, bytes: &[u8], overwrite: bool) -> Result<(), String> {
+    if !overwrite && std::fs::symlink_metadata(dest).is_ok() {
+        return Err(format!("{}: already exists", dest.display()));
+    }
+    std::fs::write(dest, bytes).map_err(|error| format!("{}: {error}", dest.display()))
+}
+
+/// `get-file` for a file, or a local folder + each child for a directory,
+/// from a WASM root. Mirrors [`download_tree`] for the bridge: a directory is
+/// recognised because `list` succeeds for it.
+fn wasm_download_tree(
+    root: &FsRoot,
+    internal: &str,
+    dest: &Path,
+    overwrite: bool,
+    progress: Option<&TransferProgress>,
+) -> Result<(), String> {
+    let internal = canonical_internal(internal);
+    match with_wasm_plugin(root, |plugin| plugin.list(internal, 64)) {
+        Ok(entries) => {
+            std::fs::create_dir_all(dest)
+                .map_err(|error| format!("{}: {error}", dest.display()))?;
+            for entry in entries {
+                let child = child_internal(internal, &entry.name);
+                let child_dest = dest.join(&entry.name);
+                if entry.attrs.directory {
+                    wasm_download_tree(root, &child, &child_dest, overwrite, progress)?;
+                } else {
+                    transfer_step(progress, format!("下载 {}", entry.name))?;
+                    let bytes = wasm_read_file(root, &child)
+                        .map_err(|error| format!("{}: {error}", child_dest.display()))?;
+                    write_local_file(&child_dest, &bytes, overwrite)?;
+                    if let Some(progress) = progress {
+                        progress.file_done();
+                    }
+                }
+            }
+            Ok(())
+        }
+        Err(_) => {
+            let name = dest
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            transfer_step(progress, format!("下载 {name}"))?;
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| format!("{}: {error}", parent.display()))?;
+            }
+            let bytes = wasm_read_file(root, internal)
+                .map_err(|error| format!("{}: {error}", dest.display()))?;
+            write_local_file(dest, &bytes, overwrite)?;
+            if let Some(progress) = progress {
+                progress.file_done();
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Removes a local file or directory tree after a move into a WASM root
+/// succeeded. Only called for a WASM destination; WFX cuts keep their existing
+/// handling.
+fn remove_local_source(path: &Path) -> Result<(), String> {
+    let result = match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+        Err(error) => Err(error),
+    };
+    result.map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// `FsPutFileW` for a file, or `FsMkDirW` + each child for a folder.
@@ -1364,9 +1706,13 @@ fn upload_to(
     progress: Option<&TransferProgress>,
 ) -> Result<(), String> {
     let (root, dest_internal) = resolve(dest_app)?;
-    ensure_tc_root(&root)?;
-    let plugin = plugin_for(&root)?;
-    upload_tree(&plugin, source, &dest_internal, overwrite, progress)
+    match &root.backend {
+        FsBackend::Tc => {
+            let plugin = plugin_for(&root)?;
+            upload_tree(&plugin, source, &dest_internal, overwrite, progress)
+        }
+        FsBackend::Wasm(_) => wasm_upload_tree(&root, source, &dest_internal, overwrite, progress),
+    }
 }
 
 fn download_from(
@@ -1376,14 +1722,20 @@ fn download_from(
     progress: Option<&TransferProgress>,
 ) -> Result<(), String> {
     let (root, internal) = resolve(source_app)?;
-    ensure_tc_root(&root)?;
-    let plugin = plugin_for(&root)?;
-    download_tree(&plugin, &internal, dest, overwrite, progress)
+    match &root.backend {
+        FsBackend::Tc => {
+            let plugin = plugin_for(&root)?;
+            download_tree(&plugin, &internal, dest, overwrite, progress)
+        }
+        FsBackend::Wasm(_) => wasm_download_tree(&root, &internal, dest, overwrite, progress),
+    }
 }
 
 /// Copies or moves one plugin entry inside the same plugin
-/// (`FsRenMovFileW`), or through a temp download + upload when source and
-/// destination belong to different plugins.
+/// (`FsRenMovFileW` for WFX, `transfer-within` and a recursive tree copy for
+/// WASM), or through a temp download + upload when source and destination
+/// belong to different plugins/roots (WASM bytes take the same `get-file` /
+/// `put-file` path).
 fn copy_or_move_within(
     source_app: &str,
     dest_app: &str,
@@ -1393,27 +1745,37 @@ fn copy_or_move_within(
 ) -> Result<(), String> {
     let (source_root, source_internal) = resolve(source_app)?;
     let (dest_root, dest_internal) = resolve(dest_app)?;
-    ensure_tc_root(&source_root)?;
-    ensure_tc_root(&dest_root)?;
-    if source_root.id == dest_root.id {
-        let plugin = plugin_for(&source_root)?;
+    if source_root.path == dest_root.path {
         let name = last_component(source_app);
         transfer_step(
             progress,
             format!("{} {name}", if move_it { "移动" } else { "复制" }),
         )?;
-        return if move_it {
-            plugin
-                .rename(&source_internal, &dest_internal, overwrite)
-                .map_err(|error| error.to_string())
-        } else {
-            plugin
-                .copy_within(&source_internal, &dest_internal, overwrite)
-                .map_err(|error| error.to_string())
+        return match &source_root.backend {
+            FsBackend::Tc => {
+                let plugin = plugin_for(&source_root)?;
+                if move_it {
+                    plugin
+                        .rename(&source_internal, &dest_internal, overwrite)
+                        .map_err(|error| error.to_string())
+                } else {
+                    plugin
+                        .copy_within(&source_internal, &dest_internal, overwrite)
+                        .map_err(|error| error.to_string())
+                }
+            }
+            FsBackend::Wasm(_) => wasm_copy_tree(
+                &source_root,
+                &source_internal,
+                &dest_internal,
+                move_it,
+                overwrite,
+                progress,
+            ),
         };
     }
-    // A → B across plugins: get to a temp copy, put into B, delete the source
-    // when moving, then drop the temp copy.
+    // A → B across plugins/roots: get to a temp copy, put into B, delete the
+    // source when moving, then drop the temp copy.
     let temp_dir = open_cache_dir().join("transfer").join(format!(
         "{:016x}",
         cache_key(&format!("{source_app}>{dest_app}"))
@@ -1445,18 +1807,10 @@ pub(crate) fn transfer(
     move_it: bool,
     progress: Option<&TransferProgress>,
 ) -> Result<Vec<String>, String> {
-    // The WASM host slice has no transfer operations: a WASM root as the
-    // destination or as any source refuses the whole transfer before
-    // anything is touched.
-    if is_wasm_location(dest_dir) {
-        return Err(WASM_READ_ONLY.to_owned());
-    }
-    for source in sources {
-        if is_wasm_location(&source.to_string_lossy()) {
-            return Err(WASM_READ_ONLY.to_owned());
-        }
-    }
     let dest_is_wfx = is_location(dest_dir);
+    // A cut onto a WASM folder removes the local source once the upload is
+    // done; WFX cuts keep their existing handling.
+    let dest_is_wasm = is_wasm_location(dest_dir);
     let mut targets = Vec::new();
     for source in sources {
         if let Some(progress) = progress
@@ -1494,6 +1848,9 @@ pub(crate) fn transfer(
                 let target_name = free_wfx_name(dest_dir, &name)?;
                 let dest_app = format!("{dest_base}\\{target_name}");
                 upload_to(source, &dest_app, true, progress)?;
+                if move_it && dest_is_wasm {
+                    remove_local_source(source)?;
+                }
                 targets.push(dest_app);
             }
         } else {
@@ -1655,10 +2012,24 @@ name = "SampleFS"
 version = "0.1.0"
 api = "0.2"
 kinds = ["fs"]
-description = "Read-only virtual filesystem for tests"
+description = "In-memory read-write virtual filesystem for tests"
 
 [fs]
 root_name = "Sample FS"
+"#;
+
+    /// A second samplefs instance under its own id/root name, to exercise
+    /// transfers between two WASM roots.
+    const SAMPLEFS_B_MANIFEST: &str = r#"[plugin]
+id = "samplefsb"
+name = "SampleFS B"
+version = "0.1.0"
+api = "0.2"
+kinds = ["fs"]
+description = "Second in-memory virtual filesystem for tests"
+
+[fs]
+root_name = "Sample FS B"
 "#;
 
     /// Serializes the tests that use the scratch profile and the global
@@ -1700,6 +2071,10 @@ root_name = "Sample FS"
                 "[[wasm]]\nid = \"samplefs\"\npath = '{}'\nenabled = {enabled}\n",
                 plugin_dir.display()
             );
+            self.write_raw_config(&text);
+        }
+
+        fn write_raw_config(&self, text: &str) {
             std::fs::write(&self.config_file, text).expect("write scratch plugins.toml");
         }
 
@@ -1716,6 +2091,25 @@ root_name = "Sample FS"
             std::fs::write(dist.join("samplefs.wasm"), FIXTURE).expect("fixture wasm");
             std::fs::write(plugin_dir.join("plugin.toml"), SAMPLEFS_MANIFEST.as_bytes())
                 .expect("samplefs manifest");
+            plugin_dir
+        }
+
+        /// A second plugin folder with the same fixture component under the
+        /// `samplefsb` id and root name "Sample FS B".
+        fn install_samplefs_b(&self) -> PathBuf {
+            const FIXTURE: &[u8] = include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../nohrs-plugin-host/tests/fixtures/samplefs.wasm"
+            ));
+            let plugin_dir = self.dir.join("samplefsb");
+            let dist = plugin_dir.join("dist");
+            std::fs::create_dir_all(&dist).expect("samplefsb dist");
+            std::fs::write(dist.join("samplefsb.wasm"), FIXTURE).expect("fixture wasm");
+            std::fs::write(
+                plugin_dir.join("plugin.toml"),
+                SAMPLEFS_B_MANIFEST.as_bytes(),
+            )
+            .expect("samplefsb manifest");
             plugin_dir
         }
     }
@@ -1742,6 +2136,18 @@ root_name = "Sample FS"
                 manifest,
             })),
         }
+    }
+
+    /// The names in one listing, sorted so tests do not depend on the order a
+    /// guest appends uploaded entries in.
+    fn names_sorted(path: &str) -> Vec<String> {
+        let mut names: Vec<String> = read_location(path)
+            .unwrap_or_else(|error| panic!("listing {path}: {error}"))
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        names.sort();
+        names
     }
 
     #[test]
@@ -2049,17 +2455,16 @@ root_name = "Sample FS"
         assert_eq!(navigate_target(&root, "C:\\Temp\\"), "C:\\Temp");
 
         assert!(matches!(
-            wasm_opened(&root, WasmExecResult::Done).expect("done"),
+            wasm_opened(&root, WasmExecResult::Done, "").expect("done"),
             OpenedPlugin::Done
         ));
-        match wasm_opened(&root, WasmExecResult::Navigate("\\docs\\".into())).expect("navigate") {
+        match wasm_opened(&root, WasmExecResult::Navigate("\\docs\\".into()), "").expect("navigate")
+        {
             OpenedPlugin::Navigate(target) => assert_eq!(target, "\\\\\\Sample FS\\docs"),
             other => panic!("expected Navigate, got {other:?}"),
         }
-        // OpenLocally needs get-file, which this host slice does not have.
-        let error = wasm_opened(&root, WasmExecResult::OpenLocally)
-            .expect_err("OpenLocally is not supported yet");
-        assert!(error.contains("not supported yet"), "{error}");
+        // OpenLocally downloads through `materialize`; the scratch-profile path
+        // is covered by `wasm_materialize_and_upload_back_round_trip`.
     }
 
     #[test]
@@ -2106,77 +2511,750 @@ root_name = "Sample FS"
     }
 
     #[test]
-    fn wasm_roots_refuse_writes_transfers_and_downloads() {
-        let scratch = Scratch::new("readonly");
+    fn wasm_materialize_and_upload_back_round_trip() {
+        let scratch = Scratch::new("materialize");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root = "\\\\\\Sample FS";
+        let readme = "\\\\\\Sample FS\\readme.txt";
+
+        // get-file → a local copy in the same cache layout the TC bridge uses.
+        let local = materialize(readme).expect("materialize readme");
+        assert!(
+            local.starts_with(&scratch.dir),
+            "the cache stays below the scratch profile: {}",
+            local.display()
+        );
+        let parts: Vec<String> = local
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        assert!(parts.iter().any(|part| part == "cache"), "{parts:?}");
+        assert!(parts.iter().any(|part| part == "wfx-open"), "{parts:?}");
+        assert!(parts.iter().any(|part| part == "samplefs"), "{parts:?}");
+        assert_eq!(
+            local.file_name().and_then(|name| name.to_str()),
+            Some("readme.txt")
+        );
+        let bytes = std::fs::read(&local).expect("cached bytes");
+        assert_eq!(bytes.len(), 42);
+        assert!(bytes.starts_with(b"SampleFS virtual file: hello, LumaFiles!"));
+        assert_eq!(bytes.last(), Some(&b'\n'));
+
+        // A folder or a missing file fails cleanly; an unknown root too.
+        assert!(materialize(root).is_err());
+        assert!(materialize("\\\\\\Sample FS\\docs").is_err());
+        assert!(materialize("\\\\\\Sample FS\\missing.txt").is_err());
+        assert!(materialize("\\\\\\No Such Root\\readme.txt").is_err());
+
+        // OpenLocally (the WASM `FS_EXEC_YOURSELF`) hands back the local copy.
+        let fixture_root = wasm_root_fixture();
+        match wasm_opened(&fixture_root, WasmExecResult::OpenLocally, readme)
+            .expect("OpenLocally materializes")
+        {
+            OpenedPlugin::Local(copy) => {
+                assert_eq!(std::fs::read(&copy).expect("local copy bytes"), bytes);
+            }
+            other => panic!("expected Local, got {other:?}"),
+        }
+
+        // Edit the downloaded copy, upload_back with put-file(overwrite, 0),
+        // and see the new bytes and size through get-file and the listing.
+        let edited = b"edited in the local copy\n";
+        std::fs::write(&local, edited).expect("edit cached copy");
+        upload_back(readme, &local).expect("upload back readme");
+        let after = materialize(readme).expect("materialize after upload");
+        assert_eq!(std::fs::read(&after).expect("re-read"), edited);
+        let rows = read_location(root).expect("root listing");
+        let row = rows
+            .iter()
+            .find(|row| row.name == "readme.txt")
+            .expect("readme row");
+        assert_eq!(row.size, edited.len() as u64);
+
+        // Upload-back also replaces a file in a subdirectory.
+        let guide = "\\\\\\Sample FS\\docs\\guide.txt";
+        let guide_local = materialize(guide).expect("materialize guide");
+        assert_eq!(std::fs::read(&guide_local).unwrap().len(), 128);
+        std::fs::write(&guide_local, b"short guide").unwrap();
+        upload_back(guide, &guide_local).expect("upload back guide");
+        assert_eq!(
+            std::fs::read(materialize(guide).unwrap()).unwrap(),
+            b"short guide"
+        );
+
+        // A missing local file is an error, not a panic.
+        assert!(upload_back(readme, &scratch.dir.join("nope.bin")).is_err());
+        // No content columns for WASM roots; cancelling a transfer still skips
+        // the WASM host (there is no TC bridge to kill).
+        assert!(content_value(readme, "samplefs", 0, 0).is_none());
+        assert!(content_value(readme, "other", 0, 0).is_none());
+        kill_transfer_bridges(&[PathBuf::from(readme), scratch.dir.join("local.txt")]);
+    }
+
+    #[test]
+    fn wasm_create_folder_and_rename_mutate_the_tree() {
+        let scratch = Scratch::new("mutate");
         let plugin_dir = scratch.install_samplefs();
         scratch.write_config(&plugin_dir, true);
         let root = "\\\\\\Sample FS";
         let docs = "\\\\\\Sample FS\\docs";
-        let file = "\\\\\\Sample FS\\readme.txt";
-        let local = scratch.dir.join("local.txt");
-        std::fs::write(&local, b"local").expect("local file");
-        let local_dir = scratch.dir.join("local-dir");
-        std::fs::create_dir_all(&local_dir).expect("local folder");
+        assert_eq!(names_sorted(root), ["docs", "logo.bin", "readme.txt"]);
 
-        fn refused<T>(result: Result<T, String>) {
-            let error = result.err().expect("WASM root must refuse the operation");
-            assert!(
-                error.contains(WASM_READ_ONLY),
-                "expected the read-only message, got: {error}"
-            );
-        }
-        refused(create_folder(root, "new-folder"));
-        refused(create_folder(docs, "new-folder"));
-        refused(delete_paths(&[file.to_owned()]));
-        refused(delete_paths(&[root.to_owned()]));
-        // A WASM path refuses the whole selection before anything is removed.
-        refused(delete_paths(&[file.to_owned(), "C:\\nope".to_owned()]));
-        refused(transfer(std::slice::from_ref(&local), root, false, None));
-        refused(transfer(std::slice::from_ref(&local), docs, true, None));
-        refused(transfer(
-            &[PathBuf::from(file)],
-            &local_dir.to_string_lossy(),
+        // make-dir at the root and below an existing folder.
+        create_folder(root, "new folder").expect("create root folder");
+        create_folder(docs, "sub").expect("create nested folder");
+        assert_eq!(
+            names_sorted(root),
+            ["docs", "logo.bin", "new folder", "readme.txt"]
+        );
+        assert_eq!(names_sorted(docs), ["guide.txt", "notes.md", "sub"]);
+        assert!(is_directory("\\\\\\Sample FS\\new folder"));
+        assert!(is_directory("\\\\\\Sample FS\\docs\\sub"));
+        // Existing names, missing parents and invalid names are refused.
+        assert!(create_folder(root, "docs").is_err());
+        assert!(create_folder("\\\\\\Sample FS\\missing", "child").is_err());
+        assert!(create_folder(root, "bad/name").is_err());
+        assert!(create_folder(root, "..").is_err());
+        assert!(create_folder(root, "   ").is_err());
+        assert!(create_folder(root, "a:b").is_err());
+
+        // Rename a file: same bytes under the new name, the old name is gone.
+        let readme = "\\\\\\Sample FS\\readme.txt";
+        let original =
+            std::fs::read(materialize(readme).expect("materialize readme before rename")).unwrap();
+        let renamed = rename(readme, "renamed.txt").expect("rename readme");
+        assert_eq!(renamed, "\\\\\\Sample FS\\renamed.txt");
+        assert_eq!(
+            names_sorted(root),
+            ["docs", "logo.bin", "new folder", "renamed.txt"]
+        );
+        assert!(read_location(readme).is_err());
+        assert_eq!(
+            std::fs::read(materialize(&renamed).unwrap()).unwrap(),
+            original
+        );
+        // An existing target, a missing source, the root and an invalid name
+        // are refused and change nothing.
+        assert!(rename(&renamed, "logo.bin").is_err());
+        assert!(rename("\\\\\\Sample FS\\missing.txt", "other.txt").is_err());
+        assert!(rename(root, "Other Root").is_err());
+        assert!(rename(&renamed, "bad/name").is_err());
+        assert_eq!(
+            names_sorted(root),
+            ["docs", "logo.bin", "new folder", "renamed.txt"]
+        );
+
+        // Rename a directory: the whole tree follows. The guest's
+        // transfer-within only moves files, so the explorer copies the
+        // children one by one and removes the emptied source directory.
+        let moved = rename(docs, "manuals").expect("rename docs");
+        assert_eq!(moved, "\\\\\\Sample FS\\manuals");
+        assert_eq!(
+            names_sorted(root),
+            ["logo.bin", "manuals", "new folder", "renamed.txt"]
+        );
+        assert!(read_location(docs).is_err());
+        assert_eq!(names_sorted(&moved), ["guide.txt", "notes.md", "sub"]);
+        let guide = format!("{moved}\\guide.txt");
+        assert_eq!(
+            std::fs::read(materialize(&guide).unwrap()).unwrap().len(),
+            128
+        );
+        // Rename a file inside the moved directory.
+        let renamed_guide = rename(&guide, "manual.txt").expect("rename guide");
+        assert_eq!(renamed_guide, "\\\\\\Sample FS\\manuals\\manual.txt");
+        assert_eq!(names_sorted(&moved), ["manual.txt", "notes.md", "sub"]);
+
+        // Rename an empty folder created above.
+        let folder =
+            rename("\\\\\\Sample FS\\new folder", "renamed folder").expect("rename folder");
+        assert_eq!(folder, "\\\\\\Sample FS\\renamed folder");
+        assert_eq!(
+            names_sorted(root),
+            ["logo.bin", "manuals", "renamed folder", "renamed.txt"]
+        );
+    }
+
+    #[test]
+    fn wasm_delete_paths_removes_files_and_folders() {
+        let scratch = Scratch::new("delete");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root = "\\\\\\Sample FS";
+        let docs = "\\\\\\Sample FS\\docs";
+        let readme = "\\\\\\Sample FS\\readme.txt";
+
+        // delete a file
+        delete_paths(&[readme.to_owned()]).expect("delete readme");
+        assert_eq!(names_sorted(root), ["docs", "logo.bin"]);
+        assert!(materialize(readme).is_err());
+        // deleting it again fails cleanly
+        assert!(delete_paths(&[readme.to_owned()]).is_err());
+
+        // delete a non-empty directory: children go first, then remove-dir
+        assert_eq!(names_sorted(docs), ["guide.txt", "notes.md"]);
+        delete_paths(&[docs.to_owned()]).expect("delete non-empty docs");
+        assert_eq!(names_sorted(root), ["logo.bin"]);
+        assert!(read_location(docs).is_err());
+
+        // A nested tree filled by an upload goes bottom-up as well.
+        create_folder(root, "tree").expect("create tree");
+        create_folder("\\\\\\Sample FS\\tree", "sub").expect("create tree sub");
+        let local = scratch.dir.join("leaf.txt");
+        std::fs::write(&local, b"leaf").unwrap();
+        let targets = transfer(
+            std::slice::from_ref(&local),
+            "\\\\\\Sample FS\\tree\\sub",
             false,
             None,
-        ));
-        refused(transfer(
-            &[PathBuf::from(file)],
-            &local_dir.to_string_lossy(),
+        )
+        .expect("upload leaf");
+        assert_eq!(targets, ["\\\\\\Sample FS\\tree\\sub\\leaf.txt"]);
+        assert!(is_directory("\\\\\\Sample FS\\tree\\sub"));
+        assert!(is_directory("\\\\\\Sample FS\\tree"));
+        delete_paths(&["\\\\\\Sample FS\\tree".to_owned()]).expect("delete tree");
+        assert_eq!(names_sorted(root), ["logo.bin"]);
+
+        // A selection with a file and a non-empty folder deletes both.
+        let extra = scratch.dir.join("extra.txt");
+        std::fs::write(&extra, b"extra").unwrap();
+        transfer(std::slice::from_ref(&extra), root, false, None).expect("upload extra");
+        create_folder(root, "empty-ish").expect("create empty-ish");
+        create_folder("\\\\\\Sample FS\\empty-ish", "inner").expect("create inner");
+        delete_paths(&[
+            "\\\\\\Sample FS\\extra.txt".to_owned(),
+            "\\\\\\Sample FS\\empty-ish".to_owned(),
+        ])
+        .expect("delete file and folder");
+        assert_eq!(names_sorted(root), ["logo.bin"]);
+
+        // A bad path anywhere in the selection refuses the whole delete
+        // before the valid entry is removed.
+        assert!(
+            delete_paths(&[
+                "\\\\\\Sample FS\\logo.bin".to_owned(),
+                "\\\\\\No Such Root\\x".to_owned(),
+            ])
+            .is_err()
+        );
+        assert_eq!(names_sorted(root), ["logo.bin"]);
+
+        // The root cannot be deleted; an empty selection is a no-op.
+        assert!(delete_paths(&[root.to_owned()]).is_err());
+        assert!(delete_paths(&[]).is_ok());
+        assert_eq!(names_sorted(root), ["logo.bin"]);
+    }
+
+    #[test]
+    fn wasm_transfer_within_copies_and_moves_files_and_folders() {
+        let scratch = Scratch::new("within");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root = "\\\\\\Sample FS";
+        let docs = "\\\\\\Sample FS\\docs";
+        let readme = "\\\\\\Sample FS\\readme.txt";
+        let original = std::fs::read(materialize(readme).unwrap()).unwrap();
+
+        // Copy a file into its own folder: numbered name, original intact.
+        let copied =
+            transfer(&[PathBuf::from(readme)], root, false, None).expect("copy readme in place");
+        assert_eq!(copied, ["\\\\\\Sample FS\\readme (2).txt"]);
+        assert_eq!(
+            names_sorted(root),
+            ["docs", "logo.bin", "readme (2).txt", "readme.txt"]
+        );
+        assert_eq!(
+            std::fs::read(materialize(&copied[0]).unwrap()).unwrap(),
+            original
+        );
+        let copied_again =
+            transfer(&[PathBuf::from(readme)], root, false, None).expect("second copy");
+        assert_eq!(copied_again, ["\\\\\\Sample FS\\readme (3).txt"]);
+
+        // A cut onto the same directory is a no-op.
+        let noop = transfer(&[PathBuf::from(readme)], root, true, None).expect("cut in place");
+        assert!(noop.is_empty());
+        assert_eq!(
+            names_sorted(root),
+            [
+                "docs",
+                "logo.bin",
+                "readme (2).txt",
+                "readme (3).txt",
+                "readme.txt"
+            ]
+        );
+
+        // Moving a file into a subdirectory transfers within the same root.
+        let progress = TransferProgress::new(1);
+        let moved = transfer(&[PathBuf::from(readme)], docs, true, Some(&progress))
+            .expect("move readme to docs");
+        assert_eq!(moved, ["\\\\\\Sample FS\\docs\\readme.txt"]);
+        assert_eq!(
+            names_sorted(root),
+            ["docs", "logo.bin", "readme (2).txt", "readme (3).txt"]
+        );
+        assert_eq!(names_sorted(docs), ["guide.txt", "notes.md", "readme.txt"]);
+        assert_eq!(
+            std::fs::read(materialize(&moved[0]).unwrap()).unwrap(),
+            original
+        );
+        let snapshot = progress.snapshot();
+        assert_eq!(snapshot.items_done, 1);
+        assert!(
+            snapshot.files_done >= 1,
+            "the moved file was counted: {snapshot:?}"
+        );
+
+        // Copying a folder: make-dir + transfer-within for each file.
+        let docs_copy =
+            transfer(&[PathBuf::from(docs)], root, false, None).expect("copy docs folder");
+        assert_eq!(docs_copy, ["\\\\\\Sample FS\\docs (2)"]);
+        assert_eq!(
+            names_sorted(&docs_copy[0]),
+            ["guide.txt", "notes.md", "readme.txt"]
+        );
+        assert_eq!(
+            std::fs::read(materialize("\\\\\\Sample FS\\docs (2)\\guide.txt").unwrap())
+                .unwrap()
+                .len(),
+            128
+        );
+        assert_eq!(
+            std::fs::read(materialize("\\\\\\Sample FS\\docs (2)\\readme.txt").unwrap()).unwrap(),
+            original
+        );
+        assert_eq!(
+            names_sorted(docs),
+            ["guide.txt", "notes.md", "readme.txt"],
+            "the source folder is intact after a copy"
+        );
+
+        // Moving a folder: children move one by one, then the emptied source
+        // directory is removed.
+        create_folder(root, "archive").expect("create archive");
+        let moved_docs = transfer(
+            &[PathBuf::from(docs)],
+            "\\\\\\Sample FS\\archive",
             true,
             None,
-        ));
-        refused(upload_back(file, &local));
-        // F3 / preview materialization is not part of this slice either.
-        refused(materialize(file));
-        refused(materialize(root));
-
-        let error = rename(docs, "renamed").expect_err("rename must be refused");
-        assert!(error.contains(WASM_READ_ONLY), "{error}");
-        let error = rename(file, "new.txt").expect_err("rename must be refused");
-        assert!(error.contains(WASM_READ_ONLY), "{error}");
-
-        // No content columns for WASM roots, and cancelling a (refused)
-        // transfer touches no TC bridge.
-        assert!(content_value(file, "samplefs", 0, 0).is_none());
-        assert!(content_value(file, "other", 0, 0).is_none());
-        kill_transfer_bridges(&[PathBuf::from(file), local.clone()]);
-
-        // The refused calls left the read-only tree untouched.
+        )
+        .expect("move docs into archive");
+        assert_eq!(moved_docs, ["\\\\\\Sample FS\\archive\\docs"]);
+        assert!(read_location(docs).is_err());
         assert_eq!(
-            read_location(root)
-                .expect("listing after refused writes")
-                .into_iter()
-                .map(|entry| entry.name)
-                .collect::<Vec<_>>(),
-            ["docs", "readme.txt", "logo.bin"]
+            names_sorted(&moved_docs[0]),
+            ["guide.txt", "notes.md", "readme.txt"]
+        );
+        assert_eq!(
+            std::fs::read(materialize("\\\\\\Sample FS\\archive\\docs\\readme.txt").unwrap())
+                .unwrap(),
+            original
+        );
+        assert_eq!(
+            names_sorted(root),
+            [
+                "archive",
+                "docs (2)",
+                "logo.bin",
+                "readme (2).txt",
+                "readme (3).txt"
+            ]
+        );
+
+        // Explicit overwrite semantics inside one root: without overwrite an
+        // existing file is refused; with overwrite the destination is replaced
+        // and the source stays.
+        let logo = "\\\\\\Sample FS\\logo.bin";
+        let logo_bytes = std::fs::read(materialize(logo).unwrap()).unwrap();
+        assert_eq!(logo_bytes.len(), 4);
+        let existing = "\\\\\\Sample FS\\readme (2).txt";
+        let refused = copy_or_move_within(logo, existing, false, false, None);
+        assert!(
+            refused.is_err(),
+            "copying onto an existing file without overwrite must fail"
+        );
+        copy_or_move_within(logo, existing, false, true, None)
+            .expect("copy over an existing file with overwrite");
+        assert_eq!(
+            std::fs::read(materialize(existing).unwrap()).unwrap(),
+            logo_bytes
         );
         assert!(
-            std::fs::read_dir(&local_dir)
-                .expect("local dir")
-                .next()
-                .is_none()
+            names_sorted(root).contains(&"logo.bin".to_owned()),
+            "the source of the overwriting copy stays"
         );
-        // A plain empty delete is still a no-op.
-        assert!(delete_paths(&[]).is_ok());
+
+        // A cancelled transfer stops before touching the plugin.
+        let cancelled = TransferProgress::new(1);
+        cancelled.cancel();
+        let error = transfer(&[PathBuf::from(logo)], root, false, Some(&cancelled))
+            .expect_err("a cancelled transfer must stop");
+        assert_eq!(error, "cancelled");
+        assert!(names_sorted(root).contains(&"logo.bin".to_owned()));
+
+        // A folder copied or moved into one of its own subfolders is refused
+        // instead of recursing.
+        create_folder(root, "self").expect("create self");
+        create_folder("\\\\\\Sample FS\\self", "sub").expect("create self sub");
+        let nested = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\self")],
+            "\\\\\\Sample FS\\self\\sub",
+            false,
+            None,
+        );
+        assert!(
+            nested.is_err(),
+            "a folder can not be copied into its own subfolder"
+        );
+        assert!(
+            names_sorted("\\\\\\Sample FS\\self\\sub").is_empty(),
+            "the refused copy created nothing"
+        );
+        delete_paths(&["\\\\\\Sample FS\\self".to_owned()]).expect("delete self");
+        assert!(!names_sorted(root).contains(&"self".to_owned()));
+    }
+
+    #[test]
+    fn wasm_transfers_with_local_files_and_folders() {
+        let scratch = Scratch::new("local");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root = "\\\\\\Sample FS";
+        let local_dir = scratch.dir.join("local");
+        std::fs::create_dir_all(&local_dir).unwrap();
+        let local_file = local_dir.join("hello.txt");
+        std::fs::write(&local_file, b"hello wasm").unwrap();
+
+        // local → WASM copy: put-file; the local file stays.
+        let uploaded =
+            transfer(std::slice::from_ref(&local_file), root, false, None).expect("upload file");
+        assert_eq!(uploaded, ["\\\\\\Sample FS\\hello.txt"]);
+        assert_eq!(
+            std::fs::read(materialize(&uploaded[0]).unwrap()).unwrap(),
+            b"hello wasm"
+        );
+        assert!(local_file.is_file(), "copy keeps the local source");
+        // A second copy gets a numbered name in the plugin folder.
+        let again =
+            transfer(std::slice::from_ref(&local_file), root, false, None).expect("upload again");
+        assert_eq!(again, ["\\\\\\Sample FS\\hello (2).txt"]);
+
+        // local → WASM cut: put-file, then the local source is removed.
+        let cut = local_dir.join("cut.txt");
+        std::fs::write(&cut, b"cut me").unwrap();
+        let moved =
+            transfer(std::slice::from_ref(&cut), root, true, None).expect("cut file into WASM");
+        assert_eq!(moved, ["\\\\\\Sample FS\\cut.txt"]);
+        assert_eq!(
+            std::fs::read(materialize(&moved[0]).unwrap()).unwrap(),
+            b"cut me"
+        );
+        assert!(!cut.exists(), "cut removes the local source after upload");
+
+        // local folder → WASM copy: make-dir + put-file per child, recursively.
+        let folder = local_dir.join("folder");
+        std::fs::create_dir_all(folder.join("sub")).unwrap();
+        std::fs::write(folder.join("a.txt"), b"aaa").unwrap();
+        std::fs::write(folder.join("sub/b.txt"), b"bbb").unwrap();
+        let progress = TransferProgress::new(1);
+        let copied_dir = transfer(std::slice::from_ref(&folder), root, false, Some(&progress))
+            .expect("upload folder");
+        assert_eq!(copied_dir, ["\\\\\\Sample FS\\folder"]);
+        assert_eq!(
+            std::fs::read(materialize("\\\\\\Sample FS\\folder\\a.txt").unwrap()).unwrap(),
+            b"aaa"
+        );
+        assert_eq!(
+            std::fs::read(materialize("\\\\\\Sample FS\\folder\\sub\\b.txt").unwrap()).unwrap(),
+            b"bbb"
+        );
+        assert!(folder.is_dir(), "copy keeps the local folder");
+        assert_eq!(progress.snapshot().items_done, 1);
+        assert_eq!(
+            progress.snapshot().files_done,
+            2,
+            "both uploaded files were counted"
+        );
+
+        // local folder → WASM cut removes the local tree after uploading it.
+        let moved_folder = local_dir.join("moved");
+        std::fs::create_dir_all(moved_folder.join("inner")).unwrap();
+        std::fs::write(moved_folder.join("inner/leaf.txt"), b"leaf").unwrap();
+        let moved_dir = transfer(std::slice::from_ref(&moved_folder), root, true, None)
+            .expect("cut folder into WASM");
+        assert_eq!(moved_dir, ["\\\\\\Sample FS\\moved"]);
+        assert_eq!(
+            std::fs::read(materialize("\\\\\\Sample FS\\moved\\inner\\leaf.txt").unwrap()).unwrap(),
+            b"leaf"
+        );
+        assert!(
+            !moved_folder.exists(),
+            "cut removes the local folder after upload"
+        );
+
+        // WASM → local copy: get-file writes the local copy; the plugin file
+        // stays.
+        let out_dir = scratch.dir.join("out");
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let out_text = out_dir.to_string_lossy().into_owned();
+        let readme_out = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\readme.txt")],
+            &out_text,
+            false,
+            None,
+        )
+        .expect("download readme");
+        assert_eq!(
+            readme_out,
+            [out_dir.join("readme.txt").to_string_lossy().into_owned()]
+        );
+        let downloaded = std::fs::read(&readme_out[0]).unwrap();
+        assert_eq!(downloaded.len(), 42);
+        assert!(downloaded.starts_with(b"SampleFS virtual file:"));
+        assert!(names_sorted(root).contains(&"readme.txt".to_owned()));
+
+        // A second download gets a numbered local name.
+        let readme_again = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\readme.txt")],
+            &out_text,
+            false,
+            None,
+        )
+        .expect("download again");
+        assert_eq!(
+            readme_again,
+            [out_dir
+                .join("readme (2).txt")
+                .to_string_lossy()
+                .into_owned()]
+        );
+
+        // WASM → local cut: get-file, then the plugin source is deleted.
+        let logo_out = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\logo.bin")],
+            &out_text,
+            true,
+            None,
+        )
+        .expect("cut logo to local");
+        assert_eq!(
+            logo_out,
+            [out_dir.join("logo.bin").to_string_lossy().into_owned()]
+        );
+        assert_eq!(
+            std::fs::read(&logo_out[0]).unwrap(),
+            [0x4C, 0x46, 0x53, 0x01]
+        );
+        assert!(
+            !names_sorted(root).contains(&"logo.bin".to_owned()),
+            "cut removes the WASM source"
+        );
+
+        // WASM folder → local (copy, then move), recursively.
+        let docs_out = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\docs")],
+            &out_text,
+            false,
+            None,
+        )
+        .expect("download docs folder");
+        let docs_local = out_dir.join("docs");
+        assert_eq!(docs_out, [docs_local.to_string_lossy().into_owned()]);
+        assert_eq!(
+            std::fs::read(docs_local.join("guide.txt")).unwrap().len(),
+            128
+        );
+        assert_eq!(
+            std::fs::read(docs_local.join("notes.md")).unwrap().len(),
+            64
+        );
+        assert_eq!(
+            names_sorted("\\\\\\Sample FS\\docs"),
+            ["guide.txt", "notes.md"],
+            "copy keeps the WASM folder"
+        );
+
+        let moved_docs = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\docs")],
+            &out_text,
+            true,
+            None,
+        )
+        .expect("move docs folder to local");
+        let moved_docs_local = out_dir.join("docs (2)");
+        assert_eq!(
+            moved_docs,
+            [moved_docs_local.to_string_lossy().into_owned()]
+        );
+        assert_eq!(
+            std::fs::read(moved_docs_local.join("guide.txt"))
+                .unwrap()
+                .len(),
+            128
+        );
+        assert!(
+            read_location("\\\\\\Sample FS\\docs").is_err(),
+            "move removes the WASM folder"
+        );
+        assert_eq!(
+            names_sorted(root),
+            [
+                "cut.txt",
+                "folder",
+                "hello (2).txt",
+                "hello.txt",
+                "moved",
+                "readme.txt"
+            ]
+        );
+    }
+
+    #[test]
+    fn wasm_transfers_between_two_wasm_roots() {
+        let scratch = Scratch::new("cross");
+        let a = scratch.install_samplefs();
+        let b = scratch.install_samplefs_b();
+        scratch.write_raw_config(&format!(
+            "[[wasm]]\nid = \"samplefs\"\npath = '{}'\nenabled = true\n\n[[wasm]]\nid = \"samplefsb\"\npath = '{}'\nenabled = true\n",
+            a.display(),
+            b.display()
+        ));
+        let root_a = "\\\\\\Sample FS";
+        let root_b = "\\\\\\Sample FS B";
+        assert_eq!(
+            roots()
+                .unwrap()
+                .iter()
+                .map(|root| root.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Sample FS", "Sample FS B"]
+        );
+        assert_eq!(names_sorted(root_a), ["docs", "logo.bin", "readme.txt"]);
+        assert_eq!(names_sorted(root_b), ["docs", "logo.bin", "readme.txt"]);
+
+        // File copy from A into B: temp download + upload. B already has a
+        // readme, so the copy is numbered; A keeps its file.
+        let copy = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\readme.txt")],
+            root_b,
+            false,
+            None,
+        )
+        .expect("copy A→B file");
+        assert_eq!(copy, ["\\\\\\Sample FS B\\readme (2).txt"]);
+        assert_eq!(
+            std::fs::read(materialize(&copy[0]).unwrap()).unwrap().len(),
+            42
+        );
+        assert_eq!(
+            std::fs::read(materialize("\\\\\\Sample FS\\readme.txt").unwrap())
+                .unwrap()
+                .len(),
+            42,
+            "A keeps its file after the copy"
+        );
+
+        // File move from A into B\docs: B gets the file, A loses it.
+        let moved = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\logo.bin")],
+            "\\\\\\Sample FS B\\docs",
+            true,
+            None,
+        )
+        .expect("move A→B file");
+        assert_eq!(moved, ["\\\\\\Sample FS B\\docs\\logo.bin"]);
+        assert_eq!(
+            std::fs::read(materialize(&moved[0]).unwrap()).unwrap(),
+            [0x4C, 0x46, 0x53, 0x01]
+        );
+        assert!(!names_sorted(root_a).contains(&"logo.bin".to_owned()));
+
+        // Folder copy A→B: B already has a default docs, so the copy is
+        // numbered; A keeps its folder.
+        let docs_copy = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\docs")],
+            root_b,
+            false,
+            None,
+        )
+        .expect("copy A→B folder");
+        assert_eq!(docs_copy, ["\\\\\\Sample FS B\\docs (2)"]);
+        assert_eq!(
+            names_sorted("\\\\\\Sample FS B\\docs (2)"),
+            ["guide.txt", "notes.md"]
+        );
+        assert_eq!(
+            std::fs::read(materialize("\\\\\\Sample FS B\\docs (2)\\guide.txt").unwrap())
+                .unwrap()
+                .len(),
+            128
+        );
+        assert_eq!(
+            names_sorted(root_a),
+            ["docs", "readme.txt"],
+            "A keeps its folder after the copy"
+        );
+
+        // Folder move A→B: the whole tree arrives in B and A's folder is gone.
+        let docs_move = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\docs")],
+            root_b,
+            true,
+            None,
+        )
+        .expect("move A→B folder");
+        assert_eq!(docs_move, ["\\\\\\Sample FS B\\docs (3)"]);
+        assert_eq!(
+            names_sorted("\\\\\\Sample FS B\\docs (3)"),
+            ["guide.txt", "notes.md"]
+        );
+        assert!(read_location("\\\\\\Sample FS\\docs").is_err());
+        assert_eq!(names_sorted(root_a), ["readme.txt"]);
+        assert_eq!(
+            names_sorted(root_b),
+            [
+                "docs",
+                "docs (2)",
+                "docs (3)",
+                "logo.bin",
+                "readme (2).txt",
+                "readme.txt"
+            ]
+        );
+    }
+
+    #[test]
+    fn local_paths_are_not_treated_as_wasm_roots() {
+        let local_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("target")
+            .join("verify")
+            .join(format!("p4t-local-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&local_dir);
+        std::fs::create_dir_all(&local_dir).unwrap();
+        let file = local_dir.join("a.txt");
+        std::fs::write(&file, b"a").unwrap();
+        let local_text = local_dir.to_string_lossy().into_owned();
+        let file_text = file.to_string_lossy().into_owned();
+
+        // Local-to-local is still not a plugin transfer; local paths never
+        // reach the WASM host.
+        let error = transfer(std::slice::from_ref(&file), &local_text, false, None)
+            .expect_err("local move stays local");
+        assert!(error.contains("not a plugin transfer"), "{error}");
+        assert!(materialize(&file_text).is_err());
+        assert!(create_folder(&local_text, "x").is_err());
+        assert!(rename(&file_text, "b.txt").is_err());
+        assert!(delete_paths(&[file_text.clone()]).is_err());
+        assert!(!is_directory(&local_text));
+        assert!(content_value(&file_text, "samplefs", 0, 0).is_none());
+        assert!(
+            file.is_file(),
+            "the refused operations left the local file alone"
+        );
+        let _ = std::fs::remove_dir_all(&local_dir);
     }
 }

@@ -1,12 +1,13 @@
 //! WASM viewer plugins in the app (P4): F3 hands a local file to the first
 //! enabled `[[wasm]]` viewer plugin whose detect string claims it, and opens
-//! the returned text/table document in a small LumaFiles window.
+//! the returned text/table/image/paged document in a small LumaFiles window.
 //!
 //! The plugin is loaded and the document is rendered off the UI thread (the
 //! caller runs [`open_document`] on its F3 worker); the window only displays
-//! the owned [`WasmDocument`]: text, tables and images are drawn; paged
-//! documents are not drawn by this window yet, so those files fall through to
-//! the next plugin or the built-in preview. The bridge the plugin runs in is
+//! the owned [`ShownDocument`]. Text, tables and images are drawn from the
+//! returned document; for a paged document the worker renders every page up
+//! front through `WasmViewer::render_page`, so no guest session has to stay
+//! alive for the window to turn pages. The bridge the plugin runs in is
 //! wasmtime inside LumaFiles.
 
 use std::path::Path;
@@ -19,12 +20,51 @@ use gpui::{
 };
 use gpui_component::Root;
 use nohrs_core::config::paths;
-use nohrs_plugin_host::{HostOptions, ViewerOptions, WasmDocument, WasmViewer};
+use nohrs_plugin_host::{HostOptions, ViewerOptions, WasmDocument, WasmImage, WasmViewer};
 use nohrs_plugins::config as plugins_file;
 use nohrs_plugins::detect::DetectExpr;
 use nohrs_ui::theme::theme;
 
 use super::wasm_content;
+
+/// Most pages of a paged document the window will show. Every page is
+/// rendered when the document is opened, so this bounds the worker's time and
+/// the memory the window keeps.
+const MAX_PAGES: u32 = 32;
+/// Largest single page (in pixels) accepted from a viewer plugin.
+const MAX_PAGE_PIXELS: u64 = 16 * 1024 * 1024;
+/// Largest total pixel payload for all pages of one document.
+const MAX_PAGED_BYTES: usize = 128 * 1024 * 1024;
+
+/// A paged document whose pages the plugin worker has already rendered.
+#[derive(Clone)]
+pub(crate) struct PagedDocument {
+    /// Page images in order. Never empty: the opener rejects empty documents.
+    pages: Vec<WasmImage>,
+}
+
+/// A viewer result in the form the window draws it.
+#[derive(Clone)]
+pub(crate) enum ShownDocument {
+    /// Plain text, optionally monospace.
+    Text {
+        /// The document text.
+        text: String,
+        /// Whether the plugin suggests a monospace font.
+        monospace: bool,
+    },
+    /// A table with columns and rows.
+    Table {
+        /// Column headers.
+        columns: Vec<String>,
+        /// Rows as string cells, one vector per row.
+        rows: Vec<Vec<String>>,
+    },
+    /// A raster image.
+    Image(WasmImage),
+    /// A paginated document with every shown page already rendered.
+    Paged(PagedDocument),
+}
 
 /// What a WASM viewer returned for F3: the plugin id, the window title, the
 /// listing order the viewer walks (N/P) and the owned document to draw.
@@ -33,8 +73,8 @@ pub(crate) struct OpenedWasm {
     pub(crate) plugin: String,
     /// Window title, `Lister - [<file>]`.
     pub(crate) title: String,
-    /// The text or table document to show.
-    pub(crate) document: WasmDocument,
+    /// The document to show; a paged one arrives with its pages rendered.
+    pub(crate) document: ShownDocument,
     /// The listing's file paths, for N / P navigation.
     pub(crate) entries: Vec<String>,
     /// The index of the file being shown in `entries`.
@@ -88,25 +128,8 @@ pub(crate) fn open_document(file: &Path, entries: Vec<String>, index: usize) -> 
             ..ViewerOptions::default()
         };
         let opened = viewer.open_file(file, options);
-        viewer.shutdown();
-        match opened {
-            Ok(
-                document @ (WasmDocument::Text { .. }
-                | WasmDocument::Table { .. }
-                | WasmDocument::Image(_)),
-            ) => {
-                return Some(OpenedWasm {
-                    plugin: plugin.id.clone(),
-                    title: format!("Lister - [{}]", file.display()),
-                    document,
-                    entries,
-                    index,
-                });
-            }
-            Ok(_) => {
-                // Paged documents are not drawn by the WASM window yet.
-                continue;
-            }
+        let document = match opened {
+            Ok(document) => show_document(&mut viewer, &plugin.id, document),
             Err(error) => {
                 tracing::warn!(
                     target: "lumafiles::plugin",
@@ -114,10 +137,128 @@ pub(crate) fn open_document(file: &Path, entries: Vec<String>, index: usize) -> 
                     plugin.id,
                     file.display()
                 );
+                None
             }
+        };
+        viewer.shutdown();
+        if let Some(document) = document {
+            return Some(OpenedWasm {
+                plugin: plugin.id.clone(),
+                title: format!("Lister - [{}]", file.display()),
+                document,
+                entries,
+                index,
+            });
         }
     }
     None
+}
+
+/// Turns the guest's document into what the window draws. A paged document
+/// has all its pages rendered here, while the session is still open, so the
+/// window only ever holds owned images. `None` (already logged) means this
+/// plugin cannot show the file and the caller tries the next one.
+fn show_document(
+    viewer: &mut WasmViewer,
+    plugin_id: &str,
+    document: WasmDocument,
+) -> Option<ShownDocument> {
+    match document {
+        WasmDocument::Text {
+            text,
+            monospace,
+            syntax: _,
+        } => Some(ShownDocument::Text { text, monospace }),
+        WasmDocument::Table {
+            columns,
+            rows,
+            total_rows: _,
+        } => Some(ShownDocument::Table { columns, rows }),
+        WasmDocument::Image(image) => Some(ShownDocument::Image(image)),
+        WasmDocument::Paged {
+            page_count,
+            page_width,
+            page_height,
+        } => render_pages(viewer, plugin_id, page_count, page_width, page_height)
+            .map(ShownDocument::Paged),
+    }
+}
+
+/// Renders every page of a paged document through the open session. Returns
+/// `None` after logging when the document is empty, too large, or a page
+/// fails or comes back malformed.
+fn render_pages(
+    viewer: &mut WasmViewer,
+    plugin_id: &str,
+    page_count: u32,
+    page_width: u32,
+    page_height: u32,
+) -> Option<PagedDocument> {
+    if page_count == 0 {
+        tracing::warn!(
+            target: "lumafiles::plugin",
+            "WASM viewer `{plugin_id}` returned a paged document with no pages"
+        );
+        return None;
+    }
+    let declared_pixels = u64::from(page_width) * u64::from(page_height);
+    if page_width == 0 || page_height == 0 || declared_pixels > MAX_PAGE_PIXELS {
+        tracing::warn!(
+            target: "lumafiles::plugin",
+            "WASM viewer `{plugin_id}` returned an unsupported page size {page_width}x{page_height}"
+        );
+        return None;
+    }
+    if page_count > MAX_PAGES {
+        tracing::warn!(
+            target: "lumafiles::plugin",
+            "WASM viewer `{plugin_id}` returned {page_count} pages; only the first {MAX_PAGES} are shown"
+        );
+    }
+    let count = page_count.min(MAX_PAGES) as usize;
+    let mut pages = Vec::with_capacity(count);
+    let mut total_bytes = 0usize;
+    for index in 0..count {
+        let image = match viewer.render_page(index as u32, page_width, page_height) {
+            Ok(image) => image,
+            Err(error) => {
+                tracing::warn!(
+                    target: "lumafiles::plugin",
+                    "WASM viewer `{plugin_id}` could not render page {} of {page_count}: {error}",
+                    index + 1
+                );
+                return None;
+            }
+        };
+        let pixels = u64::from(image.width) * u64::from(image.height);
+        // Check `pixels` against the cap before multiplying by four so the
+        // byte count cannot overflow.
+        let valid = image.width > 0
+            && image.height > 0
+            && pixels <= MAX_PAGE_PIXELS
+            && image.rgba.len() == (pixels * 4) as usize;
+        if !valid {
+            tracing::warn!(
+                target: "lumafiles::plugin",
+                "WASM viewer `{plugin_id}` returned an invalid image for page {}: {}x{} with {} bytes",
+                index + 1,
+                image.width,
+                image.height,
+                image.rgba.len()
+            );
+            return None;
+        }
+        total_bytes = total_bytes.saturating_add(image.rgba.len());
+        if total_bytes > MAX_PAGED_BYTES {
+            tracing::warn!(
+                target: "lumafiles::plugin",
+                "WASM viewer `{plugin_id}` returned more than {MAX_PAGED_BYTES} bytes of pages"
+            );
+            return None;
+        }
+        pages.push(image);
+    }
+    Some(PagedDocument { pages })
 }
 
 /// Asks the enabled WASM viewer plugins for a thumbnail of `file` (at most
@@ -168,8 +309,7 @@ pub(crate) fn thumbnail(file: &Path, edge: u32) -> Option<gpui::RenderImage> {
         viewer.shutdown();
         match shot {
             Ok(Some(image)) => {
-                if let Some(render) = super::wfx::rgba_image(image.width, image.height, image.rgba)
-                {
+                if let Some(render) = rgba_image(image.width, image.height, image.rgba) {
                     tracing::debug!(
                         target: "lumafiles::plugin",
                         "WASM viewer `{}` made a {}x{} thumbnail for {}",
@@ -213,7 +353,9 @@ struct WasmViewerWindow {
     plugin: String,
     entries: Vec<String>,
     index: usize,
-    document: WasmDocument,
+    document: ShownDocument,
+    /// Zero-based index of the page shown for a paged document.
+    page: usize,
     loading: bool,
 }
 
@@ -244,6 +386,7 @@ impl WasmViewerWindow {
                 if let Some(opened) = opened {
                     view.plugin = opened.plugin;
                     view.document = opened.document;
+                    view.page = 0;
                 }
                 cx.notify();
             });
@@ -273,6 +416,82 @@ impl WasmViewerWindow {
         };
         self.load(path, window, cx);
     }
+
+    /// `PageDown` / `Down` goes one page forward, `PageUp` / `Up` one back;
+    /// the first and last pages are the end of the road (no wrapping).
+    /// Returns whether the key belongs to the document: only paged documents
+    /// have pages, so for any other document the key is left unhandled.
+    fn turn_page(&mut self, delta: isize, cx: &mut Context<Self>) -> bool {
+        let ShownDocument::Paged(paged) = &self.document else {
+            return false;
+        };
+        if self.loading || paged.pages.is_empty() {
+            return true;
+        }
+        let next = stepped_page(self.page, delta, paged.pages.len());
+        if next != self.page {
+            self.page = next;
+            cx.notify();
+        }
+        true
+    }
+}
+
+/// The page shown after a `PageDown`/`PageUp` step: clamped to the first and
+/// last page, never wrapping.
+fn stepped_page(current: usize, delta: isize, page_count: usize) -> usize {
+    current
+        .saturating_add_signed(delta)
+        .min(page_count.saturating_sub(1))
+}
+
+/// The header line above the document. Paged documents add the current page
+/// and how many pages were rendered.
+fn header_text(
+    plugin: &str,
+    index: usize,
+    total: usize,
+    document: &ShownDocument,
+    page: usize,
+    loading: bool,
+) -> String {
+    let loading = if loading { " …" } else { "" };
+    match document {
+        ShownDocument::Paged(paged) => format!(
+            "WASM viewer · {plugin} · {}/{total} · page {}/{}{loading}",
+            index + 1,
+            page.min(paged.pages.len().saturating_sub(1)) + 1,
+            paged.pages.len(),
+        ),
+        _ => format!("WASM viewer · {plugin} · {}/{total}{loading}", index + 1),
+    }
+}
+
+/// Straight RGBA from a viewer plugin → GPUI's premultiplied BGRA. The
+/// conversion lives here (instead of going through `wfx`) so the WASM viewer
+/// window keeps its own pixel handling; the layout GPUI expects is the same
+/// one `wfx::rgba_image` documents.
+fn premultiply_bgra(rgba: Vec<u8>) -> Vec<u8> {
+    let mut bgra = rgba;
+    for pixel in bgra.as_chunks_mut::<4>().0 {
+        let alpha = u16::from(pixel[3]);
+        let premultiply = |channel: u8| ((u16::from(channel) * alpha + 127) / 255) as u8;
+        let (red, green, blue) = (pixel[0], pixel[1], pixel[2]);
+        pixel[0] = premultiply(blue);
+        pixel[1] = premultiply(green);
+        pixel[2] = premultiply(red);
+    }
+    bgra
+}
+
+fn rgba_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<gpui::RenderImage> {
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4));
+    if width == 0 || height == 0 || expected != Some(rgba.len()) {
+        return None;
+    }
+    super::thumbnails::render_image(width, height, premultiply_bgra(rgba))
 }
 
 impl Render for WasmViewerWindow {
@@ -289,19 +508,16 @@ impl Render for WasmViewerWindow {
             .py(px(6.0))
             .bg(bar_background)
             .text_size(px(12.0))
-            .child(format!(
-                "WASM viewer · {} · {}/{}{}",
-                self.plugin,
-                self.index + 1,
+            .child(header_text(
+                &self.plugin,
+                self.index,
                 self.entries.len(),
-                if self.loading { " …" } else { "" }
+                &self.document,
+                self.page,
+                self.loading,
             ));
         let body: gpui::AnyElement = match &self.document {
-            WasmDocument::Text {
-                text,
-                monospace,
-                syntax: _,
-            } => {
+            ShownDocument::Text { text, monospace } => {
                 let lines = text.lines().map(|line| {
                     div()
                         .when(*monospace, |line| line.font_family("Consolas"))
@@ -321,7 +537,7 @@ impl Render for WasmViewerWindow {
                     .children(lines)
                     .into_any_element()
             }
-            WasmDocument::Table { columns, rows, .. } => {
+            ShownDocument::Table { columns, rows } => {
                 let header_row = div()
                     .flex()
                     .gap(px(18.0))
@@ -353,8 +569,8 @@ impl Render for WasmViewerWindow {
                     .children(body_rows)
                     .into_any_element()
             }
-            WasmDocument::Image(image) => {
-                match super::wfx::rgba_image(image.width, image.height, image.rgba.clone()) {
+            ShownDocument::Image(image) => {
+                match rgba_image(image.width, image.height, image.rgba.clone()) {
                     Some(render) => div()
                         .id("wasm-viewer-image")
                         .flex_1()
@@ -376,10 +592,33 @@ impl Render for WasmViewerWindow {
                         .into_any_element(),
                 }
             }
-            WasmDocument::Paged { .. } => div()
-                .p(px(16.0))
-                .child("This document kind is not drawn by the WASM viewer window yet.")
-                .into_any_element(),
+            ShownDocument::Paged(paged) => match paged.pages.get(self.page) {
+                Some(image) => match rgba_image(image.width, image.height, image.rgba.clone()) {
+                    Some(render) => div()
+                        .id("wasm-viewer-page")
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .overflow_scroll()
+                        .child(
+                            img(ImageSource::Render(std::sync::Arc::new(render)))
+                                .max_w_full()
+                                .max_h_full()
+                                .object_fit(ObjectFit::Contain),
+                        )
+                        .into_any_element(),
+                    None => div()
+                        .p(px(16.0))
+                        .child("The viewer returned an invalid page image.")
+                        .into_any_element(),
+                },
+                None => div()
+                    .p(px(16.0))
+                    .child("This page is not available.")
+                    .into_any_element(),
+            },
         };
         div()
             .size_full()
@@ -407,6 +646,10 @@ impl Render for WasmViewerWindow {
                         this.reload(window, cx);
                         true
                     }
+                    "pagedown" | "down" if !event.keystroke.modifiers.control => {
+                        this.turn_page(1, cx)
+                    }
+                    "pageup" | "up" if !event.keystroke.modifiers.control => this.turn_page(-1, cx),
                     _ => false,
                 };
                 if handled {
@@ -424,7 +667,7 @@ pub(crate) fn open(
     _file: &Path,
     plugin: String,
     title: String,
-    document: WasmDocument,
+    document: ShownDocument,
     entries: Vec<String>,
     index: usize,
     cx: &mut App,
@@ -454,10 +697,104 @@ pub(crate) fn open(
             entries,
             index,
             document,
+            page: 0,
             loading: false,
         });
         view.update(cx, |view, _cx| view.focus_handle.focus(window));
         cx.new(|cx| Root::new(view, window, cx))
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn page(width: u32, height: u32) -> WasmImage {
+        WasmImage {
+            width,
+            height,
+            rgba: vec![0x80; width as usize * height as usize * 4],
+        }
+    }
+
+    #[test]
+    fn premultiply_bgra_swaps_red_and_blue_and_applies_alpha() {
+        let straight = vec![
+            10, 20, 30, 255, // opaque: only the channel order changes
+            255, 128, 0, 128, // half transparent: channels are premultiplied
+        ];
+        let converted = premultiply_bgra(straight);
+        assert_eq!(&converted[..4], &[30, 20, 10, 255]);
+        assert_eq!(&converted[4..], &[0, 64, 128, 128]);
+    }
+
+    #[test]
+    fn rgba_image_rejects_buffers_that_do_not_match_the_size() {
+        assert!(rgba_image(2, 2, vec![0; 15]).is_none());
+        assert!(rgba_image(2, 2, vec![0; 17]).is_none());
+        assert!(rgba_image(0, 2, Vec::new()).is_none());
+        assert!(rgba_image(2, 0, Vec::new()).is_none());
+    }
+
+    #[test]
+    fn rgba_image_accepts_a_matching_buffer() {
+        assert!(rgba_image(2, 1, vec![255; 8]).is_some());
+    }
+
+    #[test]
+    fn header_keeps_the_existing_shape_for_non_paged_documents() {
+        let document = ShownDocument::Text {
+            text: "hello".into(),
+            monospace: true,
+        };
+        assert_eq!(
+            header_text("textpeek", 0, 3, &document, 0, false),
+            "WASM viewer · textpeek · 1/3"
+        );
+        assert_eq!(
+            header_text("textpeek", 2, 3, &document, 0, true),
+            "WASM viewer · textpeek · 3/3 …"
+        );
+    }
+
+    #[test]
+    fn header_adds_the_page_for_paged_documents() {
+        let document = ShownDocument::Paged(PagedDocument {
+            pages: vec![page(4, 2), page(4, 2), page(4, 2)],
+        });
+        assert_eq!(
+            header_text("pagepeek", 0, 3, &document, 0, false),
+            "WASM viewer · pagepeek · 1/3 · page 1/3"
+        );
+        assert_eq!(
+            header_text("pagepeek", 1, 4, &document, 2, false),
+            "WASM viewer · pagepeek · 2/4 · page 3/3"
+        );
+        assert_eq!(
+            header_text("pagepeek", 0, 3, &document, 2, true),
+            "WASM viewer · pagepeek · 1/3 · page 3/3 …"
+        );
+    }
+
+    #[test]
+    fn header_clamps_a_page_that_no_longer_exists() {
+        let document = ShownDocument::Paged(PagedDocument {
+            pages: vec![page(4, 2), page(4, 2)],
+        });
+        assert_eq!(
+            header_text("pagepeek", 0, 2, &document, 99, false),
+            "WASM viewer · pagepeek · 1/2 · page 2/2"
+        );
+    }
+
+    #[test]
+    fn page_steps_clamp_at_both_ends_instead_of_wrapping() {
+        assert_eq!(stepped_page(0, 1, 3), 1);
+        assert_eq!(stepped_page(1, 1, 3), 2);
+        assert_eq!(stepped_page(2, 1, 3), 2);
+        assert_eq!(stepped_page(2, -1, 3), 1);
+        assert_eq!(stepped_page(0, -1, 3), 0);
+        assert_eq!(stepped_page(0, 1, 0), 0);
+    }
 }

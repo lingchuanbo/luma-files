@@ -1,0 +1,22 @@
+PagePeek demo document
+======================
+
+This .pages file is only a placeholder: PagePeek does not parse its bytes.
+The plugin reads a short prefix to make sure the file is not empty, then
+tells the host to show a paged document with three 320x200 pages.
+
+Each page is generated on demand by PagePeek with its own colour theme and
+pattern:
+  page 1  midnight blue diagonal stripes
+  page 2  forest green checkerboard
+  page 3  plum counter-diagonal stripes
+
+The squares in the top-left corner count the page (one, two or three blocks),
+and the three dots along the bottom mark the current page.
+
+In the WASM viewer window:
+  PageDown / Down   next page
+  PageUp / Up       previous page
+  N / P             next / previous file
+  F2                reload the file and go back to page 1
+  Esc               close the window

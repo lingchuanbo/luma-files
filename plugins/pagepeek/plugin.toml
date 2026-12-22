@@ -1,0 +1,13 @@
+[plugin]
+id = "pagepeek"
+name = "PagePeek"
+version = "0.1.0"
+api = "0.2"
+kinds = ["viewer"]
+description = "Shows .pages documents as three generated pages, one image per page."
+authors = ["LumaFiles plugin author"]
+license = "MIT"
+
+[viewer]
+detect = 'EXT="PAGES"'
+use_in = ["viewer", "quick_view"]
