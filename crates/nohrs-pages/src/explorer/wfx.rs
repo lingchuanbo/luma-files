@@ -589,7 +589,9 @@ fn wasm_plugin_for(root: &FsRoot) -> Result<Arc<Mutex<WasmFsPlugin>>, String> {
 /// Runs one blocking call on the root's WASM filesystem host. A trap or a
 /// watchdog timeout leaves the wasmtime instance unusable, so the cached host
 /// is dropped and the next call opens a fresh one; a guest plugin error (a
-/// missing folder, say) keeps the healthy instance cached.
+/// missing folder, say) keeps the healthy instance cached. A user cancellation
+/// is not a fault either: it keeps the cached host and is reported as the
+/// bare `"cancelled"` marker the transfer worker and its callers classify on.
 fn with_wasm_plugin<T>(
     root: &FsRoot,
     action: impl FnOnce(&mut WasmFsPlugin) -> Result<T, HostError>,
@@ -605,8 +607,22 @@ fn with_wasm_plugin<T>(
             if matches!(error, HostError::Wasm(_) | HostError::Timeout(_)) {
                 lock(wasm_sessions()).remove(&root.path);
             }
-            Err(error.to_string())
+            Err(match error {
+                HostError::Cancelled => "cancelled".to_owned(),
+                other => other.to_string(),
+            })
         }
+    }
+}
+
+/// Keeps the cancellation marker exact when a WASM transfer fails: a user
+/// cancellation stays the bare `"cancelled"` string, never `"path: cancelled"`,
+/// while any other error names the local path involved.
+fn wasm_transfer_error(context: impl std::fmt::Display, error: String) -> String {
+    if error == "cancelled" {
+        error
+    } else {
+        format!("{context}: {error}")
     }
 }
 
@@ -616,28 +632,95 @@ fn is_wasm_location(path: &str) -> bool {
     resolve(path).is_ok_and(|(root, _)| root.is_wasm())
 }
 
+/// A `'static` reporter for one WASM file's `get-file` / `put-file` call. It
+/// mirrors the guest's cumulative per-file `(done, total)` into the shared
+/// [`TransferProgress`] board and answers the guest with `false` when the user
+/// cancelled — including while it is blocked in `wait()` on Pause.
+///
+/// The board's `done` accumulates bytes across every file of the batch; its
+/// `total` grows by each file's announced size once (the guest reports a
+/// per-file total while the dialog's bar compares the whole batch), so a
+/// single-file transfer ends at exactly `size / size` and a folder transfer
+/// sums the files it has seen so far. `limit` caps what a guest may claim for
+/// the current file: `Some(data.len())` for uploads and
+/// `Some(MAX_TRANSFER_BYTES)` for downloads, the most the host can return.
+fn wasm_progress_callback(
+    progress: &Arc<TransferProgress>,
+    limit: Option<u64>,
+) -> impl FnMut(u64, Option<u64>) -> bool + Send + 'static {
+    let board = Arc::clone(progress);
+    let mut last_done = 0_u64;
+    let mut file_total = 0_u64;
+    move |done, total| {
+        let cap = limit.unwrap_or(u64::MAX);
+        let reported_total = total.map(|total| total.min(cap));
+        // Grow the total first, so a report that starts a new file cannot
+        // briefly show more bytes done than expected.
+        if let Some(total) = reported_total
+            && total > file_total
+        {
+            board.set_total(board.snapshot().total.saturating_add(total - file_total));
+            file_total = total;
+        }
+        let mut done = done.min(cap);
+        if let Some(total) = reported_total {
+            done = done.min(total);
+        }
+        // `done` is cumulative within the current file: add only the delta
+        // since the previous report and never move the bar backwards.
+        let done = done.max(last_done);
+        board.add_bytes(done - last_done);
+        last_done = done;
+        // A paused board blocks here until it is resumed; a Cancel (also while
+        // paused) makes `wait` fail so the guest is told to abort its chunk.
+        board.wait().is_ok()
+    }
+}
+
 /// Reads one plugin-internal file of a WASM root into memory (`get-file`).
-/// The host caps a transfer at [`MAX_TRANSFER_BYTES`].
-fn wasm_read_file(root: &FsRoot, internal: &str) -> Result<Vec<u8>, String> {
-    with_wasm_plugin(root, |plugin| plugin.get_file(internal, 0))
+/// The host caps a transfer at [`MAX_TRANSFER_BYTES`]. With `progress`, the
+/// guest's byte reports feed the board and a mid-file Cancel answers the guest
+/// with `false` (the call then fails with `"cancelled"`); without it (preview,
+/// materialize, upload-back) the plain no-progress transfer is used.
+fn wasm_read_file(
+    root: &FsRoot,
+    internal: &str,
+    progress: Option<&Arc<TransferProgress>>,
+) -> Result<Vec<u8>, String> {
+    let Some(progress) = progress else {
+        return with_wasm_plugin(root, |plugin| plugin.get_file(internal, 0));
+    };
+    let on_progress = wasm_progress_callback(progress, Some(MAX_TRANSFER_BYTES));
+    with_wasm_plugin(root, |plugin| {
+        plugin.get_file_with_progress(internal, 0, on_progress)
+    })
 }
 
 /// Uploads `data` to one plugin-internal file of a WASM root (`put-file`,
 /// offset 0, replacing an existing file when `overwrite`). The host refuses
 /// more than [`MAX_TRANSFER_BYTES`]; checking here too keeps an oversized local
-/// file out of the guest altogether.
+/// file out of the guest altogether. With `progress`, the guest's byte reports
+/// feed the board and a mid-file Cancel answers the guest with `false`, which
+/// SampleFS turns into an `aborted` reply without committing the upload.
 fn wasm_write_file(
     root: &FsRoot,
     internal: &str,
     data: &[u8],
     overwrite: bool,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     if data.len() as u64 > MAX_TRANSFER_BYTES {
         return Err(format!(
             "upload to {internal:?} exceeds the {MAX_TRANSFER_BYTES}-byte transfer limit"
         ));
     }
-    with_wasm_plugin(root, |plugin| plugin.put_file(internal, data, overwrite, 0))
+    let Some(progress) = progress else {
+        return with_wasm_plugin(root, |plugin| plugin.put_file(internal, data, overwrite, 0));
+    };
+    let on_progress = wasm_progress_callback(progress, Some(data.len() as u64));
+    with_wasm_plugin(root, |plugin| {
+        plugin.put_file_with_progress(internal, data, overwrite, 0, on_progress)
+    })
 }
 
 /// The progress board of the plugin transfer that is running now, if any.
@@ -883,7 +966,7 @@ pub(crate) fn materialize(path: &str) -> Result<PathBuf, String> {
             }
         }
         FsBackend::Wasm(_) => {
-            let bytes = match wasm_read_file(&root, &internal) {
+            let bytes = match wasm_read_file(&root, &internal, None) {
                 Ok(bytes) => bytes,
                 Err(error) => {
                     // Do not leave an older copy of the file where a viewer
@@ -997,7 +1080,7 @@ pub(crate) fn upload_back(plugin_path: &str, local: &Path) -> Result<(), String>
             }
             let bytes =
                 std::fs::read(local).map_err(|error| format!("{}: {error}", local.display()))?;
-            wasm_write_file(&root, &internal, &bytes, true)
+            wasm_write_file(&root, &internal, &bytes, true, None)
                 .map_err(|error| format!("{}: {error}", local.display()))
         }
     }
@@ -1350,10 +1433,12 @@ fn free_local_name(dest_dir: &Path, name: &str) -> String {
     }
 }
 
-/// Marks the current step and, for a pause or a Cancel, waits or stops here
-/// (between files, never inside a plugin call). `Err("cancelled")` is how the
-/// caller tells the user's Cancel from a failure.
-fn transfer_step(progress: Option<&TransferProgress>, detail: String) -> Result<(), String> {
+/// Marks the current step and, for a pause or a Cancel, waits or stops here.
+/// For WFX bridges this is between files (a bridge call carries no byte-level
+/// progress); WASM `get-file` / `put-file` additionally check the same board
+/// inside the guest call, through `wasm_progress_callback`. `Err("cancelled")`
+/// is how the caller tells the user's Cancel from a failure.
+fn transfer_step(progress: Option<&Arc<TransferProgress>>, detail: String) -> Result<(), String> {
     let Some(progress) = progress else {
         return Ok(());
     };
@@ -1413,14 +1498,16 @@ fn wasm_remove_tree(root: &FsRoot, internal: &str, app_path: &str) -> Result<(),
 /// goes through `transfer-within`; a directory is created with `make-dir` and
 /// its children are copied recursively (the guest's `transfer-within` only
 /// handles files), then the emptied source directory is removed with
-/// `remove-dir` for a move.
+/// `remove-dir` for a move. `transfer-within` carries no progress handle, so
+/// a same-root copy or move reports only steps and completed files; a
+/// cross-root move downloads and uploads through the byte-reporting helpers.
 fn wasm_copy_tree(
     root: &FsRoot,
     from: &str,
     to: &str,
     move_it: bool,
     overwrite: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     let from = canonical_internal(from);
     let to = canonical_internal(to);
@@ -1483,7 +1570,7 @@ fn wasm_upload_tree(
     local: &Path,
     internal: &str,
     overwrite: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     let name = local
         .file_name()
@@ -1521,8 +1608,8 @@ fn wasm_upload_tree(
         }
         let bytes =
             std::fs::read(local).map_err(|error| format!("{}: {error}", local.display()))?;
-        wasm_write_file(root, internal, &bytes, overwrite)
-            .map_err(|error| format!("{}: {error}", local.display()))?;
+        wasm_write_file(root, internal, &bytes, overwrite, progress)
+            .map_err(|error| wasm_transfer_error(local.display(), error))?;
         if let Some(progress) = progress {
             progress.file_done();
         }
@@ -1547,7 +1634,7 @@ fn wasm_download_tree(
     internal: &str,
     dest: &Path,
     overwrite: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     let internal = canonical_internal(internal);
     match with_wasm_plugin(root, |plugin| plugin.list(internal, 64)) {
@@ -1561,8 +1648,8 @@ fn wasm_download_tree(
                     wasm_download_tree(root, &child, &child_dest, overwrite, progress)?;
                 } else {
                     transfer_step(progress, format!("下载 {}", entry.name))?;
-                    let bytes = wasm_read_file(root, &child)
-                        .map_err(|error| format!("{}: {error}", child_dest.display()))?;
+                    let bytes = wasm_read_file(root, &child, progress)
+                        .map_err(|error| wasm_transfer_error(child_dest.display(), error))?;
                     write_local_file(&child_dest, &bytes, overwrite)?;
                     if let Some(progress) = progress {
                         progress.file_done();
@@ -1581,8 +1668,8 @@ fn wasm_download_tree(
                 std::fs::create_dir_all(parent)
                     .map_err(|error| format!("{}: {error}", parent.display()))?;
             }
-            let bytes = wasm_read_file(root, internal)
-                .map_err(|error| format!("{}: {error}", dest.display()))?;
+            let bytes = wasm_read_file(root, internal, progress)
+                .map_err(|error| wasm_transfer_error(dest.display(), error))?;
             write_local_file(dest, &bytes, overwrite)?;
             if let Some(progress) = progress {
                 progress.file_done();
@@ -1610,7 +1697,7 @@ fn upload_tree(
     local: &Path,
     internal: &str,
     overwrite: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     let name = local
         .file_name()
@@ -1655,7 +1742,7 @@ fn download_tree(
     internal: &str,
     dest: &Path,
     overwrite: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     match plugin.list(internal) {
         Ok(entries) => {
@@ -1703,7 +1790,7 @@ fn upload_to(
     source: &Path,
     dest_app: &str,
     overwrite: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     let (root, dest_internal) = resolve(dest_app)?;
     match &root.backend {
@@ -1719,7 +1806,7 @@ fn download_from(
     source_app: &str,
     dest: &Path,
     overwrite: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     let (root, internal) = resolve(source_app)?;
     match &root.backend {
@@ -1741,7 +1828,7 @@ fn copy_or_move_within(
     dest_app: &str,
     move_it: bool,
     overwrite: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<(), String> {
     let (source_root, source_internal) = resolve(source_app)?;
     let (dest_root, dest_internal) = resolve(dest_app)?;
@@ -1805,7 +1892,7 @@ pub(crate) fn transfer(
     sources: &[PathBuf],
     dest_dir: &str,
     move_it: bool,
-    progress: Option<&TransferProgress>,
+    progress: Option<&Arc<TransferProgress>>,
 ) -> Result<Vec<String>, String> {
     let dest_is_wfx = is_location(dest_dir);
     // A cut onto a WASM folder removes the local source once the upload is
@@ -3256,5 +3343,408 @@ root_name = "Sample FS B"
             "the refused operations left the local file alone"
         );
         let _ = std::fs::remove_dir_all(&local_dir);
+    }
+
+    /// Deterministic bytes for a transfer spanning several progress reports.
+    fn patterned(len: usize) -> Vec<u8> {
+        (0..len)
+            .map(|index| (index.wrapping_mul(31).wrapping_add(7) & 0xff) as u8)
+            .collect()
+    }
+
+    #[test]
+    fn wasm_progress_callback_mirrors_bytes_and_blocks_for_pause_and_cancel() {
+        use std::time::Duration;
+
+        // A single file: cumulative guest bytes become deltas on the board and
+        // the first total sets the bar's denominator.
+        let progress = TransferProgress::new(1);
+        let mut first = wasm_progress_callback(&progress, None);
+        assert!(first(0, Some(100)));
+        assert!(first(40, Some(100)));
+        let snapshot = progress.snapshot();
+        assert_eq!((snapshot.done, snapshot.total), (40, 100));
+        // Non-monotonic or over-total reports are clamped, never double-counted.
+        assert!(first(30, Some(100)));
+        assert!(first(120, Some(100)));
+        let snapshot = progress.snapshot();
+        assert_eq!((snapshot.done, snapshot.total), (100, 100));
+
+        // A second file continues the batch: its bytes add to `done` and its
+        // total adds to the running `total`, so the bar still ends at 100%.
+        let mut second = wasm_progress_callback(&progress, None);
+        assert!(second(0, Some(50)));
+        assert_eq!(
+            (progress.snapshot().done, progress.snapshot().total),
+            (100, 150)
+        );
+        assert!(second(50, Some(50)));
+        let snapshot = progress.snapshot();
+        assert_eq!((snapshot.done, snapshot.total), (150, 150));
+
+        // Uploads pass the data length as the cap: a guest claiming more is
+        // clamped to what the host actually handed it.
+        let upload = TransferProgress::new(1);
+        let mut reporter = wasm_progress_callback(&upload, Some(10));
+        assert!(reporter(0, Some(10)));
+        assert!(reporter(99, Some(99)));
+        let snapshot = upload.snapshot();
+        assert_eq!((snapshot.done, snapshot.total), (10, 10));
+
+        // A paused board blocks the callback inside `wait`: the guest is held
+        // at the chunk boundary until the pause is lifted.
+        let paused = TransferProgress::new(1);
+        paused.pause();
+        let waiter = {
+            let board = Arc::clone(&paused);
+            std::thread::spawn(move || {
+                let mut reporter = wasm_progress_callback(&board, None);
+                reporter(40, Some(80))
+            })
+        };
+        // The bytes are added before the wait, so `done == 40` tells us the
+        // callback reached its blocked wait.
+        for _ in 0..400 {
+            if paused.snapshot().done == 40 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(paused.snapshot().done, 40);
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(!waiter.is_finished(), "a paused reporter must keep waiting");
+        paused.resume();
+        assert!(
+            waiter.join().unwrap(),
+            "the resumed callback lets the guest go on"
+        );
+        assert_eq!(paused.snapshot().done, 40);
+
+        // Cancelling while paused wakes the same wait and answers `false`.
+        paused.pause();
+        let waiter = {
+            let board = Arc::clone(&paused);
+            std::thread::spawn(move || {
+                let mut reporter = wasm_progress_callback(&board, None);
+                reporter(60, Some(80))
+            })
+        };
+        for _ in 0..400 {
+            if paused.snapshot().done == 100 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(
+            paused.snapshot().done,
+            100,
+            "a second file adds 60 more bytes"
+        );
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(!waiter.is_finished());
+        paused.cancel();
+        assert!(
+            !waiter.join().unwrap(),
+            "a cancel while paused tells the guest to stop"
+        );
+    }
+
+    #[test]
+    fn wasm_transfers_report_byte_progress_for_files_and_folders() {
+        let scratch = Scratch::new("progress-bytes");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root = "\\\\\\Sample FS";
+        let local_dir = scratch.dir.join("local");
+        std::fs::create_dir_all(&local_dir).unwrap();
+        let out_dir = scratch.dir.join("out");
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let out_text = out_dir.to_string_lossy().into_owned();
+
+        // One file, not a multiple of the 16 KiB report interval, so the final
+        // partial chunk still has to be reported.
+        let single = patterned(300 * 1024);
+        let single_file = local_dir.join("upload.bin");
+        std::fs::write(&single_file, &single).unwrap();
+        let progress = TransferProgress::new(1);
+        let uploaded = transfer(
+            std::slice::from_ref(&single_file),
+            root,
+            false,
+            Some(&progress),
+        )
+        .expect("upload with progress");
+        assert_eq!(uploaded, ["\\\\\\Sample FS\\upload.bin"]);
+        let snapshot = progress.snapshot();
+        assert_eq!(
+            (snapshot.done, snapshot.total),
+            (single.len() as u64, single.len() as u64),
+            "a single upload fills the bar by bytes: {snapshot:?}"
+        );
+        assert_eq!((snapshot.items_done, snapshot.files_done), (1, 1));
+        assert_eq!(
+            std::fs::read(materialize(&uploaded[0]).unwrap()).unwrap(),
+            single
+        );
+
+        let progress = TransferProgress::new(1);
+        let downloaded = transfer(
+            &[PathBuf::from(uploaded[0].as_str())],
+            &out_text,
+            false,
+            Some(&progress),
+        )
+        .expect("download with progress");
+        assert_eq!(
+            downloaded,
+            [out_dir.join("upload.bin").to_string_lossy().into_owned()]
+        );
+        let snapshot = progress.snapshot();
+        assert_eq!(
+            (snapshot.done, snapshot.total),
+            (single.len() as u64, single.len() as u64),
+            "a single download fills the bar by bytes: {snapshot:?}"
+        );
+        assert_eq!((snapshot.items_done, snapshot.files_done), (1, 1));
+        assert_eq!(std::fs::read(&downloaded[0]).unwrap(), single);
+
+        // A folder: the batch total is the sum of the files the guest reported
+        // (one 40 KiB file and one 72 KiB + 3 byte file), and `done` reaches
+        // it after the second file without double-counting either file.
+        let folder = local_dir.join("bundle");
+        std::fs::create_dir_all(&folder).unwrap();
+        let a = patterned(40 * 1024);
+        let b = patterned(72 * 1024 + 3);
+        std::fs::write(folder.join("a.bin"), &a).unwrap();
+        std::fs::write(folder.join("b.bin"), &b).unwrap();
+        let folder_total = (a.len() + b.len()) as u64;
+
+        let progress = TransferProgress::new(1);
+        let uploaded_dir = transfer(std::slice::from_ref(&folder), root, false, Some(&progress))
+            .expect("upload folder with progress");
+        assert_eq!(uploaded_dir, ["\\\\\\Sample FS\\bundle"]);
+        let snapshot = progress.snapshot();
+        assert_eq!(
+            (snapshot.done, snapshot.total),
+            (folder_total, folder_total),
+            "a folder upload sums its files' bytes: {snapshot:?}"
+        );
+        assert_eq!((snapshot.items_done, snapshot.files_done), (1, 2));
+
+        let progress = TransferProgress::new(1);
+        let downloaded_dir = transfer(
+            &[PathBuf::from("\\\\\\Sample FS\\bundle")],
+            &out_text,
+            false,
+            Some(&progress),
+        )
+        .expect("download folder with progress");
+        assert_eq!(
+            downloaded_dir,
+            [out_dir.join("bundle").to_string_lossy().into_owned()]
+        );
+        let snapshot = progress.snapshot();
+        assert_eq!(
+            (snapshot.done, snapshot.total),
+            (folder_total, folder_total),
+            "a folder download sums its files' bytes: {snapshot:?}"
+        );
+        assert_eq!((snapshot.items_done, snapshot.files_done), (1, 2));
+        assert_eq!(
+            std::fs::read(out_dir.join("bundle").join("a.bin")).unwrap(),
+            a
+        );
+        assert_eq!(
+            std::fs::read(out_dir.join("bundle").join("b.bin")).unwrap(),
+            b
+        );
+    }
+
+    #[test]
+    fn wasm_cancelled_transfer_maps_to_cancelled_and_keeps_the_cached_host() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        let scratch = Scratch::new("progress-cancel");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root_app = "\\\\\\Sample FS";
+        let payload = patterned(256 * 1024);
+        let local = scratch.dir.join("cancel-me.bin");
+        std::fs::write(&local, &payload).unwrap();
+        let uploaded = transfer(std::slice::from_ref(&local), root_app, false, None)
+            .expect("seed the big guest file");
+        let (root, _) = resolve(&uploaded[0]).unwrap();
+
+        // Cancel a download at 64 KiB: the host maps the guest's `aborted` to
+        // HostError::Cancelled and wfx presents it as the bare `"cancelled"`
+        // marker the worker classifies on (never `"path: cancelled"`).
+        let calls = Arc::new(AtomicU64::new(0));
+        let counter = Arc::clone(&calls);
+        let error = with_wasm_plugin(&root, move |plugin| {
+            plugin.get_file_with_progress("\\cancel-me.bin", 0, move |done, _total| {
+                counter.fetch_add(1, Ordering::Relaxed);
+                done < 64 * 1024
+            })
+        })
+        .expect_err("a cancelled download must fail");
+        assert_eq!(error, "cancelled");
+        assert_eq!(
+            calls.load(Ordering::Relaxed),
+            5,
+            "reports at 0, 16, 32, 48 and 64 KiB; the last one cancelled"
+        );
+        assert!(
+            lock(wasm_sessions()).contains_key(&root.path),
+            "a cancellation keeps the healthy host cached"
+        );
+        assert_eq!(
+            wasm_read_file(&root, "\\cancel-me.bin", None).unwrap(),
+            payload,
+            "the cached host is still usable after a cancelled download"
+        );
+
+        // Cancel an upload at 32 KiB: the project's guest commits nothing on
+        // abort, so no partial destination appears and the host stays cached.
+        let error = with_wasm_plugin(&root, |plugin| {
+            plugin.put_file_with_progress(
+                "\\cancel-upload.bin",
+                &payload,
+                false,
+                0,
+                |done, _total| done < 32 * 1024,
+            )
+        })
+        .expect_err("a cancelled upload must fail");
+        assert_eq!(error, "cancelled");
+        assert!(wasm_read_file(&root, "\\cancel-upload.bin", None).is_err());
+        assert!(lock(wasm_sessions()).contains_key(&root.path));
+
+        // Path formatting only applies to real failures.
+        assert_eq!(
+            wasm_transfer_error("D:\\out\\file.bin", "cancelled".to_owned()),
+            "cancelled"
+        );
+        assert_eq!(
+            wasm_transfer_error("D:\\out\\file.bin", "plugin error: Exists".to_owned()),
+            "D:\\out\\file.bin: plugin error: Exists"
+        );
+        assert_eq!(
+            with_wasm_plugin(&root, |plugin| plugin.get_file("\\missing.bin", 0)).unwrap_err(),
+            "plugin error: PluginError::NotFound"
+        );
+        assert!(lock(wasm_sessions()).contains_key(&root.path));
+    }
+
+    #[test]
+    fn wasm_upload_can_be_paused_and_cancelled_mid_file_from_another_thread() {
+        use std::time::{Duration, Instant};
+
+        let scratch = Scratch::new("progress-midfile");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root = "\\\\\\Sample FS";
+        // Big enough that the transfer takes long enough for the controller
+        // thread to observe the first reported bytes and pause it.
+        let payload = patterned(24 * 1024 * 1024);
+        let local = scratch.dir.join("midfile.bin");
+        std::fs::write(&local, &payload).unwrap();
+
+        let mut paused_and_cancelled = false;
+        for _attempt in 0..3 {
+            let progress = TransferProgress::new(1);
+            let controller = {
+                let board = Arc::clone(&progress);
+                std::thread::spawn(move || {
+                    // `done` only moves inside the guest's progress callback,
+                    // so seeing it above zero means the upload is mid-file.
+                    let deadline = Instant::now() + Duration::from_secs(20);
+                    while board.snapshot().done == 0 {
+                        if Instant::now() > deadline {
+                            return None;
+                        }
+                        std::hint::spin_loop();
+                    }
+                    let first = board.snapshot();
+                    if first.done >= first.total && first.total > 0 {
+                        return None; // finished before the controller could pause
+                    }
+                    board.pause();
+                    // Wait until the worker has actually stopped: `done` stops
+                    // changing once its callback blocks in `wait`.
+                    let mut last = board.snapshot().done;
+                    let mut stable_since = Instant::now();
+                    loop {
+                        std::thread::sleep(Duration::from_millis(2));
+                        let now = board.snapshot().done;
+                        if now != last {
+                            last = now;
+                            stable_since = Instant::now();
+                        } else if stable_since.elapsed() >= Duration::from_millis(40) {
+                            break;
+                        }
+                        if stable_since.elapsed() > Duration::from_secs(10) {
+                            break;
+                        }
+                    }
+                    let held = last;
+                    // The paused reporter must not let another byte through.
+                    std::thread::sleep(Duration::from_millis(80));
+                    let after = board.snapshot().done;
+                    board.cancel();
+                    Some((held, after, board.snapshot().total))
+                })
+            };
+            let result = transfer(std::slice::from_ref(&local), root, false, Some(&progress));
+            let observed = controller.join().expect("controller thread");
+            match result {
+                Err(error) => {
+                    assert_eq!(error, "cancelled", "the worker reports a bare cancellation");
+                    let (held, after, total) = observed.expect("controller paused mid-file");
+                    assert!(
+                        held > 0 && held < total,
+                        "paused mid-file at {held} of {total} bytes"
+                    );
+                    assert_eq!(
+                        after, held,
+                        "no bytes moved while the transfer was paused ({held} -> {after})"
+                    );
+                    assert!(
+                        !names_sorted(root).contains(&"midfile.bin".to_owned()),
+                        "an upload cancelled mid-file leaves no partial entry"
+                    );
+                    assert!(
+                        lock(wasm_sessions()).contains_key(root),
+                        "a cancellation keeps the cached healthy host"
+                    );
+                    paused_and_cancelled = true;
+                    break;
+                }
+                Ok(targets) => {
+                    // The in-memory transfer beat the controller on this run;
+                    // remove the uploaded copy and try again with a fresh board.
+                    assert!(
+                        observed.is_none(),
+                        "a completed upload cannot also have been paused mid-file"
+                    );
+                    delete_paths(&targets).expect("clean up the completed attempt");
+                }
+            }
+        }
+        assert!(
+            paused_and_cancelled,
+            "the controller never managed to pause the upload mid-file"
+        );
+
+        // Normal transfers still work after the cancelled one, and the cached
+        // host was not reopened or poisoned.
+        let small = scratch.dir.join("after.bin");
+        std::fs::write(&small, b"after cancel").unwrap();
+        let after = transfer(std::slice::from_ref(&small), root, false, None)
+            .expect("upload after a cancelled one");
+        assert_eq!(after, ["\\\\\\Sample FS\\after.bin"]);
+        assert_eq!(
+            std::fs::read(materialize(&after[0]).unwrap()).unwrap(),
+            b"after cancel"
+        );
     }
 }

@@ -6,6 +6,16 @@
 //! `\logo.bin`. Uploads, directories, attribute/time changes and deletes live
 //! in a process-wide in-memory map for the lifetime of the component instance,
 //! so a `put-file` is visible to the next `list`/`get-file`.
+//!
+//! Transfers move bytes in chunks and call `progress.report(done, total)`
+//! after each chunk (starting with one report at `offset`). `get-file` writes
+//! at most 16 KiB between reports (in 4 KiB `blocking-write-and-flush` calls,
+//! the WASI limit); `put-file` reads 16 KiB at a time and reports once per
+//! read. When `report` returns `false` the guest stops with
+//! `plugin-error::aborted`: a download stops writing after that chunk, and an
+//! upload keeps the incoming bytes in memory and commits them only after the
+//! final chunk, so an aborted `put-file` leaves an existing file unchanged and
+//! creates no new entry.
 
 wit_bindgen::generate!({
     path: "wit",
@@ -39,8 +49,13 @@ const DEFAULT_TIME: i64 = 1_767_225_600;
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 /// Chunk size for `output-stream.blocking-write-and-flush` (WASI limit 4096).
 const WRITE_CHUNK: usize = 4096;
-/// Chunk size requested from `input-stream.blocking-read`.
-const READ_CHUNK: u64 = 64 * 1024;
+/// Bytes a download writes between two `progress.report` calls (four flushes).
+/// This bounds how much data can be written after the user cancels or pauses
+/// before the guest sees the reporter's answer.
+const REPORT_CHUNK: usize = 16 * 1024;
+/// Chunk size requested from `input-stream.blocking-read`; one progress report
+/// per read, so this is also the upload's cancellation latency.
+const READ_CHUNK: u64 = 16 * 1024;
 
 /// One listing, consumed in batches by the host (`next(max)`).
 struct SampleListing {
@@ -301,10 +316,20 @@ impl fs_provider::Guest for SampleFs {
         }
         check_report(progress, offset, Some(total))?;
         let mut done = offset;
-        for chunk in bytes[offset as usize..].chunks(WRITE_CHUNK) {
-            sink.blocking_write_and_flush(chunk)
+        let mut unreported = 0usize;
+        for piece in bytes[offset as usize..].chunks(WRITE_CHUNK) {
+            sink.blocking_write_and_flush(piece)
                 .map_err(|error| io_error(error))?;
-            done += chunk.len() as u64;
+            done += piece.len() as u64;
+            unreported += piece.len();
+            if unreported >= REPORT_CHUNK {
+                check_report(progress, done, Some(total))?;
+                unreported = 0;
+            }
+        }
+        // Always account for the tail, even when the total is not a multiple
+        // of the report interval; the last report carries `done == total`.
+        if unreported > 0 {
             check_report(progress, done, Some(total))?;
         }
         sink.blocking_flush().map_err(|error| io_error(error))?;
@@ -329,6 +354,9 @@ impl fs_provider::Guest for SampleFs {
             )));
         }
         check_report(progress, offset, size)?;
+        // Buffer the whole upload; nothing below touches `State` until the
+        // source is at EOF and the size matches, so an abort (or any error)
+        // leaves an existing file and the listing untouched.
         let mut incoming = Vec::new();
         let mut received = 0u64;
         loop {

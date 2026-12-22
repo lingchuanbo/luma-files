@@ -5,6 +5,8 @@
 //! Sockets/http are not linked; see the `fs-provider` WIT comments.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use wasmtime::Store;
 use wasmtime::component::{Component, HasSelf, Linker, Resource, ResourceTable};
@@ -161,6 +163,15 @@ pub enum WasmExecResult {
 /// [`HostError::Timeout`] and poisons the value: [`WasmFsPlugin::is_poisoned`]
 /// becomes `true` and every later call fails fast with [`HostError::Timeout`]
 /// until the value is dropped and reopened.
+///
+/// Downloads and uploads report byte progress through
+/// [`WasmFsPlugin::get_file_with_progress`] /
+/// [`WasmFsPlugin::put_file_with_progress`]: the reporter runs inside the
+/// guest's `progress.report` import, may block to pause it, and cancels the
+/// transfer by returning `false` (a guest `aborted` becomes
+/// [`HostError::Cancelled`], which leaves this value usable). While the
+/// reporter runs, the watchdog ticker is held: time spent paused inside a
+/// reporter does not count against the watchdog's per-call budget.
 pub struct WasmFsPlugin {
     store: Store<HostState>,
     world: bindings_fs::FsPlugin,
@@ -241,7 +252,7 @@ impl WasmFsPlugin {
                 ))
             })?;
         let wasi = wasi.build();
-        let state = HostState::new(
+        let mut state = HostState::new(
             wasi,
             ResourceTable::new(),
             plugin_id.clone(),
@@ -249,6 +260,9 @@ impl WasmFsPlugin {
             options.language.clone(),
             options.dark_mode,
         );
+        // Let a blocking progress reporter hold the epoch ticker while it waits
+        // out a user Pause: paused time is not guest execution time.
+        state.attach_host_hold(watchdog.host_hold());
         let mut store = Store::new(engine, state);
         watchdog.idle(&mut store);
         let world = guard_call(
@@ -394,19 +408,63 @@ impl WasmFsPlugin {
     /// guest writes to the host-provided sink. `offset > 0` asks the guest to
     /// resume at that byte offset.
     ///
-    /// The guest receives a progress reporter; the host reports every call as
-    /// "not cancelled" for now. At most [`MAX_TRANSFER_BYTES`] are accepted
-    /// (counting from the start of the file, so `offset + returned.len()` is
-    /// the file size).
+    /// This is [`Self::get_file_with_progress`] with a reporter that always
+    /// returns `true`: the guest still reports progress and may return
+    /// `aborted`, which is surfaced as [`HostError::Cancelled`]. At most
+    /// [`MAX_TRANSFER_BYTES`] are accepted (counting from the start of the
+    /// file, so `offset + returned.len()` is the file size).
     ///
     /// # Errors
     ///
     /// [`HostError::Plugin`] when the guest reports a `plugin-error`, the
     /// transfer exceeds [`MAX_TRANSFER_BYTES`], or the plugin is shut down;
-    /// [`HostError::Wasm`] on a trap.
+    /// [`HostError::Wasm`] on a trap; [`HostError::Cancelled`] when the guest
+    /// answers `aborted`.
     /// [`HostError::Timeout`] when the guest exceeds the watchdog limit; the
     /// value is then poisoned.
     pub fn get_file(&mut self, remote: &str, offset: u64) -> Result<Vec<u8>, HostError> {
+        self.get_file_with_progress(remote, offset, |_, _| true)
+    }
+
+    /// Like [`Self::get_file`], and additionally mirrors the guest's
+    /// `progress.report` calls into `on_progress` so the caller can show byte
+    /// progress and stop the transfer from inside a guest call.
+    ///
+    /// `on_progress(done, total)` receives the cumulative number of file bytes
+    /// written so far (for a resumed download it starts at `offset`) and the
+    /// expected size of the whole file when the guest knows it. Returning
+    /// `false` asks the guest to stop: a conforming guest answers
+    /// `plugin-error::aborted` at its next chunk, which this method maps to
+    /// [`HostError::Cancelled`] (and no partial bytes are returned). A guest
+    /// that ignores `false` and reports success is also reported as cancelled.
+    ///
+    /// The reporter may block (for example to wait out a pause); it runs
+    /// synchronously on the thread driving the guest, and the watchdog ticker
+    /// is held for as long as the reporter runs, so paused time does not count
+    /// against `HostOptions::call_timeout`. The host only forwards the guest's
+    /// own reports: a guest that never calls `report` produces no progress at
+    /// all. Cancellation latency is the guest's reporting interval.
+    ///
+    /// A cancelled download leaves the plugin healthy: the store is not
+    /// poisoned and later calls on the same value succeed.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::Cancelled`] when `on_progress` returned `false` or the
+    /// guest answered `aborted`; [`HostError::Plugin`] for any other guest
+    /// `plugin-error`, a transfer beyond [`MAX_TRANSFER_BYTES`], or after
+    /// shutdown; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit; the
+    /// value is then poisoned.
+    pub fn get_file_with_progress<F>(
+        &mut self,
+        remote: &str,
+        offset: u64,
+        on_progress: F,
+    ) -> Result<Vec<u8>, HostError>
+    where
+        F: FnMut(u64, Option<u64>) -> bool + Send + 'static,
+    {
         self.ensure_running()?;
         if offset > MAX_TRANSFER_BYTES {
             return Err(HostError::plugin(format!(
@@ -420,7 +478,9 @@ impl WasmFsPlugin {
             .max(1);
         let sink = MemoryOutputPipe::new(capacity);
         let stream: DynOutputStream = Box::new(sink.clone());
-        let (sink_res, progress_res) = self.push_transfer_resources(stream)?;
+        let (reporter, cancelled) = tracked_reporter(on_progress);
+        let (sink_res, progress_res) =
+            self.push_transfer_resources(stream, Progress::new(reporter))?;
         let sink_rep = sink_res.rep();
         let progress_rep = progress_res.rep();
         let outcome = {
@@ -434,21 +494,28 @@ impl WasmFsPlugin {
         };
         self.release::<DynOutputStream>(sink_rep);
         self.release::<Progress>(progress_rep);
-        outcome?.map_err(plugin_error_to_host)?;
-        Ok(sink.contents().to_vec())
+        match outcome? {
+            Ok(()) if cancelled.load(Ordering::Relaxed) => Err(HostError::Cancelled),
+            Ok(()) => Ok(sink.contents().to_vec()),
+            Err(error) => Err(transfer_error_to_host(error)),
+        }
     }
 
     /// Upload `data` to `remote` through a host-provided source stream the
     /// guest reads to EOF. `overwrite` allows replacing an existing file and
     /// `offset > 0` asks the guest to resume at that byte offset. The guest is
     /// told the expected total file size (`offset + data.len()`), and receives
-    /// a progress reporter.
+    /// a progress reporter that always answers `true`.
+    ///
+    /// This is [`Self::put_file_with_progress`] with a reporter that always
+    /// returns `true`; a guest `aborted` is surfaced as [`HostError::Cancelled`].
     ///
     /// # Errors
     ///
     /// [`HostError::Plugin`] when the guest reports a `plugin-error`, the
     /// resulting file would exceed [`MAX_TRANSFER_BYTES`], or the plugin is
-    /// shut down; [`HostError::Wasm`] on a trap.
+    /// shut down; [`HostError::Wasm`] on a trap; [`HostError::Cancelled`] when
+    /// the guest answers `aborted`.
     /// [`HostError::Timeout`] when the guest exceeds the watchdog limit; the
     /// value is then poisoned.
     pub fn put_file(
@@ -458,6 +525,49 @@ impl WasmFsPlugin {
         overwrite: bool,
         offset: u64,
     ) -> Result<(), HostError> {
+        self.put_file_with_progress(remote, data, overwrite, offset, |_, _| true)
+    }
+
+    /// Like [`Self::put_file`], and additionally mirrors the guest's
+    /// `progress.report` calls into `on_progress` so the caller can show byte
+    /// progress and stop the transfer from inside a guest call.
+    ///
+    /// `on_progress(done, total)` receives the cumulative byte count of the
+    /// resulting file (the guest starts at `offset`; the host passes `size =
+    /// offset + data.len()` as the expected total). Returning `false` asks the
+    /// guest to stop; a conforming guest answers `plugin-error::aborted`
+    /// without committing the bytes it read, which this method maps to
+    /// [`HostError::Cancelled`]. A guest that ignores `false` and reports
+    /// success is also reported as cancelled.
+    ///
+    /// Whether an aborted upload leaves the destination unchanged is up to the
+    /// guest: the host cannot roll back bytes a guest already committed (for
+    /// example a real remote server). SampleFS buffers the whole upload and
+    /// commits only after the final chunk, so a cancelled upload there leaves
+    /// an existing file intact and creates no new entry.
+    ///
+    /// A cancelled upload leaves the plugin healthy: the store is not
+    /// poisoned and later calls on the same value succeed.
+    ///
+    /// # Errors
+    ///
+    /// [`HostError::Cancelled`] when `on_progress` returned `false` or the
+    /// guest answered `aborted`; [`HostError::Plugin`] for any other guest
+    /// `plugin-error`, an upload beyond [`MAX_TRANSFER_BYTES`], or after
+    /// shutdown; [`HostError::Wasm`] on a trap.
+    /// [`HostError::Timeout`] when the guest exceeds the watchdog limit; the
+    /// value is then poisoned.
+    pub fn put_file_with_progress<F>(
+        &mut self,
+        remote: &str,
+        data: &[u8],
+        overwrite: bool,
+        offset: u64,
+        on_progress: F,
+    ) -> Result<(), HostError>
+    where
+        F: FnMut(u64, Option<u64>) -> bool + Send + 'static,
+    {
         self.ensure_running()?;
         let total = offset
             .checked_add(data.len() as u64)
@@ -468,7 +578,9 @@ impl WasmFsPlugin {
                 ))
             })?;
         let source: DynInputStream = Box::new(MemoryInputPipe::new(data.to_vec()));
-        let (source_res, progress_res) = self.push_transfer_resources(source)?;
+        let (reporter, cancelled) = tracked_reporter(on_progress);
+        let (source_res, progress_res) =
+            self.push_transfer_resources(source, Progress::new(reporter))?;
         let source_rep = source_res.rep();
         let progress_rep = progress_res.rep();
         let outcome = {
@@ -492,8 +604,11 @@ impl WasmFsPlugin {
         };
         self.release::<DynInputStream>(source_rep);
         self.release::<Progress>(progress_rep);
-        outcome?.map_err(plugin_error_to_host)?;
-        Ok(())
+        match outcome? {
+            Ok(()) if cancelled.load(Ordering::Relaxed) => Err(HostError::Cancelled),
+            Ok(()) => Ok(()),
+            Err(error) => Err(transfer_error_to_host(error)),
+        }
     }
 
     /// Copy (or, when `move_file` is true, move) `from` to `to` inside the
@@ -790,17 +905,18 @@ impl WasmFsPlugin {
         }
     }
 
-    /// Put a transfer stream and a fresh `Progress` reporter into the store's
+    /// Put a transfer stream and its `Progress` reporter into the store's
     /// resource table. On failure neither resource is left behind.
     fn push_transfer_resources<T: 'static + Send>(
         &mut self,
         stream: T,
+        progress: Progress,
     ) -> Result<(Resource<T>, Resource<Progress>), HostError> {
         let table = &mut self.store.data_mut().table;
         let stream_res = table
             .push(stream)
             .map_err(|error| HostError::wasm(format!("resource table is full: {error}")))?;
-        match table.push(Progress) {
+        match table.push(progress) {
             Ok(progress_res) => Ok((stream_res, progress_res)),
             Err(error) => {
                 let _ = table.delete(stream_res);
@@ -829,6 +945,43 @@ impl Drop for WasmFsPlugin {
 
 fn plugin_error_to_host(error: impl std::fmt::Debug) -> HostError {
     HostError::plugin(format!("{error:?}"))
+}
+
+/// Map a guest error from `get-file` / `put-file`. A guest that honours the
+/// reporter's `false` answers `aborted`; that is the user's cancellation, not
+/// a generic plugin fault. Every other guest error keeps the usual mapping.
+fn transfer_error_to_host(
+    error: crate::bindings_fs::lumafiles::plugin::types::PluginError,
+) -> HostError {
+    use crate::bindings_fs::lumafiles::plugin::types::PluginError as E;
+    match error {
+        E::Aborted => HostError::Cancelled,
+        other => plugin_error_to_host(other),
+    }
+}
+
+/// Wrap a caller's progress callback so the host can also tell whether it ever
+/// declined to continue (`false`), even if a guest ignores that answer and
+/// reports success anyway. The flag is set before the callback returns.
+fn tracked_reporter<F>(
+    mut on_progress: F,
+) -> (
+    impl FnMut(u64, Option<u64>) -> bool + Send + 'static,
+    Arc<AtomicBool>,
+)
+where
+    F: FnMut(u64, Option<u64>) -> bool + Send + 'static,
+{
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&cancelled);
+    let reporter = move |done, total| {
+        let keep_going = on_progress(done, total);
+        if !keep_going {
+            flag.store(true, Ordering::Relaxed);
+        }
+        keep_going
+    };
+    (reporter, cancelled)
 }
 
 fn convert_entry(entry: Entry) -> WasmFsEntry {

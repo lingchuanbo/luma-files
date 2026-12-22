@@ -10,6 +10,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
+use std::sync::{Arc, Mutex};
 
 use nohrs_plugin_host::{
     ContentPlugin, HostError, HostOptions, PluginManifest, ViewerOptions, WasmDocument,
@@ -636,12 +637,61 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
     Ok(0)
 }
 
+/// What the guest reported during one `test-fs` transfer: how many
+/// `progress.report` calls it made and its last cumulative `(done, total)`.
+#[derive(Default)]
+struct TransferReports {
+    calls: u64,
+    done: u64,
+    total: Option<u64>,
+}
+
+/// The progress reporter for `test-fs` transfers: records the guest's reports
+/// for the summary line and never cancels (the command has no Cancel button).
+fn record_reports(
+    reports: &Arc<Mutex<TransferReports>>,
+) -> impl FnMut(u64, Option<u64>) -> bool + Send + 'static {
+    let reports = Arc::clone(reports);
+    move |done, total| {
+        if let Ok(mut seen) = reports.lock() {
+            seen.calls += 1;
+            seen.done = done;
+            seen.total = total;
+        }
+        true
+    }
+}
+
+/// Prints what a guest reported while moving a file, e.g.
+/// `progress  put \big.bin: 65 reports, 1048576/1048576 bytes`.
+fn write_transfer_reports(
+    output: &mut dyn Write,
+    verb: &str,
+    remote: &str,
+    reports: &Mutex<TransferReports>,
+) -> io::Result<()> {
+    let Ok(seen) = reports.lock() else {
+        return Ok(());
+    };
+    let total = seen
+        .total
+        .map(|total| format!("/{total}"))
+        .unwrap_or_default();
+    writeln!(
+        output,
+        "progress  {verb} {remote}: {} reports, {}{total} bytes",
+        seen.calls, seen.done
+    )
+}
+
 /// [`super::Command::TestFs`]: load a built filesystem plugin through the
 /// host and print its root name, capabilities and one listing. With `--put`
 /// / `--get` it also exercises WASI-stream file transfer: `--put` uploads a
 /// local file before the listing (so the uploaded entry shows up in it) and
 /// `--get` downloads a guest file after the listing, optionally writing it to
-/// `--out`.
+/// `--out`. Transfers go through the host's progress-reporting API and print
+/// a `progress` summary of the guest's byte reports after the `put` / `get`
+/// line.
 pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u8> {
     if args.put.is_some() && args.input.is_none() {
         return refused(output, "--put needs --input <FILE>");
@@ -763,15 +813,25 @@ pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u
                 return Ok(1);
             }
         };
-        match plugin.put_file(remote, &data, args.overwrite, args.offset) {
-            Ok(()) => writeln!(
-                output,
-                "put       {remote} <- {} bytes from {} (overwrite={}, offset={})",
-                data.len(),
-                input.display(),
-                args.overwrite,
-                args.offset
-            )?,
+        let reports = Arc::new(Mutex::new(TransferReports::default()));
+        match plugin.put_file_with_progress(
+            remote,
+            &data,
+            args.overwrite,
+            args.offset,
+            record_reports(&reports),
+        ) {
+            Ok(()) => {
+                writeln!(
+                    output,
+                    "put       {remote} <- {} bytes from {} (overwrite={}, offset={})",
+                    data.len(),
+                    input.display(),
+                    args.overwrite,
+                    args.offset
+                )?;
+                write_transfer_reports(output, "put", remote, &reports)?;
+            }
             Err(error) => {
                 writeln!(output, "error     put {remote}: {error}")?;
                 return Ok(1);
@@ -871,9 +931,11 @@ pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u
     // Download after the listing so a `--get` of a default file observes the
     // same tree the listing printed.
     if let Some(remote) = &args.get {
-        match plugin.get_file(remote, args.offset) {
+        let reports = Arc::new(Mutex::new(TransferReports::default()));
+        match plugin.get_file_with_progress(remote, args.offset, record_reports(&reports)) {
             Ok(bytes) => {
                 writeln!(output, "get       {remote} -> {} bytes", bytes.len())?;
+                write_transfer_reports(output, "get", remote, &reports)?;
                 if let Some(out) = &args.out {
                     let out = full(out);
                     if let Some(parent) = out.parent()

@@ -6,8 +6,10 @@
 /// string) is surfaced as [`HostError::Plugin`]; traps, malformed components
 /// and engine failures are [`HostError::Wasm`]. A guest call that exceeds
 /// `HostOptions::call_timeout` is interrupted by the watchdog and surfaced as
-/// [`HostError::Timeout`]. Callers that only want to show a message can use
-/// the [`Display`](std::fmt::Display) implementation.
+/// [`HostError::Timeout`]. A file transfer whose progress reporter declined to
+/// continue (the user cancelled, or the guest returned `aborted`) is surfaced
+/// as [`HostError::Cancelled`]. Callers that only want to show a message can
+/// use the [`Display`](std::fmt::Display) implementation.
 #[derive(Debug, thiserror::Error)]
 pub enum HostError {
     /// A filesystem operation performed by the host itself failed (reading
@@ -39,6 +41,16 @@ pub enum HostError {
     /// `lifecycle::init`, or use after [`crate::ContentPlugin::shutdown`]).
     #[error("plugin error: {0}")]
     Plugin(String),
+
+    /// A file transfer was stopped at the user's request: the progress
+    /// reporter returned `false` (and the guest answered `aborted`), or the
+    /// guest itself returned `plugin-error::aborted` from `get-file` /
+    /// `put-file`.
+    ///
+    /// This is not a fault: unlike [`HostError::Wasm`] and
+    /// [`HostError::Timeout`] it leaves the plugin value healthy and reusable.
+    #[error("cancelled")]
+    Cancelled,
 
     /// The host does not implement this operation yet.
     #[error("unsupported: {0}")]

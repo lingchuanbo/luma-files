@@ -19,6 +19,13 @@
 //! * Host callbacks (the `host`/`types` imports, WASI calls) are not
 //!   interrupted; a guest blocked inside one of those waits for it to return
 //!   before the epoch trap is observed.
+//! * Host code can mark a call as held: while the shared
+//!   [`Watchdog::host_hold`] flag is set, the ticker skips advancing the
+//!   epoch. The filesystem runtime raises it around a progress reporter,
+//!   which may block to wait out a user Pause, so paused time is not charged
+//!   to the guest call's budget. Only host code can set the flag; a guest
+//!   cannot. A guest blocked in an ordinary host import still consumes its
+//!   budget once the import returns.
 //! * After an interruption wasmtime 52 refuses to re-enter the component
 //!   instance. The interrupted plugin value is poisoned (`HostState::poisoned`)
 //!   and every later call fails fast; the caller must drop it and open a fresh
@@ -27,6 +34,8 @@
 //!   interruption, no ticker thread is spawned, and guest calls (including
 //!   `shutdown`) are unbounded.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -65,6 +74,10 @@ pub(crate) struct Watchdog {
     engine: Engine,
     timeout: Option<Duration>,
     ticker: Option<Ticker>,
+    /// Set while host code is holding the guest (a blocking progress
+    /// reporter waiting out a Pause); the ticker does not advance the epoch
+    /// then. Shared with the ticker thread and with `HostState`.
+    host_hold: Arc<AtomicBool>,
 }
 
 struct Ticker {
@@ -92,14 +105,16 @@ impl Watchdog {
         }
         let engine = Engine::new(&config)
             .map_err(|error| HostError::wasm(format!("failed to create wasm engine: {error}")))?;
+        let host_hold = Arc::new(AtomicBool::new(false));
         let ticker = match timeout {
-            Some(_) => Some(spawn_ticker(&engine)?),
+            Some(_) => Some(spawn_ticker(&engine, Arc::clone(&host_hold))?),
             None => None,
         };
         Ok(Self {
             engine,
             timeout,
             ticker,
+            host_hold,
         })
     }
 
@@ -122,6 +137,14 @@ impl Watchdog {
             store.set_epoch_deadline(IDLE_TICKS);
         }
     }
+
+    /// The host-held flag shared with the ticker. While it is `true` the
+    /// ticker does not advance the epoch, so time the guest spends blocked in
+    /// a host-held import (a filesystem progress reporter waiting out a user
+    /// Pause) does not count against the call's timeout.
+    pub(crate) fn host_hold(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.host_hold)
+    }
 }
 
 impl Drop for Watchdog {
@@ -130,7 +153,7 @@ impl Drop for Watchdog {
     }
 }
 
-fn spawn_ticker(engine: &Engine) -> Result<Ticker, HostError> {
+fn spawn_ticker(engine: &Engine, host_hold: Arc<AtomicBool>) -> Result<Ticker, HostError> {
     let ticker_engine = engine.clone();
     let (stop_tx, stop_rx) = mpsc::sync_channel::<()>(1);
     let handle = thread::Builder::new()
@@ -141,7 +164,14 @@ fn spawn_ticker(engine: &Engine) -> Result<Ticker, HostError> {
                     // Stop requested, or the `Watchdog` (and with it the
                     // sender) was dropped without an explicit stop.
                     Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
-                    Err(RecvTimeoutError::Timeout) => ticker_engine.increment_epoch(),
+                    Err(RecvTimeoutError::Timeout) => {
+                        // A held guest is not running: host code (a paused
+                        // progress reporter) is blocked on the user. Do not
+                        // charge that time to the call's budget.
+                        if !host_hold.load(Ordering::Relaxed) {
+                            ticker_engine.increment_epoch();
+                        }
+                    }
                 }
             }
         })

@@ -21,8 +21,16 @@
 //! * Log through `host::log` (forwarded to `tracing`), emit `host::notify`
 //!   (logged at info level), and read `host::language` / `host::dark-mode`.
 //! * `secret-get` returns `none`, `secret-set` returns `not-supported`,
-//!   `secret-delete` is a no-op, `ask` returns `none`, and `progress::report`
-//!   always returns `true` — content plugins do not prompt or cancel.
+//!   `secret-delete` is a no-op, and `ask` returns `none`. Content plugins are
+//!   never handed a `progress` handle (the imported resource exists only
+//!   because the host interface is shared), so they cannot prompt or cancel.
+//! * Filesystem plugins implement `lumafiles:plugin/fs-provider`. File
+//!   transfers (`get-file` / `put-file`, see [`WasmFsPlugin`]) forward the
+//!   guest's `progress.report(done, total)` calls to the caller and honour its
+//!   `false` answer: a cancelled transfer ends as [`HostError::Cancelled`]
+//!   without poisoning the plugin, and a reporter may block to pause the
+//!   transfer from inside the guest call. Progress comes only from guests that
+//!   report it; the host does not invent its own byte counts.
 //!
 //! # Typical use
 //!
@@ -82,6 +90,11 @@
 //!   same value fail fast with [`HostError::Timeout`] (see `is_poisoned()` on
 //!   [`ContentPlugin`], [`WasmViewer`] and [`WasmFsPlugin`]), `shutdown` skips
 //!   the guest, and the caller must drop the value and open a new instance.
+//! * The watchdog bounds one guest call. While a filesystem transfer's
+//!   progress reporter runs (including time it blocks waiting out a pause),
+//!   the ticker is held, so paused time is not charged to that budget; guest
+//!   execution before and after the pause still is. Cancelling (`false`)
+//!   returns promptly and is not a timeout.
 
 // Host I/O in this crate happens on the caller's plugin worker thread (the app
 // is expected to call ContentPlugin from a background thread, never the GPUI

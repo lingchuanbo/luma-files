@@ -479,6 +479,7 @@ WASM fs ルートはルート一覧をキャッシュしているため、設定
 - 1 回の `noh plugin test-fs` は 1 つの新しい guest インスタンスなので、アップロードした内容を一覧・ダウンロードで確認するには
   `--put` と `--get` を同じコマンドに指定する（例: `noh plugin test-fs --dir plugins/samplefs --put '\new.txt' --input samples/readme.txt --get '\new.txt' --path '\'`）。
 - `--offset` は `--get`/`--put` 両方のバイト位置（再開）に使う。転送はホストのメモリに全体を載せるため **64 MiB 上限**。
+- P4.5-c 以降、`--put`/`--get` は progress 付き API を使い、`put`/`get` 行の後に `progress  put \\big.bin: 129 reports, 2097152/2097152 bytes`（guest の `progress.report` 回数と累計/総バイト）を表示します。SampleFS は 16 KiB ごとに報告し、`false` を返されると中断、`put` は EOF+サイズ検証後にのみコミットします（キャンセルされた上書きは旧内容を保持）。
 
 `--path` 既定は `\`（root）、`--max` は `listing.next(max)` のバッチ上限（既定 8）。データ/キャッシュは
 `<dir>/target/verify/p4-data/<id>/{data,cache}`。fs でないマニフェスト・不在ファイル・ホストエラーは終了コード 1 です。

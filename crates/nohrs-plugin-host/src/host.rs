@@ -2,6 +2,8 @@
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use wasmtime::component::{Resource, ResourceTable};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -14,13 +16,55 @@ const LOG_TARGET: &str = "nohrs_plugin_host::guest";
 /// Target of `host::notify` events.
 const NOTIFY_TARGET: &str = "nohrs_plugin_host::notify";
 
+/// The caller's progress callback: cumulative `(done, total)` in, "keep going"
+/// out (`false` asks the guest to cancel).
+type ProgressReporter = Box<dyn FnMut(u64, Option<u64>) -> bool + Send>;
+
 /// Host-side payload of the `host::progress` resource.
 ///
-/// Content plugins receive no `progress` handle from this host slice, but the
-/// resource must still be registered with the linker because it is part of the
-/// imported `host` interface. `report` always returns `true` (not cancelled)
-/// and `describe` is a no-op, as specified for the content world.
-pub struct Progress;
+/// A filesystem transfer pushes one `Progress` per `get-file` / `put-file`
+/// call carrying the caller's reporter; `report` forwards the guest's
+/// cumulative `(done, total)` to it and returns its answer (`false` means the
+/// user asked to cancel). Content and viewer plugins receive no `progress`
+/// handle from this host slice, but the resource must still be registered with
+/// the linker because it is part of the imported `host` interface.
+pub struct Progress {
+    /// The caller's reporter. `FnMut` because reporters keep state (for
+    /// example the last cumulative byte count); the `Mutex` makes the resource
+    /// `Send`, which [`wasmtime::component::ResourceTable`] requires.
+    reporter: Mutex<ProgressReporter>,
+}
+
+/// Marks a guest call as held for as long as it lives: clears the watchdog's
+/// host-held flag on drop, including when a reporter unwinds, so a panicking
+/// callback cannot leave the ticker suspended.
+struct HostHoldGuard(Arc<AtomicBool>);
+
+impl HostHoldGuard {
+    fn acquire(flag: Option<Arc<AtomicBool>>) -> Option<Self> {
+        let flag = flag?;
+        flag.store(true, Ordering::Relaxed);
+        Some(Self(flag))
+    }
+}
+
+impl Drop for HostHoldGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Relaxed);
+    }
+}
+
+impl Progress {
+    /// Wrap a reporter for one transfer. The reporter gets the cumulative
+    /// `done` bytes and, when the guest knows it, the expected `total`; it
+    /// returns `false` to stop the transfer (the guest should then answer
+    /// `plugin-error::aborted`).
+    pub(crate) fn new(reporter: impl FnMut(u64, Option<u64>) -> bool + Send + 'static) -> Self {
+        Self {
+            reporter: Mutex::new(Box::new(reporter)),
+        }
+    }
+}
 
 /// Per-plugin store data: WASI context, the component resource table, and the
 /// settings the host exposes through `host::language` / `host::dark-mode`.
@@ -31,6 +75,11 @@ pub(crate) struct HostState {
     data_dir: PathBuf,
     language: String,
     dark_mode: bool,
+    /// The watchdog ticker's host-held flag (filesystem plugins only). While a
+    /// blocking progress reporter runs, the ticker skips epoch increments so
+    /// time the user spends paused is not charged to the guest call; `None`
+    /// for content/viewer stores, which never block inside `progress::report`.
+    host_hold: Option<Arc<AtomicBool>>,
     /// Set once a guest call was stopped by the epoch watchdog. wasmtime 52
     /// cannot re-enter the trapped instance, so every later entry point fails
     /// fast until the plugin value is dropped and reopened.
@@ -54,8 +103,16 @@ impl HostState {
             data_dir,
             language,
             dark_mode,
+            host_hold: None,
             poisoned: false,
         }
+    }
+
+    /// Attach the watchdog's host-held flag. The filesystem runtime calls this
+    /// once when it builds its store; without it `progress::report` still runs
+    /// the reporter, it just does not hold the ticker.
+    pub(crate) fn attach_host_hold(&mut self, flag: Arc<AtomicBool>) {
+        self.host_hold = Some(flag);
     }
 
     /// Whether a guest call was interrupted by the watchdog.
@@ -212,12 +269,23 @@ impl $bindings::lumafiles::plugin::host::Host for HostState {
 impl $bindings::lumafiles::plugin::host::HostProgress for HostState {
     fn report(
         &mut self,
-        _self_: Resource<Progress>,
-        _done: u64,
-        _total: Option<u64>,
+        self_: Resource<Progress>,
+        done: u64,
+        total: Option<u64>,
     ) -> wasmtime::Result<bool> {
-        // Content plugins cannot be cancelled by the user.
-        Ok(true)
+        // The reporter may block for a user Pause (`TransferProgress::wait`).
+        // Hold the watchdog ticker for the duration: paused time is not guest
+        // execution time. The guard clears the flag on return or unwind.
+        let _hold = HostHoldGuard::acquire(self.host_hold.clone());
+        let progress = self
+            .table
+            .get_mut(&self_)
+            .map_err(|error| wasmtime::format_err!("invalid progress handle: {error}"))?;
+        let mut reporter = progress
+            .reporter
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Ok((reporter)(done, total))
     }
 
     fn describe(
@@ -226,6 +294,9 @@ impl $bindings::lumafiles::plugin::host::HostProgress for HostState {
         _source: String,
         _target: String,
     ) -> wasmtime::Result<()> {
+        // The UI already names the entry being transferred; the guest's
+        // source/target strings are not needed for the progress bar. This call
+        // does not block, so it does not hold the watchdog.
         Ok(())
     }
 
