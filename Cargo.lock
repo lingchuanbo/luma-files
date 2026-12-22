@@ -4808,7 +4808,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "clap",
  "embed-resource",
@@ -4826,7 +4826,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-cli"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -4844,7 +4844,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-core"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "dirs 6.0.0",
  "insta",
@@ -4863,7 +4863,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-indexer"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "pinyin",
  "windows 0.61.3",
@@ -4871,7 +4871,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-launcher"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "ashpd 0.11.0",
@@ -4892,14 +4892,14 @@ dependencies = [
 
 [[package]]
 name = "nohrs-models"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "nohrs-pages"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -4946,7 +4946,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-plugin-host"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "serde",
  "thiserror 2.0.17",
@@ -4958,7 +4958,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-plugin-package"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.2.16",
@@ -4972,7 +4972,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-plugins"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "nohrs-tcbridge-proto",
@@ -4985,7 +4985,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-quickmain"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -5002,7 +5002,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-services"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -5031,7 +5031,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-store"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "criterion",
  "redb",
@@ -5043,7 +5043,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-tcbridge"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "nohrs-plugins",
@@ -5056,11 +5056,11 @@ dependencies = [
 
 [[package]]
 name = "nohrs-tcbridge-fixture"
-version = "0.3.5"
+version = "0.4.0"
 
 [[package]]
 name = "nohrs-tcbridge-proto"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5069,7 +5069,7 @@ dependencies = [
 
 [[package]]
 name = "nohrs-ui"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "gpui",

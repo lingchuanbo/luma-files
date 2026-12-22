@@ -43,6 +43,7 @@ It puts in one window what usually takes several programs: browsing and batch fi
   - [Languages](#languages)
   - [Portable mode](#portable-mode)
   - [Updates, diagnostics and performance](#updates-diagnostics-and-performance)
+  - [Plugins (native WASM)](#plugins-native-wasm)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Command line](#command-line)
 - [Configuration](#configuration)
@@ -266,6 +267,16 @@ Settings › About › Storage can switch to portable mode: config, databases, i
 - **Runtime log**: off by default; Settings › About › Runtime log turns it on. It then writes a rolling `nohrs.log.<date>` (per-file and total size limits) and a `panic.log` for crashes. Location: beside the executable when installed, `userdata\logs` in portable mode.
 - **Speed test**: Settings › About runs a handful of fixed operations (create, list, copy, hash) so two machines or two versions can be compared.
 - **Benchmarks**: criterion benches for directory listing and the store; see [Testing and quality gates](#testing-and-quality-gates).
+
+### Plugins (native WASM)
+
+- **Total Commander plugins**: on Windows, WFX / WLX / WDX plugins (64-bit) run through the `luma-tcbridge.exe` bridge process; add and manage them in Settings › Plugins, and plugin filesystems appear in the sidebar.
+- **Native WASM plugins**: `nohrs-plugin-host` runs `lumafiles:plugin@0.2.0` components on wasmtime in three kinds:
+  - **Content plugins (columns)**: `[[wasm]]` columns take part in column selection and value lookup, with slow-value retry and rebuild hot-reload; `noh plugin new/build/test/dev` and the `linecount` example (`Lines`).
+  - **Viewer plugins**: F3 prefers a WASM viewer for text, table, image and paged documents in its own window (Esc/N/P/F2, PageUp/PageDown); examples `textpeek`, `pixpeek`, `pagepeek`; they can also produce thumbnails.
+  - **Filesystem plugins**: `\\<root name>` appears in the sidebar with browse, navigate, icons, preview, F3 download to a local copy, create/rename/delete/copy/move/cut; transfers report byte progress and can be paused or cancelled mid-file; example `samplefs`. Network plugins can request an outbound TCP allowlist with `[permissions] sockets = ["host:port"]` (no rules means all networking is denied; HTTP/UDP are not supported yet).
+- **Packaging and distribution**: `noh plugin keygen`, `pack` (always writes SHA-256 checksums, optionally Ed25519-signed), `install` (local `.lfp` / HTTPS URL / repository), `verify`, `trust/untrust/keys`, `list`, `update --check` / `update`, `rollback`, `uninstall`, `repo add/list/remove/refresh`, `search`; the Settings “Native WASM plugins” card installs `.lfp` packages, shows version/source/signature/previous version and offers Update…/Roll back/Uninstall. See [docs/wasm-plugins.md](docs/wasm-plugins.md).
+- **Safety**: every guest call has a 10-second watchdog by default (an endless loop cannot freeze the UI; paused time does not count), and a timed-out plugin is dropped and reopened; tampered or badly signed `.lfp` packages are refused while the previous install stays intact; unsigned packages still install with a clear warning. TypeScript/Python templates, temporary panels, dragging out to Explorer and the Plugin Store remain planned.
 
 ---
 
@@ -601,7 +612,7 @@ The two profiles are documented in `Cargo.toml`: `release` serves day-to-day reb
 
 ```powershell
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
-  /DAppVersion=0.3.5 `
+  /DAppVersion=0.4.0 `
   /DExeSource=..\target\dist\LumaFiles.exe `
   /DIndexerSource=..\target\dist\luma-files-indexer.exe `
   /DPreviewSource=..\target\dist\LumaPreview.exe `
@@ -770,7 +781,7 @@ Not shipped in the installer; build it with `cargo build --release -p nohrs-cli`
 
 These have design documents in the repository but are **not** implemented. They are listed so they are not mistaken for current features:
 
-- **Plugins**: Total Commander's WFX/WLX/WDX plugins, and later native WASM plugins ([`docs/LumaPlugin-设计与边界约定.md`](docs/LumaPlugin-设计与边界约定.md), [`docs/plugin-overview.md`](docs/plugin-overview.md)). Only P0 exists so far: the `luma-tcbridge.exe` bridge process, the `nohrs-plugins` host abstraction and `noh plugin probe` (content plugins / WDX only; see [`plugin-compat.md`](docs/plugin-compat.md)). Columns, preview and plugin filesystems in the GUI are not wired up yet, and the WASM host (`nohrs-plugin-host`) does not exist yet.
+- **Plugins (future)**: TypeScript/Python templates, temporary-panel plugins (compare/search operators, `FsLinksToLocalFiles`), dragging out to Explorer, HTTP outgoing/UDP, Plugin Store and background update notifications, signing-key rotation, and more; the implemented content/viewer/filesystem plugins and `.lfp` distribution are described under “Plugins (native WASM)” above and in [docs/wasm-plugins.md](docs/wasm-plugins.md).
 - **Git / S3 pages**: placeholder views only.
 
 ---

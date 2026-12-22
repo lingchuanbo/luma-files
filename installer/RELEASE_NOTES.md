@@ -1,3 +1,27 @@
+## LumaFiles 0.4.0
+
+面向 Windows 的快速文件管理器，用 Rust 写成。
+
+### 新增
+
+- **原生 WASM 插件（`nohrs-plugin-host`）**：用 wasmtime 运行 `lumafiles:plugin@0.2.0` 组件，分三类：
+  - **内容列插件**：`[[wasm]]` 列参与列选择与取值，支持慢值重试、编辑与热加载；新增 `noh plugin new/build/test/dev` 与示例 `linecount`（`Lines` 列）。
+  - **查看器插件**：F3 优先用 WASM viewer 在独立窗口打开文本、表格、图像与分页文档；Esc 关闭、N/Space/下一步、P/Backspace/上一步、F2 重载、标题栏跟随，分页用 PageUp/PageDown 翻页；示例 `textpeek`、`pixpeek`（`.pix` 图像）、`pagepeek`（`.pages` 分页）；PixPeek 同时提供网格缩略图。
+  - **文件系统插件**：`\\<根名>` 出现在侧边栏，支持浏览、导航、图标、预览、F3 下载本地副本、新建/重命名/删除/复制/移动/剪切（文件与目录、WASM↔本地）；传输有字节进度，可中途暂停/取消，支持 offset 续传与覆盖；示例 `samplefs`（内存虚拟磁盘）。可通过 `[permissions] sockets = ["host:port", "host:*", "*:port", "*:*"]` 申请出站 TCP 白名单（未声明则网络全禁；仅 TCP 连接，HTTP/UDP/监听尚未支持）。
+- **插件设置与管理**：设置 › 插件 › “原生 WASM 插件”卡片可添加/启停/移除、查看字段并选列、安装 `.lfp` 包；托管插件显示版本、来源、签名与上一版本，并提供 **更新… / 回滚 / 卸载**；安装/重建后内容列与 F3 可免重启拾取（fs 根或已打开的设置页仍建议保存设置/重启）。
+- **`.lfp` 打包、签名与分发**：
+  - `noh plugin keygen` 生成 Ed25519 发布者密钥；`noh plugin pack --sign <私钥>` 打包时写入 `META-INF/checksums.sha256` 与可选签名；`noh plugin verify` 校验并显示信任状态；`noh plugin trust/untrust/keys` 管理 `<配置目录>/trusted-keys.toml` 信任库。未签名旧包仍可安装（会警告），`--require-signature` 要求受信任有效签名；篡改的包被拒绝且不破坏旧安装。
+  - `noh plugin install` 支持本地 `.lfp`、HTTPS URL（经系统 `curl`，上限 128 MiB/120 秒）与仓库 id；`noh plugin list`、`update [--from]`、`update --check`、`rollback`、`uninstall [--purge]` 管理已安装插件（登记表 `<配置目录>/plugins/wasm/installed.toml`，只保留一个上一版本备份；卸载默认保留插件数据）。
+  - 轻量仓库：`noh plugin repo add/list/remove/refresh` 与 `noh plugin search`（`index.toml` 列出插件版本、说明、可选 SHA-256 与下载地址；索引本身不签名，包校验仍生效）。
+- **看门狗**：每个 guest 调用默认 10 秒 epoch 超时（暂停/等待传输期间不计时），死循环插件不会挂住界面或 CLI；超时后自动丢弃并重开。
+- **插件模板与示例**：Rust 模板覆盖 content / viewer / fs 三种 kind（`noh plugin new <name> --kind …`）；示例 `plugins/{linecount,textpeek,pixpeek,pagepeek,samplefs}`。
+
+### 说明
+
+- 新增文档：[docs/wasm-plugins.md](docs/wasm-plugins.md)（P4/P4.5/P5-a 使用、测试与验收）、`docs/LumaPlugin-设计与边界约定.md` §10、`docs/LumaPlugin-SDK开发指南.md`、`docs/cli.md` §8.3–§8.14。
+- 已知限制：未实现 TypeScript/Python 模板、`quick_view`/临时面板、拖出资源管理器、HTTP outgoing/UDP、Plugin Store 与后台自动更新通知、`set_attrs`/`set_times` 的 UI；签名暂不支持吊销/轮换。
+- 原有功能（TC WFX/WLX/WDX 插件、搜索、预览、标签页、更新等）保持可用。
+
 ## LumaFiles 0.3.5
 
 面向 Windows 的快速文件管理器，用 Rust 写成。
@@ -93,7 +117,7 @@
 
 ### 安装
 
-下载下方的 **LumaFiles-Setup-0.3.5.exe** 并运行。安装只针对当前用户，不需要管理员权限。安装程序会按需下载缺少的东西：
+下载下方的 **LumaFiles-Setup-0.4.0.exe** 并运行。安装只针对当前用户，不需要管理员权限。安装程序会按需下载缺少的东西：
 
 - 微软的 **Visual C++ 运行时**，如果机器上没有；
 - **7-Zip**，如果你勾选该选项（用于在预览里查看 .rar、.7z 和 .iso）；

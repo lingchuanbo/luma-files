@@ -43,6 +43,7 @@ LumaFiles 是一个 Windows 文件管理器：标题栏里的标签页、可左�
   - [多语言](#多语言)
   - [便携模式](#便携模式)
   - [更新、诊断与性能](#更新诊断与性能)
+  - [插件系统（WASM 原生）](#插件系统wasm-原生)
 - [键盘快捷键](#键盘快捷键)
 - [命令行](#命令行)
 - [配置文件](#配置文件)
@@ -268,6 +269,16 @@ LumaFiles 是一个 Windows 文件管理器：标题栏里的标签页、可左�
 - **运行日志**：默认关闭，在 设置 › 关于 › 运行日志 打开；开启后按天滚动写入 `nohrs.log.<日期>`（大小上限、保留总量可配），崩溃另写 `panic.log`。文件位置：安装版在 exe 同目录，便携版在 `userdata\logs`。
 - **速度测试**：设置 › 关于 里可跑一组固定操作（创建、列目录、复制、算哈希），给两台机器或两个版本做对比。
 - **性能基准**：仓库里有 criterion 基准（目录列表、存储层），见 [测试与质量保障](#测试与质量保障)。
+
+### 插件系统（WASM 原生）
+
+- **Total Commander 插件**：Windows 上通过 `luma-tcbridge.exe` 桥接进程支持 WFX / WLX / WDX 插件（64 位），可在设置 › 插件 里添加与管理，插件文件系统会出现在侧边栏。
+- **WASM 原生插件**：`nohrs-plugin-host` 用 wasmtime 运行 `lumafiles:plugin@0.2.0` 组件，分三类：
+  - **内容插件（列）**：`[[wasm]]` 列参与列选择与取值，支持慢值重试、编辑/热加载；自带 `noh plugin new/build/test/dev` 与示例 `linecount`（`Lines`）。
+  - **查看器插件**：F3 优先用 WASM viewer 打开文本、表格、图像与分页文档（独立窗口，Esc/N/P/F2、PageUp/PageDown）；示例 `textpeek`、`pixpeek`、`pagepeek`；也能生成缩略图。
+  - **文件系统插件**：`\\<根名>` 出现在侧边栏，支持浏览、导航、图标、预览、F3 下载本地副本、新建/重命名/删除/复制/移动/剪切；传输有字节进度、支持中途暂停/取消；示例 `samplefs`。网络型插件可通过 `[permissions] sockets = ["host:port"]` 申请出站 TCP 白名单（无规则则网络全禁；HTTP/UDP 尚未支持）。
+- **打包与分发**：`noh plugin keygen`、`pack`（恒写 SHA-256 校验，可选 Ed25519 签名）、`install`（本地 `.lfp` / HTTPS URL / 仓库）、`verify`、`trust/untrust/keys`、`list`、`update --check` / `update`、`rollback`、`uninstall`、`repo add/list/remove/refresh`、`search`；设置页“原生 WASM 插件”卡片可安装 `.lfp`、查看版本/来源/签名/上一版本，并执行更新…/回滚/卸载。详见 [docs/wasm-plugins.md](docs/wasm-plugins.md)。
+- **安全**：每个 guest 调用有默认 10 秒看门狗（死循环不会挂住界面；暂停不计入超时），超时后自动丢弃并重开；篡改或签名不符的 `.lfp` 会被拒绝，旧安装保持不变；未签名包仍可安装但会明确警告。TS/Python 模板、临时面板、拖出资源管理器与 Plugin Store 仍在规划中。
 
 ---
 
@@ -603,7 +614,7 @@ cargo build --release -p nohrs-cli
 
 ```powershell
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
-  /DAppVersion=0.3.5 `
+  /DAppVersion=0.4.0 `
   /DExeSource=..\target\dist\LumaFiles.exe `
   /DIndexerSource=..\target\dist\luma-files-indexer.exe `
   /DPreviewSource=..\target\dist\LumaPreview.exe `
@@ -772,7 +783,7 @@ python scripts/i18n_index.py --check  # 索引过期则失败
 
 以下是仓库里已有设计文档、但**尚未实现**的部分，写在这里是为了不让它们被误认为现有功能：
 
-- **插件系统**：对齐 Total Commander 的 WFX/WLX/WDX 插件，以及后续的 WASM 原生插件（[`docs/LumaPlugin-设计与边界约定.md`](docs/LumaPlugin-设计与边界约定.md)、[`docs/plugin-overview.md`](docs/plugin-overview.md)）。目前只做到 P0：`luma-tcbridge.exe` 桥接进程、`nohrs-plugins` 宿主抽象与 `noh plugin probe`（仅内容插件 WDX，实测见 [`plugin-compat.md`](docs/plugin-compat.md)）；GUI 里的列集、预览与插件文件系统尚未接入，WASM 宿主（`nohrs-plugin-host`）也还没有。
+- **插件系统（后续）**：TS/Python 模板、临时面板类插件（比较/搜索运算符、`FsLinksToLocalFiles`）、拖出到资源管理器、HTTP outgoing/UDP、Plugin Store 与后台自动更新通知、签名密钥轮换等；已实现的内容列/查看器/文件系统插件与 `.lfp` 分发见上文“插件系统（WASM 原生）”与 [`docs/wasm-plugins.md`](docs/wasm-plugins.md)。
 - **Git / S3 页面**：只有占位视图。
 
 ---
