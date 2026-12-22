@@ -121,7 +121,7 @@ cargo clippy -p nohrs-pages --lib -- -D warnings
 cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语言）
 ```
 
-真机证据（`target/verify/` 被 git 忽略，本机保留）：`p4b-release-columns.png`（真实 release `Lines` 列）、`p4b-debug-settings-wasm.png`、`p4g-release-wasm-viewer.png`、`p4h-release-wasm-viewer.png`、`p4n-release-*`（WASM fs 根/导航）、`p4o-debug-wasm-image.png` / `p4o-release-wasm-image.png`（WASM 图像 viewer，debug/release）、`p4p-release-grid-thumb.png`（WASM viewer 缩略图）、`p4-*-cli.out`、`p4i-testfs-root.out`、`p4-new-fs-*.out`；设计文档 §10 的 P4-a … P4-l 段逐条记录了每次变更、实测与限制。
+真机证据（`target/verify/` 被 git 忽略，本机保留）：`p4b-release-columns.png`（真实 release `Lines` 列）、`p4b-debug-settings-wasm.png`、`p4g-release-wasm-viewer.png`、`p4h-release-wasm-viewer.png`、`p4n-release-*`（WASM fs 根/导航）、`p4o-debug-wasm-image.png` / `p4o-release-wasm-image.png`（WASM 图像 viewer，debug/release）、`p4p-release-grid-thumb.png`（WASM viewer 缩略图）、`p4s-release-samplefs.png`（P4-s release 的 SampleFS 网格）、`p4s-testfs-transfer.out`（CLI 上传/下载）、`p4-*-cli.out`、`p4i-testfs-root.out`、`p4-new-fs-*.out`；设计文档 §10 的 P4-a … P4-l 段逐条记录了每次变更、实测与限制。
 
 依赖注意：`wasmtime` 52 必须 `default-features = false`（不要 `cache`），否则拉 zstd 0.14→zstd-sys 2.2 破坏 tantivy 的 `zstd/experimental`；`Cargo.lock` 已把 zstd-sys 钉回 2.0.16+zstd.1.5.7。`wasmtime-wasi` 用 `p2` 且 `allow_blocking_current_thread(true)`；每次 `open` 新建 Engine/编译组件（无共享 Engine 缓存）。
 
