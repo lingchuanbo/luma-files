@@ -347,9 +347,10 @@ pub(super) fn test(args: &TestArgs, output: &mut dyn Write) -> io::Result<u8> {
 }
 
 /// [`super::Command::Dev`]: builds the content/viewer plugin and registers its
-/// directory as a `[[wasm]]` entry. The app reads `plugins.toml` when the
-/// settings page is saved or when it starts, so a restart (not hot reload) is
-/// what picks the plugin up.
+/// directory as a `[[wasm]]` entry. Content columns and F3 read `plugins.toml`
+/// (and notice a rebuilt `dist/<id>.wasm` by its mtime) on the next use, so a
+/// rebuilt content/viewer plugin is picked up without restarting LumaFiles;
+/// WASM filesystem roots are cached until the next settings save/restart.
 pub(super) fn dev(args: &DevArgs, output: &mut dyn Write) -> io::Result<u8> {
     use nohrs_plugins::config as plugins_file;
 
@@ -404,7 +405,7 @@ pub(super) fn dev(args: &DevArgs, output: &mut dyn Write) -> io::Result<u8> {
     )?;
     writeln!(
         output,
-        "note      restart LumaFiles to load it (hot reload is not available yet)"
+        "note      content columns and F3 viewers pick up rebuilds; a new plugin shows up on the next column refresh, F3 or settings visit; WASM fs roots still need an app restart"
     )?;
     Ok(0)
 }

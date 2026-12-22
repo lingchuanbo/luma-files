@@ -22,7 +22,7 @@
 | [`noh plugin new`](#83-noh-plugin-new--wasm-プラグインの雛形を作る-p4) | WASM ネイティブプラグインの雛形を組み込みの Rust content / viewer / fs テンプレートから作る (P4、全プラットフォーム) |
 | [`noh plugin build`](#84-noh-plugin-build--wasm-プラグインをビルドする) | WASM プラグインを `wasm32-wasip2` 向けにビルドし `dist/<id>.wasm` にコピーする (P4) |
 | [`noh plugin test`](#85-noh-plugin-test--ビルドしたコンテントプラグインを試す) | ビルドした WASM コンテントプラグインをホストで読み込み、検出文字列・フィールド・値を表示する (P4) |
-| [`noh plugin dev`](#86-noh-plugin-dev) | ビルドして `plugins.toml` の `[[wasm]]` に登録（ホットリロードはまだなし） |
+| [`noh plugin dev`](#86-noh-plugin-dev) | ビルドして `plugins.toml` の `[[wasm]]` に登録（content 列/F3 は再起動なしで再ビルドを拾う。fs ルートは再起動が必要） |
 | [`noh plugin pack`](#87-noh-plugin-pack--lfp-パッケージを作る) | ビルドして `plugin.toml` / `component.wasm` などを `<id>-<version>.lfp` (zip) にまとめる (P4) |
 | [`noh plugin install`](#88-noh-plugin-install--lfp-パッケージをインストールする) | `.lfp` を plugins フォルダーに展開し `plugins.toml` の `[[wasm]]` に登録する (P4、content / viewer / fs) |
 | [`noh plugin test-view`](#89-noh-plugin-test-view--wasm-ビューアープラグインを試す) | ビルドした WASM ビューアープラグインをホストで読み込み、描画結果 (テキスト/画像/表/ページ) を表示する (P4) |
@@ -415,9 +415,11 @@ noh plugin test --file note.txt --wasm path/to/component.wasm
 `enabled = true`)。既存の `[[content]]` / `[[viewer]]` / `[[fs]]` / `[[wasm]]` は保持します。
 `--plugins-file` を省略すると現在のプロファイルの `plugins.toml` に書き込みます。
 content / viewer 以外の kind や読み込めないマニフェストは `refused   …` で終了コード 1、ビルド失敗は Cargo の終了コードを返します。
-`registered <id> -> <dir> in <file>` と `note      restart LumaFiles to load it (hot reload is not available yet)` を表示します。
-**起動中の LumaFiles へのホットリロードはまだありません** — LumaFiles を再起動すると
-`[[wasm]]` のプラグインが列や設定ページに現れます。
+`registered <id> -> <dir> in <file>` と `note      content columns and F3 viewers pick up rebuilds; a new plugin shows up on the next column refresh, F3 or settings visit; WASM fs roots still need an app restart` を表示します。
+`noh plugin dev` の後、**content 列と F3 ビューアーは LumaFiles を再起動せずに再ビルドを拾います**:
+列の取得と F3 は毎回 `plugins.toml` を読み、`dist/<id>.wasm` の mtime/サイズが変われば
+`wasm_content` のホストを開き直します（古いホストは shutdown、新しい `[[wasm]]` も次回の列更新/F3/設定画面に入ると現れます）。
+WASM fs ルートはルート一覧をキャッシュしているため、設定の保存またはアプリ再起動が必要です。
 
 
 ### 8.7 `noh plugin pack` — `.lfp` パッケージを作る

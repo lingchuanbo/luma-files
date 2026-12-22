@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::SystemTime;
 
 use nohrs_core::config::paths;
 use nohrs_plugin_host::{
@@ -31,6 +32,26 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Slot {
     plugin: Mutex<ContentPlugin>,
     fields: Vec<WasmFieldDef>,
+    /// Identity of the component this host was opened from: path, length and
+    /// modification time. A rebuilt `dist/<id>.wasm` (e.g. `noh plugin dev`)
+    /// changes it and the next call reopens the plugin without an app restart.
+    fingerprint: Fingerprint,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Fingerprint {
+    wasm: PathBuf,
+    len: u64,
+    modified: Option<SystemTime>,
+}
+
+fn fingerprint(wasm: &Path) -> Fingerprint {
+    let metadata = std::fs::metadata(wasm).ok();
+    Fingerprint {
+        wasm: wasm.to_path_buf(),
+        len: metadata.as_ref().map(|meta| meta.len()).unwrap_or(0),
+        modified: metadata.and_then(|meta| meta.modified().ok()),
+    }
 }
 
 fn slots() -> &'static Mutex<HashMap<String, Arc<Slot>>> {
@@ -108,11 +129,20 @@ pub(crate) fn files(path: &Path) -> Result<(PluginManifest, PathBuf), String> {
 }
 
 fn open(plugin_id: &str, path: &Path) -> Result<Arc<Slot>, String> {
-    if let Some(slot) = lock(slots()).get(plugin_id) {
+    let base = paths::active_config_dir().join("plugins").join("wasm");
+    open_with_base(plugin_id, path, &base)
+}
+
+/// [`open`] with an explicit host data/cache root (tests pass a scratch dir so
+/// they never touch the real profile).
+fn open_with_base(plugin_id: &str, path: &Path, base: &Path) -> Result<Arc<Slot>, String> {
+    let (manifest, wasm) = files(path)?;
+    let fingerprint = fingerprint(&wasm);
+    if let Some(slot) = lock(slots()).get(plugin_id)
+        && slot.fingerprint == fingerprint
+    {
         return Ok(Arc::clone(slot));
     }
-    let (manifest, wasm) = files(path)?;
-    let base = paths::active_config_dir().join("plugins").join("wasm");
     let options = HostOptions::new(
         plugin_id,
         base.join("data").join(plugin_id),
@@ -124,18 +154,21 @@ fn open(plugin_id: &str, path: &Path) -> Result<Arc<Slot>, String> {
     let slot = Arc::new(Slot {
         plugin: Mutex::new(plugin),
         fields,
+        fingerprint,
     });
-    lock(slots()).insert(plugin_id.to_owned(), Arc::clone(&slot));
+    // A rebuilt component under the same id replaces the cached host; tell
+    // the old guest to shut down instead of leaking it.
+    let old = lock(slots()).insert(plugin_id.to_owned(), Arc::clone(&slot));
+    if let Some(old) = old {
+        lock(&old.plugin).shutdown();
+    }
     Ok(slot)
 }
 
 /// The fields of a WASM content plugin, opening it if needed.
 pub(crate) fn fields(plugin_id: &str, path: &Path) -> Result<Vec<WasmFieldDef>, String> {
-    if let Some(slot) = lock(slots()).get(plugin_id) {
-        return Ok(slot.fields.clone());
-    }
-    // Viewer (and later filesystem) plugins have no content fields; the
-    // settings page still lists them, just without column chips.
+    // Viewer and filesystem plugins have no content fields; the settings page
+    // still lists them, just without column chips.
     let (manifest, _) = files(path)?;
     if !manifest.has_kind("content") {
         return Ok(Vec::new());
@@ -272,5 +305,53 @@ mod tests {
             value,
             FieldValue::DateTime(116_444_736_000_000_000 + 5_000_000)
         );
+    }
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
+    fn a_rebuilt_component_reopens_and_shuts_the_old_host_down() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("nohrs-plugin-host")
+            .join("tests")
+            .join("fixtures")
+            .join("linecount.wasm");
+        let scratch = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("target")
+            .join("verify")
+            .join(format!("p4-hot-content-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(scratch.join("dist")).unwrap();
+        std::fs::write(
+            scratch.join("plugin.toml"),
+            "[plugin]\nid = \"hotcontent\"\nname = \"Hot Content\"\nversion = \"0.1.0\"\napi = \"0.2\"\nkinds = [\"content\"]\n",
+        )
+        .unwrap();
+        let wasm = scratch.join("dist").join("hotcontent.wasm");
+        std::fs::copy(&fixture, &wasm).unwrap();
+
+        let data = scratch.join("hostdata");
+        let first = open_with_base("hotcontent", &scratch, &data).unwrap();
+        let again = open_with_base("hotcontent", &scratch, &data).unwrap();
+        assert!(Arc::ptr_eq(&first, &again), "unchanged component is reused");
+
+        // Simulate `noh plugin build` replacing the file (new mtime).
+        let file = std::fs::OpenOptions::new().write(true).open(&wasm).unwrap();
+        file.set_modified(SystemTime::now() + std::time::Duration::from_secs(5))
+            .unwrap();
+        drop(file);
+        let rebuilt = open_with_base("hotcontent", &scratch, &data).unwrap();
+        assert!(
+            !Arc::ptr_eq(&first, &rebuilt),
+            "a rebuilt component gets a fresh host"
+        );
+        assert!(
+            lock(&first.plugin).is_shut_down(),
+            "the replaced host is shut down"
+        );
+        assert!(!lock(&rebuilt.plugin).is_shut_down());
+        invalidate();
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 }

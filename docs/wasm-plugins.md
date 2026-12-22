@@ -131,7 +131,7 @@ cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语�
 3. **viewer**：`paged` 文档的窗口绘制（`render_page`、缩放、分页导航/滚动；需要保留会话）；`use_in = viewer|quick_view|thumbnail` 分派（当前 WASM 只要启用 + detect 匹配就用于 F3/缩略图）；内建预览面板接 WASM viewer；F3 查找（`search`）、`1`/`4` 切换、窗口位置记忆；host 测试覆盖了 `render_page`/`rows_at`/`search`/`thumbnail` 吗？——当前真实组件覆盖 text（textpeek）、image（pixpeek，经 CLI test-view/F3/缩略图）；table/paged/search 仅有宿主 API 与编译期保证，尚无真实 guest 用例。
 4. **content**：`set`/writable-blob（edit_fields）、真实凭据存储/提问 UI/通知；`fulltext` 搜索接入；detect 过滤（列目前对所有文件取值）；字段单位/choices 的 UI 展示；`[content] detect` 只在 CLI 测试中用于打印，未用于列筛选。
 5. **生命周期/安全**：无 fuel/epoch 看门狗（guest 死循环会阻塞调用线程）；trap 后需丢弃重开；未做签名/SHA-256 校验、网络与文件系统权限的运行时授权；`.lfp` 仅格式校验与安全解包。
-6. **开发体验**：`noh plugin dev` 无热重载（需重启）；`pack` 未做确定性构建/版本校验；设置页安装 `.lfp` 无签名提示；模板只有 Rust。
+6. **开发体验**：`noh plugin dev` 后 content 列/F3 可无重启拾取重建（mtime 指纹重开宿主；无文件监听，需下次列刷新/F3/重新进入设置）；WASM fs 根仍需设置保存或重启；`pack` 未做确定性构建/版本校验；设置页安装 `.lfp` 无签名提示；模板只有 Rust。
 7. **布局遗留**：窄窗口下基础列占满宽度，插件列被挤出视口（既有列宽布局行为，非 WASM 特有）。
 
 ## 7. 建议的剩余验收顺序
