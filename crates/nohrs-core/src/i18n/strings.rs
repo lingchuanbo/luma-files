@@ -609,6 +609,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "The content areas. Any #rrggbb colour in config.toml works; the text shades itself to the background.",
         "Las áreas de contenido. Cualquier color #rrggbb en config.toml vale; el texto se ajusta al fondo.",
     ),
+    (
+        "Assinatura confiável: {name} ({fingerprint})",
+        "Trusted signature: {name} ({fingerprint})",
+        "Firma confiable: {name} ({fingerprint})",
+    ),
+    (
+        "Assinatura não confiável: {fingerprint}",
+        "Untrusted signature: {fingerprint}",
+        "Firma no confiable: {fingerprint}",
+    ),
     ("Atalho", "Link", "Acceso directo"),
     (
         "Atalho da barra de filtros",
@@ -642,6 +652,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Update automatically",
         "Actualizar automáticamente",
     ),
+    ("Atualizar…", "Update…", "Actualizar…"),
     ("Atualização pronta", "Update ready", "Actualización lista"),
     ("Atualizações", "Updates", "Actualizaciones"),
     ("Aumentar o zoom", "Zoom in", "Aumentar el zoom"),
@@ -1079,6 +1090,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Undone: {action}",
         "Deshecho: {action}",
     ),
+    ("Desinstalar", "Uninstall", "Desinstalar"),
     (
         "Desliga os atalhos do menu e a própria janela; o editor continua disponível.",
         "Turns off the menu's shortcuts and the menu window itself; the editor stays available.",
@@ -1279,6 +1291,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Escolher o autorun.cfg do TC",
         "Choose TC's autorun.cfg",
         "Elegir el autorun.cfg del TC",
+    ),
+    (
+        "Escolher pacote .lfp para atualizar {id}…",
+        "Choose an .lfp package to update {id}…",
+        "Elige un paquete .lfp para actualizar {id}…",
     ),
     (
         "Escolher um arquivo ou uma pasta",
@@ -2351,6 +2368,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo arrastrar: {error}",
     ),
     (
+        "Não foi possível atualizar {id}: {error}",
+        "Could not update {id}: {error}",
+        "No se pudo actualizar {id}: {error}",
+    ),
+    (
         "Não foi possível baixar o arquivo do plugin: {error}",
         "Could not download the file from the plugin: {error}",
         "No se pudo descargar el archivo del plugin: {error}",
@@ -2374,6 +2396,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível criar {path}: {error}",
         "Could not create {path}: {error}",
         "No se pudo crear {path}: {error}",
+    ),
+    (
+        "Não foi possível desinstalar {id}: {error}",
+        "Could not uninstall {id}: {error}",
+        "No se pudo desinstalar {id}: {error}",
     ),
     (
         "Não foi possível editar o arquivo: {error}",
@@ -2414,6 +2441,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Não foi possível ler o plugin: {error}",
         "Could not read the plugin: {error}",
         "No se pudo leer el complemento: {error}",
+    ),
+    (
+        "Não foi possível ler o registro de plugins instalados: {error}",
+        "Could not read the installed plugin registry: {error}",
+        "No se pudo leer el registro de complementos instalados: {error}",
     ),
     (
         "Não foi possível ler quicklaunch.toml: {error}",
@@ -2466,6 +2498,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "No se pudo restaurar: {error}",
     ),
     (
+        "Não foi possível reverter {id}: {error}",
+        "Could not roll back {id}: {error}",
+        "No se pudo revertir {id}: {error}",
+    ),
+    (
         "Não foi possível salvar a configuração: {error}",
         "Could not save the configuration: {error}",
         "No se pudo guardar la configuración: {error}",
@@ -2515,8 +2552,18 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Could not transfer: {error}",
         "No se pudo transferir: {error}",
     ),
+    (
+        "Não gerenciado (dev)",
+        "Unmanaged (dev)",
+        "No gestionado (dev)",
+    ),
     ("Não instalado", "Not installed", "No instalado"),
     ("Não mostrar", "Never", "Nunca"),
+    (
+        "Não registrado em plugins.toml",
+        "Not registered in plugins.toml",
+        "No registrado en plugins.toml",
+    ),
     ("Não versionado", "Untracked", "Sin seguimiento"),
     (
         "Não é possível criar pastas na lista de plugins.",
@@ -2813,6 +2860,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Organizar arquivos", "Organize files", "Organizar archivos"),
     ("Organizar por", "Organize by", "Organizar por"),
     ("Organizar…", "Organize…", "Organizar…"),
+    ("Origem: {source}", "Source: {source}", "Origen: {source}"),
     (
         "Os filtros da busca foram salvos.",
         "The search filters were saved.",
@@ -3014,6 +3062,21 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Pessoa", "Person", "Persona"),
     ("Pessoal", "Personal", "Personal"),
+    (
+        "Plugin atualizado: {id} {old} → {new}",
+        "Plugin updated: {id} {old} → {new}",
+        "Complemento actualizado: {id} {old} → {new}",
+    ),
+    (
+        "Plugin desinstalado: {id} {version}",
+        "Plugin uninstalled: {id} {version}",
+        "Complemento desinstalado: {id} {version}",
+    ),
+    (
+        "Plugin revertido: {id} {from} → {to}",
+        "Plugin rolled back: {id} {from} → {to}",
+        "Complemento revertido: {id} {from} → {to}",
+    ),
     ("Plugins", "Plugins", "Plugins"),
     (
         "Plugins nativos WASM",
@@ -3189,6 +3252,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Refazer: {action}", "Redo: {action}", "Rehacer: {action}"),
     ("Refeito: {action}", "Redone: {action}", "Rehecho: {action}"),
     ("Registrado", "Registered", "Registrado"),
+    (
+        "Registro de plugins instalados",
+        "Installed plugin registry",
+        "Registro de complementos instalados",
+    ),
     ("Regras", "Rules", "Reglas"),
     (
         "Regras de cor por tipo de arquivo",
@@ -3250,6 +3318,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Restaurar valores predeterminados",
     ),
     ("Restaurar todos", "Restore all", "Restaurar todos"),
+    ("Reverter", "Roll back", "Revertir"),
     ("Revogar confiança", "Revoke trust", "Revocar confianza"),
     ("Rolagem suave", "Smooth scrolling", "Desplazamiento suave"),
     ("Rosa", "Pink", "Rosa"),
@@ -3331,6 +3400,16 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Sem armazenamento: a confirmação vale até fechar o programa.",
         "No storage: the confirmation lasts until the program closes.",
         "Sin almacenamiento: la confirmación vale hasta cerrar el programa.",
+    ),
+    (
+        "Sem assinatura (pacote legado)",
+        "Unsigned (legacy package)",
+        "Sin firma (paquete heredado)",
+    ),
+    (
+        "Sem assinatura (somente checksums)",
+        "Unsigned (checksums only)",
+        "Sin firma (solo sumas de verificación)",
     ),
     ("Sem data", "No date", "Sin fecha"),
     ("Sem extensão", "No extension", "Sin extensión"),
@@ -3663,6 +3742,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Verificando…", "Checking…", "Comprobando…"),
     ("Vermelho", "Red", "Rojo"),
     ("Versão", "Version", "Versión"),
+    (
+        "Versão anterior: {version}",
+        "Previous version: {version}",
+        "Versión anterior: {version}",
+    ),
     (
         "Versão de FBX não suportada",
         "Unsupported FBX version",

@@ -1781,6 +1781,28 @@
     "ru": "Области содержимого. Подходит любой цвет #rrggbb в config.toml; текст подстраивается под фон.",
     "zh": "内容区域的颜色。config.toml 里任意 #rrggbb 都可用；文字颜色会随背景自动调整。"
   },
+  "Assinatura confiável: {name} ({fingerprint})": {
+    "de": "Vertrauenswürdige Signatur: {name} ({fingerprint})",
+    "en": "Trusted signature: {name} ({fingerprint})",
+    "es": "Firma confiable: {name} ({fingerprint})",
+    "fr": "Signature de confiance : {name} ({fingerprint})",
+    "it": "Firma attendibile: {name} ({fingerprint})",
+    "ja": "信頼できる署名: {name}（{fingerprint}）",
+    "pt": "Assinatura confiável: {name} ({fingerprint})",
+    "ru": "Доверенная подпись: {name} ({fingerprint})",
+    "zh": "受信任的签名：{name}（{fingerprint}）"
+  },
+  "Assinatura não confiável: {fingerprint}": {
+    "de": "Nicht vertrauenswürdige Signatur: {fingerprint}",
+    "en": "Untrusted signature: {fingerprint}",
+    "es": "Firma no confiable: {fingerprint}",
+    "fr": "Signature non fiable : {fingerprint}",
+    "it": "Firma non attendibile: {fingerprint}",
+    "ja": "信頼できない署名: {fingerprint}",
+    "pt": "Assinatura não confiável: {fingerprint}",
+    "ru": "Недоверенная подпись: {fingerprint}",
+    "zh": "不受信任的签名：{fingerprint}"
+  },
   "Atalho": {
     "de": "Verknüpfung",
     "en": "Link",
@@ -1923,6 +1945,17 @@
     "pt": "Atualizar automaticamente",
     "ru": "Обновлять автоматически",
     "zh": "自动更新"
+  },
+  "Atualizar…": {
+    "de": "Aktualisieren…",
+    "en": "Update…",
+    "es": "Actualizar…",
+    "fr": "Mettre à jour…",
+    "it": "Aggiorna…",
+    "ja": "更新…",
+    "pt": "Atualizar…",
+    "ru": "Обновить…",
+    "zh": "更新…"
   },
   "Atualização pronta": {
     "de": "Update bereit",
@@ -3519,6 +3552,17 @@
     "ru": "Отменено: {action}",
     "zh": "已撤销：{action}"
   },
+  "Desinstalar": {
+    "de": "Deinstallieren",
+    "en": "Uninstall",
+    "es": "Desinstalar",
+    "fr": "Désinstaller",
+    "it": "Disinstalla",
+    "ja": "アンインストール",
+    "pt": "Desinstalar",
+    "ru": "Удалить",
+    "zh": "卸载"
+  },
   "Desliga os atalhos do menu e a própria janela; o editor continua disponível.": {
     "de": "Schaltet die Kürzel des Menüs und das Menüfenster selbst ab; der Editor bleibt verfügbar.",
     "en": "Turns off the menu's shortcuts and the menu window itself; the editor stays available.",
@@ -4189,6 +4233,17 @@
     "pt": "Escolher o autorun.cfg do TC",
     "ru": "Выбрать autorun.cfg TC",
     "zh": "选择 TC 的 autorun.cfg"
+  },
+  "Escolher pacote .lfp para atualizar {id}…": {
+    "de": ".lfp-Paket zum Aktualisieren von {id} wählen…",
+    "en": "Choose an .lfp package to update {id}…",
+    "es": "Elige un paquete .lfp para actualizar {id}…",
+    "fr": "Choisissez un paquet .lfp pour mettre à jour {id}…",
+    "it": "Scegli un pacchetto .lfp per aggiornare {id}…",
+    "ja": "{id} を更新する .lfp パッケージを選択…",
+    "pt": "Escolher pacote .lfp para atualizar {id}…",
+    "ru": "Выберите пакет .lfp для обновления {id}…",
+    "zh": "选择用于更新 {id} 的 .lfp 包…"
   },
   "Escolher um arquivo ou uma pasta": {
     "de": "Datei oder Ordner wählen",
@@ -7732,6 +7787,17 @@
     "ru": "Не удалось перетащить: {error}",
     "zh": "无法拖动：{error}"
   },
+  "Não foi possível atualizar {id}: {error}": {
+    "de": "{id} konnte nicht aktualisiert werden: {error}",
+    "en": "Could not update {id}: {error}",
+    "es": "No se pudo actualizar {id}: {error}",
+    "fr": "Impossible de mettre à jour {id} : {error}",
+    "it": "Impossibile aggiornare {id}: {error}",
+    "ja": "{id} を更新できませんでした: {error}",
+    "pt": "Não foi possível atualizar {id}: {error}",
+    "ru": "Не удалось обновить {id}: {error}",
+    "zh": "无法更新 {id}：{error}"
+  },
   "Não foi possível baixar o arquivo do plugin: {error}": {
     "de": "Die Datei konnte nicht vom Plugin heruntergeladen werden: {error}",
     "en": "Could not download the file from the plugin: {error}",
@@ -7786,6 +7852,17 @@
     "pt": "Não foi possível criar {path}: {error}",
     "ru": "Не удалось создать {path}: {error}",
     "zh": "无法创建 {path}：{error}"
+  },
+  "Não foi possível desinstalar {id}: {error}": {
+    "de": "{id} konnte nicht deinstalliert werden: {error}",
+    "en": "Could not uninstall {id}: {error}",
+    "es": "No se pudo desinstalar {id}: {error}",
+    "fr": "Impossible de désinstaller {id} : {error}",
+    "it": "Impossibile disinstallare {id}: {error}",
+    "ja": "{id} をアンインストールできませんでした: {error}",
+    "pt": "Não foi possível desinstalar {id}: {error}",
+    "ru": "Не удалось удалить {id}: {error}",
+    "zh": "无法卸载 {id}：{error}"
   },
   "Não foi possível editar o arquivo: {error}": {
     "de": "Archiv konnte nicht bearbeitet werden: {error}",
@@ -7874,6 +7951,17 @@
     "pt": "Não foi possível ler o plugin: {error}",
     "ru": "Не удалось прочитать плагин: {error}",
     "zh": "无法读取插件：{error}"
+  },
+  "Não foi possível ler o registro de plugins instalados: {error}": {
+    "de": "Das Register der installierten Plugins konnte nicht gelesen werden: {error}",
+    "en": "Could not read the installed plugin registry: {error}",
+    "es": "No se pudo leer el registro de complementos instalados: {error}",
+    "fr": "Impossible de lire le registre des plugins installés : {error}",
+    "it": "Impossibile leggere il registro dei plugin installati: {error}",
+    "ja": "インストール済みプラグインの登録簿を読み込めませんでした: {error}",
+    "pt": "Não foi possível ler o registro de plugins instalados: {error}",
+    "ru": "Не удалось прочитать реестр установленных плагинов: {error}",
+    "zh": "无法读取已安装插件登记表：{error}"
   },
   "Não foi possível ler quicklaunch.toml: {error}": {
     "de": "quicklaunch.toml konnte nicht gelesen werden: {error}",
@@ -7985,6 +8073,17 @@
     "ru": "Не удалось восстановить: {error}",
     "zh": "无法恢复：{error}"
   },
+  "Não foi possível reverter {id}: {error}": {
+    "de": "{id} konnte nicht zurückgerollt werden: {error}",
+    "en": "Could not roll back {id}: {error}",
+    "es": "No se pudo revertir {id}: {error}",
+    "fr": "Impossible de rétablir {id} : {error}",
+    "it": "Impossibile ripristinare {id}: {error}",
+    "ja": "{id} をロールバックできませんでした: {error}",
+    "pt": "Não foi possível reverter {id}: {error}",
+    "ru": "Не удалось откатить {id}: {error}",
+    "zh": "无法回滚 {id}：{error}"
+  },
   "Não foi possível salvar a configuração: {error}": {
     "de": "Konfiguration konnte nicht gespeichert werden: {error}",
     "en": "Could not save the configuration: {error}",
@@ -8095,6 +8194,17 @@
     "ru": "Не удалось перенести: {error}",
     "zh": "无法传输：{error}"
   },
+  "Não gerenciado (dev)": {
+    "de": "Nicht verwaltet (Entwicklung)",
+    "en": "Unmanaged (dev)",
+    "es": "No gestionado (dev)",
+    "fr": "Non géré (dev)",
+    "it": "Non gestito (dev)",
+    "ja": "未管理（開発）",
+    "pt": "Não gerenciado (dev)",
+    "ru": "Не управляется (разработка)",
+    "zh": "未托管（开发）"
+  },
   "Não instalado": {
     "de": "Nicht installiert",
     "en": "Not installed",
@@ -8116,6 +8226,17 @@
     "pt": "Não mostrar",
     "ru": "Никогда",
     "zh": "不显示"
+  },
+  "Não registrado em plugins.toml": {
+    "de": "Nicht in plugins.toml eingetragen",
+    "en": "Not registered in plugins.toml",
+    "es": "No registrado en plugins.toml",
+    "fr": "Non enregistré dans plugins.toml",
+    "it": "Non registrato in plugins.toml",
+    "ja": "plugins.toml に未登録",
+    "pt": "Não registrado em plugins.toml",
+    "ru": "Не зарегистрирован в plugins.toml",
+    "zh": "未在 plugins.toml 中登记"
   },
   "Não versionado": {
     "de": "Nicht versioniert",
@@ -8909,6 +9030,17 @@
     "ru": "Упорядочить…",
     "zh": "整理筛选器…"
   },
+  "Origem: {source}": {
+    "de": "Quelle: {source}",
+    "en": "Source: {source}",
+    "es": "Origen: {source}",
+    "fr": "Source : {source}",
+    "it": "Origine: {source}",
+    "ja": "入手元: {source}",
+    "pt": "Origem: {source}",
+    "ru": "Источник: {source}",
+    "zh": "来源：{source}"
+  },
   "Os filtros da busca foram salvos.": {
     "de": "Die Suchfilter wurden gespeichert.",
     "en": "The search filters were saved.",
@@ -9535,6 +9667,39 @@
     "pt": "Pessoal",
     "ru": "Личное",
     "zh": "个人"
+  },
+  "Plugin atualizado: {id} {old} → {new}": {
+    "de": "Plugin aktualisiert: {id} {old} → {new}",
+    "en": "Plugin updated: {id} {old} → {new}",
+    "es": "Complemento actualizado: {id} {old} → {new}",
+    "fr": "Plugin mis à jour : {id} {old} → {new}",
+    "it": "Plugin aggiornato: {id} {old} → {new}",
+    "ja": "プラグインを更新しました: {id} {old} → {new}",
+    "pt": "Plugin atualizado: {id} {old} → {new}",
+    "ru": "Плагин обновлён: {id} {old} → {new}",
+    "zh": "插件已更新：{id} {old} → {new}"
+  },
+  "Plugin desinstalado: {id} {version}": {
+    "de": "Plugin deinstalliert: {id} {version}",
+    "en": "Plugin uninstalled: {id} {version}",
+    "es": "Complemento desinstalado: {id} {version}",
+    "fr": "Plugin désinstallé : {id} {version}",
+    "it": "Plugin disinstallato: {id} {version}",
+    "ja": "プラグインをアンインストールしました: {id} {version}",
+    "pt": "Plugin desinstalado: {id} {version}",
+    "ru": "Плагин удалён: {id} {version}",
+    "zh": "插件已卸载：{id} {version}"
+  },
+  "Plugin revertido: {id} {from} → {to}": {
+    "de": "Plugin zurückgerollt: {id} {from} → {to}",
+    "en": "Plugin rolled back: {id} {from} → {to}",
+    "es": "Complemento revertido: {id} {from} → {to}",
+    "fr": "Plugin rétabli : {id} {from} → {to}",
+    "it": "Plugin ripristinato: {id} {from} → {to}",
+    "ja": "プラグインをロールバックしました: {id} {from} → {to}",
+    "pt": "Plugin revertido: {id} {from} → {to}",
+    "ru": "Плагин откатан: {id} {from} → {to}",
+    "zh": "插件已回滚：{id} {from} → {to}"
   },
   "Plugins": {
     "de": "Plugins",
@@ -10229,6 +10394,17 @@
     "ru": "Зарегистрировано",
     "zh": "已注册"
   },
+  "Registro de plugins instalados": {
+    "de": "Installationsregister der Plugins",
+    "en": "Installed plugin registry",
+    "es": "Registro de complementos instalados",
+    "fr": "Registre des plugins installés",
+    "it": "Registro dei plugin installati",
+    "ja": "インストール済みプラグインの登録簿",
+    "pt": "Registro de plugins instalados",
+    "ru": "Реестр установленных плагинов",
+    "zh": "已安装插件登记表"
+  },
   "Regras": {
     "de": "Regeln",
     "en": "Rules",
@@ -10459,6 +10635,17 @@
     "pt": "Restaurar todos",
     "ru": "Восстановить все",
     "zh": "全部恢复"
+  },
+  "Reverter": {
+    "de": "Zurückrollen",
+    "en": "Roll back",
+    "es": "Revertir",
+    "fr": "Rétablir",
+    "it": "Ripristina",
+    "ja": "ロールバック",
+    "pt": "Reverter",
+    "ru": "Откатить",
+    "zh": "回滚"
   },
   "Revogar confiança": {
     "de": "Vertrauen entziehen",
@@ -10789,6 +10976,28 @@
     "pt": "Sem armazenamento: a confirmação vale até fechar o programa.",
     "ru": "Без хранилища: подтверждение действует до закрытия программы.",
     "zh": "无存储：确认在关闭程序前有效。"
+  },
+  "Sem assinatura (pacote legado)": {
+    "de": "Keine Signatur (Legacy-Paket)",
+    "en": "Unsigned (legacy package)",
+    "es": "Sin firma (paquete heredado)",
+    "fr": "Non signé (paquet hérité)",
+    "it": "Non firmato (pacchetto legacy)",
+    "ja": "署名なし（旧形式パッケージ）",
+    "pt": "Sem assinatura (pacote legado)",
+    "ru": "Без подписи (устаревший пакет)",
+    "zh": "未签名（旧版包）"
+  },
+  "Sem assinatura (somente checksums)": {
+    "de": "Keine Signatur (nur Prüfsummen)",
+    "en": "Unsigned (checksums only)",
+    "es": "Sin firma (solo sumas de verificación)",
+    "fr": "Non signé (sommes de contrôle uniquement)",
+    "it": "Non firmato (solo checksum)",
+    "ja": "署名なし（チェックサムのみ）",
+    "pt": "Sem assinatura (somente checksums)",
+    "ru": "Без подписи (только контрольные суммы)",
+    "zh": "未签名（仅校验和）"
   },
   "Sem data": {
     "de": "Ohne Datum",
@@ -11966,6 +12175,17 @@
     "pt": "Versão",
     "ru": "Версия",
     "zh": "版本"
+  },
+  "Versão anterior: {version}": {
+    "de": "Vorherige Version: {version}",
+    "en": "Previous version: {version}",
+    "es": "Versión anterior: {version}",
+    "fr": "Version précédente : {version}",
+    "it": "Versione precedente: {version}",
+    "ja": "以前のバージョン: {version}",
+    "pt": "Versão anterior: {version}",
+    "ru": "Предыдущая версия: {version}",
+    "zh": "上一版本：{version}"
   },
   "Versão de FBX não suportada": {
     "de": "Nicht unterstützte FBX-Version",

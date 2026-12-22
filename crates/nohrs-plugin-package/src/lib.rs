@@ -62,6 +62,7 @@ mod error;
 pub mod fetch;
 mod installed;
 mod keys;
+pub mod managed;
 mod package;
 pub mod repository;
 mod trust;
@@ -83,6 +84,11 @@ pub use installed::{
 pub use keys::{
     KeyFiles, PublicKey, SigningKey, public_key_path, signing_message, verify_signature,
     write_key_pair,
+};
+pub use managed::{
+    RemovedManagedDirs, RollbackOutcome, UpdateOutcome, check_inside_install_root,
+    compare_versions, ensure_recorded_dir, remove_managed_dirs, rollback_installed, same_location,
+    update_installed, verify_rollback_backup,
 };
 pub use package::{
     InstalledPackage, ManifestInfo, PackageEntry, PackageSummary, PackedPackage, parse_manifest,

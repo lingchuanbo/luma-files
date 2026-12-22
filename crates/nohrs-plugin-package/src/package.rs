@@ -643,7 +643,7 @@ pub fn unpack_package(
 /// still holds the freshly written files open. Up to 20 attempts with a
 /// short backoff (under two seconds in total); every other error is returned
 /// at once, and on non-Windows platforms there is no retry.
-fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut attempt: u32 = 0;
     loop {
         match std::fs::rename(from, to) {

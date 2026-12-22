@@ -12,7 +12,7 @@
 //! installed from the WASM card into `<config>/plugins/wasm/<id>/`.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -26,9 +26,10 @@ use nohrs_core::telemetry::LogErr;
 use nohrs_core::{t, tf};
 use nohrs_plugin_host::{WasmFieldDef, WasmFieldKind};
 use nohrs_plugin_package::{
-    InstalledPlugin, InstalledRegistry, TrustStatus, TrustStore, backup_dir,
-    installed_registry_path, now_unix_seconds, sha256_file, short_fingerprint, trusted_keys_path,
-    unpack_package,
+    InstalledPlugin, InstalledRegistry, InstalledSignature, RollbackOutcome, TrustStatus,
+    TrustStore, UpdateOutcome, backup_dir, ensure_recorded_dir, installed_registry_path,
+    now_unix_seconds, remove_managed_dirs, rollback_installed, same_location, sha256_file,
+    short_fingerprint, trusted_keys_path, unpack_package, update_installed, verify_rollback_backup,
 };
 use nohrs_plugins::config::{
     self as plugins_file, ContentPlugin, FsPlugin, PluginsFile, ViewerPlugin, WasmPlugin,
@@ -55,6 +56,12 @@ pub(super) enum Action {
     /// Pick an `.lfp` package, unpack it into `<config>/plugins/wasm/<id>/`
     /// and register its directory in `plugins.toml`.
     InstallWasmPackage,
+    /// Uninstall the managed plugin with this id, after a second confirming click.
+    UninstallWasm(String),
+    /// Roll the managed plugin with this id back to its `<id>.prev` backup.
+    RollbackWasm(String),
+    /// Pick a newer `.lfp` package to update the managed plugin with this id.
+    UpdateWasm(String),
     /// Read the fields of the plugin with this id in a bridge process.
     Read(String),
     /// Read the content fields of the file system plugin with this id.
@@ -114,6 +121,17 @@ struct State {
     /// installed or the plugin is removed), so a read started for the old
     /// component does not land on the new one.
     wasm_generation: HashMap<String, u64>,
+    /// Metadata of managed `.lfp` plugins, from `<install root>/installed.toml`.
+    managed: InstalledRegistry,
+    /// Why `installed.toml` could not be read, while that is so. Unmanaged
+    /// plugins still show, but uninstall/update/rollback are not offered.
+    managed_trouble: Option<String>,
+    /// Managed ids whose `<id>.prev` backup is present and valid right now.
+    rollback_ready: HashSet<String>,
+    /// Ids whose uninstall, rollback or update is running in the background.
+    managed_busy: Vec<String>,
+    /// Id whose uninstall waits for a second, confirming click.
+    confirm_uninstall: Option<String>,
 }
 
 /// Entering the section: forget what was read and read `plugins.toml` again,
@@ -134,15 +152,38 @@ fn load(page: &SettingsPage, cx: &mut Context<SettingsPage>) {
         state.loading = true;
     }
     cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+        let config_dir = paths::active_config_dir();
         let outcome = cx
-            .background_spawn(async { plugins_file::load(&paths::plugins_file()) })
+            .background_spawn(async move {
+                let (install_root, plugins_path) = managed_paths(&config_dir);
+                let plugins = plugins_file::load(&plugins_path);
+                let managed = InstalledRegistry::load(&install_root);
+                let rollback_ready = match &managed {
+                    Ok(registry) => rollback_ready_ids(&install_root, registry),
+                    Err(_) => HashSet::new(),
+                };
+                (plugins, managed, rollback_ready)
+            })
             .await;
         this.update(cx, |page, cx| {
+            let (plugins_outcome, managed_outcome, rollback_ready) = outcome;
             let (ids, fs_ids): (Vec<String>, Vec<String>) = {
                 let mut state = page.plugins.state.borrow_mut();
                 state.loading = false;
                 state.loaded = true;
-                match outcome {
+                match managed_outcome {
+                    Ok(registry) => {
+                        state.managed = registry;
+                        state.managed_trouble = None;
+                        state.rollback_ready = rollback_ready;
+                    }
+                    Err(error) => {
+                        state.managed = InstalledRegistry::default();
+                        state.managed_trouble = Some(error.to_string());
+                        state.rollback_ready.clear();
+                    }
+                }
+                match plugins_outcome {
                     Ok(file) => {
                         let ids = file
                             .content
@@ -573,9 +614,25 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
     // plugin is opened once when the section loads, a disabled one only by
     // "Ver campos". Saving any change drops the cached hosts (see
     // `save_plugins`), so a rebuilt component is picked up.
+    //
+    // Plugins recorded in `<config>/plugins/wasm/installed.toml` are managed:
+    // their row adds version, origin, signature state and any rollback point
+    // under the path, plus update/rollback/uninstall buttons. Registry records
+    // whose id is no longer in `plugins.toml` still get a row so leftovers can
+    // be uninstalled; entries without matching metadata are dev/unmanaged.
     let mut wasm_rows: Vec<Row> = Vec::new();
     let wasm_plugins = state.config.wasm.clone();
-    if wasm_plugins.is_empty() {
+    let install_root = wasm_install_root();
+    let plugins_path = paths::plugins_file();
+    let managed = state.managed.clone();
+    let rollback_ready = state.rollback_ready.clone();
+    let busy_ids = state.managed_busy.clone();
+    // One managed operation at a time: it rewrites `plugins.toml`,
+    // `installed.toml` and directories together, so all WASM rows stay inert
+    // until it finishes.
+    let managed_busy = !busy_ids.is_empty();
+    let confirming_id = state.confirm_uninstall.clone();
+    if wasm_plugins.is_empty() && managed.is_empty() && state.managed_trouble.is_none() {
         wasm_rows.push(
             Row::hint(
                 t!("Nenhum plugin WASM nativo ainda."),
@@ -585,10 +642,27 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
             .wide(),
         );
     }
+    if let Some(trouble) = &state.managed_trouble {
+        wasm_rows.push(
+            Row::hint(
+                t!("Registro de plugins instalados"),
+                tf!(
+                    "Não foi possível ler o registro de plugins instalados: {error}",
+                    error = trouble
+                ),
+                div(),
+            )
+            .wide(),
+        );
+    }
     for plugin in &wasm_plugins {
         let id = plugin.id.clone();
         let enabled = plugin.enabled;
         let reading = state.wasm_reading.contains(&id);
+        let busy = busy_ids.contains(&id) || managed_busy;
+        let managed_record = managed
+            .get(&id)
+            .filter(|record| is_managed_entry(plugin, record, &install_root, &plugins_path));
         let status = if reading {
             t!("Lendo os campos…").to_string()
         } else if let Some(result) = state.wasm_readings.get(&id) {
@@ -602,11 +676,16 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
         } else {
             String::new()
         };
-        let hint = if status.is_empty() {
+        let base_hint = if status.is_empty() {
             plugin.path.display().to_string()
         } else {
             format!("{} · {status}", plugin.path.display())
         };
+        let detail = match managed_record {
+            Some(record) => managed_metadata_line(record, rollback_ready.contains(&id)),
+            None => t!("Não gerenciado (dev)").to_string(),
+        };
+        let hint = format!("{base_hint}\n{detail}");
         let mut buttons = div().flex().items_center().gap(px(8.0)).flex_wrap();
         buttons = buttons.child(url_button(
             format!("wasm-toggle-{id}"),
@@ -619,7 +698,7 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
                 id: id.clone(),
                 enabled: !enabled,
             },
-            true,
+            !busy,
             cx,
         ));
         buttons = buttons.child(url_button(
@@ -630,16 +709,25 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
                 t!("Ver campos")
             },
             Action::ReadWasm(id.clone()),
-            !reading,
+            !reading && !busy,
             cx,
         ));
         buttons = buttons.child(url_button(
             format!("wasm-remove-{id}"),
             t!("Remover"),
             Action::RemoveWasm(id.clone()),
-            true,
+            !busy,
             cx,
         ));
+        if managed_record.is_some() {
+            buttons = buttons.child(managed_buttons(
+                &id,
+                rollback_ready.contains(&id),
+                confirming_id.as_deref() == Some(id.as_str()),
+                managed_busy,
+                cx,
+            ));
+        }
         // The fields a WASM plugin offers are the columns the explorer can
         // show for its files: each one is a chip that adds or takes away that
         // column, as for the content and file system plugins.
@@ -695,6 +783,34 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
         }
         wasm_rows.push(Row::hint(plugin.id.clone(), hint, control.into_any_element()).wide());
     }
+    // Registry records whose `[[wasm]]` entry was removed (or never written)
+    // remain managed installations: show them so the files can still be
+    // uninstalled. They have no enable/read/remove controls because there is
+    // no `plugins.toml` entry to toggle or remove.
+    for record in managed.plugins() {
+        if wasm_plugins.iter().any(|plugin| plugin.id == record.id) {
+            continue;
+        }
+        let id = record.id.clone();
+        let path = record
+            .install_dir
+            .clone()
+            .unwrap_or_else(|| install_root.join(&id));
+        let hint = format!(
+            "{} · {}\n{}",
+            path.display(),
+            t!("Não registrado em plugins.toml"),
+            managed_metadata_line(record, rollback_ready.contains(&id))
+        );
+        let buttons = managed_buttons(
+            &id,
+            rollback_ready.contains(&id),
+            confirming_id.as_deref() == Some(id.as_str()),
+            managed_busy,
+            cx,
+        );
+        wasm_rows.push(Row::hint(id, hint, buttons.into_any_element()).wide());
+    }
     wasm_rows.push(
         Row::hint(
             t!("Adicionar plugin WASM…"),
@@ -703,7 +819,7 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
                 "wasm-add".to_string(),
                 t!("Adicionar plugin WASM…"),
                 Action::AddWasm,
-                true,
+                !managed_busy,
                 cx,
             )),
         )
@@ -717,7 +833,7 @@ pub(super) fn groups(page: &SettingsPage, cx: &mut Context<SettingsPage>) -> Vec
                 "wasm-install-package".to_string(),
                 t!("Instalar pacote (.lfp)…"),
                 Action::InstallWasmPackage,
-                true,
+                !managed_busy,
                 cx,
             )),
         )
@@ -780,6 +896,48 @@ fn url_button(
         .child(label.into())
 }
 
+/// The managed-package buttons of a WASM row: update from a newer `.lfp`,
+/// rollback when a valid backup exists, and uninstall (which asks for a second
+/// click through the row label `Confirmar?`). All are inert while the same
+/// plugin has a managed operation in flight.
+fn managed_buttons(
+    id: &str,
+    rollback_ready: bool,
+    confirm_uninstall: bool,
+    busy: bool,
+    cx: &mut Context<SettingsPage>,
+) -> Div {
+    let mut buttons = div().flex().items_center().gap(px(8.0)).flex_wrap();
+    buttons = buttons.child(url_button(
+        format!("wasm-update-{id}"),
+        t!("Atualizar…"),
+        Action::UpdateWasm(id.to_string()),
+        !busy,
+        cx,
+    ));
+    if rollback_ready {
+        buttons = buttons.child(url_button(
+            format!("wasm-rollback-{id}"),
+            t!("Reverter"),
+            Action::RollbackWasm(id.to_string()),
+            !busy,
+            cx,
+        ));
+    }
+    buttons = buttons.child(url_button(
+        format!("wasm-uninstall-{id}"),
+        if confirm_uninstall {
+            t!("Confirmar?")
+        } else {
+            t!("Desinstalar")
+        },
+        Action::UninstallWasm(id.to_string()),
+        !busy,
+        cx,
+    ));
+    buttons
+}
+
 /// A field chip of the column picker: highlighted while the field is one of
 /// the listing's columns.
 fn chip_button(
@@ -835,6 +993,9 @@ impl SettingsPage {
             Action::AddFs => self.fs_add(cx),
             Action::AddWasm => self.wasm_add(cx),
             Action::InstallWasmPackage => self.wasm_install_package(cx),
+            Action::UninstallWasm(id) => self.wasm_uninstall_requested(&id, cx),
+            Action::RollbackWasm(id) => self.wasm_rollback(&id, cx),
+            Action::UpdateWasm(id) => self.wasm_update(&id, cx),
             Action::Read(id) => self.plugin_read(id, true, cx),
             Action::ReadFs(id) => self.fs_read(id, true, cx),
             Action::ReadWasm(id) => self.wasm_read(id, true, cx),
@@ -992,6 +1153,9 @@ impl SettingsPage {
     /// then appends it to `[[wasm]]` in `plugins.toml` through the same save
     /// path as the other cards.
     fn wasm_add(&mut self, cx: &mut Context<Self>) {
+        if !self.plugins.state.borrow().managed_busy.is_empty() {
+            return;
+        }
         let receiver = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -1070,6 +1234,9 @@ impl SettingsPage {
     /// `plugins.toml` unless the package was unpacked and put in place; a
     /// failed install leaves the previous plugin and the list as they were.
     fn wasm_install_package(&mut self, cx: &mut Context<Self>) {
+        if !self.plugins.state.borrow().managed_busy.is_empty() {
+            return;
+        }
         let receiver = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -1095,7 +1262,10 @@ impl SettingsPage {
                     install_managed_package(&package, &config_dir, &trust)
                 })
                 .await;
-            let installed = match outcome {
+            let ManagedInstallOutcome {
+                package: installed,
+                registry,
+            } = match outcome {
                 Ok(installed) => installed,
                 Err(error) => {
                     this.update(cx, |page, cx| {
@@ -1116,12 +1286,14 @@ impl SettingsPage {
                     let id = installed.id.clone();
                     let status = installed.status.clone();
                     register_installed(&mut state.config, &installed);
+                    state.managed = registry.clone();
+                    state.managed_trouble = None;
+                    state.rollback_ready.remove(&id);
+                    state.confirm_uninstall = None;
                     // The package may have replaced a plugin that was
                     // already open: its old fields and any read still on its
                     // way belong to the previous component, not this one.
-                    *state.wasm_generation.entry(id.clone()).or_insert(0) += 1;
-                    state.wasm_readings.remove(&id);
-                    state.wasm_reading.retain(|reading| reading != &id);
+                    invalidate_wasm_reads(&mut state, &id);
                     state.trouble = None;
                     (state.config.clone(), before, id, status)
                 };
@@ -1143,6 +1315,247 @@ impl SettingsPage {
             .log_err();
         })
         .detach();
+    }
+
+    /// First click arms the uninstall and shows `Confirmar?`; the second
+    /// click starts the background uninstall. Only managed plugins can be
+    /// uninstalled this way; unmanaged entries keep using "Remover".
+    fn wasm_uninstall_requested(&mut self, id: &str, cx: &mut Context<Self>) {
+        let start = {
+            let mut state = self.plugins.state.borrow_mut();
+            if !state.managed_busy.is_empty() || state.managed.get(id).is_none() {
+                return;
+            }
+            if state.confirm_uninstall.as_deref() == Some(id) {
+                state.confirm_uninstall = None;
+                state.managed_busy.push(id.to_string());
+                true
+            } else {
+                state.confirm_uninstall = Some(id.to_string());
+                false
+            }
+        };
+        if !start {
+            self.status = Some((t!("Clique de novo para confirmar").to_string(), false));
+            cx.notify();
+            return;
+        }
+        cx.notify();
+        let config_dir = paths::active_config_dir();
+        let task_id = id.to_string();
+        let shown_id = id.to_string();
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let outcome = cx
+                .background_spawn(async move { uninstall_managed_plugin(&config_dir, &task_id) })
+                .await;
+            this.update(cx, |page, cx| match outcome {
+                Ok(outcome) => page.wasm_uninstalled(outcome, cx),
+                Err(error) => page.fail_managed(
+                    &shown_id,
+                    tf!(
+                        "Não foi possível desinstalar {id}: {error}",
+                        id = shown_id,
+                        error = error
+                    ),
+                    cx,
+                ),
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    /// Starts rolling the managed plugin `id` back to its `<id>.prev` backup
+    /// off the UI thread. The card is refreshed and the plugin re-read on
+    /// success; failures only show the status line.
+    fn wasm_rollback(&mut self, id: &str, cx: &mut Context<Self>) {
+        {
+            let mut state = self.plugins.state.borrow_mut();
+            if !state.managed_busy.is_empty() || state.managed.get(id).is_none() {
+                return;
+            }
+            state.managed_busy.push(id.to_string());
+            state.confirm_uninstall = None;
+        }
+        cx.notify();
+        let config_dir = paths::active_config_dir();
+        let task_id = id.to_string();
+        let shown_id = id.to_string();
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let outcome = cx
+                .background_spawn(async move { rollback_managed_plugin(&config_dir, &task_id) })
+                .await;
+            this.update(cx, |page, cx| match outcome {
+                Ok(outcome) => page.wasm_rolled_back(outcome, cx),
+                Err(error) => page.fail_managed(
+                    &shown_id,
+                    tf!(
+                        "Não foi possível reverter {id}: {error}",
+                        id = shown_id,
+                        error = error
+                    ),
+                    cx,
+                ),
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    /// Picks a newer `.lfp` for the managed plugin `id` and updates it off the
+    /// UI thread. The chosen package goes through the same trust store and
+    /// verification as an install, and must carry the same id and a strictly
+    /// newer dot-numeric version. The replaced version stays in `<id>.prev`.
+    fn wasm_update(&mut self, id: &str, cx: &mut Context<Self>) {
+        {
+            let state = self.plugins.state.borrow();
+            if !state.managed_busy.is_empty() || state.managed.get(id).is_none() {
+                return;
+            }
+        }
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(SharedString::from(tf!(
+                "Escolher pacote .lfp para atualizar {id}…",
+                id = id
+            ))),
+        });
+        let id = id.to_string();
+        cx.spawn(async move |this: WeakEntity<SettingsPage>, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let package = absolute(&path);
+            let marked = this.update(cx, |page, _cx| {
+                let mut state = page.plugins.state.borrow_mut();
+                if !state.managed_busy.is_empty() {
+                    return false;
+                }
+                state.managed_busy.push(id.clone());
+                state.confirm_uninstall = None;
+                true
+            });
+            if !matches!(marked, Ok(true)) {
+                return;
+            }
+            let config_dir = paths::active_config_dir();
+            let task_id = id.clone();
+            let outcome = cx
+                .background_spawn(async move {
+                    update_managed_from_package(&config_dir, &task_id, &package)
+                })
+                .await;
+            this.update(cx, |page, cx| match outcome {
+                Ok(outcome) => page.wasm_updated(outcome, cx),
+                Err(error) => page.fail_managed(
+                    &id,
+                    tf!(
+                        "Não foi possível atualizar {id}: {error}",
+                        id = id,
+                        error = error
+                    ),
+                    cx,
+                ),
+            })
+            .log_err();
+        })
+        .detach();
+    }
+
+    fn wasm_uninstalled(&mut self, outcome: UninstallOutcome, cx: &mut Context<Self>) {
+        let id = outcome.id.clone();
+        let version = outcome.version.clone();
+        {
+            let mut state = self.plugins.state.borrow_mut();
+            apply_uninstall_outcome(&mut state, &outcome);
+        }
+        let mut message = tf!(
+            "Plugin desinstalado: {id} {version}",
+            id = id,
+            version = version
+        );
+        append_warnings(&mut message, &outcome.warnings);
+        self.status = Some((message, false));
+        finish_managed_refresh(cx);
+    }
+
+    fn wasm_updated(&mut self, outcome: UpdateOutcome, cx: &mut Context<Self>) {
+        let id = outcome.record.id.clone();
+        let old = outcome.previous_version.clone();
+        let new = outcome.new_version.clone();
+        {
+            let mut state = self.plugins.state.borrow_mut();
+            apply_update_outcome(&mut state, &outcome);
+        }
+        let mut message = tf!(
+            "Plugin atualizado: {id} {old} → {new}",
+            id = id,
+            old = old,
+            new = new
+        );
+        append_warnings(&mut message, &outcome.warnings);
+        self.status = Some((message, false));
+        finish_managed_refresh(cx);
+        let enabled = self
+            .plugins
+            .state
+            .borrow()
+            .config
+            .wasm_plugin(&id)
+            .is_some_and(|plugin| plugin.enabled);
+        if enabled {
+            self.wasm_read(id, false, cx);
+        }
+    }
+
+    fn wasm_rolled_back(&mut self, outcome: RollbackOutcome, cx: &mut Context<Self>) {
+        let id = outcome.record.id.clone();
+        let from = outcome.from_version.clone();
+        let to = outcome.to_version.clone();
+        {
+            let mut state = self.plugins.state.borrow_mut();
+            apply_rollback_outcome(&mut state, &outcome);
+        }
+        let mut message = tf!(
+            "Plugin revertido: {id} {from} → {to}",
+            id = id,
+            from = from,
+            to = to
+        );
+        append_warnings(&mut message, &outcome.warnings);
+        self.status = Some((message, false));
+        finish_managed_refresh(cx);
+        let enabled = self
+            .plugins
+            .state
+            .borrow()
+            .config
+            .wasm_plugin(&id)
+            .is_some_and(|plugin| plugin.enabled);
+        if enabled {
+            self.wasm_read(id, false, cx);
+        }
+    }
+
+    /// Shows why a managed operation failed and makes the row's buttons
+    /// usable again; nothing in the list or on disk was changed.
+    fn fail_managed(&mut self, id: &str, message: String, cx: &mut Context<Self>) {
+        self.clear_managed_busy(id);
+        self.status = Some((message, true));
+        cx.notify();
+    }
+
+    fn clear_managed_busy(&mut self, id: &str) {
+        let mut state = self.plugins.state.borrow_mut();
+        state.managed_busy.retain(|busy| busy != id);
+        if state.confirm_uninstall.as_deref() == Some(id) {
+            state.confirm_uninstall = None;
+        }
     }
 
     fn viewer_toggle(&mut self, id: &str, enabled: bool, cx: &mut Context<Self>) {
@@ -1641,6 +2054,15 @@ struct InstalledPackage {
     status: TrustStatus,
 }
 
+/// What a Settings install produced: the unpacked package and the registry
+/// snapshot saved to disk, so the card can show the new managed metadata
+/// without reading the file again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ManagedInstallOutcome {
+    package: InstalledPackage,
+    registry: InstalledRegistry,
+}
+
 /// The status line shown after a package was installed: a valid signature
 /// names the trusted publisher, an untrusted one shows the fingerprint to
 /// compare, and an unsigned package says the publisher cannot be verified.
@@ -1728,7 +2150,7 @@ fn install_managed_package(
     package: &Path,
     config_dir: &Path,
     trust: &TrustStore,
-) -> Result<InstalledPackage, String> {
+) -> Result<ManagedInstallOutcome, String> {
     let install_root = config_dir.join("plugins").join("wasm");
     let mut registry = InstalledRegistry::load(&install_root).map_err(|error| error.to_string())?;
     let package = std::path::absolute(package).unwrap_or_else(|_| package.to_path_buf());
@@ -1758,7 +2180,362 @@ fn install_managed_package(
     if let Some(path) = stale_backup {
         let _ = std::fs::remove_dir_all(path);
     }
-    Ok(installed)
+    Ok(ManagedInstallOutcome {
+        package: installed,
+        registry,
+    })
+}
+
+/// Where the Settings page keeps managed plugins and their registry inside a
+/// config directory: `<config>/plugins/wasm` and `<config>/plugins.toml`.
+fn managed_paths(config_dir: &Path) -> (PathBuf, PathBuf) {
+    (
+        config_dir.join("plugins").join("wasm"),
+        config_dir.join("plugins.toml"),
+    )
+}
+
+/// The active profile's WASM install root, where managed plugins live.
+fn wasm_install_root() -> PathBuf {
+    paths::active_config_dir().join("plugins").join("wasm")
+}
+
+/// The origin shown for a managed plugin. Settings installs record
+/// `settings:<absolute path>` so the CLI can reuse it; the user-facing source
+/// is the path itself, while `https://` URLs and plain paths stay as recorded.
+fn managed_source_display(source: &str) -> &str {
+    source.strip_prefix("settings:").unwrap_or(source)
+}
+
+fn short_fingerprint_or_unknown(fingerprint: Option<&str>) -> &str {
+    fingerprint.map(short_fingerprint).unwrap_or("?")
+}
+
+/// Signature state of a managed plugin in the user's language: trusted
+/// publishers by name and short fingerprint, untrusted signers by short
+/// fingerprint, and a visible warning for unsigned / checksums-only packages.
+fn managed_signature_label(record: &InstalledPlugin) -> String {
+    match record.signature {
+        InstalledSignature::Trusted => tf!(
+            "Assinatura confiável: {name} ({fingerprint})",
+            name = record.signer.as_deref().unwrap_or("?"),
+            fingerprint = short_fingerprint_or_unknown(record.fingerprint.as_deref())
+        ),
+        InstalledSignature::Untrusted => format!(
+            "⚠ {}",
+            tf!(
+                "Assinatura não confiável: {fingerprint}",
+                fingerprint = short_fingerprint_or_unknown(record.fingerprint.as_deref())
+            )
+        ),
+        InstalledSignature::ChecksumsOnly => {
+            format!("⚠ {}", t!("Sem assinatura (somente checksums)"))
+        }
+        InstalledSignature::Unsigned => format!("⚠ {}", t!("Sem assinatura (pacote legado)")),
+    }
+}
+
+/// The compact metadata line shown under a managed plugin's path: version,
+/// origin, signature state and — when an update kept one — the rollback
+/// version, shown only while the `<id>.prev` backup is actually usable.
+/// Unmanaged plugins show a short dev notice instead.
+fn managed_metadata_line(record: &InstalledPlugin, rollback_ready: bool) -> String {
+    let mut parts = vec![
+        format!("{} {}", t!("Versão"), record.version),
+        tf!(
+            "Origem: {source}",
+            source = managed_source_display(&record.source)
+        ),
+        managed_signature_label(record),
+    ];
+    if rollback_ready && let Some(previous) = &record.previous {
+        parts.push(tf!(
+            "Versão anterior: {version}",
+            version = previous.version
+        ));
+    }
+    parts.join(" · ")
+}
+
+/// An entry path made absolute: relative paths in `plugins.toml` are relative
+/// to that file's folder, as the explorer resolves them.
+fn plugin_entry_path(plugin: &WasmPlugin, plugins_path: &Path) -> PathBuf {
+    let path = if plugin.path.is_absolute() {
+        plugin.path.clone()
+    } else {
+        match plugins_path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent.join(&plugin.path),
+            _ => plugin.path.clone(),
+        }
+    };
+    std::path::absolute(&path).unwrap_or(path)
+}
+
+/// A display-side path comparison that does no filesystem I/O (the row is
+/// rebuilt on the UI thread). Managed actions re-check with the
+/// canonicalising [`same_location`] before touching anything.
+fn same_text_location(left: &Path, right: &Path) -> bool {
+    let left = std::path::absolute(left).unwrap_or_else(|_| left.to_path_buf());
+    let right = std::path::absolute(right).unwrap_or_else(|_| right.to_path_buf());
+    let left = left.to_string_lossy().replace('\\', "/");
+    let right = right.to_string_lossy().replace('\\', "/");
+    if cfg!(windows) {
+        left.eq_ignore_ascii_case(&right)
+    } else {
+        left == right
+    }
+}
+
+/// Whether a `[[wasm]]` entry is the managed install of `record`: the entry
+/// must point at `<install root>/<id>`, and the metadata's recorded directory
+/// (when present) must name that same managed folder. An entry pointing at a
+/// dev build elsewhere stays unmanaged even if an old record reuses its id.
+fn is_managed_entry(
+    plugin: &WasmPlugin,
+    record: &InstalledPlugin,
+    install_root: &Path,
+    plugins_path: &Path,
+) -> bool {
+    let expected = install_root.join(&plugin.id);
+    let entry = plugin_entry_path(plugin, plugins_path);
+    let recorded = record.install_dir.as_deref().unwrap_or(&expected);
+    same_text_location(&entry, &expected) && same_text_location(recorded, &expected)
+}
+
+/// Refuses to change `[[wasm]]` entries for `id` when any of them points
+/// somewhere other than the managed folder `<install root>/<id>` (for example
+/// a dev build that reused the id).
+fn ensure_plugins_entry_matches(
+    plugins: &PluginsFile,
+    plugins_path: &Path,
+    id: &str,
+    expected_dir: &Path,
+) -> Result<(), String> {
+    for entry in plugins.wasm.iter().filter(|plugin| plugin.id == id) {
+        let entry_path = plugin_entry_path(entry, plugins_path);
+        if !same_location(&entry_path, expected_dir) {
+            return Err(format!(
+                "the plugins.toml entry for {id} points to {}, not the managed install directory {}; refusing to change it",
+                entry.path.display(),
+                expected_dir.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Managed ids whose `<id>.prev` backup is present and is the recorded
+/// previous version. Reads the backup manifest on a background thread.
+fn rollback_ready_ids(install_root: &Path, registry: &InstalledRegistry) -> HashSet<String> {
+    registry
+        .plugins()
+        .iter()
+        .filter(|record| verify_rollback_backup(install_root, record).is_ok())
+        .map(|record| record.id.clone())
+        .collect()
+}
+
+/// What uninstalling a managed plugin through Settings changed. `plugins` and
+/// `registry` are the snapshots written to disk; `config_dir/plugins.toml` and
+/// `installed.toml` already hold them when this is returned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct UninstallOutcome {
+    id: String,
+    version: String,
+    plugins: PluginsFile,
+    registry: InstalledRegistry,
+    /// Whether the plugin directory was moved aside and removed.
+    removed_dir: bool,
+    /// Whether an `<id>.prev` rollback backup was removed too.
+    removed_backup: bool,
+    /// Non-fatal cleanup problems; the uninstall itself succeeded.
+    warnings: Vec<String>,
+}
+
+/// Updates the managed plugin `id` in `config_dir/plugins/wasm` from `package`.
+///
+/// Trust comes from `<config_dir>/trusted-keys.toml`, exactly as for an
+/// install. Any `[[wasm]]` entry for `id` must point at the managed folder (or
+/// be absent, for an unregistered managed leftover). The package is verified,
+/// required to carry the same id and a strictly newer dot-numeric version, and
+/// swapped in by [`update_installed`]; `plugins.toml` is unchanged because the
+/// managed path stays the same.
+fn update_managed_from_package(
+    config_dir: &Path,
+    id: &str,
+    package: &Path,
+) -> Result<UpdateOutcome, String> {
+    let trust = TrustStore::load(&trusted_keys_path(config_dir))
+        .map_err(|error| format!("trusted keys could not be read: {error}"))?;
+    let (install_root, plugins_path) = managed_paths(config_dir);
+    let plugins = plugins_file::load(&plugins_path)
+        .map_err(|error| format!("cannot read {}: {error}", plugins_path.display()))?;
+    ensure_plugins_entry_matches(&plugins, &plugins_path, id, &install_root.join(id))?;
+    let package = std::path::absolute(package).unwrap_or_else(|_| package.to_path_buf());
+    let source = format!("settings:{}", package.display());
+    update_installed(&install_root, id, &package, &trust, source)
+}
+
+/// Rolls the managed plugin `id` in `config_dir/plugins/wasm` back to its
+/// `<id>.prev` backup. `plugins.toml` is only read: any entry for `id` must
+/// point at the managed folder, and the entry itself is unchanged.
+fn rollback_managed_plugin(config_dir: &Path, id: &str) -> Result<RollbackOutcome, String> {
+    let (install_root, plugins_path) = managed_paths(config_dir);
+    let plugins = plugins_file::load(&plugins_path)
+        .map_err(|error| format!("cannot read {}: {error}", plugins_path.display()))?;
+    ensure_plugins_entry_matches(&plugins, &plugins_path, id, &install_root.join(id))?;
+    rollback_installed(&install_root, id)
+}
+
+/// Uninstalls the managed plugin `id` from `config_dir/plugins/wasm`:
+/// removes its `[[wasm]]` entry from `plugins.toml` (other entries are kept),
+/// deletes its install directory and `<id>.prev` backup, and removes its
+/// metadata from `installed.toml`. `data/<id>` and `cache/<id>` are kept.
+///
+/// Only a plugin recorded in `installed.toml`, whose recorded directory is
+/// `<install root>/<id>` and whose `[[wasm]]` entries all point there, can be
+/// uninstalled. The directories are first moved to hidden trash names inside
+/// the install root; if writing `plugins.toml` or `installed.toml` fails they
+/// are moved back (and a saved `plugins.toml` is restored), so a failed
+/// uninstall leaves the plugin installed.
+fn uninstall_managed_plugin(config_dir: &Path, id: &str) -> Result<UninstallOutcome, String> {
+    let (install_root, plugins_path) = managed_paths(config_dir);
+    let mut registry = InstalledRegistry::load(&install_root).map_err(|error| error.to_string())?;
+    let Some(metadata) = registry.get(id).cloned() else {
+        return Err(format!(
+            "{id} is not a managed plugin installed from a .lfp; refusing to uninstall it (dev/unmanaged entries and their files are left alone)"
+        ));
+    };
+    let expected_dir = install_root.join(id);
+    ensure_recorded_dir(&metadata, &expected_dir)?;
+    let mut plugins = plugins_file::load(&plugins_path)
+        .map_err(|error| format!("cannot read {}: {error}", plugins_path.display()))?;
+    ensure_plugins_entry_matches(&plugins, &plugins_path, id, &expected_dir)?;
+
+    let removed = remove_managed_dirs(&install_root, id)?;
+    let removed_dir = removed.plugin_removed();
+    let removed_backup = removed.backup_removed();
+    let before = plugins.clone();
+    let had_entry = {
+        let count = plugins.wasm.len();
+        plugins.wasm.retain(|plugin| plugin.id != id);
+        count != plugins.wasm.len()
+    };
+    if had_entry && let Err(error) = plugins_file::save(&plugins_path, &plugins) {
+        return Err(match removed.restore() {
+            Ok(()) => format!(
+                "cannot write {}: {error}; the plugin was left installed",
+                plugins_path.display()
+            ),
+            Err(restore_error) => format!(
+                "cannot write {}: {error}; restoring the plugin directories also failed: {restore_error}",
+                plugins_path.display()
+            ),
+        });
+    }
+    registry.remove(id);
+    if let Err(error) = registry.save(&install_root) {
+        let plugins_error = if had_entry {
+            plugins_file::save(&plugins_path, &before).err()
+        } else {
+            None
+        };
+        let dirs_error = removed.restore().err();
+        let mut detail = String::new();
+        if let Some(plugins_error) = plugins_error {
+            detail.push_str(&format!(
+                "; restoring {} also failed: {plugins_error}",
+                plugins_path.display()
+            ));
+        }
+        if let Some(dirs_error) = dirs_error {
+            detail.push_str(&format!(
+                "; restoring the plugin directories also failed: {dirs_error}"
+            ));
+        }
+        return Err(format!(
+            "cannot write {}: {error}; the plugin was left installed{detail}",
+            installed_registry_path(&install_root).display()
+        ));
+    }
+    let warnings = removed.finish();
+    Ok(UninstallOutcome {
+        id: id.to_owned(),
+        version: metadata.version,
+        plugins,
+        registry,
+        removed_dir,
+        removed_backup,
+        warnings,
+    })
+}
+
+/// Appends non-fatal warnings to a success status line.
+fn append_warnings(message: &mut String, warnings: &[String]) {
+    for warning in warnings {
+        message.push_str(&format!(" · {warning}"));
+    }
+}
+
+/// Forgets cached fields and invalidates reads in flight for a WASM plugin
+/// whose component changed on disk.
+fn invalidate_wasm_reads(state: &mut State, id: &str) {
+    *state.wasm_generation.entry(id.to_owned()).or_insert(0) += 1;
+    state.wasm_readings.remove(id);
+    state.wasm_reading.retain(|reading| reading != id);
+}
+
+fn apply_uninstall_outcome(state: &mut State, outcome: &UninstallOutcome) {
+    state.config = outcome.plugins.clone();
+    state.managed = outcome.registry.clone();
+    state.managed_trouble = None;
+    state.rollback_ready.remove(&outcome.id);
+    state.managed_busy.retain(|busy| busy != &outcome.id);
+    if state.confirm_uninstall.as_deref() == Some(outcome.id.as_str()) {
+        state.confirm_uninstall = None;
+    }
+    invalidate_wasm_reads(state, &outcome.id);
+    state.trouble = None;
+}
+
+fn apply_update_outcome(state: &mut State, outcome: &UpdateOutcome) {
+    let id = outcome.record.id.clone();
+    state.managed = outcome.registry.clone();
+    state.managed_trouble = None;
+    if outcome.record.previous.is_some() {
+        state.rollback_ready.insert(id.clone());
+    } else {
+        state.rollback_ready.remove(&id);
+    }
+    state.managed_busy.retain(|busy| busy != &id);
+    if state.confirm_uninstall.as_deref() == Some(id.as_str()) {
+        state.confirm_uninstall = None;
+    }
+    invalidate_wasm_reads(state, &id);
+    state.trouble = None;
+}
+
+fn apply_rollback_outcome(state: &mut State, outcome: &RollbackOutcome) {
+    let id = outcome.record.id.clone();
+    state.managed = outcome.registry.clone();
+    state.managed_trouble = None;
+    state.rollback_ready.remove(&id);
+    state.managed_busy.retain(|busy| busy != &id);
+    if state.confirm_uninstall.as_deref() == Some(id.as_str()) {
+        state.confirm_uninstall = None;
+    }
+    invalidate_wasm_reads(state, &id);
+    state.trouble = None;
+}
+
+/// Drops every cache that could still hold the replaced/removed component:
+/// WASM content hosts, both TC and WASM file-system roots, and the explorer's
+/// windows. The next listing/column read opens the plugin from disk again.
+fn finish_managed_refresh(cx: &mut Context<SettingsPage>) {
+    crate::explorer::wasm_content::invalidate();
+    crate::explorer::wfx::invalidate_roots();
+    cx.refresh_windows();
+    cx.notify();
 }
 
 /// Reads the fields a native WASM plugin offers through the shared host, off
@@ -1859,7 +2636,7 @@ fn absolute(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use nohrs_plugin_host::PluginManifest;
-    use nohrs_plugin_package::{PackageEntry, SigningKey, write_package};
+    use nohrs_plugin_package::{PackageEntry, PreviousInstall, SigningKey, write_package};
 
     fn wasm_field(name: &str, kind: WasmFieldKind) -> WasmFieldDef {
         WasmFieldDef {
@@ -1895,13 +2672,70 @@ mod tests {
     /// Writes a package through the shared writer: always checksummed, signed
     /// when `signing` is given.
     fn write_sealed_lfp(path: &Path, id: &str, component: &[u8], signing: Option<&SigningKey>) {
-        let manifest = lfp_manifest(id, "\"content\"");
+        write_sealed_lfp_version(path, id, "1.0.0", component, signing);
+    }
+
+    fn write_sealed_lfp_version(
+        path: &Path,
+        id: &str,
+        version: &str,
+        component: &[u8],
+        signing: Option<&SigningKey>,
+    ) {
+        let manifest = format!(
+            "[plugin]\nid = \"{id}\"\nname = \"Test plugin\"\nversion = \"{version}\"\napi = \"0.2\"\nkinds = [\"content\"]\n"
+        );
         let entries = [
             PackageEntry::new("plugin.toml", manifest.into_bytes()),
             PackageEntry::new("component.wasm", component.to_vec()),
             PackageEntry::new("README.md", b"read me".to_vec()),
         ];
         write_package(path, &entries, signing).unwrap();
+    }
+
+    /// Saves a trust store holding `key` as `BoBO` at
+    /// `<config>/trusted-keys.toml`, where Settings installs and updates load
+    /// it from.
+    fn store_trusted_key(config: &Path, key: &SigningKey) -> TrustStore {
+        let mut store = TrustStore::default();
+        store.trust("BoBO", &key.public_key());
+        std::fs::create_dir_all(config).unwrap();
+        store.save(&trusted_keys_path(config)).unwrap();
+        store
+    }
+
+    /// Adds `package`'s directory to `<config>/plugins.toml` (creating the
+    /// file if needed) through the same registration the card uses.
+    fn register_in_plugins(config: &Path, package: &InstalledPackage) {
+        let plugins_path = config.join("plugins.toml");
+        let mut file = plugins_file::load(&plugins_path).unwrap();
+        register_installed(&mut file, package);
+        std::fs::create_dir_all(config).unwrap();
+        plugins_file::save(&plugins_path, &file).unwrap();
+    }
+
+    /// A metadata record for display tests; `previous` is added by callers.
+    fn test_record(
+        id: &str,
+        version: &str,
+        signature: InstalledSignature,
+        fingerprint: Option<&str>,
+        signer: Option<&str>,
+        install_dir: &Path,
+        source: &str,
+    ) -> InstalledPlugin {
+        InstalledPlugin {
+            id: id.into(),
+            version: version.into(),
+            source: source.into(),
+            sha256: "a".repeat(64),
+            signature,
+            fingerprint: fingerprint.map(str::to_owned),
+            signer: signer.map(str::to_owned),
+            installed_at: 1_767_000_000,
+            install_dir: Some(install_dir.to_path_buf()),
+            previous: None,
+        }
     }
 
     /// Writes a zip (`.lfp`) with these entries, in order, under the raw names
@@ -2297,7 +3131,16 @@ mod tests {
         let mut store = TrustStore::default();
         store.trust("BoBO", &public);
 
-        let installed = install_managed_package(&package, &config, &store).unwrap();
+        let outcome = install_managed_package(&package, &config, &store).unwrap();
+        assert_eq!(
+            outcome
+                .registry
+                .get("demo")
+                .map(|record| record.version.as_str()),
+            Some("1.0.0"),
+            "the returned registry is the one saved to disk"
+        );
+        let installed = outcome.package;
         assert_eq!(installed.id, "demo");
         assert_eq!(installed.version, "1.0.0");
         let package_abs = std::path::absolute(&package).unwrap();
@@ -2326,7 +3169,7 @@ mod tests {
 
         // Reinstalling is a fresh install: one metadata entry, still managed.
         let again = install_managed_package(&package, &config, &store).unwrap();
-        assert_eq!(again.final_dir, installed.final_dir);
+        assert_eq!(again.package.final_dir, installed.final_dir);
         let registry = InstalledRegistry::load(&install_root).unwrap();
         assert_eq!(registry.len(), 1);
         assert_eq!(
@@ -2894,5 +3737,773 @@ mod tests {
                 "the import/install card stays last"
             );
         });
+    }
+
+    /// Managed metadata names the installed version, origin, signature state
+    /// (trusted publisher + short fingerprint, untrusted fingerprint, or an
+    /// unsigned warning), and the rollback version when one exists.
+    #[test]
+    fn managed_metadata_names_version_source_signature_and_previous() {
+        let key = SigningKey::generate().unwrap();
+        let public = key.public_key();
+        let full = public.fingerprint().to_owned();
+        let short = public.short_fingerprint().to_owned();
+        let dir = PathBuf::from(r"D:\cfg\plugins\wasm\demo");
+        let mut trusted = test_record(
+            "demo",
+            "1.2.0",
+            InstalledSignature::Trusted,
+            Some(&full),
+            Some("BoBO"),
+            &dir,
+            r"settings:D:\pkgs\demo-1.2.0.lfp",
+        );
+        trusted.previous = Some(PreviousInstall {
+            version: "1.1.0".into(),
+            sha256: "b".repeat(64),
+            source: r"https://example.invalid/demo-1.1.0.lfp".into(),
+            backup_dir: "demo.prev".into(),
+            signature: Some(InstalledSignature::Trusted),
+            fingerprint: Some(full.clone()),
+            signer: Some("BoBO".into()),
+        });
+        let line = managed_metadata_line(&trusted, true);
+        assert!(line.contains(&format!("{} 1.2.0", t!("Versão"))), "{line}");
+        assert!(
+            line.contains(&tf!("Origem: {source}", source = r"D:\pkgs\demo-1.2.0.lfp")),
+            "{line}"
+        );
+        assert!(
+            !line.contains("settings:"),
+            "the internal settings: prefix is not shown: {line}"
+        );
+        assert!(
+            line.contains(&tf!(
+                "Assinatura confiável: {name} ({fingerprint})",
+                name = "BoBO",
+                fingerprint = short
+            )),
+            "{line}"
+        );
+        assert!(
+            !line.contains(&full),
+            "only the short fingerprint is shown: {line}"
+        );
+        assert!(
+            line.contains(&tf!("Versão anterior: {version}", version = "1.1.0")),
+            "{line}"
+        );
+        assert!(
+            !line.contains('⚠'),
+            "trusted signatures are not warnings: {line}"
+        );
+
+        // The previous version is shown only while the rollback backup is
+        // usable, and without a previous version there is no previous part.
+        let line = managed_metadata_line(&trusted, false);
+        assert!(!line.contains("1.1.0"), "{line}");
+        assert!(line.contains("1.2.0"), "{line}");
+        trusted.previous = None;
+        let line = managed_metadata_line(&trusted, true);
+        assert!(!line.contains("1.1.0"), "{line}");
+
+        let untrusted = test_record(
+            "demo",
+            "2.0.0",
+            InstalledSignature::Untrusted,
+            Some(&full),
+            None,
+            &dir,
+            "https://example.invalid/demo-2.0.0.lfp",
+        );
+        let line = managed_metadata_line(&untrusted, false);
+        assert!(
+            line.contains("https://example.invalid/demo-2.0.0.lfp"),
+            "URL sources stay whole: {line}"
+        );
+        assert!(
+            line.contains(&format!(
+                "⚠ {}",
+                tf!(
+                    "Assinatura não confiável: {fingerprint}",
+                    fingerprint = short
+                )
+            )),
+            "{line}"
+        );
+        assert!(!line.contains(&full), "{line}");
+
+        let checksums = test_record(
+            "demo",
+            "3.0.0",
+            InstalledSignature::ChecksumsOnly,
+            None,
+            None,
+            &dir,
+            r"D:\pkgs\demo-3.0.0.lfp",
+        );
+        assert!(
+            managed_metadata_line(&checksums, false)
+                .contains(&format!("⚠ {}", t!("Sem assinatura (somente checksums)"))),
+            "{}",
+            managed_metadata_line(&checksums, false)
+        );
+        let legacy = test_record(
+            "demo",
+            "0.9.0",
+            InstalledSignature::Unsigned,
+            None,
+            None,
+            &dir,
+            r"D:\pkgs\demo-0.9.0.lfp",
+        );
+        assert!(
+            managed_metadata_line(&legacy, false)
+                .contains(&format!("⚠ {}", t!("Sem assinatura (pacote legado)"))),
+            "{}",
+            managed_metadata_line(&legacy, false)
+        );
+        assert_eq!(
+            managed_source_display(r"settings:D:\pkgs\demo.lfp"),
+            r"D:\pkgs\demo.lfp"
+        );
+        assert_eq!(
+            managed_source_display("https://example.invalid/demo.lfp"),
+            "https://example.invalid/demo.lfp"
+        );
+    }
+
+    /// A `[[wasm]]` entry counts as managed only when both it and the
+    /// metadata's recorded directory point at `<install root>/<id>`; relative
+    /// entries resolve against `plugins.toml`'s folder.
+    #[test]
+    fn managed_entries_are_recognized_by_their_managed_directory() {
+        let root = PathBuf::from(r"D:\cfg\plugins\wasm");
+        let plugins_path = PathBuf::from(r"D:\cfg\plugins.toml");
+        let record = test_record(
+            "demo",
+            "1.0.0",
+            InstalledSignature::Unsigned,
+            None,
+            None,
+            &root.join("demo"),
+            r"D:\pkgs\demo.lfp",
+        );
+        let managed = WasmPlugin {
+            id: "demo".into(),
+            path: root.join("demo"),
+            enabled: true,
+        };
+        assert!(is_managed_entry(&managed, &record, &root, &plugins_path));
+        let relative = WasmPlugin {
+            id: "demo".into(),
+            path: PathBuf::from("plugins/wasm/demo"),
+            enabled: true,
+        };
+        assert!(
+            is_managed_entry(&relative, &record, &root, &plugins_path),
+            "a relative entry resolves against plugins.toml's folder"
+        );
+        let dev = WasmPlugin {
+            id: "demo".into(),
+            path: PathBuf::from(r"D:\dev\demo"),
+            enabled: true,
+        };
+        assert!(
+            !is_managed_entry(&dev, &record, &root, &plugins_path),
+            "a dev build elsewhere is not managed even if an old record reuses the id"
+        );
+        let elsewhere = test_record(
+            "demo",
+            "1.0.0",
+            InstalledSignature::Unsigned,
+            None,
+            None,
+            Path::new(r"D:\dev\demo"),
+            r"D:\pkgs\demo.lfp",
+        );
+        assert!(
+            !is_managed_entry(&managed, &elsewhere, &root, &plugins_path),
+            "metadata recorded for another directory does not make the entry managed"
+        );
+        let other_id = WasmPlugin {
+            id: "other".into(),
+            path: root.join("other"),
+            enabled: true,
+        };
+        assert!(!is_managed_entry(&other_id, &record, &root, &plugins_path));
+    }
+
+    /// Uninstalling a managed plugin removes its `[[wasm]]` entry, install
+    /// directory, rollback backup and registry entry while keeping other
+    /// entries, `data/` and `cache/`. Unmanaged ids, entries pointing at a
+    /// dev directory and metadata naming another directory are refused.
+    #[test]
+    fn uninstalling_a_managed_plugin_removes_only_its_managed_files() {
+        let scratch = lfp_scratch("managed-uninstall");
+        let config = scratch.join("config");
+        let package = scratch.join("demo-1.0.0.lfp");
+        write_sealed_lfp(&package, "demo", b"component", None);
+        let first = install_managed_package(&package, &config, &TrustStore::default()).unwrap();
+        let installed = first.package;
+        let (install_root, plugins_path) = managed_paths(&config);
+
+        // Register it beside an unrelated dev entry.
+        let dev_dir = scratch.join("dev-demo");
+        std::fs::create_dir_all(dev_dir.join("dist")).unwrap();
+        std::fs::write(dev_dir.join("dist").join("dev.wasm"), b"dev").unwrap();
+        let mut file = PluginsFile::default();
+        register_installed(&mut file, &installed);
+        file.wasm.push(WasmPlugin {
+            id: "other".into(),
+            path: dev_dir.clone(),
+            enabled: false,
+        });
+        plugins_file::save(&plugins_path, &file).unwrap();
+        // User data and cache live beside the plugin and are kept.
+        std::fs::create_dir_all(install_root.join("data").join("demo")).unwrap();
+        std::fs::write(install_root.join("data").join("demo").join("kv"), b"keep").unwrap();
+        std::fs::create_dir_all(install_root.join("cache").join("demo")).unwrap();
+        std::fs::write(install_root.join("cache").join("demo").join("c"), b"cache").unwrap();
+
+        let outcome = uninstall_managed_plugin(&config, "demo").unwrap();
+        assert_eq!(outcome.id, "demo");
+        assert_eq!(outcome.version, "1.0.0");
+        assert!(outcome.removed_dir);
+        assert!(!outcome.removed_backup);
+        assert!(outcome.warnings.is_empty(), "{:?}", outcome.warnings);
+        assert_eq!(
+            outcome.plugins.wasm,
+            [WasmPlugin {
+                id: "other".into(),
+                path: dev_dir.clone(),
+                enabled: false,
+            }]
+        );
+        assert!(outcome.registry.get("demo").is_none(), "metadata removed");
+        assert_eq!(plugins_file::load(&plugins_path).unwrap(), outcome.plugins);
+        assert!(InstalledRegistry::load(&install_root).unwrap().is_empty());
+        assert!(!install_root.join("demo").exists());
+        assert!(
+            dev_dir.join("dist").join("dev.wasm").is_file(),
+            "another entry's files stay"
+        );
+        assert!(install_root.join("data").join("demo").join("kv").is_file());
+        assert!(install_root.join("cache").join("demo").join("c").is_file());
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+
+        // Applying the outcome to the card's state replaces the config and
+        // registry snapshots, clears busy/confirm, bumps the read generation
+        // and drops cached fields, while leaving other busy ids alone.
+        let mut state = State::default();
+        state.managed_busy = vec!["demo".into(), "other".into()];
+        state.confirm_uninstall = Some("demo".into());
+        state.wasm_readings.insert("demo".into(), Ok(Vec::new()));
+        state.wasm_reading.push("demo".into());
+        state.wasm_generation.insert("demo".into(), 4);
+        apply_uninstall_outcome(&mut state, &outcome);
+        assert_eq!(state.config, outcome.plugins);
+        assert_eq!(state.managed, outcome.registry);
+        assert_eq!(state.managed_busy, vec!["other".to_string()]);
+        assert!(state.confirm_uninstall.is_none());
+        assert_eq!(state.wasm_generation.get("demo"), Some(&5));
+        assert!(!state.wasm_readings.contains_key("demo"));
+        assert!(state.wasm_reading.is_empty());
+
+        // Unmanaged dev entries are refused and left untouched.
+        let error = uninstall_managed_plugin(&config, "other").unwrap_err();
+        assert!(error.contains("not a managed plugin"), "{error}");
+        assert!(dev_dir.join("dist").join("dev.wasm").is_file());
+
+        // An unregistered managed leftover (metadata but no `[[wasm]]` entry)
+        // can still be uninstalled; the other entry is preserved.
+        let again = install_managed_package(&package, &config, &TrustStore::default())
+            .unwrap()
+            .package;
+        assert_eq!(again.id, "demo");
+        let outcome = uninstall_managed_plugin(&config, "demo").unwrap();
+        assert!(outcome.removed_dir);
+        assert_eq!(outcome.plugins.wasm.len(), 1);
+        assert_eq!(outcome.plugins.wasm[0].id, "other");
+        assert!(!install_root.join("demo").exists());
+        assert!(InstalledRegistry::load(&install_root).unwrap().is_empty());
+
+        // A `[[wasm]]` entry pointing at a dev folder instead of the managed
+        // one is refused; the managed install and metadata remain.
+        let third = install_managed_package(&package, &config, &TrustStore::default())
+            .unwrap()
+            .package;
+        let mut file = plugins_file::load(&plugins_path).unwrap();
+        file.wasm.push(WasmPlugin {
+            id: "demo".into(),
+            path: dev_dir.clone(),
+            enabled: true,
+        });
+        plugins_file::save(&plugins_path, &file).unwrap();
+        let error = uninstall_managed_plugin(&config, "demo").unwrap_err();
+        assert!(error.contains("points to"), "{error}");
+        assert!(
+            install_root
+                .join("demo")
+                .join("dist")
+                .join("demo.wasm")
+                .is_file()
+        );
+        assert!(
+            InstalledRegistry::load(&install_root)
+                .unwrap()
+                .get("demo")
+                .is_some()
+        );
+
+        // Metadata naming another install directory is refused too.
+        file.wasm.retain(|plugin| plugin.id != "demo");
+        register_installed(&mut file, &third);
+        plugins_file::save(&plugins_path, &file).unwrap();
+        let mut registry = InstalledRegistry::load(&install_root).unwrap();
+        let mut record = registry.get("demo").unwrap().clone();
+        record.install_dir = Some(scratch.join("elsewhere"));
+        registry.upsert(record);
+        registry.save(&install_root).unwrap();
+        let error = uninstall_managed_plugin(&config, "demo").unwrap_err();
+        assert!(error.contains("records the install directory"), "{error}");
+        assert!(
+            install_root
+                .join("demo")
+                .join("dist")
+                .join("demo.wasm")
+                .is_file()
+        );
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// Updating from Settings verifies the chosen package with the trust
+    /// store, requires the same id and a newer version, swaps it in and keeps
+    /// the replaced version for rollback; refusals change nothing on disk.
+    #[test]
+    fn updating_and_rolling_back_a_managed_plugin_keeps_a_verified_backup() {
+        let scratch = lfp_scratch("managed-update");
+        let config = scratch.join("config");
+        let key = SigningKey::generate().unwrap();
+        let public = key.public_key();
+        let store = store_trusted_key(&config, &key);
+        let v1 = scratch.join("demo-1.0.0.lfp");
+        write_sealed_lfp_version(&v1, "demo", "1.0.0", b"component v1", Some(&key));
+        let first = install_managed_package(&v1, &config, &store).unwrap();
+        register_in_plugins(&config, &first.package);
+        let (install_root, plugins_path) = managed_paths(&config);
+        assert!(rollback_ready_ids(&install_root, &first.registry).is_empty());
+
+        let v2 = scratch.join("demo-2.0.0.lfp");
+        write_sealed_lfp_version(&v2, "demo", "2.0.0", b"component v2", Some(&key));
+        let updated = update_managed_from_package(&config, "demo", &v2).unwrap();
+        assert_eq!(updated.previous_version, "1.0.0");
+        assert_eq!(updated.new_version, "2.0.0");
+        assert!(updated.warnings.is_empty(), "{:?}", updated.warnings);
+        assert_eq!(
+            std::fs::read(install_root.join("demo/dist/demo.wasm")).unwrap(),
+            b"component v2"
+        );
+        assert_eq!(
+            std::fs::read(install_root.join("demo.prev/dist/demo.wasm")).unwrap(),
+            b"component v1"
+        );
+        let record = updated.registry.get("demo").unwrap();
+        assert_eq!(record.version, "2.0.0");
+        assert_eq!(
+            record.source,
+            format!("settings:{}", std::path::absolute(&v2).unwrap().display())
+        );
+        assert_eq!(record.signature, InstalledSignature::Trusted);
+        assert_eq!(record.signer.as_deref(), Some("BoBO"));
+        let previous = record.previous.as_ref().unwrap();
+        assert_eq!(previous.version, "1.0.0");
+        assert_eq!(previous.signature, Some(InstalledSignature::Trusted));
+        assert_eq!(previous.signer.as_deref(), Some("BoBO"));
+        assert_eq!(previous.fingerprint.as_deref(), Some(public.fingerprint()));
+        assert_eq!(
+            InstalledRegistry::load(&install_root).unwrap(),
+            updated.registry
+        );
+        let on_disk_plugins = plugins_file::load(&plugins_path).unwrap();
+        assert_eq!(on_disk_plugins.wasm.len(), 1);
+        assert_eq!(on_disk_plugins.wasm[0].path, install_root.join("demo"));
+        assert_eq!(
+            rollback_ready_ids(&install_root, &updated.registry),
+            HashSet::from(["demo".to_string()])
+        );
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+
+        // Updating refreshes the card state: new metadata, rollback point
+        // available, cached fields dropped, busy cleared.
+        let mut state = State::default();
+        state.managed_busy.push("demo".into());
+        state.wasm_readings.insert("demo".into(), Ok(Vec::new()));
+        state.wasm_reading.push("demo".into());
+        state.wasm_generation.insert("demo".into(), 3);
+        apply_update_outcome(&mut state, &updated);
+        assert_eq!(state.managed, updated.registry);
+        assert!(state.rollback_ready.contains("demo"));
+        assert!(state.managed_busy.is_empty());
+        assert_eq!(state.wasm_generation.get("demo"), Some(&4));
+        assert!(!state.wasm_readings.contains_key("demo"));
+        assert!(state.wasm_reading.is_empty());
+
+        let registry_before = updated.registry.clone();
+        let check_refused = |package: &Path, expected: &[&str]| {
+            let error = update_managed_from_package(&config, "demo", package).unwrap_err();
+            for needle in expected {
+                assert!(error.contains(needle), "{needle:?} missing from {error}");
+            }
+            assert_eq!(
+                std::fs::read(install_root.join("demo/dist/demo.wasm")).unwrap(),
+                b"component v2"
+            );
+            assert_eq!(
+                std::fs::read(install_root.join("demo.prev/dist/demo.wasm")).unwrap(),
+                b"component v1"
+            );
+            assert_eq!(
+                InstalledRegistry::load(&install_root).unwrap(),
+                registry_before
+            );
+            assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+        };
+
+        let wrong_id = scratch.join("other-3.0.0.lfp");
+        write_sealed_lfp_version(&wrong_id, "other", "3.0.0", b"other", Some(&key));
+        check_refused(&wrong_id, &["for plugin", "other"]);
+
+        let equal = scratch.join("demo-2.0.0-repack.lfp");
+        write_sealed_lfp_version(&equal, "demo", "2.0.0", b"different v2", Some(&key));
+        check_refused(&equal, &["already up to date", "2.0.0"]);
+
+        let older = scratch.join("demo-1.5.0.lfp");
+        write_sealed_lfp_version(&older, "demo", "1.5.0", b"component v1.5", Some(&key));
+        check_refused(&older, &["not newer", "2.0.0"]);
+
+        let tampered = scratch.join("demo-3.0.0.lfp");
+        write_sealed_lfp_version(&tampered, "demo", "3.0.0", b"component v3", Some(&key));
+        rewrite_lfp(&tampered, |entries| {
+            let component = &mut entries
+                .iter_mut()
+                .find(|(name, _)| name == "component.wasm")
+                .unwrap()
+                .1;
+            component[0] ^= 0x01;
+        });
+        check_refused(&tampered, &["checksum mismatch for component.wasm"]);
+
+        // A `[[wasm]]` entry pointing at a dev folder is not touched by update.
+        let mut file = plugins_file::load(&plugins_path).unwrap();
+        let managed_path = file.wasm[0].path.clone();
+        file.wasm[0].path = scratch.join("dev-demo");
+        plugins_file::save(&plugins_path, &file).unwrap();
+        let v3 = scratch.join("demo-3.0.0-good.lfp");
+        write_sealed_lfp_version(&v3, "demo", "3.0.0", b"component v3", Some(&key));
+        let error = update_managed_from_package(&config, "demo", &v3).unwrap_err();
+        assert!(error.contains("points to"), "{error}");
+        assert_eq!(
+            std::fs::read(install_root.join("demo/dist/demo.wasm")).unwrap(),
+            b"component v2"
+        );
+        assert_eq!(
+            std::fs::read(install_root.join("demo.prev/dist/demo.wasm")).unwrap(),
+            b"component v1"
+        );
+        assert_eq!(
+            InstalledRegistry::load(&install_root).unwrap(),
+            registry_before
+        );
+        // Put the managed entry back for the rollback.
+        file.wasm[0].path = managed_path;
+        plugins_file::save(&plugins_path, &file).unwrap();
+        let plugins_before_rollback = plugins_file::load(&plugins_path).unwrap();
+
+        let rolled = rollback_managed_plugin(&config, "demo").unwrap();
+        assert_eq!(rolled.from_version, "2.0.0");
+        assert_eq!(rolled.to_version, "1.0.0");
+        assert_eq!(
+            std::fs::read(install_root.join("demo/dist/demo.wasm")).unwrap(),
+            b"component v1"
+        );
+        assert!(
+            !install_root.join("demo.prev").exists(),
+            "the backup is consumed"
+        );
+        let record = rolled.registry.get("demo").unwrap();
+        assert_eq!(record.version, "1.0.0");
+        assert!(record.previous.is_none());
+        assert_eq!(record.signature, InstalledSignature::Trusted);
+        assert_eq!(record.signer.as_deref(), Some("BoBO"));
+        assert_eq!(
+            InstalledRegistry::load(&install_root).unwrap(),
+            rolled.registry
+        );
+        assert_eq!(
+            plugins_file::load(&plugins_path).unwrap(),
+            plugins_before_rollback
+        );
+        assert!(rollback_ready_ids(&install_root, &rolled.registry).is_empty());
+        assert_eq!(dotted_entries(&install_root), Vec::<String>::new());
+
+        let mut state = State::default();
+        state.rollback_ready.insert("demo".into());
+        state.managed_busy.push("demo".into());
+        state.wasm_readings.insert("demo".into(), Ok(Vec::new()));
+        state.wasm_generation.insert("demo".into(), 8);
+        apply_rollback_outcome(&mut state, &rolled);
+        assert_eq!(state.managed, rolled.registry);
+        assert!(state.rollback_ready.is_empty());
+        assert!(state.managed_busy.is_empty());
+        assert_eq!(state.wasm_generation.get("demo"), Some(&9));
+        assert!(!state.wasm_readings.contains_key("demo"));
+
+        // Nothing left to roll back to; the restored install stays.
+        let error = rollback_managed_plugin(&config, "demo").unwrap_err();
+        assert!(error.contains("no previous version"), "{error}");
+        assert_eq!(
+            std::fs::read(install_root.join("demo/dist/demo.wasm")).unwrap(),
+            b"component v1"
+        );
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// The native WASM card shows managed metadata under a managed plugin's
+    /// path, marks dev entries as unmanaged, and lists unregistered managed
+    /// leftovers so they can be uninstalled; a broken registry is reported
+    /// without hiding the dev entries.
+    #[gpui::test]
+    fn managed_wasm_rows_show_metadata_and_unregistered_leftovers(cx: &mut gpui::TestAppContext) {
+        // The card classifies entries written by this profile against the
+        // active install root; no file is read or written by this test.
+        let install_root = wasm_install_root();
+        let key = SigningKey::generate().unwrap();
+        let public = key.public_key();
+        let full = public.fingerprint().to_owned();
+        let short = public.short_fingerprint().to_owned();
+        let mut managed = test_record(
+            "managed_demo",
+            "1.2.3",
+            InstalledSignature::Trusted,
+            Some(&full),
+            Some("BoBO"),
+            &install_root.join("managed_demo"),
+            r"settings:D:\pkgs\managed_demo-1.2.3.lfp",
+        );
+        managed.previous = Some(PreviousInstall {
+            version: "1.2.2".into(),
+            sha256: "b".repeat(64),
+            source: r"D:\pkgs\managed_demo-1.2.2.lfp".into(),
+            backup_dir: "managed_demo.prev".into(),
+            signature: Some(InstalledSignature::Trusted),
+            fingerprint: Some(full.clone()),
+            signer: Some("BoBO".into()),
+        });
+        let leftover = test_record(
+            "leftover",
+            "0.5.0",
+            InstalledSignature::ChecksumsOnly,
+            None,
+            None,
+            &install_root.join("leftover"),
+            "https://example.invalid/leftover-0.5.0.lfp",
+        );
+
+        let page = cx.new(SettingsPage::new);
+        page.update(cx, |page, cx| {
+            page.show_section(crate::settings::SettingsSection::Plugins, cx);
+            {
+                let state = page.plugins.state.get_mut();
+                state.loaded = true;
+                state.loading = false;
+                state.config.wasm.push(WasmPlugin {
+                    id: "managed_demo".into(),
+                    path: install_root.join("managed_demo"),
+                    enabled: true,
+                });
+                state.config.wasm.push(WasmPlugin {
+                    id: "dev_demo".into(),
+                    path: PathBuf::from(r"D:\dev\dev_demo"),
+                    enabled: false,
+                });
+                state.managed.upsert(managed.clone());
+                state.managed.upsert(leftover.clone());
+                state.rollback_ready.insert("managed_demo".into());
+            }
+            let groups = page.groups(crate::settings::SettingsSection::Plugins, cx);
+            let card = groups
+                .iter()
+                .find(|group| group.title == Some(t!("Plugins nativos WASM")))
+                .expect("native WASM plugins have their own card");
+            let managed_row = card
+                .rows
+                .iter()
+                .find(|row| row.label == "managed_demo")
+                .expect("the registered managed plugin has a row");
+            let hint = managed_row
+                .hint
+                .as_ref()
+                .expect("the managed row names its path and metadata");
+            assert!(
+                hint.contains(&install_root.join("managed_demo").display().to_string()),
+                "{hint}"
+            );
+            assert!(hint.contains(&format!("{} 1.2.3", t!("Versão"))), "{hint}");
+            assert!(
+                hint.contains(&tf!(
+                    "Origem: {source}",
+                    source = r"D:\pkgs\managed_demo-1.2.3.lfp"
+                )),
+                "{hint}"
+            );
+            assert!(!hint.contains("settings:"), "{hint}");
+            assert!(
+                hint.contains(&tf!(
+                    "Assinatura confiável: {name} ({fingerprint})",
+                    name = "BoBO",
+                    fingerprint = short
+                )),
+                "{hint}"
+            );
+            assert!(!hint.contains(&full), "{hint}");
+            assert!(
+                hint.contains(&tf!("Versão anterior: {version}", version = "1.2.2")),
+                "{hint}"
+            );
+
+            let dev_hint = card
+                .rows
+                .iter()
+                .find(|row| row.label == "dev_demo")
+                .and_then(|row| row.hint.as_ref())
+                .expect("the dev plugin has a row");
+            assert!(dev_hint.contains(t!("Não gerenciado (dev)")), "{dev_hint}");
+            assert!(!dev_hint.contains("Origem:"), "{dev_hint}");
+            assert!(!dev_hint.contains("Assinatura"), "{dev_hint}");
+
+            let leftover_hint = card
+                .rows
+                .iter()
+                .find(|row| row.label == "leftover")
+                .and_then(|row| row.hint.as_ref())
+                .expect("the unregistered managed plugin has a row");
+            assert!(
+                leftover_hint.contains(t!("Não registrado em plugins.toml")),
+                "{leftover_hint}"
+            );
+            assert!(
+                leftover_hint.contains("Origem: https://example.invalid/leftover-0.5.0.lfp"),
+                "{leftover_hint}"
+            );
+            assert!(
+                leftover_hint.contains(&format!("⚠ {}", t!("Sem assinatura (somente checksums)"))),
+                "{leftover_hint}"
+            );
+            assert!(
+                !card
+                    .rows
+                    .iter()
+                    .any(|row| row.label == t!("Nenhum plugin WASM nativo ainda.")),
+                "the card is not empty while managed plugins exist"
+            );
+
+            // A broken registry is shown as a trouble row; dev entries remain.
+            {
+                let state = page.plugins.state.get_mut();
+                state.managed = InstalledRegistry::default();
+                state.managed_trouble = Some("installed registry is malformed".into());
+                state.rollback_ready.clear();
+                state
+                    .config
+                    .wasm
+                    .retain(|plugin| plugin.id != "managed_demo");
+            }
+            let groups = page.groups(crate::settings::SettingsSection::Plugins, cx);
+            let card = groups
+                .iter()
+                .find(|group| group.title == Some(t!("Plugins nativos WASM")))
+                .expect("native WASM plugins have their own card");
+            let trouble = card
+                .rows
+                .iter()
+                .find(|row| row.label == t!("Registro de plugins instalados"))
+                .expect("the registry trouble row is shown");
+            let hint = trouble.hint.as_ref().expect("the trouble row says why");
+            assert!(hint.contains("installed registry is malformed"), "{hint}");
+            assert!(
+                hint.contains(&tf!(
+                    "Não foi possível ler o registro de plugins instalados: {error}",
+                    error = "installed registry is malformed"
+                )),
+                "{hint}"
+            );
+            assert!(
+                card.rows.iter().any(|row| row.label == "dev_demo"),
+                "dev rows still show with a broken registry"
+            );
+        });
+    }
+
+    /// The uninstall button waits for a second click: the first arms the
+    /// confirmation and shows the existing "click again" status without
+    /// starting any background work.
+    #[gpui::test]
+    fn uninstalling_asks_for_a_second_click_before_touching_anything(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let scratch = lfp_scratch("uninstall-confirm");
+        let install_root = scratch.join("wasm");
+        let record = test_record(
+            "demo",
+            "1.0.0",
+            InstalledSignature::Unsigned,
+            None,
+            None,
+            &install_root.join("demo"),
+            r"C:\pkgs\demo.lfp",
+        );
+        let page = cx.new(SettingsPage::new);
+        page.update(cx, |page, cx| {
+            page.show_section(crate::settings::SettingsSection::Plugins, cx);
+            {
+                let state = page.plugins.state.get_mut();
+                state.loaded = true;
+                state.loading = false;
+                state.managed.upsert(record.clone());
+                state.managed_busy.push("other".into());
+            }
+            // While another managed operation is running the whole card waits,
+            // so the click neither arms nor starts anything.
+            page.wasm_uninstall_requested("demo", cx);
+            {
+                let state = page.plugins.state.borrow();
+                assert!(state.confirm_uninstall.is_none());
+                assert_eq!(state.managed_busy, vec!["other".to_string()]);
+            }
+            {
+                let state = page.plugins.state.get_mut();
+                state.managed_busy.clear();
+            }
+            page.wasm_uninstall_requested("demo", cx);
+            {
+                let state = page.plugins.state.borrow();
+                assert_eq!(state.confirm_uninstall.as_deref(), Some("demo"));
+                assert!(
+                    state.managed_busy.is_empty(),
+                    "the first click only arms the confirmation"
+                );
+            }
+            assert_eq!(
+                page.status,
+                Some((t!("Clique de novo para confirmar").to_string(), false))
+            );
+            // An unmanaged id cannot even be armed.
+            page.wasm_uninstall_requested("ghost", cx);
+            let state = page.plugins.state.borrow();
+            assert_eq!(state.confirm_uninstall.as_deref(), Some("demo"));
+        });
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 }

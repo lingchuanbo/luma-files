@@ -1748,6 +1748,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Assinatura confiável: {name} ({fingerprint})",
+        [
+            "Signature de confiance : {name} ({fingerprint})",
+            "Vertrauenswürdige Signatur: {name} ({fingerprint})",
+            "Firma attendibile: {name} ({fingerprint})",
+            "Доверенная подпись: {name} ({fingerprint})",
+            "信頼できる署名: {name}（{fingerprint}）",
+            "受信任的签名：{name}（{fingerprint}）",
+        ],
+    ),
+    (
+        "Assinatura não confiável: {fingerprint}",
+        [
+            "Signature non fiable : {fingerprint}",
+            "Nicht vertrauenswürdige Signatur: {fingerprint}",
+            "Firma non attendibile: {fingerprint}",
+            "Недоверенная подпись: {fingerprint}",
+            "信頼できない署名: {fingerprint}",
+            "不受信任的签名：{fingerprint}",
+        ],
+    ),
+    (
         "Atalho",
         [
             "Raccourci",
@@ -1888,6 +1910,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Обновлять автоматически",
             "自動的に更新",
             "自动更新",
+        ],
+    ),
+    (
+        "Atualizar…",
+        [
+            "Mettre à jour…",
+            "Aktualisieren…",
+            "Aggiorna…",
+            "Обновить…",
+            "更新…",
+            "更新…",
         ],
     ),
     (
@@ -3389,6 +3422,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Desinstalar",
+        [
+            "Désinstaller",
+            "Deinstallieren",
+            "Disinstalla",
+            "Удалить",
+            "アンインストール",
+            "卸载",
+        ],
+    ),
+    (
         "Desliga os atalhos do menu e a própria janela; o editor continua disponível.",
         [
             "Désactive les raccourcis du menu et sa fenêtre ; l'éditeur reste disponible.",
@@ -4022,6 +4066,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Выбрать autorun.cfg TC",
             "TC の autorun.cfg を選択",
             "选择 TC 的 autorun.cfg",
+        ],
+    ),
+    (
+        "Escolher pacote .lfp para atualizar {id}…",
+        [
+            "Choisissez un paquet .lfp pour mettre à jour {id}…",
+            ".lfp-Paket zum Aktualisieren von {id} wählen…",
+            "Scegli un pacchetto .lfp per aggiornare {id}…",
+            "Выберите пакет .lfp для обновления {id}…",
+            "{id} を更新する .lfp パッケージを選択…",
+            "选择用于更新 {id} 的 .lfp 包…",
         ],
     ),
     (
@@ -7286,6 +7341,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível atualizar {id}: {error}",
+        [
+            "Impossible de mettre à jour {id} : {error}",
+            "{id} konnte nicht aktualisiert werden: {error}",
+            "Impossibile aggiornare {id}: {error}",
+            "Не удалось обновить {id}: {error}",
+            "{id} を更新できませんでした: {error}",
+            "无法更新 {id}：{error}",
+        ],
+    ),
+    (
         "Não foi possível baixar o arquivo do plugin: {error}",
         [
             "Impossible de télécharger le fichier depuis le plugin : {error}",
@@ -7338,6 +7404,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось создать {path}: {error}",
             "{path} を作成できませんでした: {error}",
             "无法创建 {path}：{error}",
+        ],
+    ),
+    (
+        "Não foi possível desinstalar {id}: {error}",
+        [
+            "Impossible de désinstaller {id} : {error}",
+            "{id} konnte nicht deinstalliert werden: {error}",
+            "Impossibile disinstallare {id}: {error}",
+            "Не удалось удалить {id}: {error}",
+            "{id} をアンインストールできませんでした: {error}",
+            "无法卸载 {id}：{error}",
         ],
     ),
     (
@@ -7426,6 +7503,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Не удалось прочитать плагин: {error}",
             "プラグインを読み取れませんでした：{error}",
             "无法读取插件：{error}",
+        ],
+    ),
+    (
+        "Não foi possível ler o registro de plugins instalados: {error}",
+        [
+            "Impossible de lire le registre des plugins installés : {error}",
+            "Das Register der installierten Plugins konnte nicht gelesen werden: {error}",
+            "Impossibile leggere il registro dei plugin installati: {error}",
+            "Не удалось прочитать реестр установленных плагинов: {error}",
+            "インストール済みプラグインの登録簿を読み込めませんでした: {error}",
+            "无法读取已安装插件登记表：{error}",
         ],
     ),
     (
@@ -7539,6 +7627,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não foi possível reverter {id}: {error}",
+        [
+            "Impossible de rétablir {id} : {error}",
+            "{id} konnte nicht zurückgerollt werden: {error}",
+            "Impossibile ripristinare {id}: {error}",
+            "Не удалось откатить {id}: {error}",
+            "{id} をロールバックできませんでした: {error}",
+            "无法回滚 {id}：{error}",
+        ],
+    ),
+    (
         "Não foi possível salvar a configuração: {error}",
         [
             "Impossible d'enregistrer la configuration : {error}",
@@ -7649,6 +7748,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Não gerenciado (dev)",
+        [
+            "Non géré (dev)",
+            "Nicht verwaltet (Entwicklung)",
+            "Non gestito (dev)",
+            "Не управляется (разработка)",
+            "未管理（開発）",
+            "未托管（开发）",
+        ],
+    ),
+    (
         "Não instalado",
         [
             "Non installé",
@@ -7662,6 +7772,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Não mostrar",
         ["Jamais", "Nie", "Mai", "Никогда", "表示しない", "不显示"],
+    ),
+    (
+        "Não registrado em plugins.toml",
+        [
+            "Non enregistré dans plugins.toml",
+            "Nicht in plugins.toml eingetragen",
+            "Non registrato in plugins.toml",
+            "Не зарегистрирован в plugins.toml",
+            "plugins.toml に未登録",
+            "未在 plugins.toml 中登记",
+        ],
     ),
     (
         "Não versionado",
@@ -8439,6 +8560,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Origem: {source}",
+        [
+            "Source : {source}",
+            "Quelle: {source}",
+            "Origine: {source}",
+            "Источник: {source}",
+            "入手元: {source}",
+            "来源：{source}",
+        ],
+    ),
+    (
         "Os filtros da busca foram salvos.",
         [
             "Les filtres de recherche ont été enregistrés.",
@@ -9043,6 +9175,39 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
     (
         "Pessoal",
         ["Personnel", "Privat", "Personale", "Личное", "個人", "个人"],
+    ),
+    (
+        "Plugin atualizado: {id} {old} → {new}",
+        [
+            "Plugin mis à jour : {id} {old} → {new}",
+            "Plugin aktualisiert: {id} {old} → {new}",
+            "Plugin aggiornato: {id} {old} → {new}",
+            "Плагин обновлён: {id} {old} → {new}",
+            "プラグインを更新しました: {id} {old} → {new}",
+            "插件已更新：{id} {old} → {new}",
+        ],
+    ),
+    (
+        "Plugin desinstalado: {id} {version}",
+        [
+            "Plugin désinstallé : {id} {version}",
+            "Plugin deinstalliert: {id} {version}",
+            "Plugin disinstallato: {id} {version}",
+            "Плагин удалён: {id} {version}",
+            "プラグインをアンインストールしました: {id} {version}",
+            "插件已卸载：{id} {version}",
+        ],
+    ),
+    (
+        "Plugin revertido: {id} {from} → {to}",
+        [
+            "Plugin rétabli : {id} {from} → {to}",
+            "Plugin zurückgerollt: {id} {from} → {to}",
+            "Plugin ripristinato: {id} {from} → {to}",
+            "Плагин откатан: {id} {from} → {to}",
+            "プラグインをロールバックしました: {id} {from} → {to}",
+            "插件已回滚：{id} {from} → {to}",
+        ],
     ),
     (
         "Plugins",
@@ -9710,6 +9875,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Registro de plugins instalados",
+        [
+            "Registre des plugins installés",
+            "Installationsregister der Plugins",
+            "Registro dei plugin installati",
+            "Реестр установленных плагинов",
+            "インストール済みプラグインの登録簿",
+            "已安装插件登记表",
+        ],
+    ),
+    (
         "Regras",
         ["Règles", "Regeln", "Regole", "Правила", "ルール", "规则"],
     ),
@@ -9924,6 +10100,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Восстановить все",
             "すべて元に戻す",
             "全部恢复",
+        ],
+    ),
+    (
+        "Reverter",
+        [
+            "Rétablir",
+            "Zurückrollen",
+            "Ripristina",
+            "Откатить",
+            "ロールバック",
+            "回滚",
         ],
     ),
     (
@@ -10209,6 +10396,28 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Без хранилища: подтверждение действует до закрытия программы.",
             "保存領域がないため、確認はプログラムを終了するまで有効です。",
             "无存储：确认在关闭程序前有效。",
+        ],
+    ),
+    (
+        "Sem assinatura (pacote legado)",
+        [
+            "Non signé (paquet hérité)",
+            "Keine Signatur (Legacy-Paket)",
+            "Non firmato (pacchetto legacy)",
+            "Без подписи (устаревший пакет)",
+            "署名なし（旧形式パッケージ）",
+            "未签名（旧版包）",
+        ],
+    ),
+    (
+        "Sem assinatura (somente checksums)",
+        [
+            "Non signé (sommes de contrôle uniquement)",
+            "Keine Signatur (nur Prüfsummen)",
+            "Non firmato (solo checksum)",
+            "Без подписи (только контрольные суммы)",
+            "署名なし（チェックサムのみ）",
+            "未签名（仅校验和）",
         ],
     ),
     (
@@ -11261,6 +11470,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Версия",
             "バージョン",
             "版本",
+        ],
+    ),
+    (
+        "Versão anterior: {version}",
+        [
+            "Version précédente : {version}",
+            "Vorherige Version: {version}",
+            "Versione precedente: {version}",
+            "Предыдущая версия: {version}",
+            "以前のバージョン: {version}",
+            "上一版本：{version}",
         ],
     ),
     (
