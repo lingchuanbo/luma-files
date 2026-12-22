@@ -282,10 +282,18 @@ interface lifecycle {
 
 ### 3.4 文件系统 `fs-provider`
 
-> 2026-12-22 P4-i：宿主先落地了**结构切片**——`root-name` / `capabilities` / `listing.next` / `list` / `execute` /
-> `disconnect` / `preview` / `icon`；`get-file` / `put-file` / `transfer-within` / `delete` / `make-dir` /
-> `remove-dir` / `set-attrs` / `set-times` 与 WASI sockets/http 尚未实现。为避免与函数 `capabilities` 重名，
-> WIT 中 flags 类型在实现里叫 `fs-capabilities`（Rust 生成 `FsCapabilities`）。完整接口以下方为准，后续补齐。
+> 2026-12-22 P4-s：`fs-provider` 已**全部落地**——`root-name` / `capabilities` / `listing.next` / `list` /
+> `get-file` / `put-file` / `transfer-within` / `delete` / `make-dir` / `remove-dir` / `set-attrs` / `set-times` /
+> `execute` / `disconnect` / `preview` / `icon`；`use wasi:io/streams@0.2.0.{input-stream, output-stream}`，world
+> `fs-plugin` 额外 `import wasi:io/streams@0.2.0`，依赖 `wit/deps/io.wit`（wasmtime-wasi 52.0.0 的 wasi:io WIT，包版本改为
+> 0.2.0）。**sockets/http 与网络权限尚未链接**，WASI 文件系统仅 `/data` `/cache` 预挂载。实现约定：
+> 为避免与函数 `capabilities` 重名，WIT flags 类型叫 `fs-capabilities`（Rust 生成 `FsCapabilities`）；保留字参数写作
+> `%from` / `%move`（guest Rust 签名里是 `from` / `move_`）；`put-file` 的 `size` 是**结果文件的总大小**（`offset + 本次
+> 源字节数`），`overwrite` 只在 `offset == 0` 且目标已存在时需要（否则 `plugin-error::exists`），`offset > 0` 表示在已有
+> 文件该字节位置续写（缺失或越界报错）；`get-file` 的 `offset` 是下载起始字节位置。宿主的 `progress.report` 目前恒返回
+> `true`（不取消），传调整体缓冲在宿主内存中、**上限 64 MiB**；`noh plugin test-fs` 每次是全新 guest 实例（`--put` 在
+> 列表前、`--get` 在列表后，可与 `--offset/--overwrite/--out/--input` 组合）。**应用内 `\\Root\…` 仍只读**（浏览/导航/
+> 图标/预览；写入/传输/下载/F3/上传回写尚未接新宿主 API）。
 
 ```wit
 interface fs-provider {

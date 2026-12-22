@@ -260,6 +260,27 @@ pub struct TestFsArgs {
     /// Maximum entries per `listing.next` batch.
     #[arg(long, value_name = "N", default_value_t = 8)]
     pub max: u32,
+    /// Upload a local file to this plugin-internal path with `put-file`
+    /// before listing (combine with `--input`).
+    #[arg(long, value_name = "PATH")]
+    pub put: Option<String>,
+    /// Local file whose bytes `--put` uploads.
+    #[arg(long, value_name = "FILE")]
+    pub input: Option<PathBuf>,
+    /// Allow `--put` to replace an existing guest file (resume at `--offset`
+    /// works without it).
+    #[arg(long)]
+    pub overwrite: bool,
+    /// Download this plugin-internal path with `get-file` (after listing).
+    #[arg(long, value_name = "PATH")]
+    pub get: Option<String>,
+    /// Where `--get` writes the downloaded bytes; without it only the size is
+    /// reported.
+    #[arg(long, value_name = "FILE")]
+    pub out: Option<PathBuf>,
+    /// Byte offset for `--get`/`--put` transfers (resume; default 0).
+    #[arg(long, value_name = "N", default_value_t = 0)]
+    pub offset: u64,
 }
 
 /// Run a `plugin` command against the real plugin host.

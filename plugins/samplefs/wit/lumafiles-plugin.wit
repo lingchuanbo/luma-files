@@ -350,14 +350,13 @@ interface viewer {
   thumbnail: func(file: borrow<blob>, width: u32, height: u32) -> option<image>;
 }
 
-/// Filesystem plugins (P4 slice): browse a virtual tree, run verbs and provide
-/// previews/icons. File transfer (`get-file`/`put-file`) and mutation
-/// (`transfer-within`, `delete`, `make-dir`, `remove-dir`, `set-attrs`,
-/// `set-times`) need WASI streams and are not part of this host slice yet;
-/// a plugin that declares only the capabilities below works unchanged when
-/// those operations are added later.
+/// Filesystem plugins: browse a virtual tree, transfer files through WASI
+/// streams, mutate entries, run verbs and provide previews/icons. A plugin
+/// only receives calls for operations it declares in `capabilities`.
 interface fs-provider {
-  use types.{entry, image, plugin-error};
+  use types.{entry, image, plugin-error, timestamp, attrs};
+  use host.{progress};
+  use wasi:io/streams@0.2.0.{input-stream, output-stream};
 
   flags fs-capabilities {
     get,
@@ -388,6 +387,33 @@ interface fs-provider {
   /// List the entries of a plugin-internal path (`\` is the root, names are
   /// separated by `\`).
   %list: func(path: string) -> result<listing, plugin-error>;
+
+  /// Download `remote`: the host passes an `output-stream` sink (which the
+  /// plugin owns and should drop when done) and reads the bytes written to
+  /// it. `offset > 0` asks for a resume starting at that byte offset. Call
+  /// `progress.report(done, Some(total))` while writing; when it returns
+  /// `false` the user cancelled and the plugin should return `aborted`.
+  get-file: func(remote: string, sink: output-stream, offset: u64, progress: borrow<progress>) -> result<_, plugin-error>;
+  /// Upload to `remote`: the host passes an `input-stream` source (which the
+  /// plugin owns and should drop when done) holding the bytes. `size`, when
+  /// present, is the expected total size of the resulting file (including
+  /// `offset`); `overwrite` allows replacing an existing file and
+  /// `offset > 0` resumes an existing file at that byte offset. Report
+  /// progress and honour cancellation as for `get-file`.
+  put-file: func(remote: string, source: input-stream, size: option<u64>, overwrite: bool, offset: u64, progress: borrow<progress>) -> result<_, plugin-error>;
+  /// Copy (or, with `move = true`, move) `from` to `to` inside the plugin.
+  transfer-within: func(%from: string, to: string, %move: bool, overwrite: bool) -> result<_, plugin-error>;
+
+  /// Delete one file.
+  delete: func(path: string) -> result<_, plugin-error>;
+  /// Create one directory.
+  make-dir: func(path: string) -> result<_, plugin-error>;
+  /// Remove an empty directory (recursion is orchestrated by the host).
+  remove-dir: func(path: string) -> result<_, plugin-error>;
+  /// Replace the attributes of `path`.
+  set-attrs: func(path: string, attrs: attrs) -> result<_, plugin-error>;
+  /// Replace the timestamps of `path`; `none` leaves that timestamp alone.
+  set-times: func(path: string, modified: option<timestamp>, created: option<timestamp>, accessed: option<timestamp>) -> result<_, plugin-error>;
 
   /// What a double-click or context-menu action asks the plugin to do.
   variant verb {
@@ -443,6 +469,7 @@ world viewer-plugin {
 world fs-plugin {
   import host;
   import types;
+  import wasi:io/streams@0.2.0;
   export lifecycle;
   export fs-provider;
 }

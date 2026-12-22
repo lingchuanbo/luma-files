@@ -9,7 +9,10 @@
 //! * `host.progress` -> [`crate::host::Progress`]
 
 wasmtime::component::bindgen!({
-    path: "wit/lumafiles-plugin.wit",
+    // The directory form lets `wit/deps/io.wit` (the `wasi:io@0.2.0` package
+    // the fs world refers to) resolve; the `content-plugin` world itself
+    // imports no WASI interface.
+    path: "wit",
     world: "content-plugin",
     with: {
         "lumafiles:plugin/types.blob": crate::blob::Blob,

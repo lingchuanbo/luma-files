@@ -67,6 +67,7 @@ fn plugin_new_writes_a_buildable_looking_plugin_and_refuses_to_overwrite_it() {
         "plugin.toml",
         "Cargo.toml",
         "wit/lumafiles-plugin.wit",
+        "wit/deps/io.wit",
         "src/lib.rs",
         "samples/hello.txt",
         "README.md",
@@ -404,7 +405,13 @@ fn test_fs_lists_the_samplefs_root_and_runs_a_verb() {
     assert!(output.status.success(), "plugin test-fs failed:\n{text}");
     assert!(text.contains("plugin    samplefs (fs)"), "{text}");
     assert!(text.contains("root      Sample FS"), "{text}");
-    assert!(text.contains("caps      execute, preview, icons"), "{text}");
+    assert!(
+        text.contains(
+            "caps      get, put, rename, copy-within, delete, make-dir, remove-dir, \
+             set-attrs, set-times, execute, resume, preview, icons"
+        ),
+        "{text}"
+    );
     assert!(text.contains("entries   3"), "{text}");
     assert!(text.contains("readme.txt"), "{text}");
     assert!(text.contains("open      \\readme.txt -> Done"), "{text}");
@@ -416,4 +423,199 @@ fn test_fs_lists_the_samplefs_root_and_runs_a_verb() {
         text.contains("icon      \\docs -> 1x1 (4 rgba bytes)"),
         "{text}"
     );
+}
+
+#[test]
+fn test_fs_gets_and_puts_files_through_wasi_streams() {
+    let root = repo_root();
+    let plugin = root.join("plugins").join("samplefs");
+    let wasm = root
+        .join("crates")
+        .join("nohrs-plugin-host")
+        .join("tests")
+        .join("fixtures")
+        .join("samplefs.wasm");
+    let scratch = root
+        .join("target")
+        .join("verify")
+        .join(format!("p4-fsio-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).unwrap();
+
+    // Download a default guest file to a local file via `--get --out`.
+    let out = scratch.join("readme.txt");
+    let downloaded = run(&[
+        "plugin",
+        "test-fs",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--get",
+        "\\readme.txt",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let text = stdout(&downloaded);
+    assert!(downloaded.status.success(), "test-fs --get failed:\n{text}");
+    assert!(
+        text.contains("get       \\readme.txt -> 42 bytes"),
+        "{text}"
+    );
+    let bytes = std::fs::read(&out).unwrap();
+    assert_eq!(bytes.len(), 42);
+    assert!(
+        bytes.starts_with(b"SampleFS virtual file: hello, LumaFiles!"),
+        "got {:?}",
+        String::from_utf8_lossy(&bytes)
+    );
+
+    // `--offset` resumes a download (the tail of the same file).
+    let tail = scratch.join("readme.tail");
+    let resumed = run(&[
+        "plugin",
+        "test-fs",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--get",
+        "\\readme.txt",
+        "--offset",
+        "10",
+        "--out",
+        tail.to_str().unwrap(),
+    ]);
+    let text = stdout(&resumed);
+    assert!(
+        resumed.status.success(),
+        "test-fs --get --offset failed:\n{text}"
+    );
+    assert!(
+        text.contains("get       \\readme.txt -> 32 bytes"),
+        "{text}"
+    );
+    assert_eq!(std::fs::read(&tail).unwrap(), bytes[10..]);
+
+    // Upload a local file and download it back in the same run; the listing
+    // happens after the upload, so the new entry is shown too.
+    let payload = b"uploaded through noh plugin test-fs\n";
+    let input = scratch.join("upload.txt");
+    std::fs::write(&input, payload).unwrap();
+    let roundtrip = scratch.join("roundtrip.txt");
+    let output = run(&[
+        "plugin",
+        "test-fs",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--put",
+        "\\cli-upload.txt",
+        "--input",
+        input.to_str().unwrap(),
+        "--get",
+        "\\cli-upload.txt",
+        "--out",
+        roundtrip.to_str().unwrap(),
+        "--path",
+        "\\",
+    ]);
+    let text = stdout(&output);
+    assert!(
+        output.status.success(),
+        "test-fs --put/--get failed:\n{text}"
+    );
+    assert!(
+        text.contains(&format!(
+            "put       \\cli-upload.txt <- {} bytes from",
+            payload.len()
+        )),
+        "{text}"
+    );
+    assert!(text.contains("entries   4"), "{text}");
+    assert!(
+        text.contains(&format!(
+            "get       \\cli-upload.txt -> {} bytes",
+            payload.len()
+        )),
+        "{text}"
+    );
+    assert_eq!(std::fs::read(&roundtrip).unwrap(), payload);
+
+    // Overwriting an existing guest file needs `--overwrite`.
+    let refused = run(&[
+        "plugin",
+        "test-fs",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--put",
+        "\\readme.txt",
+        "--input",
+        input.to_str().unwrap(),
+    ]);
+    let text = stdout(&refused);
+    assert!(
+        !refused.status.success(),
+        "put without --overwrite must fail:\n{text}"
+    );
+    assert!(text.contains("error     put \\readme.txt"), "{text}");
+    assert!(text.contains("Exists"), "{text}");
+
+    let replaced = scratch.join("replaced.txt");
+    let output = run(&[
+        "plugin",
+        "test-fs",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--put",
+        "\\readme.txt",
+        "--input",
+        input.to_str().unwrap(),
+        "--overwrite",
+        "--get",
+        "\\readme.txt",
+        "--out",
+        replaced.to_str().unwrap(),
+    ]);
+    let text = stdout(&output);
+    assert!(
+        output.status.success(),
+        "test-fs --overwrite failed:\n{text}"
+    );
+    assert_eq!(std::fs::read(&replaced).unwrap(), payload);
+
+    // Invalid flag combinations are refused before a plugin is opened.
+    let missing_input = run(&[
+        "plugin",
+        "test-fs",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--put",
+        "\\x.txt",
+    ]);
+    let text = stdout(&missing_input);
+    assert!(!missing_input.status.success(), "{text}");
+    assert!(text.contains("--put needs --input"), "{text}");
+    let stray_out = run(&[
+        "plugin",
+        "test-fs",
+        "--dir",
+        plugin.to_str().unwrap(),
+        "--wasm",
+        wasm.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let text = stdout(&stray_out);
+    assert!(!stray_out.status.success(), "{text}");
+    assert!(text.contains("--out is only used with --get"), "{text}");
+
+    let _ = std::fs::remove_dir_all(&scratch);
 }

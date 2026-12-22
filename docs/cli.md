@@ -454,22 +454,36 @@ WASM fs ルートはルート一覧をキャッシュしているため、設定
 
 ### 8.10 `noh plugin test-fs` — WASM ファイルシステムプラグインを試す
 
-`noh plugin test-fs [--dir <DIR>] [--wasm <WASM>] [--path <PATH>] [--max <N>]` は `fs-plugin` world の
-コンポーネントを `nohrs_plugin_host::WasmFsPlugin` で読み込み、`plugin` / `manifest` / `wasm` / `root` /
-`caps`（`fs-capabilities` のうち立っているもの、例 `execute, preview, icons`）/ `path` / `entries` を表示します。
+`noh plugin test-fs [--dir <DIR>] [--wasm <WASM>] [--path <PATH>] [--max <N>] [--put <PATH> --input <FILE> [--overwrite]] [--get <PATH> [--out <FILE>]] [--offset <N>]`
+は `fs-plugin` world のコンポーネントを `nohrs_plugin_host::WasmFsPlugin` で読み込み、`plugin` / `manifest` / `wasm` / `root` /
+`caps`（`fs-capabilities` のうち立っているもの、例 `get, put, rename, copy-within, delete, make-dir, remove-dir, set-attrs, set-times, execute, resume, preview, icons`）/ `path` / `entries` を表示します。
 各エントリは `dir` または `file`、名前、サイズ、属性（`D` directory / `R` readonly / `H` hidden / `S` system /
 `A` archive / `L` symlink / `X` executable、無ければ `-`）、modified 秒を表示します。
 続けて一覧中の最初のファイルに `execute(path, Open)` を実行して結果を `open ... -> Done|OpenLocally|Navigate(...)`、
 `preview` が画像を返せば `preview ... -> WxH (N rgba bytes)`、`icon(path, 16)` が返せば `icon ...` を表示します。
+
+転送フラグ（WASI streams、P4-s）:
+- `--put <PATH> --input <FILE> [--overwrite] [--offset N]`: **一覧表示の前に** `put-file` でアップロードする。
+  `--overwrite` は offset 0 の既存ファイル置換を許可（無ければ `plugin-error::exists`）、`--offset > 0` は既存ファイルの
+  offset 以降を置換（再開）。`put       <path> <- N bytes from <file>` を表示。
+- `--get <PATH> [--out <FILE>] [--offset N]`: **一覧表示の後に** `get-file` でダウンロードする。`--out` があればそのファイルに
+  書いて `out       <file> (N bytes)` を表示（無ければサイズのみ）。`get       <path> -> N bytes`。
+- 1 回の `noh plugin test-fs` は 1 つの新しい guest インスタンスなので、アップロードした内容を一覧・ダウンロードで確認するには
+  `--put` と `--get` を同じコマンドに指定する（例: `noh plugin test-fs --dir plugins/samplefs --put '\new.txt' --input samples/readme.txt --get '\new.txt' --path '\'`）。
+- `--offset` は `--get`/`--put` 両方のバイト位置（再開）に使う。転送はホストのメモリに全体を載せるため **64 MiB 上限**。
+
 `--path` 既定は `\`（root）、`--max` は `listing.next(max)` のバッチ上限（既定 8）。データ/キャッシュは
 `<dir>/target/verify/p4-data/<id>/{data,cache}`。fs でないマニフェスト・不在ファイル・ホストエラーは終了コード 1 です。
 例: `noh plugin test-fs --dir plugins/samplefs --path '\'`。
 
-> P4-i の fs スライスは `root-name` / `capabilities` / `listing.next` / `list` / `execute` / `disconnect` /
-> `preview` / `icon` を実装します。`get-file` / `put-file` / `transfer-within` / `delete` / `make-dir` /
-> `remove-dir` / `set-attrs` / `set-times`（WASI streams・ネットワーク・変更操作）はまだ WIT/ホストにありません。
-> また WIT では `flags capabilities` と関数 `capabilities` の名前衝突を避けるため flags 型を `fs-capabilities`
-> としています（ゲストでは `FsCapabilities`）。
+> P4-s の fs 実装は `root-name` / `capabilities` / `listing.next` / `list` / `get-file` / `put-file` / `transfer-within` /
+> `delete` / `make-dir` / `remove-dir` / `set-attrs` / `set-times` / `execute` / `disconnect` / `preview` / `icon` を
+> サポートします。WIT は `use wasi:io/streams@0.2.0`（依存は `wit/deps/io.wit`、wasmtime-wasi 52 の wasi:io WIT を
+> 0.2.0 に合わせたもの）を参照し、world `fs-plugin` は `import wasi:io/streams@0.2.0` を持ちます。**sockets/http と
+> ネットワーク権限はまだリンクしていません**。また WIT では `flags capabilities` と関数 `capabilities` の名前衝突を避けるため
+> flags 型を `fs-capabilities`（ゲストでは `FsCapabilities`）、予約語の引数は `%from`/`%move` としています。
+> **アプリのエクスプローラーはまだ読み取り専用**（WASM fs のルートは閲覧・ナビゲーション・アイコン・プレビューのみ）で、
+> 転送・書き込み・削除は `noh plugin test-fs` とホスト API で確認できます。
 
 ---
 

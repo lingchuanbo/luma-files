@@ -6,7 +6,7 @@
 //! [`crate::host`].
 
 wasmtime::component::bindgen!({
-    path: "wit/lumafiles-plugin.wit",
+    path: "wit",
     world: "viewer-plugin",
     with: {
         "lumafiles:plugin/types.blob": crate::blob::Blob,

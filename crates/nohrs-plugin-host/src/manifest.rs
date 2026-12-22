@@ -29,6 +29,21 @@ pub struct ViewerManifest {
     pub use_in: Vec<String>,
 }
 
+impl ViewerManifest {
+    /// Whether the app may use this viewer in `place`: `"viewer"` (F3),
+    /// `"quick_view"` or `"thumbnail"`. An empty `use_in` means the host
+    /// default: F3 only.
+    pub fn allows(&self, place: &str) -> bool {
+        if self.use_in.is_empty() {
+            place == "viewer"
+        } else {
+            self.use_in
+                .iter()
+                .any(|candidate| candidate.eq_ignore_ascii_case(place))
+        }
+    }
+}
+
 /// The `[fs]` section of a plugin manifest.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FsManifest {
@@ -492,5 +507,23 @@ whatever = 1
             }
             other => panic!("expected manifest error, got {other:?}"),
         }
+    }
+    #[test]
+    fn viewer_use_in_defaults_to_viewer_only_and_honours_the_list() {
+        let base = manifest_text("demo", "0.2", "\"viewer\"");
+        let default = PluginManifest::from_toml_str(&base).expect("viewer manifest");
+        assert!(default.viewer.allows("viewer"));
+        assert!(!default.viewer.allows("thumbnail"));
+        assert!(!default.viewer.allows("quick_view"));
+
+        let listed = format!("{base}[viewer]\nuse_in = [\"Quick_View\", \"thumbnail\"]\n");
+        let manifest = PluginManifest::from_toml_str(&listed).expect("viewer manifest with use_in");
+        assert_eq!(
+            manifest.viewer.use_in,
+            vec!["Quick_View".to_owned(), "thumbnail".to_owned()]
+        );
+        assert!(!manifest.viewer.allows("viewer"), "not listed for F3");
+        assert!(manifest.viewer.allows("quick_view"));
+        assert!(manifest.viewer.allows("thumbnail"));
     }
 }

@@ -52,7 +52,7 @@ pub(crate) fn open_document(file: &Path, entries: Vec<String>, index: usize) -> 
         let Ok((manifest, wasm)) = wasm_content::files(&path) else {
             continue;
         };
-        if !manifest.has_kind("viewer") {
+        if !manifest.has_kind("viewer") || !manifest.viewer.allows("viewer") {
             continue;
         }
         let scratch = paths::active_config_dir()
@@ -133,7 +133,7 @@ pub(crate) fn thumbnail(file: &Path, edge: u32) -> Option<gpui::RenderImage> {
         let Ok((manifest, wasm)) = wasm_content::files(&path) else {
             continue;
         };
-        if !manifest.has_kind("viewer") {
+        if !manifest.has_kind("viewer") || !manifest.viewer.allows("thumbnail") {
             continue;
         }
         let scratch = paths::active_config_dir()

@@ -93,8 +93,8 @@ mod viewer;
 pub use content::{ContentPlugin, HostOptions};
 pub use error::HostError;
 pub use fs::{
-    WasmExecResult, WasmFsAttrs, WasmFsCapabilities, WasmFsEntry, WasmFsPlugin, WasmFsVerb,
-    WasmTimestamp,
+    MAX_TRANSFER_BYTES, WasmExecResult, WasmFsAttrs, WasmFsCapabilities, WasmFsEntry, WasmFsPlugin,
+    WasmFsVerb, WasmTimestamp,
 };
 pub use manifest::{API_VERSION, ContentManifest, FsManifest, PluginManifest, ViewerManifest};
 pub use types::{WasmFieldDef, WasmFieldFlags, WasmFieldKind, WasmFieldResult, WasmFieldValue};

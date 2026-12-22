@@ -677,8 +677,21 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
 }
 
 /// [`super::Command::TestFs`]: load a built filesystem plugin through the
-/// host and print its root name, capabilities and one listing.
+/// host and print its root name, capabilities and one listing. With `--put`
+/// / `--get` it also exercises WASI-stream file transfer: `--put` uploads a
+/// local file before the listing (so the uploaded entry shows up in it) and
+/// `--get` downloads a guest file after the listing, optionally writing it to
+/// `--out`.
 pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u8> {
+    if args.put.is_some() && args.input.is_none() {
+        return refused(output, "--put needs --input <FILE>");
+    }
+    if args.input.is_some() && args.put.is_none() {
+        return refused(output, "--input is only used with --put <PATH>");
+    }
+    if args.out.is_some() && args.get.is_none() {
+        return refused(output, "--out is only used with --get <PATH>");
+    }
     let dir = match &args.dir {
         Some(dir) => full(dir),
         None => std::env::current_dir()?,
@@ -765,6 +778,47 @@ pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u
             list.join(", ")
         }
     )?;
+
+    // Upload first so the listing below reflects the new file. Each `noh
+    // plugin test-fs` run opens a fresh guest instance, so the guest's
+    // in-memory state does not outlive this command; combine `--put` and
+    // `--get` in one run to see the uploaded bytes come back.
+    if let Some(remote) = &args.put {
+        let Some(input) = &args.input else {
+            return refused(output, "--put needs --input <FILE>");
+        };
+        let input = full(input);
+        let data = match std::fs::File::open(&input).and_then(|mut file| {
+            use std::io::Read as _;
+            let mut data = Vec::new();
+            file.read_to_end(&mut data).map(|_| data)
+        }) {
+            Ok(data) => data,
+            Err(error) => {
+                writeln!(
+                    output,
+                    "error     {} cannot be read: {error}",
+                    input.display()
+                )?;
+                return Ok(1);
+            }
+        };
+        match plugin.put_file(remote, &data, args.overwrite, args.offset) {
+            Ok(()) => writeln!(
+                output,
+                "put       {remote} <- {} bytes from {} (overwrite={}, offset={})",
+                data.len(),
+                input.display(),
+                args.overwrite,
+                args.offset
+            )?,
+            Err(error) => {
+                writeln!(output, "error     put {remote}: {error}")?;
+                return Ok(1);
+            }
+        }
+    }
+
     let entries = match plugin.list(&args.path, args.max) {
         Ok(entries) => entries,
         Err(error) => {
@@ -853,6 +907,45 @@ pub(super) fn test_fs(args: &TestFsArgs, output: &mut dyn Write) -> io::Result<u
             image.rgba.len()
         )?;
     }
+
+    // Download after the listing so a `--get` of a default file observes the
+    // same tree the listing printed.
+    if let Some(remote) = &args.get {
+        match plugin.get_file(remote, args.offset) {
+            Ok(bytes) => {
+                writeln!(output, "get       {remote} -> {} bytes", bytes.len())?;
+                if let Some(out) = &args.out {
+                    let out = full(out);
+                    if let Some(parent) = out.parent()
+                        && !parent.as_os_str().is_empty()
+                    {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    if let Err(error) =
+                        std::fs::File::create(&out).and_then(|mut file| file.write_all(&bytes))
+                    {
+                        writeln!(
+                            output,
+                            "error     {} cannot be written: {error}",
+                            out.display()
+                        )?;
+                        return Ok(1);
+                    }
+                    writeln!(
+                        output,
+                        "out       {} ({} bytes)",
+                        out.display(),
+                        bytes.len()
+                    )?;
+                }
+            }
+            Err(error) => {
+                writeln!(output, "error     get {remote}: {error}")?;
+                return Ok(1);
+            }
+        }
+    }
+
     plugin.disconnect(&root).ok();
     plugin.shutdown();
     Ok(0)

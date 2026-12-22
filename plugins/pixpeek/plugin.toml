@@ -10,4 +10,4 @@ license = "MIT"
 
 [viewer]
 detect = 'EXT="PIX"'
-use_in = ["viewer", "quick_view"]
+use_in = ["viewer", "quick_view", "thumbnail"]

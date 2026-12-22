@@ -4,7 +4,7 @@ name = "SampleFS"
 version = "0.1.0"
 api = "0.2"
 kinds = ["fs"]
-description = "A tiny read-only virtual filesystem for trying WASM filesystem plugins."
+description = "A tiny in-memory virtual filesystem for trying WASM filesystem plugins."
 authors = ["LumaFiles plugin author"]
 license = "MIT"
 
