@@ -89,8 +89,9 @@ impl viewer::Guest for PixPeek {
         }))
     }
 
-    fn thumbnail(_file: &Blob, _width: u32, _height: u32) -> Option<Image> {
-        None
+    fn thumbnail(file: &Blob, _width: u32, _height: u32) -> Option<Image> {
+        let bytes = read_all(file).ok()?;
+        decode(&bytes)
     }
 }
 

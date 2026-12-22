@@ -8,7 +8,7 @@
 | world | WIT | `nohrs-plugin-host` 宿主 | CLI | Rust 模板 | 示例 | 主界面 | 状态 |
 |---|---|---|---|---|---|---|---|
 | **content**（列） | 完整（`content` + blob/kv/host 安全默认；`set`/writable-blob 未实现） | `ContentPlugin`：detect、fields、get（10 种 kind / 5 种结果 / Slow→allow_slow）、fulltext、dir_changed、shutdown；blob 只读 ≤4MiB；guest trap 后不可重入 | `new/build/test/dev`（dev 构建并登记 `plugins.toml`） | ✅ `--kind content` | `plugins/linecount`（Lines:int64） | ✅ `[[wasm]]` + `plugin_columns` 列（WDX→WASM→WFX 顺序）；设置页 WASM 卡片：添加/启停/字段 chips/移除；release 真机验证 | **端到端可用**（首次落地，P4-a/b/c/g） |
-| **viewer**（F3） | 完整（`viewer`：text/image/table/paged、session content/rows-at/render-page/search/set-options、thumbnail） | `WasmViewer`：detect、open_file→`WasmDocument`、content/rows_at/render_page/search/set_options/thumbnail/close_session/shutdown | `new/build/test-view/dev` + `pack/install` | ✅ `--kind viewer` | `plugins/textpeek`（等宽行号文本，≤500 行/4MiB） | ✅ F3：本地文件先试 WASM viewer；文本/表格/**图像**文档在 `LumaFiles_WasmViewer_WinClass` 窗口显示；Esc 关闭、N/P（Space/Backspace/左右）换文件、F2 重载、标题栏跟随；release 真机验证 | **文本/表格/图像端到端可用**；paged 窗口未绘制（自动回落）；`use_in`/缩略图/内建预览未接（P4-e/f/g/h/m/o） |
+| **viewer**（F3） | 完整（`viewer`：text/image/table/paged、session content/rows-at/render-page/search/set-options、thumbnail） | `WasmViewer`：detect、open_file→`WasmDocument`、content/rows_at/render_page/search/set_options/thumbnail/close_session/shutdown | `new/build/test-view/dev` + `pack/install` | ✅ `--kind viewer` | `plugins/textpeek`（等宽行号文本，≤500 行/4MiB） | ✅ F3：本地文件先试 WASM viewer；文本/表格/**图像**文档在 `LumaFiles_WasmViewer_WinClass` 窗口显示；Esc 关闭、N/P（Space/Backspace/左右）换文件、F2 重载、标题栏跟随；release 真机验证 | **文本/表格/图像端到端可用**；paged 窗口未绘制（自动回落）；WASM `thumbnail` 已接入慢缩略图（WLX 之后、类型图标之前，PixPeek 实测）；`use_in` 未分派、内建预览未接（P4-e/f/g/h/m/o/p） |
 | **fs**（虚拟文件系统） | **结构切片**：`fs-provider` 的 root-name/capabilities/listing.next/list/execute/disconnect/preview/icon + `fs-plugin` world；`get-file`/`put-file`/`transfer-within`/`delete`/`make-dir`/`remove-dir`/`set-attrs`/`set-times` 尚未写入；未链接 sockets/http；flags 类型为 `fs-capabilities`（避开与函数 `capabilities` 重名） | `WasmFsPlugin`：open/root_name/capabilities/list(path,max)/execute/disconnect/preview/icon/shutdown；`list` 循环 `listing.next` 到空、校验条目名、`resource_drop` | `new --kind fs`、`build`、`test-fs`、`pack/install`（`dev` 仍只登记 content/viewer） | ✅ `--kind fs` | `plugins/samplefs`（只读虚拟树：`\`→docs/readme.txt/logo.bin，`\docs`→guide.txt/notes.md；分批 listing；open/properties；preview 2×2；icon 1×1） | ✅ **只读浏览**：`[[wasm]]` fs 根与 WFX 并列在 `\\\`/侧栏/列表；分页 listing、双击 open（Done/Navigate）、`icon`/`preview`（列表图标 + 网格缩略图，RGBA→BGRA 预乘）；写入/传输/F3/预览面板只读拒绝；debug + release 真机验证 | **只读浏览端到端可用**；写入/传输/下载/F3 待做（P4-i/j/n） |
 
 打包：`noh plugin pack` / `noh plugin install` 对 content / viewer / fs 均可用（`.lfp` zip，安全解包，登记 `[[wasm]]`）。
@@ -43,7 +43,7 @@ noh plugin dev plugins/myviewer          # 登记到 plugins.toml 后重启 Luma
 - 窗口键：`Esc` 关闭；`N`/`Space`/`Right` 下一个；`P`/`Backspace`/`Left` 上一个（循环）；`F2` 重载当前文件；N/P/F2 会同步更新标题栏为 `Lister - [<当前文件>]`。
 - `[viewer] detect` 覆盖 guest 的 `detect-string`；`use_in` 已解析但尚未分派（WASM 只用于 F3）。
 - 实测 `textpeek`：F3 打开 `hello.txt` 显示 `1 one … 5 five`；`N` 切到 `big.txt`（`1/2`）显示 `line one / xxx… / line three`；`P` 回到 hello；`Esc` 关闭窗口。证据见 `target/verify/p4g-*`、`p4h-*`（被 git 忽略）。
-- 实测 `pixpeek`：`noh plugin test-view --dir plugins/pixpeek --file plugins/pixpeek/samples/pattern.pix` 输出 `document image 96x96 (36864 rgba bytes)`；F3 打开 `pattern.pix` 在窗口中居中显示 96×96 渐变+棋盘图，F2 重载正常（`p4o-debug-wasm-image.png`、release 见 §5 真机证据）。
+- 实测 `pixpeek`：`noh plugin test-view --dir plugins/pixpeek --file plugins/pixpeek/samples/pattern.pix` 输出 `document image 96x96 (36864 rgba bytes)`；F3 打开 `pattern.pix` 在窗口中居中显示 96×96 渐变+棋盘图，F2 重载正常（`p4o-debug-wasm-image.png`、release 见 §5 真机证据）；网格视图中 `pattern.pix` 的缩略图由插件 `thumbnail` 生成（`p4p-release-grid-thumb.png`，release 真实 profile；WLX viewer 优先于 WASM viewer）。
 
 ### 2.3 文件系统插件（fs 切片）
 
@@ -120,7 +120,7 @@ cargo clippy -p nohrs-pages --lib -- -D warnings
 cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语言）
 ```
 
-真机证据（`target/verify/` 被 git 忽略，本机保留）：`p4b-release-columns.png`（真实 release `Lines` 列）、`p4b-debug-settings-wasm.png`、`p4g-release-wasm-viewer.png`、`p4h-release-wasm-viewer.png`、`p4n-release-*`（WASM fs 根/导航）、`p4o-debug-wasm-image.png` / `p4o-release-wasm-image.png`（WASM 图像 viewer，debug/release）、`p4-*-cli.out`、`p4i-testfs-root.out`、`p4-new-fs-*.out`；设计文档 §10 的 P4-a … P4-l 段逐条记录了每次变更、实测与限制。
+真机证据（`target/verify/` 被 git 忽略，本机保留）：`p4b-release-columns.png`（真实 release `Lines` 列）、`p4b-debug-settings-wasm.png`、`p4g-release-wasm-viewer.png`、`p4h-release-wasm-viewer.png`、`p4n-release-*`（WASM fs 根/导航）、`p4o-debug-wasm-image.png` / `p4o-release-wasm-image.png`（WASM 图像 viewer，debug/release）、`p4p-release-grid-thumb.png`（WASM viewer 缩略图）、`p4-*-cli.out`、`p4i-testfs-root.out`、`p4-new-fs-*.out`；设计文档 §10 的 P4-a … P4-l 段逐条记录了每次变更、实测与限制。
 
 依赖注意：`wasmtime` 52 必须 `default-features = false`（不要 `cache`），否则拉 zstd 0.14→zstd-sys 2.2 破坏 tantivy 的 `zstd/experimental`；`Cargo.lock` 已把 zstd-sys 钉回 2.0.16+zstd.1.5.7。`wasmtime-wasi` 用 `p2` 且 `allow_blocking_current_thread(true)`；每次 `open` 新建 Engine/编译组件（无共享 Engine 缓存）。
 
@@ -128,7 +128,7 @@ cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语�
 
 1. **fs 写入与传输**：WASM fs 目前只读；补齐 `get-file`/`put-file`/`transfer-within`/`delete`/`make-dir`/`remove-dir`/`set-attrs`/`set-times` 与 WASI streams/sockets/http 权限，再接 F3/列表预览（`materialize`）、上传回写、F3 打开本地副本。
 2. **fs 写入与传输**：`get-file`/`put-file`（WASI `io/streams` + progress + 取消/续传）、`transfer-within`、`delete`、`make-dir`、`remove-dir`、`set-attrs`、`set-times`；WASI sockets/http 权限（`wasi:sockets/tcp`、`wasi:http/outgoing-handler`）与 `[permissions]` 执行/提示。
-3. **viewer**：`paged` 文档的窗口绘制（`render_page`、缩放、分页导航/滚动；需要保留会话）；`use_in = viewer|quick_view|thumbnail` 分派；内建预览面板接 WASM viewer；`thumbnail` 接缩略图/图标；F3 查找（`search`）、`1`/`4` 切换、窗口位置记忆；host 测试覆盖了 `render_page`/`rows_at`/`search`/`thumbnail` 吗？——当前真实组件覆盖 text（textpeek）与 image（pixpeek，经 CLI test-view/F3）；table/paged/search/thumbnail 仅有宿主 API 与编译期保证，尚无真实 guest 用例。
+3. **viewer**：`paged` 文档的窗口绘制（`render_page`、缩放、分页导航/滚动；需要保留会话）；`use_in = viewer|quick_view|thumbnail` 分派（当前 WASM 只要启用 + detect 匹配就用于 F3/缩略图）；内建预览面板接 WASM viewer；F3 查找（`search`）、`1`/`4` 切换、窗口位置记忆；host 测试覆盖了 `render_page`/`rows_at`/`search`/`thumbnail` 吗？——当前真实组件覆盖 text（textpeek）、image（pixpeek，经 CLI test-view/F3/缩略图）；table/paged/search 仅有宿主 API 与编译期保证，尚无真实 guest 用例。
 4. **content**：`set`/writable-blob（edit_fields）、真实凭据存储/提问 UI/通知；`fulltext` 搜索接入；detect 过滤（列目前对所有文件取值）；字段单位/choices 的 UI 展示；`[content] detect` 只在 CLI 测试中用于打印，未用于列筛选。
 5. **生命周期/安全**：无 fuel/epoch 看门狗（guest 死循环会阻塞调用线程）；trap 后需丢弃重开；未做签名/SHA-256 校验、网络与文件系统权限的运行时授权；`.lfp` 仅格式校验与安全解包。
 6. **开发体验**：`noh plugin dev` 无热重载（需重启）；`pack` 未做确定性构建/版本校验；设置页安装 `.lfp` 无签名提示；模板只有 Rust。

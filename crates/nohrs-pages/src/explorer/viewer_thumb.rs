@@ -155,9 +155,6 @@ pub(crate) fn viewer_thumbnail(path: &Path, edge: u32) -> Option<RenderImage> {
         .iter()
         .filter(|plugin| plugin.enabled)
         .collect();
-    if enabled.is_empty() {
-        return None;
-    }
     let edge = edge.clamp(32, 1024) as i32;
     for plugin in enabled {
         let dll = absolute(&plugin.path, &config_file);
@@ -243,6 +240,11 @@ pub(crate) fn viewer_thumbnail(path: &Path, edge: u32) -> Option<RenderImage> {
             }
         }
         // The bridge for this attempt goes when `viewer` drops here.
+    }
+    // Native WASM viewer plugins (P4) come after the WLX plugins and before
+    // the file type's icon.
+    if let Some(image) = super::wasm_viewer::thumbnail(path, edge as u32) {
+        return Some(image);
     }
     None
 }

@@ -120,6 +120,93 @@ pub(crate) fn open_document(file: &Path, entries: Vec<String>, index: usize) -> 
     None
 }
 
+/// Asks the enabled WASM viewer plugins for a thumbnail of `file` (at most
+/// `edge`×`edge`), in `plugins.toml` order. Blocking: runs on a thumbnail
+/// worker thread. Returns `None` when no plugin claims the file or none makes
+/// a picture, so the caller can fall back to the file-type icon.
+pub(crate) fn thumbnail(file: &Path, edge: u32) -> Option<gpui::RenderImage> {
+    let config = plugins_file::load(&paths::plugins_file()).ok()?;
+    let base = paths::plugins_file().parent().map(Path::to_path_buf);
+    let edge = edge.clamp(32, 1024);
+    for plugin in config.wasm.iter().filter(|plugin| plugin.enabled) {
+        let path = wasm_content::resolve_path(base.as_deref(), &plugin.path);
+        let Ok((manifest, wasm)) = wasm_content::files(&path) else {
+            continue;
+        };
+        if !manifest.has_kind("viewer") {
+            continue;
+        }
+        let scratch = paths::active_config_dir()
+            .join("plugins")
+            .join("wasm")
+            .join(&plugin.id);
+        let mut viewer = match WasmViewer::open(
+            manifest.clone(),
+            &wasm,
+            HostOptions::new(&plugin.id, scratch.join("data"), scratch.join("cache")),
+        ) {
+            Ok(viewer) => viewer,
+            Err(error) => {
+                tracing::debug!(
+                    target: "lumafiles::plugin",
+                    "WASM viewer `{}` could not be loaded for a thumbnail: {error}",
+                    plugin.id
+                );
+                continue;
+            }
+        };
+        let detect = viewer.detect_string().unwrap_or_default();
+        let expression = match DetectExpr::parse(&detect) {
+            Ok(expression) => expression,
+            Err(_) => DetectExpr::catch_all(),
+        };
+        if !expression.matches_path(file, false) {
+            viewer.shutdown();
+            continue;
+        }
+        let shot = viewer.thumbnail(file, edge, edge);
+        viewer.shutdown();
+        match shot {
+            Ok(Some(image)) => {
+                if let Some(render) = super::wfx::rgba_image(image.width, image.height, image.rgba)
+                {
+                    tracing::debug!(
+                        target: "lumafiles::plugin",
+                        "WASM viewer `{}` made a {}x{} thumbnail for {}",
+                        plugin.id,
+                        image.width,
+                        image.height,
+                        file.display()
+                    );
+                    return Some(render);
+                }
+                tracing::warn!(
+                    target: "lumafiles::plugin",
+                    "WASM viewer `{}` returned a thumbnail whose pixels do not fit its size",
+                    plugin.id
+                );
+            }
+            Ok(None) => {
+                tracing::debug!(
+                    target: "lumafiles::plugin",
+                    "WASM viewer `{}` has no thumbnail for {}",
+                    plugin.id,
+                    file.display()
+                );
+            }
+            Err(error) => {
+                tracing::debug!(
+                    target: "lumafiles::plugin",
+                    "WASM viewer `{}` did not make a thumbnail for {}: {error}",
+                    plugin.id,
+                    file.display()
+                );
+            }
+        }
+    }
+    None
+}
+
 /// The window showing one WASM viewer document.
 struct WasmViewerWindow {
     focus_handle: FocusHandle,
