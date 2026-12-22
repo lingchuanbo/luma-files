@@ -14,9 +14,18 @@
 //! not each start a bridge per plugin; a plugin whose root name has to be
 //! asked for is loaded once when the cache is filled.
 //!
-//! What is here is reading: listing and navigating plugin directories. Opening
-//! files, previews, transfers and deleting arrive in later P3 steps; the
-//! explorer's own guards keep those from being tried on a plugin path.
+//! Next to the WFX plugins, `[[wasm]]` entries whose manifest declares the
+//! `fs` kind are offered as read-only roots in the same list. They run in
+//! wasmtime inside LumaFiles (`WasmFsPlugin`) instead of a bridge process; the
+//! compiled instance is kept for the run, so the sidebar and every listing
+//! reuse it. Listing, `open` (including navigation), previews and icons go
+//! through the WASM host; this slice has no file transfer, so anything that
+//! would write to or download from a WASM root answers with
+//! [`WASM_READ_ONLY`] instead of reaching the TC bridge.
+//!
+//! Opening WFX files, previews, transfers and deleting arrive in later P3
+//! steps; the explorer's own guards keep those from being tried on a plugin
+//! path.
 
 // Every file system plugin call blocks (it talks to a bridge process); they
 // all run on the explorer's background workers, never on the UI thread.
@@ -30,12 +39,16 @@ use std::time::Duration;
 
 use gpui::{AppContext as _, Context};
 use nohrs_core::config::paths;
+use nohrs_plugin_host::{
+    HostError, HostOptions, PluginManifest, WasmExecResult, WasmFsEntry, WasmFsPlugin, WasmFsVerb,
+};
 use nohrs_plugins::config as plugins_file;
 use nohrs_plugins::tc::{FsExecuteResult, TcFsPlugin, TcOptions, Timeouts};
 use nohrs_services::fs::listing::FileEntryDto;
 use nohrs_services::fs::transfer::TransferProgress;
 
 use super::ExplorerPane;
+use super::wasm_content;
 
 /// The prefix every path in the plugin file system starts with: three
 /// backslashes. It is deliberately not a UNC path (`\\server\share` has two),
@@ -51,6 +64,33 @@ const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 /// one (1970-01-01 UTC), in seconds.
 const FILETIME_UNIX_OFFSET: u64 = 11_644_473_600;
 
+/// What every entry point that would write to — or download from — a WASM
+/// filesystem root answers. The WASM host slice is read-only.
+const WASM_READ_ONLY: &str = "WASM filesystem plugins are read-only in this build";
+
+/// Everything needed to reopen a WASM filesystem root's host. Boxed inside
+/// [`FsBackend`] so a root list of mostly WFX roots stays small.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WasmRoot {
+    /// The resolved `[[wasm]] path` (plugin directory, `plugin.toml` or
+    /// `.wasm`), kept for diagnostics.
+    pub(crate) dir: PathBuf,
+    /// The built component `wasm_content::files` found.
+    pub(crate) wasm: PathBuf,
+    /// The parsed manifest the component is opened with.
+    pub(crate) manifest: PluginManifest,
+}
+
+/// Where a root comes from: a WFX plugin over the TC bridge, or a native WASM
+/// filesystem plugin driven by wasmtime inside LumaFiles.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FsBackend {
+    /// A Total Commander file system plugin (WFX) DLL.
+    Tc,
+    /// A read-only WASM filesystem plugin (`[[wasm]]` with kind `fs`).
+    Wasm(Box<WasmRoot>),
+}
+
 /// One enabled file system plugin, as the explorer names its root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FsRoot {
@@ -61,6 +101,15 @@ pub(crate) struct FsRoot {
     pub(crate) name: String,
     /// The explorer path of the root: `\\\<name>`.
     pub(crate) path: String,
+    /// Whether this root is served by the TC bridge or by the WASM host.
+    pub(crate) backend: FsBackend,
+}
+
+impl FsRoot {
+    /// Whether this root belongs to a WASM filesystem plugin.
+    fn is_wasm(&self) -> bool {
+        matches!(&self.backend, FsBackend::Wasm(_))
+    }
 }
 
 /// Where a path in the plugin file system points.
@@ -104,6 +153,20 @@ pub(crate) fn invalidate_roots() {
     ROOTS_GENERATION.fetch_add(1, Ordering::SeqCst);
     *lock(cache()) = None;
     lock(sessions()).clear();
+    // Drop every cached WASM filesystem host as well, so a rebuilt or
+    // replaced component is opened from disk again. The last reference to an
+    // instance shuts it down; one a listing still uses goes away when that
+    // call returns.
+    let stale: Vec<Arc<Mutex<WasmFsPlugin>>> = {
+        let mut open = lock(wasm_sessions());
+        open.drain().map(|(_, slot)| slot).collect()
+    };
+    for slot in stale {
+        if let Ok(mutex) = Arc::try_unwrap(slot) {
+            let mut plugin = mutex.into_inner().unwrap_or_else(PoisonError::into_inner);
+            plugin.shutdown();
+        }
+    }
 }
 
 static ROOTS_GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -120,6 +183,38 @@ pub(crate) fn roots_generation() -> u64 {
 fn sessions() -> &'static Mutex<HashMap<String, Arc<TcFsPlugin>>> {
     static SESSIONS: OnceLock<Mutex<HashMap<String, Arc<TcFsPlugin>>>> = OnceLock::new();
     SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// One compiled WASM filesystem plugin per root, kept for the run so listings
+/// reuse the instance the root was discovered with instead of compiling the
+/// component again each time. Keyed by the root's explorer path; cleared (and
+/// shut down) by `invalidate_roots`.
+fn wasm_sessions() -> &'static Mutex<HashMap<String, Arc<Mutex<WasmFsPlugin>>>> {
+    static SESSIONS: OnceLock<Mutex<HashMap<String, Arc<Mutex<WasmFsPlugin>>>>> = OnceLock::new();
+    SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The `plugins.toml` the explorer reads. Tests point this at a scratch file
+/// so they never depend on — or touch — the user's real plugin list.
+fn plugins_file_path() -> PathBuf {
+    #[cfg(test)]
+    if let Some(path) = lock(&TEST_PLUGINS_FILE).clone() {
+        return path;
+    }
+    paths::plugins_file()
+}
+
+#[cfg(test)]
+static TEST_PLUGINS_FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Where a WASM plugin's host data lives: below `plugins/wasm` next to
+/// `plugins.toml` (the active profile, or the scratch profile in tests), one
+/// folder per plugin id.
+fn wasm_data_base(config_file: &Path) -> PathBuf {
+    match config_file.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join("plugins").join("wasm"),
+        _ => paths::active_config_dir().join("plugins").join("wasm"),
+    }
 }
 
 /// Whether `path` belongs to the plugin file system (`\\\` or below).
@@ -172,9 +267,11 @@ pub(crate) fn parent_location(path: &str) -> Option<String> {
     }
 }
 
-/// The roots the explorer offers, in `[[fs]]` order. The first call per app run
-/// asks each enabled plugin for its root name (loading it in a short-lived
-/// bridge); later calls are from the cache.
+/// The roots the explorer offers: the enabled WFX plugins in `[[fs]]` order,
+/// then the enabled WASM `fs` plugins in `[[wasm]]` order. The first call per
+/// app run asks each enabled plugin for its root name (loading a WFX plugin in
+/// a short-lived bridge and a WASM plugin in the wasmtime host, which stays
+/// cached for listings); later calls are from the cache.
 pub(crate) fn roots() -> Result<Vec<FsRoot>, String> {
     if let Some(cached) = lock(cache()).clone() {
         return Ok(cached);
@@ -183,25 +280,51 @@ pub(crate) fn roots() -> Result<Vec<FsRoot>, String> {
     // stale: read again for the new generation instead of caching the old.
     loop {
         let generation = roots_generation();
-        let computed = read_roots()?;
+        let discovered = read_roots()?;
         if roots_generation() != generation {
             continue;
         }
+        {
+            let mut open = lock(wasm_sessions());
+            for (path, slot) in discovered.wasm {
+                open.insert(path, slot);
+            }
+        }
         let mut guard = lock(cache());
         if guard.is_none() {
-            *guard = Some(computed.clone());
+            *guard = Some(discovered.roots.clone());
         }
-        return Ok(guard.clone().unwrap_or(computed));
+        return Ok(guard.clone().unwrap_or(discovered.roots));
     }
 }
 
-fn read_roots() -> Result<Vec<FsRoot>, String> {
-    let config_file = paths::plugins_file();
+/// What one fresh read of `plugins.toml` produced: the roots in display
+/// order, and the opened WASM hosts to keep so listings reuse them.
+struct DiscoveredRoots {
+    roots: Vec<FsRoot>,
+    wasm: Vec<(String, Arc<Mutex<WasmFsPlugin>>)>,
+}
+
+fn read_roots() -> Result<DiscoveredRoots, String> {
+    let config_file = plugins_file_path();
     let config = plugins_file::load(&config_file).map_err(|error| error.to_string())?;
     let mut used: Vec<String> = Vec::new();
     let mut roots = Vec::new();
+    collect_tc_roots(&config_file, &config, &mut used, &mut roots);
+    let wasm = collect_wasm_roots(&config_file, &config, &mut used, &mut roots);
+    Ok(DiscoveredRoots { roots, wasm })
+}
+
+/// Appends one root per enabled WFX plugin (`[[fs]]`), in list order. A plugin
+/// that cannot be opened or does not name itself is skipped with a warning.
+fn collect_tc_roots(
+    config_file: &Path,
+    config: &plugins_file::PluginsFile,
+    used: &mut Vec<String>,
+    roots: &mut Vec<FsRoot>,
+) {
     for plugin in config.fs.iter().filter(|plugin| plugin.enabled) {
-        let dll = absolute(&plugin.path, &config_file);
+        let dll = absolute(&plugin.path, config_file);
         let ini = paths::tc_ini_dir().join(format!("{}.ini", plugin.id));
         let viewer = match TcFsPlugin::open(
             &dll,
@@ -243,16 +366,116 @@ fn read_roots() -> Result<Vec<FsRoot>, String> {
         } else {
             plugin.root_name.trim().to_string()
         };
-        let name = unique_name(&base, &used);
+        let name = unique_name(&base, used);
         used.push(name.clone());
         roots.push(FsRoot {
             id: plugin.id.clone(),
             path: format!("{ROOTS}{name}"),
             name,
+            backend: FsBackend::Tc,
         });
         // The short-lived bridge that asked for the root name ends here.
     }
-    Ok(roots)
+}
+
+/// Appends one read-only root per enabled `[[wasm]]` entry whose manifest has
+/// the `fs` kind, after the WFX roots, and returns the opened hosts keyed by
+/// root path. An entry whose manifest or component is missing is skipped with
+/// a warning; it never takes the WFX roots down with it.
+fn collect_wasm_roots(
+    config_file: &Path,
+    config: &plugins_file::PluginsFile,
+    used: &mut Vec<String>,
+    roots: &mut Vec<FsRoot>,
+) -> Vec<(String, Arc<Mutex<WasmFsPlugin>>)> {
+    let mut opened = Vec::new();
+    let data_base = wasm_data_base(config_file);
+    for plugin in config.wasm.iter().filter(|plugin| plugin.enabled) {
+        let dir = wasm_content::resolve_path(config_file.parent(), &plugin.path);
+        let (manifest, wasm) = match wasm_content::files(&dir) {
+            Ok(found) => found,
+            Err(error) => {
+                tracing::warn!(
+                    target: "lumafiles::plugin",
+                    "WASM plugin {} was not added to the plugin roots: {error}",
+                    plugin.id
+                );
+                continue;
+            }
+        };
+        if !manifest.has_kind("fs") {
+            continue;
+        }
+        let per_plugin = data_base.join(&plugin.id);
+        let options = HostOptions::new(
+            &plugin.id,
+            per_plugin.join("data"),
+            per_plugin.join("cache"),
+        );
+        let mut viewer = match WasmFsPlugin::open(manifest.clone(), &wasm, options) {
+            Ok(viewer) => viewer,
+            Err(error) => {
+                tracing::warn!(
+                    target: "lumafiles::plugin",
+                    "WASM filesystem plugin {} at {} could not be opened for the sidebar: {error}",
+                    plugin.id,
+                    dir.display()
+                );
+                continue;
+            }
+        };
+        // The manifest's `[fs] root_name` is already applied by `root_name`;
+        // a guest that does not answer (or answers blank) falls back to the
+        // manifest name, then the id.
+        let named = viewer.root_name();
+        let (own_name, usable) = match named {
+            Ok(name) => {
+                let trimmed = name.trim().to_string();
+                ((!trimmed.is_empty()).then_some(trimmed), true)
+            }
+            Err(error) => {
+                tracing::warn!(
+                    target: "lumafiles::plugin",
+                    "WASM filesystem plugin {} did not say its root name: {error}",
+                    plugin.id
+                );
+                (None, false)
+            }
+        };
+        let base = wasm_root_base(own_name.as_deref(), &manifest.name, &plugin.id);
+        let name = unique_name(&base, used);
+        used.push(name.clone());
+        let path = format!("{ROOTS}{name}");
+        roots.push(FsRoot {
+            id: plugin.id.clone(),
+            name,
+            path: path.clone(),
+            backend: FsBackend::Wasm(Box::new(WasmRoot {
+                dir,
+                wasm,
+                manifest,
+            })),
+        });
+        if usable {
+            opened.push((path, Arc::new(Mutex::new(viewer))));
+        }
+    }
+    opened
+}
+
+/// The display name a WASM root gets before [`unique_name`]: the guest's
+/// `root_name` (with the manifest's `[fs] root_name` override already applied
+/// by the host), else the manifest's `name`, else the id in `plugins.toml`.
+fn wasm_root_base(own_name: Option<&str>, manifest_name: &str, id: &str) -> String {
+    if let Some(name) = own_name.map(str::trim).filter(|name| !name.is_empty()) {
+        return name.to_owned();
+    }
+    let manifest_name = manifest_name.trim();
+    if manifest_name.is_empty() {
+        id.to_owned()
+    } else {
+        manifest_name.to_owned()
+    }
 }
 
 /// `base`, or `base (2)`, `base (3)`… when an earlier root already has the
@@ -298,10 +521,15 @@ fn filetime_to_unix(ticks: Option<u64>) -> u64 {
 /// run. `invalidate_roots` clears the map (letting each bridge shut its
 /// plugin down) when `plugins.toml` changes.
 fn plugin_for(root: &FsRoot) -> Result<Arc<TcFsPlugin>, String> {
+    // A WASM root must never be handed to the TC bridge, even when a WFX
+    // plugin happens to share its id.
+    if root.is_wasm() {
+        return Err(WASM_READ_ONLY.to_owned());
+    }
     if let Some(found) = lock(sessions()).get(&root.id) {
         return Ok(Arc::clone(found));
     }
-    let config_file = paths::plugins_file();
+    let config_file = plugins_file_path();
     let config = plugins_file::load(&config_file).map_err(|error| error.to_string())?;
     let Some(plugin) = config.fs_plugin(&root.id).filter(|plugin| plugin.enabled) else {
         return Err(format!("the file system plugin {} is not enabled", root.id));
@@ -321,6 +549,79 @@ fn plugin_for(root: &FsRoot) -> Result<Arc<TcFsPlugin>, String> {
     lock(sessions()).insert(root.id.clone(), Arc::clone(&opened));
     watch_progress(&opened);
     Ok(opened)
+}
+
+/// The cached WASM filesystem host of a root, opened on first use. The host
+/// opened while the root was discovered is already in `wasm_sessions`, so the
+/// first listing does not compile the component again; after an invalidation
+/// the component is opened and cached afresh.
+fn wasm_plugin_for(root: &FsRoot) -> Result<Arc<Mutex<WasmFsPlugin>>, String> {
+    let FsBackend::Wasm(wasm_root) = &root.backend else {
+        return Err(format!(
+            "the plugin root {:?} is not a WASM filesystem plugin",
+            root.name
+        ));
+    };
+    let WasmRoot {
+        dir,
+        wasm,
+        manifest,
+    } = wasm_root.as_ref();
+    if let Some(found) = lock(wasm_sessions()).get(&root.path) {
+        return Ok(Arc::clone(found));
+    }
+    let per_plugin = wasm_data_base(&plugins_file_path()).join(&root.id);
+    let options = HostOptions::new(&root.id, per_plugin.join("data"), per_plugin.join("cache"));
+    let opened = WasmFsPlugin::open(manifest.clone(), wasm, options).map_err(|error| {
+        format!(
+            "WASM filesystem plugin {} at {} could not be opened: {error}",
+            root.id,
+            dir.display()
+        )
+    })?;
+    let opened = Arc::new(Mutex::new(opened));
+    lock(wasm_sessions()).insert(root.path.clone(), Arc::clone(&opened));
+    Ok(opened)
+}
+
+/// Runs one blocking call on the root's WASM filesystem host. A trap leaves
+/// the wasmtime instance unusable, so the cached host is dropped and the next
+/// call opens a fresh one; a guest plugin error (a missing folder, say) keeps
+/// the healthy instance cached.
+fn with_wasm_plugin<T>(
+    root: &FsRoot,
+    action: impl FnOnce(&mut WasmFsPlugin) -> Result<T, HostError>,
+) -> Result<T, String> {
+    let slot = wasm_plugin_for(root)?;
+    let outcome = {
+        let mut plugin = lock(slot.as_ref());
+        action(&mut plugin)
+    };
+    match outcome {
+        Ok(value) => Ok(value),
+        Err(error) => {
+            if matches!(error, HostError::Wasm(_)) {
+                lock(wasm_sessions()).remove(&root.path);
+            }
+            Err(error.to_string())
+        }
+    }
+}
+
+/// Refuses a WASM root for an operation the read-only slice does not support
+/// (any write, transfer or download); TC roots pass through untouched.
+fn ensure_tc_root(root: &FsRoot) -> Result<(), String> {
+    if root.is_wasm() {
+        Err(WASM_READ_ONLY.to_owned())
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether `path` is inside a WASM filesystem root; local paths, the root
+/// list and WFX paths are not.
+fn is_wasm_location(path: &str) -> bool {
+    resolve(path).is_ok_and(|(root, _)| root.is_wasm())
 }
 
 /// The progress board of the plugin transfer that is running now, if any.
@@ -366,6 +667,7 @@ pub(crate) fn kill_transfer_bridges(paths: &[PathBuf]) {
     let mut ids: Vec<String> = Vec::new();
     for path in paths {
         if let Ok((root, _)) = resolve(&path.to_string_lossy())
+            && !root.is_wasm()
             && !ids.contains(&root.id)
         {
             ids.push(root.id);
@@ -406,17 +708,36 @@ fn resolve(path: &str) -> Result<(FsRoot, String), String> {
     Ok((found, internal))
 }
 
-/// Runs one blocking plugin call for the plugin an explorer path names, on
-/// the calling worker thread. The bridge session stays cached; a crash or a
-/// watchdog timeout is handled inside the host (its next call starts a fresh
-/// bridge), so the session object remains usable.
-fn with_plugin<T>(
-    path: &str,
-    action: impl FnOnce(&TcFsPlugin, &str) -> Result<T, nohrs_plugins::PluginError>,
-) -> Result<T, String> {
-    let (root, internal) = resolve(path)?;
-    let plugin = plugin_for(&root)?;
-    action(&plugin, &internal).map_err(|error| error.to_string())
+/// The `\\\` list: one folder row per enabled root, WFX first and WASM `fs`
+/// roots after them.
+fn root_entries(roots: &[FsRoot]) -> Vec<FileEntryDto> {
+    roots
+        .iter()
+        .map(|root| FileEntryDto {
+            name: root.name.clone(),
+            path: root.path.clone(),
+            kind: "dir".into(),
+            size: 0,
+            modified: 0,
+        })
+        .collect()
+}
+
+/// The explorer row of one WASM filesystem entry. Folders have no size; a
+/// file whose guest did not report a size shows 0. A modification time before
+/// 1970 (or none) shows as the epoch.
+fn wasm_entry_dto(base: &str, entry: WasmFsEntry) -> FileEntryDto {
+    let dir = entry.attrs.directory;
+    FileEntryDto {
+        name: entry.name.clone(),
+        path: format!("{base}\\{}", entry.name),
+        kind: if dir { "dir".into() } else { "file".into() },
+        size: if dir { 0 } else { entry.size.unwrap_or(0) },
+        modified: entry
+            .modified
+            .map(|time| time.seconds.max(0) as u64)
+            .unwrap_or(0),
+    }
 }
 
 /// Lists one plugin location for the explorer: `\\\` gives the enabled roots as
@@ -427,34 +748,40 @@ pub(crate) fn read_location(path: &str) -> Result<Vec<FileEntryDto>, String> {
         return Err(format!("not a plugin path: {path}"));
     };
     match location {
-        Location::Roots => Ok(roots()?
-            .into_iter()
-            .map(|root| FileEntryDto {
-                name: root.name,
-                path: root.path,
-                kind: "dir".into(),
-                size: 0,
-                modified: 0,
-            })
-            .collect()),
+        Location::Roots => Ok(root_entries(&roots()?)),
         Location::Plugin { .. } => {
-            let entries = with_plugin(path, |plugin, internal| plugin.list(internal))?;
+            let (root, internal) = resolve(path)?;
             // The explorer path of the directory just listed: `\\\Root` or
             // `\\\Root\Sub` (no trailing separator), so child paths are this
             // plus one backslash and the entry's name.
             let base = path.trim_end_matches('\\');
-            let mut out = Vec::with_capacity(entries.len());
-            for entry in entries {
-                let dir = entry.attributes & FILE_ATTRIBUTE_DIRECTORY != 0;
-                out.push(FileEntryDto {
-                    name: entry.name.clone(),
-                    path: format!("{base}\\{}", entry.name),
-                    kind: if dir { "dir".into() } else { "file".into() },
-                    size: if dir { 0 } else { entry.size },
-                    modified: filetime_to_unix(entry.last_write),
-                });
+            match &root.backend {
+                FsBackend::Tc => {
+                    // The bridge session stays cached; a crash or a watchdog
+                    // timeout is handled inside the host.
+                    let plugin = plugin_for(&root)?;
+                    let entries = plugin.list(&internal).map_err(|error| error.to_string())?;
+                    let mut out = Vec::with_capacity(entries.len());
+                    for entry in entries {
+                        let dir = entry.attributes & FILE_ATTRIBUTE_DIRECTORY != 0;
+                        out.push(FileEntryDto {
+                            name: entry.name.clone(),
+                            path: format!("{base}\\{}", entry.name),
+                            kind: if dir { "dir".into() } else { "file".into() },
+                            size: if dir { 0 } else { entry.size },
+                            modified: filetime_to_unix(entry.last_write),
+                        });
+                    }
+                    Ok(out)
+                }
+                FsBackend::Wasm(_) => {
+                    let entries = with_wasm_plugin(&root, |plugin| plugin.list(&internal, 64))?;
+                    Ok(entries
+                        .into_iter()
+                        .map(|entry| wasm_entry_dto(base, entry))
+                        .collect())
+                }
             }
-            Ok(out)
         }
     }
 }
@@ -509,6 +836,9 @@ fn download_name(internal: &str) -> String {
 /// Blocking: call from a background worker, never the UI thread.
 pub(crate) fn materialize(path: &str) -> Result<PathBuf, String> {
     let (root, internal) = resolve(path)?;
+    // The WASM host slice has no get-file; F3 / preview download is not
+    // available for a WASM root yet.
+    ensure_tc_root(&root)?;
     if internal == "\\" || internal.ends_with('\\') {
         return Err("a plugin directory can not be downloaded as a file".into());
     }
@@ -538,31 +868,62 @@ pub(crate) enum OpenedPlugin {
     Navigate(String),
 }
 
-/// Have the plugin open a file (`FsExecuteFileW` with `open`) and say what to
-/// do next. Blocking; call from a background worker.
+/// Turns where a plugin's `open` sent the explorer into an explorer path: an
+/// explorer plugin path stays as it is, a plugin-internal path (`\子目录`)
+/// gets the root put back, and anything else (a local or UNC path) stays as
+/// given. A trailing separator is dropped.
+fn navigate_target(root: &FsRoot, target: &str) -> String {
+    let app_path = if target.starts_with(ROOTS) {
+        // Already an explorer plugin path.
+        target.to_string()
+    } else if target.starts_with('\\') {
+        // A plugin-internal path like `\子目录`: put the root back.
+        format!("{}{}", root.path, target)
+    } else {
+        // A local drive or UNC path the plugin wants the pane at.
+        target.to_string()
+    };
+    app_path.trim_end_matches('\\').to_string()
+}
+
+/// Have the plugin open a file (`FsExecuteFileW` with `open` for WFX,
+/// `fs-provider::execute(open)` for WASM) and say what to do next. Blocking;
+/// call from a background worker.
 pub(crate) fn open_file(path: &str) -> Result<OpenedPlugin, String> {
     let (root, internal) = resolve(path)?;
-    let plugin = plugin_for(&root)?;
-    let outcome = plugin
-        .execute(&internal, "open")
-        .map_err(|error| error.to_string())?;
+    match &root.backend {
+        FsBackend::Tc => {
+            let plugin = plugin_for(&root)?;
+            let outcome = plugin
+                .execute(&internal, "open")
+                .map_err(|error| error.to_string())?;
+            match outcome {
+                FsExecuteResult::Done => Ok(OpenedPlugin::Done),
+                FsExecuteResult::OpenLocally => Ok(OpenedPlugin::Local(materialize(path)?)),
+                FsExecuteResult::Navigate(target) => {
+                    Ok(OpenedPlugin::Navigate(navigate_target(&root, &target)))
+                }
+            }
+        }
+        FsBackend::Wasm(_) => {
+            let outcome =
+                with_wasm_plugin(&root, |plugin| plugin.execute(&internal, WasmFsVerb::Open))?;
+            wasm_opened(&root, outcome)
+        }
+    }
+}
+
+/// What a WASM filesystem plugin's answer to `open` means for the explorer.
+/// `OpenLocally` would need the get-file transfer the host slice does not
+/// have yet, so it is an error rather than a silent no-op.
+fn wasm_opened(root: &FsRoot, outcome: WasmExecResult) -> Result<OpenedPlugin, String> {
     match outcome {
-        FsExecuteResult::Done => Ok(OpenedPlugin::Done),
-        FsExecuteResult::OpenLocally => Ok(OpenedPlugin::Local(materialize(path)?)),
-        FsExecuteResult::Navigate(target) => {
-            let app_path = if target.starts_with(ROOTS) {
-                // Already an explorer plugin path.
-                target
-            } else if target.starts_with('\\') {
-                // A plugin-internal path like `\子目录`: put the root back.
-                format!("{}{}", root.path, target)
-            } else {
-                // A local drive or UNC path the plugin wants the pane at.
-                target
-            };
-            Ok(OpenedPlugin::Navigate(
-                app_path.trim_end_matches('\\').to_string(),
-            ))
+        WasmExecResult::Done => Ok(OpenedPlugin::Done),
+        WasmExecResult::OpenLocally => {
+            Err("opening a WASM filesystem file locally is not supported yet".into())
+        }
+        WasmExecResult::Navigate(target) => {
+            Ok(OpenedPlugin::Navigate(navigate_target(root, &target)))
         }
     }
 }
@@ -572,22 +933,33 @@ pub(crate) fn open_file(path: &str) -> Result<OpenedPlugin, String> {
 /// from a background worker.
 pub(crate) fn upload_back(plugin_path: &str, local: &Path) -> Result<(), String> {
     let (root, internal) = resolve(plugin_path)?;
+    ensure_tc_root(&root)?;
     let plugin = plugin_for(&root)?;
     plugin
         .upload(local, &internal, true)
         .map_err(|error| format!("{}: {error}", local.display()))
 }
 
-/// `FsGetPreviewBitmapW`: the preview bitmap a file system plugin draws for a
-/// file or folder in thumbnail view. Blocking (a bridge call); called on the
-/// thumbnail worker thread. `None` when the plugin makes none, or does not
-/// export the function.
+/// `FsGetPreviewBitmapW` (WFX) / `fs-provider::preview` (WASM): the preview
+/// bitmap a file system plugin draws for a file or folder in thumbnail view.
+/// Blocking (a bridge or guest call); called on the thumbnail worker thread.
+/// `None` when the plugin makes none, or does not export the function.
 pub(crate) fn preview_bitmap(path: &str, edge: u32) -> Option<gpui::RenderImage> {
-    let edge = edge.clamp(32, 1024) as i32;
+    let edge = edge.clamp(32, 1024);
     let (root, internal) = resolve(path).ok()?;
-    let plugin = plugin_for(&root).ok()?;
-    let shot = plugin.preview_bitmap(&internal, edge, edge).ok()??;
-    bitmap_image(shot.width, shot.height, shot.bgra)
+    match &root.backend {
+        FsBackend::Tc => {
+            let edge = edge as i32;
+            let plugin = plugin_for(&root).ok()?;
+            let shot = plugin.preview_bitmap(&internal, edge, edge).ok()??;
+            bitmap_image(shot.width, shot.height, shot.bgra)
+        }
+        FsBackend::Wasm(_) => {
+            let shot =
+                with_wasm_plugin(&root, |plugin| plugin.preview(&internal, edge, edge)).ok()??;
+            rgba_image(shot.width, shot.height, shot.rgba)
+        }
+    }
 }
 
 /// The bridge hands pixels over in GDI's BGRA order; the image buffer wants
@@ -600,26 +972,79 @@ fn bitmap_image(width: u32, height: u32, mut bgra: Vec<u8>) -> Option<gpui::Rend
     super::thumbnails::render_image(width, height, bgra)
 }
 
-/// `FsExtractCustomIconW`: the icon the plugin draws for a file or folder,
-/// `None` when it has none (the caller falls back to the built-in glyph).
-pub(crate) fn custom_icon(path: &str, edge: u32) -> Option<gpui::RenderImage> {
-    let (root, internal) = resolve(path).ok()?;
-    let plugin = plugin_for(&root).ok()?;
-    let small = edge <= 24;
-    let shot = plugin.custom_icon(&internal, small).ok()??;
-    bitmap_image(shot.width, shot.height, shot.bgra)
+/// Pixels a WASM plugin returns through the host (`WasmImage::rgba`) are
+/// straight RGBA, while GPUI's image buffer is premultiplied BGRA — the same
+/// layout the TC bridge's GDI bitmaps and the image/PDF loaders produce.
+/// Premultiply and swap red and blue here, or a WASM icon or preview would
+/// show its colours wrong (the samplefs blue icon rendered orange in the app
+/// before this conversion).
+fn rgba_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<gpui::RenderImage> {
+    if rgba.len() != width as usize * height as usize * 4 {
+        return None;
+    }
+    let mut bgra = rgba;
+    for pixel in bgra.as_chunks_mut::<4>().0 {
+        let alpha = u16::from(pixel[3]);
+        let premultiply = |channel: u8| ((u16::from(channel) * alpha + 127) / 255) as u8;
+        let (red, green, blue) = (pixel[0], pixel[1], pixel[2]);
+        pixel[0] = premultiply(blue);
+        pixel[1] = premultiply(green);
+        pixel[2] = premultiply(red);
+    }
+    super::thumbnails::render_image(width, height, bgra)
 }
 
-/// Whether `path` is a folder in the plugin (a listing of it succeeds).
-/// Blocking: only call on a background worker.
+/// `FsExtractCustomIconW` (WFX) / `fs-provider::icon` (WASM): the icon the
+/// plugin draws for a file or folder, `None` when it has none (the caller
+/// falls back to the built-in glyph).
+pub(crate) fn custom_icon(path: &str, edge: u32) -> Option<gpui::RenderImage> {
+    let (root, internal) = resolve(path).ok()?;
+    match &root.backend {
+        FsBackend::Tc => {
+            let small = edge <= 24;
+            let plugin = plugin_for(&root).ok()?;
+            let shot = plugin.custom_icon(&internal, small).ok()??;
+            bitmap_image(shot.width, shot.height, shot.bgra)
+        }
+        FsBackend::Wasm(_) => {
+            let shot = with_wasm_plugin(&root, |plugin| plugin.icon(&internal, edge)).ok()??;
+            rgba_image(shot.width, shot.height, shot.rgba)
+        }
+    }
+}
+
+/// Whether `path` is a folder in the plugin: a WFX listing of it succeeds, and
+/// for a WASM root the entry is found as a directory in its parent's listing
+/// (the root itself always is). Blocking: only call on a background worker.
 pub(crate) fn is_directory(path: &str) -> bool {
     let Ok((root, internal)) = resolve(path) else {
         return false;
     };
-    let Ok(plugin) = plugin_for(&root) else {
-        return false;
-    };
-    plugin.list(&internal).is_ok()
+    match &root.backend {
+        FsBackend::Tc => {
+            let Ok(plugin) = plugin_for(&root) else {
+                return false;
+            };
+            plugin.list(&internal).is_ok()
+        }
+        FsBackend::Wasm(_) => {
+            let trimmed = internal.trim_end_matches('\\');
+            // The root of a WASM filesystem is a directory by definition.
+            if trimmed.is_empty() {
+                return true;
+            }
+            let Some((parent, name)) = trimmed.rsplit_once('\\') else {
+                return false;
+            };
+            let parent = if parent.is_empty() { "\\" } else { parent };
+            let Ok(entries) = with_wasm_plugin(&root, |plugin| plugin.list(parent, 64)) else {
+                return false;
+            };
+            entries
+                .iter()
+                .any(|entry| entry.name == name && entry.attrs.directory)
+        }
+    }
 }
 
 /// `FsContentGetValueW`: one content column of one plugin file. `None` when
@@ -631,6 +1056,10 @@ pub(crate) fn content_value(
     unit: i32,
 ) -> Option<nohrs_plugins::tc::FsContentValue> {
     let (root, internal) = resolve(path).ok()?;
+    // WASM filesystem roots have no TC content columns in this slice.
+    if root.is_wasm() {
+        return None;
+    }
     if root.id != plugin_id {
         return None;
     }
@@ -662,8 +1091,9 @@ fn valid_child_name(name: &str) -> Result<&str, String> {
 
 /// `FsMkDirW`: creates one folder in the plugin directory `cwd`. Blocking.
 pub(crate) fn create_folder(cwd: &str, name: &str) -> Result<(), String> {
-    let name = valid_child_name(name)?;
     let (root, internal) = resolve(cwd)?;
+    ensure_tc_root(&root)?;
+    let name = valid_child_name(name)?;
     let plugin = plugin_for(&root)?;
     let target = child_internal(&internal, name);
     plugin.mkdir(&target).map_err(|error| error.to_string())
@@ -672,8 +1102,9 @@ pub(crate) fn create_folder(cwd: &str, name: &str) -> Result<(), String> {
 /// `FsRenMovFileW` (move): renames a file or folder inside its plugin. Returns
 /// the new explorer path. Blocking.
 pub(crate) fn rename(old_path: &str, new_name: &str) -> Result<String, String> {
-    let new_name = valid_child_name(new_name)?;
     let (root, internal) = resolve(old_path)?;
+    ensure_tc_root(&root)?;
+    let new_name = valid_child_name(new_name)?;
     let trimmed = internal.trim_end_matches('\\');
     let Some((parent_internal, _old_name)) = trimmed.rsplit_once('\\') else {
         return Err("a plugin root can not be renamed".into());
@@ -733,8 +1164,15 @@ fn remove_tree(plugin: &TcFsPlugin, internal: &str, app_path: &str) -> Result<()
 /// Permanently deletes plugin files/folders (`FsDeleteFileW`, `FsRemoveDirW`
 /// recursively). Blocking; no recycle bin. Callers confirm first.
 pub(crate) fn delete_paths(paths: &[String]) -> Result<(), String> {
+    // Check every path first so a WASM root in the selection refuses the
+    // whole delete before anything is removed.
+    let mut resolved = Vec::with_capacity(paths.len());
     for path in paths {
         let (root, internal) = resolve(path)?;
+        ensure_tc_root(&root)?;
+        resolved.push((path, root, internal));
+    }
+    for (path, root, internal) in resolved {
         let trimmed = internal.trim_end_matches('\\');
         let Some((parent_internal, name)) = trimmed.rsplit_once('\\') else {
             return Err("a plugin root can not be deleted".into());
@@ -926,6 +1364,7 @@ fn upload_to(
     progress: Option<&TransferProgress>,
 ) -> Result<(), String> {
     let (root, dest_internal) = resolve(dest_app)?;
+    ensure_tc_root(&root)?;
     let plugin = plugin_for(&root)?;
     upload_tree(&plugin, source, &dest_internal, overwrite, progress)
 }
@@ -937,6 +1376,7 @@ fn download_from(
     progress: Option<&TransferProgress>,
 ) -> Result<(), String> {
     let (root, internal) = resolve(source_app)?;
+    ensure_tc_root(&root)?;
     let plugin = plugin_for(&root)?;
     download_tree(&plugin, &internal, dest, overwrite, progress)
 }
@@ -953,6 +1393,8 @@ fn copy_or_move_within(
 ) -> Result<(), String> {
     let (source_root, source_internal) = resolve(source_app)?;
     let (dest_root, dest_internal) = resolve(dest_app)?;
+    ensure_tc_root(&source_root)?;
+    ensure_tc_root(&dest_root)?;
     if source_root.id == dest_root.id {
         let plugin = plugin_for(&source_root)?;
         let name = last_component(source_app);
@@ -1003,6 +1445,17 @@ pub(crate) fn transfer(
     move_it: bool,
     progress: Option<&TransferProgress>,
 ) -> Result<Vec<String>, String> {
+    // The WASM host slice has no transfer operations: a WASM root as the
+    // destination or as any source refuses the whole transfer before
+    // anything is touched.
+    if is_wasm_location(dest_dir) {
+        return Err(WASM_READ_ONLY.to_owned());
+    }
+    for source in sources {
+        if is_wasm_location(&source.to_string_lossy()) {
+            return Err(WASM_READ_ONLY.to_owned());
+        }
+    }
     let dest_is_wfx = is_location(dest_dir);
     let mut targets = Vec::new();
     for source in sources {
@@ -1187,5 +1640,543 @@ mod tests {
             format!("{base}\\{}", "F7=new connection.txt"),
             "\\\\\\WebDAV\\F7=new connection.txt"
         );
+    }
+
+    // ---- WASM filesystem roots (`[[wasm]]` with kind `fs`) ----
+    //
+    // These tests drive the real WASM host with the committed samplefs
+    // fixture. They point `TEST_PLUGINS_FILE` at a scratch `plugins.toml`
+    // below `target/verify/` (with the plugin's data/cache below the same
+    // scratch folder), so no test reads or writes the user's plugin list.
+
+    const SAMPLEFS_MANIFEST: &str = r#"[plugin]
+id = "samplefs"
+name = "SampleFS"
+version = "0.1.0"
+api = "0.2"
+kinds = ["fs"]
+description = "Read-only virtual filesystem for tests"
+
+[fs]
+root_name = "Sample FS"
+"#;
+
+    /// Serializes the tests that use the scratch profile and the global
+    /// roots/sessions caches.
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    /// A scratch profile: a temporary `plugins.toml` that `wfx` reads while
+    /// this value lives. Dropping it clears the caches and removes the folder.
+    struct Scratch {
+        dir: PathBuf,
+        config_file: PathBuf,
+        _serial: MutexGuard<'static, ()>,
+    }
+
+    impl Scratch {
+        fn new(tag: &str) -> Self {
+            let serial = TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+            let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("..")
+                .join("target")
+                .join("verify")
+                .join(format!("p4-wfx-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("scratch profile");
+            let config_file = dir.join("plugins.toml");
+            *lock(&TEST_PLUGINS_FILE) = Some(config_file.clone());
+            invalidate_roots();
+            Self {
+                dir,
+                config_file,
+                _serial: serial,
+            }
+        }
+
+        /// Writes a `plugins.toml` with the single samplefs `[[wasm]]` entry.
+        fn write_config(&self, plugin_dir: &Path, enabled: bool) {
+            let text = format!(
+                "[[wasm]]\nid = \"samplefs\"\npath = '{}'\nenabled = {enabled}\n",
+                plugin_dir.display()
+            );
+            std::fs::write(&self.config_file, text).expect("write scratch plugins.toml");
+        }
+
+        /// A plugin folder with the samplefs manifest and the committed
+        /// fixture component as its `dist/samplefs.wasm`.
+        fn install_samplefs(&self) -> PathBuf {
+            const FIXTURE: &[u8] = include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../nohrs-plugin-host/tests/fixtures/samplefs.wasm"
+            ));
+            let plugin_dir = self.dir.join("samplefs");
+            let dist = plugin_dir.join("dist");
+            std::fs::create_dir_all(&dist).expect("samplefs dist");
+            std::fs::write(dist.join("samplefs.wasm"), FIXTURE).expect("fixture wasm");
+            std::fs::write(plugin_dir.join("plugin.toml"), SAMPLEFS_MANIFEST.as_bytes())
+                .expect("samplefs manifest");
+            plugin_dir
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            invalidate_roots();
+            *lock(&TEST_PLUGINS_FILE) = None;
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// A root value for the pure mapping helpers; the paths are never opened.
+    fn wasm_root_fixture() -> FsRoot {
+        let manifest =
+            PluginManifest::from_toml_str(SAMPLEFS_MANIFEST).expect("valid samplefs manifest");
+        FsRoot {
+            id: "samplefs".into(),
+            name: "Sample FS".into(),
+            path: "\\\\\\Sample FS".into(),
+            backend: FsBackend::Wasm(Box::new(WasmRoot {
+                dir: PathBuf::from(r"D:\scratch\samplefs"),
+                wasm: PathBuf::from(r"D:\scratch\samplefs\dist\samplefs.wasm"),
+                manifest,
+            })),
+        }
+    }
+
+    #[test]
+    fn wasm_root_names_fall_back_from_guest_to_manifest_to_id() {
+        assert_eq!(
+            wasm_root_base(Some("Sample FS"), "Manifest Name", "samplefs"),
+            "Sample FS"
+        );
+        assert_eq!(
+            wasm_root_base(Some("  "), "Manifest Name", "samplefs"),
+            "Manifest Name"
+        );
+        assert_eq!(
+            wasm_root_base(None, " Manifest Name ", "samplefs"),
+            "Manifest Name"
+        );
+        assert_eq!(wasm_root_base(Some(""), "  ", "samplefs"), "samplefs");
+        assert_eq!(wasm_root_base(None, "", "samplefs"), "samplefs");
+    }
+
+    #[test]
+    fn wasm_root_is_listed_with_wfx_roots() {
+        let scratch = Scratch::new("roots");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+
+        // The merge helper appends the WASM root after a WFX root and numbers
+        // a colliding name the same way as for two WFX roots.
+        let manifest =
+            PluginManifest::from_toml_str(SAMPLEFS_MANIFEST).expect("valid samplefs manifest");
+        let config = plugins_file::load(&scratch.config_file).expect("read scratch plugins.toml");
+        let mut roots_with_wfx = vec![FsRoot {
+            id: "webdav".into(),
+            name: "Sample FS".into(),
+            path: "\\\\\\Sample FS".into(),
+            backend: FsBackend::Tc,
+        }];
+        let mut used = vec!["Sample FS".to_string()];
+        let opened = collect_wasm_roots(
+            &scratch.config_file,
+            &config,
+            &mut used,
+            &mut roots_with_wfx,
+        );
+        assert_eq!(opened.len(), 1, "the WASM root was opened and cached");
+        assert_eq!(roots_with_wfx.len(), 2);
+        assert_eq!(roots_with_wfx[0].backend, FsBackend::Tc);
+        assert_eq!(roots_with_wfx[0].name, "Sample FS");
+        let wasm = &roots_with_wfx[1];
+        assert_eq!(wasm.name, "Sample FS (2)");
+        assert_eq!(wasm.path, "\\\\\\Sample FS (2)");
+        assert_eq!(
+            wasm.backend,
+            FsBackend::Wasm(Box::new(WasmRoot {
+                dir: plugin_dir.clone(),
+                wasm: plugin_dir.join("dist").join("samplefs.wasm"),
+                manifest,
+            }))
+        );
+        assert_eq!(opened[0].0, "\\\\\\Sample FS (2)");
+        let mixed_rows = root_entries(&roots_with_wfx);
+        assert_eq!(
+            mixed_rows
+                .iter()
+                .map(|row| (row.name.as_str(), row.path.as_str(), row.kind.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("Sample FS", "\\\\\\Sample FS", "dir"),
+                ("Sample FS (2)", "\\\\\\Sample FS (2)", "dir"),
+            ]
+        );
+        drop(opened);
+
+        // Through the real root reader: the WASM root is offered and `\\\`
+        // lists it as a folder.
+        let loaded = roots().expect("roots");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].name, "Sample FS");
+        assert_eq!(loaded[0].path, "\\\\\\Sample FS");
+        assert!(matches!(&loaded[0].backend, FsBackend::Wasm(_)));
+        let rows = read_location(ROOTS).expect("root list");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "Sample FS");
+        assert_eq!(rows[0].path, "\\\\\\Sample FS");
+        assert_eq!(rows[0].kind, "dir");
+        assert_eq!((rows[0].size, rows[0].modified), (0, 0));
+        assert!(is_location(&rows[0].path));
+
+        // No WFX DLL fixture ships with the repo, so place a TC root in front
+        // of the cached WASM root to see both backends in one `\\\` listing.
+        {
+            let mut cached = lock(cache());
+            cached.as_mut().expect("roots cached").insert(
+                0,
+                FsRoot {
+                    id: "webdav".into(),
+                    name: "WebDAV".into(),
+                    path: "\\\\\\WebDAV".into(),
+                    backend: FsBackend::Tc,
+                },
+            );
+        }
+        let together = read_location(ROOTS).expect("mixed root list");
+        assert_eq!(
+            together
+                .iter()
+                .map(|row| (row.name.as_str(), row.path.as_str(), row.kind.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("WebDAV", "\\\\\\WebDAV", "dir"),
+                ("Sample FS", "\\\\\\Sample FS", "dir"),
+            ]
+        );
+    }
+
+    #[test]
+    fn wasm_root_lists_its_directories_and_files() {
+        let scratch = Scratch::new("listing");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+
+        let root = read_location("\\\\\\Sample FS").expect("list WASM root");
+        assert_eq!(
+            root.iter()
+                .map(|entry| (
+                    entry.name.as_str(),
+                    entry.path.as_str(),
+                    entry.kind.as_str(),
+                    entry.size,
+                    entry.modified
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("docs", "\\\\\\Sample FS\\docs", "dir", 0, 1_767_225_600),
+                (
+                    "readme.txt",
+                    "\\\\\\Sample FS\\readme.txt",
+                    "file",
+                    42,
+                    1_767_225_600
+                ),
+                (
+                    "logo.bin",
+                    "\\\\\\Sample FS\\logo.bin",
+                    "file",
+                    4,
+                    1_767_225_600
+                ),
+            ]
+        );
+
+        let docs = read_location("\\\\\\Sample FS\\docs").expect("list WASM subtree");
+        assert_eq!(
+            docs.iter()
+                .map(|entry| (
+                    entry.name.as_str(),
+                    entry.path.as_str(),
+                    entry.kind.as_str(),
+                    entry.size,
+                    entry.modified
+                ))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "guide.txt",
+                    "\\\\\\Sample FS\\docs\\guide.txt",
+                    "file",
+                    128,
+                    1_767_225_600
+                ),
+                (
+                    "notes.md",
+                    "\\\\\\Sample FS\\docs\\notes.md",
+                    "file",
+                    64,
+                    1_767_225_600
+                ),
+            ]
+        );
+
+        // A guest plugin error becomes Err(String), which the listing UI shows;
+        // the healthy instance stays usable for the next listing.
+        assert!(read_location("\\\\\\Sample FS\\missing").is_err());
+        assert!(read_location("\\\\\\Sample FS\\readme.txt").is_err());
+        assert!(read_location("\\\\\\No Such Root").is_err());
+        assert!(read_location("C:\\Windows").is_err());
+
+        // Directories are recognised from the parent's listing; the root itself
+        // always is, and a missing name never crashes.
+        assert!(is_directory("\\\\\\Sample FS"));
+        assert!(is_directory("\\\\\\Sample FS\\"));
+        assert!(is_directory("\\\\\\Sample FS\\docs"));
+        assert!(!is_directory("\\\\\\Sample FS\\readme.txt"));
+        assert!(!is_directory("\\\\\\Sample FS\\docs\\guide.txt"));
+        assert!(!is_directory("\\\\\\Sample FS\\missing"));
+        assert!(!is_directory("\\\\\\Sample FS\\docs\\missing"));
+        assert!(!is_directory("C:\\Windows"));
+    }
+
+    #[test]
+    fn wasm_roots_are_cached_and_invalidated_with_their_hosts() {
+        let scratch = Scratch::new("cache");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root_key = "\\\\\\Sample FS";
+
+        let generation = roots_generation();
+        let first = roots().expect("first roots");
+        assert_eq!(first.len(), 1);
+        let slot = {
+            let open = lock(wasm_sessions());
+            assert_eq!(open.len(), 1, "discovery caches the opened host");
+            Arc::clone(open.get(root_key).expect("host keyed by root path"))
+        };
+        // A listing reuses the very instance the root was discovered with.
+        let _ = read_location(root_key).expect("listing after discovery");
+        {
+            let open = lock(wasm_sessions());
+            let after = open.get(root_key).expect("host still cached");
+            assert!(Arc::ptr_eq(&slot, after));
+        }
+        let weak = Arc::downgrade(&slot);
+        drop(slot);
+
+        // Without an invalidation the cached roots answer again unchanged.
+        assert_eq!(roots().expect("cached roots"), first);
+        assert_eq!(roots_generation(), generation);
+
+        // Disabling the plugin and invalidating drops the root and clears the
+        // WASM host cache (the last reference shuts the guest down).
+        scratch.write_config(&plugin_dir, false);
+        invalidate_roots();
+        assert_eq!(roots_generation(), generation + 1);
+        assert!(weak.upgrade().is_none(), "the cached host was released");
+        assert!(lock(wasm_sessions()).is_empty());
+        assert!(roots().expect("roots after disable").is_empty());
+        assert!(
+            read_location(ROOTS)
+                .expect("root list after disable")
+                .is_empty()
+        );
+        assert!(read_location(root_key).is_err());
+
+        // Enabling it again makes a fresh host and root.
+        scratch.write_config(&plugin_dir, true);
+        invalidate_roots();
+        assert_eq!(roots_generation(), generation + 2);
+        let after = roots().expect("roots after re-enable");
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].name, "Sample FS");
+        let fresh = lock(wasm_sessions())
+            .get(root_key)
+            .cloned()
+            .expect("fresh host cached");
+        let _ = read_location(root_key).expect("listing on the fresh host");
+        let again = lock(wasm_sessions())
+            .get(root_key)
+            .cloned()
+            .expect("cached");
+        assert!(Arc::ptr_eq(&fresh, &again), "listing reuses the fresh host");
+    }
+
+    #[test]
+    fn wasm_open_file_maps_done_navigate_and_errors() {
+        let scratch = Scratch::new("open");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+
+        assert!(matches!(
+            open_file("\\\\\\Sample FS\\readme.txt").expect("open readme"),
+            OpenedPlugin::Done
+        ));
+        match open_file("\\\\\\Sample FS\\docs").expect("open docs") {
+            OpenedPlugin::Navigate(target) => assert_eq!(target, "\\\\\\Sample FS\\docs"),
+            other => panic!("expected Navigate, got {other:?}"),
+        }
+        match open_file("\\\\\\Sample FS\\docs\\").expect("open docs with trailing separator") {
+            OpenedPlugin::Navigate(target) => assert_eq!(target, "\\\\\\Sample FS\\docs"),
+            other => panic!("expected Navigate, got {other:?}"),
+        }
+        // A guest `plugin-error` propagates as Err(String) (NotSupported for
+        // logo.bin); an unknown root fails before touching any plugin.
+        let error = open_file("\\\\\\Sample FS\\logo.bin").expect_err("logo.bin is not openable");
+        assert!(!error.is_empty());
+        assert!(open_file("\\\\\\No Such Root\\readme.txt").is_err());
+    }
+
+    #[test]
+    fn wasm_navigation_targets_become_explorer_paths() {
+        let root = wasm_root_fixture();
+        assert_eq!(
+            navigate_target(&root, "\\docs\\"),
+            "\\\\\\Sample FS\\docs",
+            "plugin-internal path gets the root back, trailing separator dropped"
+        );
+        assert_eq!(
+            navigate_target(&root, "\\docs\\sub"),
+            "\\\\\\Sample FS\\docs\\sub"
+        );
+        assert_eq!(
+            navigate_target(&root, "\\\\\\Other\\dir\\"),
+            "\\\\\\Other\\dir",
+            "an explorer plugin path is kept"
+        );
+        assert_eq!(navigate_target(&root, "C:\\Temp\\"), "C:\\Temp");
+
+        assert!(matches!(
+            wasm_opened(&root, WasmExecResult::Done).expect("done"),
+            OpenedPlugin::Done
+        ));
+        match wasm_opened(&root, WasmExecResult::Navigate("\\docs\\".into())).expect("navigate") {
+            OpenedPlugin::Navigate(target) => assert_eq!(target, "\\\\\\Sample FS\\docs"),
+            other => panic!("expected Navigate, got {other:?}"),
+        }
+        // OpenLocally needs get-file, which this host slice does not have.
+        let error = wasm_opened(&root, WasmExecResult::OpenLocally)
+            .expect_err("OpenLocally is not supported yet");
+        assert!(error.contains("not supported yet"), "{error}");
+    }
+
+    #[test]
+    fn wasm_preview_and_icon_become_gpu_layout_images() {
+        let scratch = Scratch::new("images");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+
+        let preview =
+            preview_bitmap("\\\\\\Sample FS\\readme.txt", 64).expect("samplefs preview image");
+        assert_eq!(preview.frame_count(), 1);
+        assert_eq!((preview.size(0).width.0, preview.size(0).height.0), (2, 2));
+        // The guest's RGBA pixels arrive in GPUI's premultiplied BGRA layout:
+        // red stays red (BGRA 0,0,255), green stays green, blue's R and B swap.
+        assert_eq!(
+            preview.as_bytes(0).expect("preview pixels"),
+            &[
+                0, 0, 255, 255, // red (RGBA 255,0,0,255)
+                0, 255, 0, 255, // green
+                255, 0, 0, 255, // blue (RGBA 0,0,255,255)
+                255, 255, 255, 255, // white
+            ]
+        );
+
+        // No preview for a folder or a file the guest draws none for.
+        assert!(preview_bitmap("\\\\\\Sample FS\\docs", 64).is_none());
+        assert!(preview_bitmap("\\\\\\Sample FS\\missing", 64).is_none());
+        assert!(preview_bitmap("\\\\\\No Such Root\\readme.txt", 64).is_none());
+
+        let icon = custom_icon("\\\\\\Sample FS\\docs", 16).expect("samplefs icon image");
+        assert_eq!(icon.frame_count(), 1);
+        assert_eq!((icon.size(0).width.0, icon.size(0).height.0), (1, 1));
+        // samplefs draws RGBA (10, 80, 200, 255): a blue icon, so BGRA is
+        // (200, 80, 10, 255).
+        assert_eq!(icon.as_bytes(0).expect("icon pixels"), &[200, 80, 10, 255]);
+        assert!(custom_icon("\\\\\\No Such Root\\docs", 16).is_none());
+
+        // A semi-transparent pixel is premultiplied and swapped:
+        // RGBA (200, 100, 50, 128) -> BGRA (25, 50, 100, 128).
+        let alpha = rgba_image(1, 1, vec![200, 100, 50, 128]).expect("1x1 image");
+        assert_eq!(alpha.as_bytes(0).expect("alpha pixel"), &[25, 50, 100, 128]);
+        // A buffer that does not match the dimensions is refused, not panicked on.
+        assert!(rgba_image(2, 2, vec![0; 4]).is_none());
+    }
+
+    #[test]
+    fn wasm_roots_refuse_writes_transfers_and_downloads() {
+        let scratch = Scratch::new("readonly");
+        let plugin_dir = scratch.install_samplefs();
+        scratch.write_config(&plugin_dir, true);
+        let root = "\\\\\\Sample FS";
+        let docs = "\\\\\\Sample FS\\docs";
+        let file = "\\\\\\Sample FS\\readme.txt";
+        let local = scratch.dir.join("local.txt");
+        std::fs::write(&local, b"local").expect("local file");
+        let local_dir = scratch.dir.join("local-dir");
+        std::fs::create_dir_all(&local_dir).expect("local folder");
+
+        fn refused<T>(result: Result<T, String>) {
+            let error = result.err().expect("WASM root must refuse the operation");
+            assert!(
+                error.contains(WASM_READ_ONLY),
+                "expected the read-only message, got: {error}"
+            );
+        }
+        refused(create_folder(root, "new-folder"));
+        refused(create_folder(docs, "new-folder"));
+        refused(delete_paths(&[file.to_owned()]));
+        refused(delete_paths(&[root.to_owned()]));
+        // A WASM path refuses the whole selection before anything is removed.
+        refused(delete_paths(&[file.to_owned(), "C:\\nope".to_owned()]));
+        refused(transfer(std::slice::from_ref(&local), root, false, None));
+        refused(transfer(std::slice::from_ref(&local), docs, true, None));
+        refused(transfer(
+            &[PathBuf::from(file)],
+            &local_dir.to_string_lossy(),
+            false,
+            None,
+        ));
+        refused(transfer(
+            &[PathBuf::from(file)],
+            &local_dir.to_string_lossy(),
+            true,
+            None,
+        ));
+        refused(upload_back(file, &local));
+        // F3 / preview materialization is not part of this slice either.
+        refused(materialize(file));
+        refused(materialize(root));
+
+        let error = rename(docs, "renamed").expect_err("rename must be refused");
+        assert!(error.contains(WASM_READ_ONLY), "{error}");
+        let error = rename(file, "new.txt").expect_err("rename must be refused");
+        assert!(error.contains(WASM_READ_ONLY), "{error}");
+
+        // No content columns for WASM roots, and cancelling a (refused)
+        // transfer touches no TC bridge.
+        assert!(content_value(file, "samplefs", 0, 0).is_none());
+        assert!(content_value(file, "other", 0, 0).is_none());
+        kill_transfer_bridges(&[PathBuf::from(file), local.clone()]);
+
+        // The refused calls left the read-only tree untouched.
+        assert_eq!(
+            read_location(root)
+                .expect("listing after refused writes")
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect::<Vec<_>>(),
+            ["docs", "readme.txt", "logo.bin"]
+        );
+        assert!(
+            std::fs::read_dir(&local_dir)
+                .expect("local dir")
+                .next()
+                .is_none()
+        );
+        // A plain empty delete is still a no-op.
+        assert!(delete_paths(&[]).is_ok());
     }
 }

@@ -9,7 +9,7 @@
 |---|---|---|---|---|---|---|---|
 | **content**（列） | 完整（`content` + blob/kv/host 安全默认；`set`/writable-blob 未实现） | `ContentPlugin`：detect、fields、get（10 种 kind / 5 种结果 / Slow→allow_slow）、fulltext、dir_changed、shutdown；blob 只读 ≤4MiB；guest trap 后不可重入 | `new/build/test/dev`（dev 构建并登记 `plugins.toml`） | ✅ `--kind content` | `plugins/linecount`（Lines:int64） | ✅ `[[wasm]]` + `plugin_columns` 列（WDX→WASM→WFX 顺序）；设置页 WASM 卡片：添加/启停/字段 chips/移除；release 真机验证 | **端到端可用**（首次落地，P4-a/b/c/g） |
 | **viewer**（F3） | 完整（`viewer`：text/image/table/paged、session content/rows-at/render-page/search/set-options、thumbnail） | `WasmViewer`：detect、open_file→`WasmDocument`、content/rows_at/render_page/search/set_options/thumbnail/close_session/shutdown | `new/build/test-view/dev` + `pack/install` | ✅ `--kind viewer` | `plugins/textpeek`（等宽行号文本，≤500 行/4MiB） | ✅ F3：本地文件先试 WASM viewer；文本/表格文档在 `LumaFiles_WasmViewer_WinClass` 窗口显示；Esc 关闭、N/P（Space/Backspace/左右）换文件、F2 重载；release 真机验证 | **文本/表格端到端可用**；image/paged 窗口未绘制（自动回落）；`use_in`/缩略图/内建预览未接（P4-e/f/g/h） |
-| **fs**（虚拟文件系统） | **结构切片**：`fs-provider` 的 root-name/capabilities/listing.next/list/execute/disconnect/preview/icon + `fs-plugin` world；`get-file`/`put-file`/`transfer-within`/`delete`/`make-dir`/`remove-dir`/`set-attrs`/`set-times` 尚未写入；未链接 sockets/http；flags 类型为 `fs-capabilities`（避开与函数 `capabilities` 重名） | `WasmFsPlugin`：open/root_name/capabilities/list(path,max)/execute/disconnect/preview/icon/shutdown；`list` 循环 `listing.next` 到空、校验条目名、`resource_drop` | `new --kind fs`、`build`、`test-fs`、`pack/install`（`dev` 仍只登记 content/viewer） | ✅ `--kind fs` | `plugins/samplefs`（只读虚拟树：`\`→docs/readme.txt/logo.bin，`\docs`→guide.txt/notes.md；分批 listing；open/properties；preview 2×2；icon 1×1） | ❌ 尚未接主界面：`\\Root\…` 侧栏与列表仍只走 WFX TC 桥；设置页只列路径 | **宿主 + CLI + 示例可用**；主界面浏览与写入/传输待做（P4-i/j） |
+| **fs**（虚拟文件系统） | **结构切片**：`fs-provider` 的 root-name/capabilities/listing.next/list/execute/disconnect/preview/icon + `fs-plugin` world；`get-file`/`put-file`/`transfer-within`/`delete`/`make-dir`/`remove-dir`/`set-attrs`/`set-times` 尚未写入；未链接 sockets/http；flags 类型为 `fs-capabilities`（避开与函数 `capabilities` 重名） | `WasmFsPlugin`：open/root_name/capabilities/list(path,max)/execute/disconnect/preview/icon/shutdown；`list` 循环 `listing.next` 到空、校验条目名、`resource_drop` | `new --kind fs`、`build`、`test-fs`、`pack/install`（`dev` 仍只登记 content/viewer） | ✅ `--kind fs` | `plugins/samplefs`（只读虚拟树：`\`→docs/readme.txt/logo.bin，`\docs`→guide.txt/notes.md；分批 listing；open/properties；preview 2×2；icon 1×1） | ✅ **只读浏览**：`[[wasm]]` fs 根与 WFX 并列在 `\\\`/侧栏/列表；分页 listing、双击 open（Done/Navigate）、`icon`/`preview`（列表图标 + 网格缩略图，RGBA→BGRA 预乘）；写入/传输/F3/预览面板只读拒绝；debug + release 真机验证 | **只读浏览端到端可用**；写入/传输/下载/F3 待做（P4-i/j/n） |
 
 打包：`noh plugin pack` / `noh plugin install` 对 content / viewer / fs 均可用（`.lfp` zip，安全解包，登记 `[[wasm]]`）。
 
@@ -55,7 +55,8 @@ noh plugin test-fs --dir plugins/myfs --path '\docs'
 
 - `test-fs` 打印 `root`、`caps`（flags 中为真的能力）、`entries`（`D/R/H/S/A/L/X` 属性和 modified 秒），并对首个文件执行 `execute(Open)`、若 `preview`/`icon` 返回图像则打印尺寸与字节数。
 - 样例 `plugins/samplefs` 输出：`root Sample FS`、`caps execute, preview, icons`、3 项、`open \readme.txt -> Done`、`preview \readme.txt -> 2x2 (16 rgba bytes)`、`icon \docs -> 1x1 (4 rgba bytes)`。
-- **尚未接主界面**：`\\Root\…` 仍只由 WFX（TC 桥）提供；WASM fs 目前用 `noh plugin test-fs` 验证。
+- **主界面（只读切片，P4-n）**：`[[wasm]]` 中 `kinds` 含 `fs` 的启用插件会以 `\\\<root_name>` 出现在侧栏“插件”和 `\\\` 列表（排在 `[[fs]]` WFX 之后）：root `\` 列 `docs`/`logo.bin`/`readme.txt`，双击 `docs` 经 `execute(Open)`→`Navigate` 进入 `\\\Sample FS\docs` 列 `guide.txt`/`notes.md`；列表行显示 guest `icon`，网格视图/缩略图用 guest `preview`（RGBA 预乘+转 BGRA 给 GPUI）；标题栏/面包屑/返回键沿用现有路径逻辑。
+- **只读**：新建文件夹、重命名、删除、复制/移动、粘贴、下载、F3、列表预览（走 `materialize`）都会返回 `WASM filesystem plugins are read-only in this build`（footer 错误可能被紧随的列表刷新清掉，属既有 `file_ops`/`navigation` 行为）；`execute(Properties)` 未接；尚无 WASM fs 的内容列。release 真机已验证（`p4n-release-{before,wasm-root,wasm-docs}.png`）。
 
 ### 2.4 打包与安装
 
@@ -124,7 +125,7 @@ cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语�
 
 ## 6. 已知缺口（按优先级）
 
-1. **fs 接主界面**：`\\Root\…` 侧栏/列表/图标/缩略图仍只走 WFX TC 桥；WASM fs 的 `execute`（open/navigate）、`preview`/`icon` 未接入；`disconnect` 未在关闭/切换根时调用。
+1. **fs 写入与传输**：WASM fs 目前只读；补齐 `get-file`/`put-file`/`transfer-within`/`delete`/`make-dir`/`remove-dir`/`set-attrs`/`set-times` 与 WASI streams/sockets/http 权限，再接 F3/列表预览（`materialize`）、上传回写、F3 打开本地副本。
 2. **fs 写入与传输**：`get-file`/`put-file`（WASI `io/streams` + progress + 取消/续传）、`transfer-within`、`delete`、`make-dir`、`remove-dir`、`set-attrs`、`set-times`；WASI sockets/http 权限（`wasi:sockets/tcp`、`wasi:http/outgoing-handler`）与 `[permissions]` 执行/提示。
 3. **viewer**：`image` / `paged` 文档的窗口绘制（`render_page`、缩放、滚动）；`use_in = viewer|quick_view|thumbnail` 分派；内建预览面板接 WASM viewer；`thumbnail` 接缩略图/图标；F3 查找（`search`）、`1`/`4` 切换、窗口位置记忆；host 测试覆盖了 `render_page`/`rows_at`/`search`/`thumbnail` 吗？——当前真实组件只覆盖 text 路径，image/table/paged/search/thumbnail 仅有宿主 API 与编译期保证，尚无真实 guest 用例。
 4. **content**：`set`/writable-blob（edit_fields）、真实凭据存储/提问 UI/通知；`fulltext` 搜索接入；detect 过滤（列目前对所有文件取值）；字段单位/choices 的 UI 展示；`[content] detect` 只在 CLI 测试中用于打印，未用于列筛选。
@@ -134,6 +135,6 @@ cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语�
 
 ## 7. 建议的剩余验收顺序
 
-1. fs 主界面只读闭环：侧栏根 + 列表分页 + 双击 `execute` + `icon`/`preview`；用 `samplefs` 真机验收（可与 WFX 并存）。
-2. fs/viewer 条目详情（detect/use_in/字段能力）；viewer `use_in`/缩略图。
-3. fs 传输/写入（补 WIT + WASI streams + 权限）；`set`/edit_fields；然后写 P4 总结（P4 全部 30 轮 / 或提前完成）并关闭目标。
+1. fs 写入与传输（> 需补 WIT + WASI streams/sockets/http + 权限）；接上后 F3 打开本地副本、上传回写、列表预览自动恢复；`execute(Properties)`。
+2. viewer `image`/`paged` 绘制、`use_in`/缩略图、F3 查找；fs/viewer 设置条目详情。
+3. content `set`/edit_fields、fulltext、detect 过滤；`dev` 热重载；watchdog/权限；P4 总结并关闭目标（或至 30 轮上限）。
