@@ -38,7 +38,13 @@ fn assert_page(image: &WasmImage, width: u32, height: u32, page: u32) {
         "page {page} pixel buffer"
     );
     assert!(
-        image.rgba.chunks_exact(4).all(|pixel| pixel[3] == 0xff),
+        image.rgba.as_chunks::<4>().1.is_empty()
+            && image
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| pixel[3] == 0xff),
         "page {page} must be opaque straight RGBA"
     );
 }

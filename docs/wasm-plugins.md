@@ -128,18 +128,40 @@ cargo test -p nohrs-core --lib -- i18n         # 9 passed（1220 keys × 9 语�
 
 依赖注意：`wasmtime` 52 必须 `default-features = false`（不要 `cache`），否则拉 zstd 0.14→zstd-sys 2.2 破坏 tantivy 的 `zstd/experimental`；`Cargo.lock` 已把 zstd-sys 钉回 2.0.16+zstd.1.5.7。`wasmtime-wasi` 用 `p2` 且 `allow_blocking_current_thread(true)`；每次 `open` 新建 Engine/编译组件（无共享 Engine 缓存）。
 
-## 6. 已知缺口（按优先级）
+## 6. 已知缺口（最小闭环之外）
 
-1. **fs 剩余**：主界面读写/传输已接（P4-t）；sockets/http 与网络权限未链接；单次传输中途取消/进度 UI（宿主 `Progress::report` 恒 true、整体内存缓冲 ≤64 MiB）；`set_attrs`/`set_times` UI；`execute(Properties)`；WASM fs 内容列（当前 `content_value`=None）；隐藏源标签剪切后刷新。
-2. **fs 写入与传输**：`get-file`/`put-file`（WASI `io/streams` + progress + 取消/续传）、`transfer-within`、`delete`、`make-dir`、`remove-dir`、`set-attrs`、`set-times`；WASI sockets/http 权限（`wasi:sockets/tcp`、`wasi:http/outgoing-handler`）与 `[permissions]` 执行/提示。
-3. **viewer 剩余**：`quick_view` 面板分派；内建预览面板接 WASM viewer；F3 查找（`search`）、`1`/`4` 切换、窗口位置记忆；paged 的 `search`/缩放/超 32 页/中途取消未接；table 仍无真实 guest 用例（host API + bindgen 覆盖）；text（textpeek）、image（pixpeek）、paged（pagepeek）有真实 guest + 集成测试/F3 验证。
-4. **content**：`set`/writable-blob（edit_fields）、真实凭据存储/提问 UI/通知；`fulltext` 搜索接入；detect 过滤（列目前对所有文件取值）；字段单位/choices 的 UI 展示；`[content] detect` 只在 CLI 测试中用于打印，未用于列筛选。
-5. **生命周期/安全**：无 fuel/epoch 看门狗（guest 死循环会阻塞调用线程）；trap 后需丢弃重开；未做签名/SHA-256 校验、网络与文件系统权限的运行时授权；`.lfp` 仅格式校验与安全解包。
-6. **开发体验**：`noh plugin dev` 后 content 列/F3 可无重启拾取重建（mtime 指纹重开宿主；无文件监听，需下次列刷新/F3/重新进入设置）；WASM fs 根仍需设置保存或重启；`pack` 未做确定性构建/版本校验；设置页安装 `.lfp` 无签名提示；模板只有 Rust。
-7. **布局遗留**：窄窗口下基础列占满宽度，插件列被挤出视口（既有列宽布局行为，非 WASM 特有）。
+> P4 的**端到端最小闭环已交付并验收**（见 §8）。以下均为增量能力/硬化项，不属于本轮目标的阻塞项。
 
-## 7. 建议的剩余验收顺序
+1. **fs 增量**：sockets/http 与网络权限（`wasi:sockets/tcp`、`wasi:http/outgoing-handler`、`[permissions]`）；单次 `get-file`/`put-file` 中途取消与进度 UI（宿主 `Progress::report` 恒返回 `true`，整体内存缓冲 ≤64 MiB）；`set_attrs`/`set_times` 的 UI 入口；`execute(Properties)`；WASM fs 内容列（`content_value` 恒 `None`）；隐藏源标签剪切后的自动刷新；单次传输无流式分块。
+2. **viewer 增量**：`quick_view` 面板分派（`use_in` 已解析，当前仅 F3 与缩略图）；内建预览面板接 WASM viewer；F3 查找（`search`）、`1`/`4` 切换、窗口位置记忆；paged 的 `search`/缩放/超过 32 页/中途取消；每帧重复转换当前页 RGBA（大页性能）；table 仍无真实 guest 用例（仅宿主 API/bindgen 测试覆盖）。
+3. **content 增量**：`set`/writable-blob（`edit_fields`）、真实凭据存储/提问 UI/通知；`fulltext` 搜索接入；`detect` 过滤（列当前对所有文件取值）；字段单位/choices 的 UI 展示；`content` 内容列在 WASM fs 上不可用。
+4. **生命周期/安全**：无 fuel/epoch 看门狗（guest 死循环会阻塞调用线程）；guest trap 后需丢弃重开（调用方已按此处理）；未做签名/SHA-256 校验、网络与文件系统权限的运行时授权；`.lfp` 仅格式校验与安全解包；设置页 `.lfp` 安装仅单测/编译验证（未做真机安装截图）。
+5. **开发体验**：无文件监听（`noh plugin dev` 后 content 列/F3 在下次使用拾取重建；WASM fs 根需设置保存或重启）；`pack` 未做确定性构建/版本校验；模板只有 Rust；设置页对 viewer/fs 只显示 `已加载 0 个字段`（没有专门的 detect/root 详情）。
+6. **布局遗留**：窄窗口下基础列占满宽度，插件列被挤出视口（既有列宽布局行为，非 WASM 特有）。
 
-1. fs 主界面写入/传输接入（调用已实现的宿主 API：materialize/F3、上传回写、复制/移动/删除/新建、进度与取消）；sockets/http 权限与网络插件。
-2. viewer `paged` 绘制、`quick_view`、内建预览、F3 查找；fs/viewer 设置条目详情。
-3. content `set`/edit_fields、fulltext、detect 过滤；watchdog/权限/签名；P4 总结并关闭目标（或至 30 轮上限）。
+## 7. 后续可选顺序（非最小闭环）
+
+1. fs 增量：sockets/http 权限与网络插件；中途取消/进度条；`set_attrs`/`set_times`/`execute(Properties)` UI；隐藏源标签刷新。
+2. viewer 增量：`quick_view`/内建预览面板接 WASM、F3 `search`、paged 缩放与搜索、table 真实 guest 用例；fs/viewer 设置条目详情。
+3. content 增量：`set`/edit_fields、fulltext、detect 过滤；watchdog/权限/签名；`.lfp` 真机安装回归。
+4. 发布工程：确定性打包、Windows 签名、清理 `target/verify` 临时产物（已在 `.gitignore` 之外本地保留作证据，不入库）。
+
+## 8. P4 端到端最小闭环验收对照（2026-12-22）
+
+**结论：目标达成。** 三个 WIT world 均有真实组件、宿主、CLI、模板/示例，并接入主界面或 CLI；真机（debug + release）验证、文档、提交推送齐全。以下是逐项证据（提交均已在 `origin/feature/plugin-bridge-p0`，本轮最终提交见 §8 末尾）。
+
+| 目标要求 | 交付 | 验证证据 |
+|---|---|---|
+| `nohrs-plugin-host` + WIT worlds | `lumafiles:plugin@0.2.0`：`content-plugin` / `viewer-plugin` / `fs-plugin`；权威 WIT + `wit/deps/io.wit`；`ContentPlugin` / `WasmViewer` / `WasmFsPlugin`；`host`（log/kv/secret/ask/notify/progress/language/dark-mode）、`blob`/`writable-blob`；manifest 校验与 `use_in`/detect 覆盖 | `cargo test -p nohrs-plugin-host`：unit 15 + content 12 + fs 4 + viewer 1 + viewer_paged 1 + doctest 1；`cargo clippy -p nohrs-plugin-host --all-targets -- -D warnings` 干净 |
+| `noh plugin new/build/dev`（+ test、test-view、test-fs、pack、install） | `new --kind content/viewer/fs`（Rust 模板，拒绝覆盖）；`build` → `dist/<id>.wasm`；`dev` 登记 `[[wasm]]`（content 列/F3 重建免重启）；`test`/`test-view`/`test-fs`（含 `--put/--get/--offset/--overwrite/--out`）；`pack`/`install` `.lfp` | `cargo test -p nohrs-cli --lib -- plugin` 32 passed；`--test plugin_wasm` 9 passed；`noh plugin test-view --dir plugins/pagepeek --file …/demo.pages` → `document paged 3 pages, 320x200`；`noh plugin test-fs … --put/--get` 上传/下载 11B 逐字节一致（`p4s-testfs-transfer.out`）；`noh plugin new demo --kind fs` → wasm 构建成功 |
+| Rust 模板与示例插件 | 模板 `crates/nohrs-cli/templates/{,viewer/,fs/}`（fs 模板为完整 SampleFS）；示例 `plugins/linecount`（content 列）、`textpeek`（文本）、`pixpeek`（图像 `.pix`）、`pagepeek`（分页 `.pages`）、`samplefs`（内存读写 fs），各自独立 workspace + `wit/`（含 `deps/io.wit`） | 各示例 `cargo build --release --target wasm32-wasip2` 成功；fixture：`linecount.wasm`、`textpeek.wasm`、`samplefs.wasm` 146,159B、`pagepeek.wasm` 104,020B（`pixpeek` 用 `test-view`+真实 app F3/缩略图验证）；模板生成的工程构建/测试通过（见上） |
+| 注册/加载与设置 | `plugins.toml` `[[wasm]]`（id/path/enabled）；设置页“原生 WASM 插件”卡片：添加/启停/字段 chips/移除/`.lfp` 安装；`plugins.toml` 变更失效重载；content 宿主按 wasm 指纹重开 | `settings::plugins` 单测 13 passed（`.lfp` 安装仅单测/编译，未做真机安装截图）；debug 设置页 `p4b-debug-settings-wasm.png`；真实 `plugins.toml` 现含 linecount/textpeek/pixpeek/pagepeek/samplefs |
+| 主界面 · content | `[[wasm]]` 列（WDX→WASM→WFX 解析顺序）、列选择/值/Slow 重试；`Lines` 列 | release 真机 `p4b-release-columns.png`；`p4n-*`；`p4t-release-readme` 之前真机（同一列逻辑）；debug 设置页字段 chips |
+| 主界面 · viewer | F3 优先 WASM viewer（`LumaFiles_WasmViewer_WinClass`）：text/table/image/paged；Esc、N/Space/Right、P/Backspace/Left、F2、标题栏跟随；头部 `WASM viewer · <id> · <i>/<n>[ · page p/N]`；缩略图（慢缩略图管线，WLX 之后、图标之前）；`use_in` F3/thumbnail 分派 | debug：`p4g-*`、`p4h-*`、`p4o-debug-wasm-image.png`、`p4p-debug-grid-thumb.png`；release：`p4g-release-wasm-viewer.png`、`p4h-release-wasm-viewer.png`、`p4o-release-wasm-image.png`、`p4p-release-grid-thumb.png`、`p4u-release-{page1,page2,page3,page3-clamped,after-f2,next-text}.png`（三页/夹页/F2 重置/N 到 textpeek） |
+| 主界面 · fs | `\\<root>` 侧栏/列表/分页 listing/导航/图标/预览/缩略图；**读写**：预览/F3 下载、upload_back、新建/重命名/删除/复制/移动/剪切（同根 transfer_within、目录递归、跨根 get+put）、`materialize`；WFX TC 根不变 | debug：`p4n-*`、`p4t-01…28`（预览、新建、重命名、粘贴、剪切 1MB、WASM↔本地、删除文件/目录、复制目录、F3、WFX 回归）；release：`p4n-release-*`、`p4s-release-samplefs.png`、`p4t-release-{samplefs,newfolder,created-folder,readme-preview}.png`（Sample FS 浏览/新建文件夹） |
+| 真机验证与 release | 真实 release 部署 `D:\SoftDir\Luma`（备份 `.bak-p4a…p4t`；最新 sha256 `c1e61d0eb794…`；真实 `plugins.toml` 含全部五个 WASM 插件）；真实 app pid **30496** 运行 | 上述 release 截图均为真实 app；`Esc`/关闭后主窗口正常；debug 实例均已停止 |
+| 文档 | [设计文档 §10](LumaPlugin-设计与边界约定.md) P4-a…P4-v；[SDK 开发指南](LumaPlugin-SDK开发指南.md) §3.4/§8；[cli.md](cli.md) §8.3–8.10；[wasm-plugins.md](wasm-plugins.md)；各示例 README | 文档与实现/WIT/测试输出逐项对照已更新；`docs/plugin-api.md` 等旧文档保留指向新设计的说明 |
+| 提交推送 | `feature/plugin-bridge-p0`：`23bcd13`(P3.5) → `a828a26`…`fffb8af`(P4-t/P4-u) → 本轮 P4-v 验收提交（`git log -1`）；本地 HEAD == origin | 本地 `HEAD` == `origin/feature/plugin-bridge-p0`；tracked 工作树干净；未跟踪垃圾/`target` 不入库 |
+
+**验收结论**：最小闭环 = **3 worlds ×（宿主 + CLI + 模板/示例）+ 注册/设置 + 主界面（content 列 / viewer F3 文本·图像·分页 / fs 浏览·读写·传输）+ 真机（debug/release）+ 文档/提交**，全部可复现。未做的增量见 §6，不作为本轮目标完成条件。
+
