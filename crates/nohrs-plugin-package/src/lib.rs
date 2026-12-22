@@ -59,15 +59,22 @@
 
 mod checksum;
 mod error;
+pub mod fetch;
 mod installed;
 mod keys;
 mod package;
+pub mod repository;
 mod trust;
 
 pub use checksum::{
     ChecksumEntry, parse_checksum_file, render_checksum_file, sha256_hex, verify_checksums,
 };
 pub use error::PackageError;
+pub use fetch::{
+    CURL_OVERRIDE_ENV, CurlRunner, DEFAULT_DOWNLOAD_TIMEOUT_SECONDS, DEFAULT_MAX_DOWNLOAD_BYTES,
+    FetchError, FetchLimits, FetchedFile, MAX_URL_LENGTH, SystemCurl, TempDownload, fetch_https,
+    fetch_https_with, validate_https_url,
+};
 pub use installed::{
     INSTALLED_REGISTRY_FILE, INSTALLED_REGISTRY_VERSION, InstalledPlugin, InstalledRegistry,
     InstalledSignature, PreviousInstall, backup_dir, describe_recorded_signature,
@@ -80,6 +87,12 @@ pub use keys::{
 pub use package::{
     InstalledPackage, ManifestInfo, PackageEntry, PackageSummary, PackedPackage, parse_manifest,
     safe_archive_name, unpack_package, verify_package, write_package,
+};
+pub use repository::{
+    LoadedRepository, MAX_REPOSITORY_NAME_CHARS, REPOSITORIES_FILE, REPOSITORY_INDEX_FILE,
+    REPOSITORY_INDEX_VERSION, RepositoriesFile, Repository, RepositoryEntry, RepositoryError,
+    RepositoryIndex, ResolvedLocation, is_valid_repository_name, normalize_repository_source,
+    repositories_path,
 };
 pub use trust::{TrustStatus, TrustStore, TrustedKey, short_fingerprint, trusted_keys_path};
 

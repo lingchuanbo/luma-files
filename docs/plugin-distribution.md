@@ -5,6 +5,8 @@
 
 本書はコミュニティプラグインのインストール / 更新 / 削除 / Plugin Store 統合を定めます。
 
+> **現状（2026-12-22、P5-a-2 時点）**: 配布まわりの実装済み部分はまだ最小限です。`noh plugin pack` が作る `.lfp` を、ローカルパスまたは `https://` URL から `noh plugin install` し、`noh plugin update [--from FILE_OR_URL]` / `--check` で更新・確認できます（HTTPS はシステム `curl`、HTTPS のみ、128 MiB/120 秒、索引・ダウンロードのキャッシュなし）。リポジトリは `<config>/plugins/repositories.toml` と `index.toml`（v1、`[[plugin]] id/name/version/description/sha256/url`）による軽量な TOML 索引のみで、`noh plugin repo add/list/remove/refresh`、`noh plugin search`、`install <id> --repo <name>` が使えます。索引は署名・認証されず、`sha256` は整合性確認のみ（パッケージ自身の checksums/署名は別途検証）。以下本文の **GitHub `user/repo` / git clone、zip/tar.gz、`file://`・dev symlink、Plugin Store、署名付きストア cache、バックグラウンド更新通知・自動更新、permission diff は未実装の設計**です。実装の仕様・制限は [cli.md](./cli.md) §8.8/§8.13/§8.14、[LumaPlugin-设计与边界约定.md](./LumaPlugin-设计与边界约定.md) §10 P5-a-2、[wasm-plugins.md](./wasm-plugins.md) §2.6/§10.3 を参照。
+
 ---
 
 ## 1. インストールソース

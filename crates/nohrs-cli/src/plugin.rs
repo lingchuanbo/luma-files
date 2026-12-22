@@ -11,6 +11,13 @@
 //! `nohrs_plugin_host` to print its detect string, fields and values
 //! ([`component`]). `noh plugin dev` builds the plugin and registers it in
 //! `plugins.toml` for the app to load (hot reload is not implemented yet).
+//!
+//! Installed packages and lightweight repositories live in [`package`]:
+//! `install` and `update` accept local `.lfp` files and `https://` URLs
+//! (downloaded with the system `curl`), `update --check` reports available
+//! versions without writing anything, and `repo` / `search` /
+//! `install --repo` use TOML `index.toml` repositories. See
+//! `nohrs_plugin_package::{fetch, repository}` for the shared building blocks.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -58,7 +65,9 @@ pub enum Command {
     /// and optionally signed with `--sign <PRIVATE_KEY>`.
     Pack(PackArgs),
     /// Verify a `.lfp` package's checksums and signature, then install it into
-    /// the plugins folder and register it.
+    /// the plugins folder and register it. The package is a local file, an
+    /// `https://` URL, or (with `--repo`) a plugin id looked up in a
+    /// configured repository.
     Install(InstallArgs),
     /// List the native WASM plugins in `plugins.toml`, with the installed
     /// package metadata (version, source, package SHA-256, signature) for
@@ -69,11 +78,19 @@ pub enum Command {
     /// keep its data and cache unless `--purge` is given.
     Uninstall(UninstallArgs),
     /// Update an installed plugin to a newer `.lfp` package (from `--from` or
-    /// from its recorded local source), keeping the replaced version as one
-    /// rollback backup.
+    /// from its recorded local or `https://` source), keeping the replaced
+    /// version as one rollback backup. With `--check`, only report which
+    /// installed plugins have an update available.
     Update(UpdateArgs),
     /// Roll an installed plugin back to the version kept by its last update.
     Rollback(RollbackArgs),
+    /// Manage plugin repositories: add, list, remove and refresh (fetch and
+    /// validate) the `index.toml` sources used by `search` and `install
+    /// --repo`.
+    Repo(RepoArgs),
+    /// Search the configured plugin repositories for plugins matching a
+    /// query (all entries when no query is given).
+    Search(SearchArgs),
     /// Generate an Ed25519 publisher key pair: a private seed file and the
     /// public key file to hand out and trust.
     Keygen(KeygenArgs),
@@ -262,9 +279,15 @@ pub struct PackArgs {
 /// [`Command::Install`]'s arguments.
 #[derive(Args, Debug)]
 pub struct InstallArgs {
-    /// The `.lfp` package to install.
-    #[arg(value_name = "FILE")]
+    /// The `.lfp` package to install: a local file, an `https://` URL, or —
+    /// with `--repo <NAME>` — the id of the plugin to install from that
+    /// repository.
+    #[arg(value_name = "FILE_OR_ID")]
     pub file: PathBuf,
+    /// Install the plugin with this id from the named configured repository
+    /// (see `noh plugin repo add`) instead of from a file or URL.
+    #[arg(long, value_name = "NAME")]
+    pub repo: Option<String>,
     /// Where plugin packages are unpacked; default: the active profile's
     /// plugins folder.
     #[arg(long, value_name = "DIR")]
@@ -331,14 +354,22 @@ pub struct UninstallArgs {
 /// [`Command::Update`]'s arguments.
 #[derive(Args, Debug)]
 pub struct UpdateArgs {
-    /// Id of the installed plugin to update.
-    #[arg(value_name = "ID")]
-    pub id: String,
-    /// Newer `.lfp` package to install; default: the local `.lfp` path (or
-    /// `settings:<path>`) recorded when the plugin was installed. URLs are not
-    /// downloaded yet.
-    #[arg(long, value_name = "FILE")]
+    /// Id of the installed plugin to update; with `--check` it may be omitted
+    /// to check every managed plugin.
+    #[arg(value_name = "ID", required_unless_present = "check")]
+    pub id: Option<String>,
+    /// Newer `.lfp` package to install: a local file or an `https://` URL;
+    /// default: the local `.lfp` path (or `settings:<path>`) or `https://` URL
+    /// recorded when the plugin was installed.
+    #[arg(long, value_name = "FILE_OR_URL")]
     pub from: Option<PathBuf>,
+    /// Check for an available update without installing or changing anything
+    /// (no downloads are kept, the registry and install folders are not
+    /// written). With `--from`, compare that local package or URL instead of
+    /// the recorded source. Exits 0 when every selected plugin was checked,
+    /// even if updates are available; exits 1 when any check failed.
+    #[arg(long)]
+    pub check: bool,
     /// Refuse packages that are unsigned, whose publisher key is not trusted,
     /// or whose checksums or signature do not verify.
     #[arg(long)]
@@ -360,6 +391,102 @@ pub struct UpdateArgs {
     /// install folder; default: `<config dir>/plugins.toml`.
     #[arg(long, value_name = "FILE")]
     pub plugins_file: Option<PathBuf>,
+}
+
+/// [`Command::Repo`]'s arguments.
+#[derive(Args, Debug)]
+pub struct RepoArgs {
+    /// The repository action to run.
+    #[command(subcommand)]
+    pub command: RepoCommand,
+}
+
+/// Repository subcommands.
+#[derive(Subcommand, Debug)]
+pub enum RepoCommand {
+    /// Add a repository: an `https://…/index.toml` URL, a local `index.toml`,
+    /// or a directory containing `index.toml`. Names are unique; an existing
+    /// name is refused until it is removed.
+    Add(RepoAddArgs),
+    /// List the configured repositories.
+    List(RepoListArgs),
+    /// Remove a configured repository by name.
+    Remove(RepoRemoveArgs),
+    /// Fetch and parse the configured repository indexes (or one named
+    /// repository) without installing anything; exits 1 if any index cannot
+    /// be loaded.
+    Refresh(RepoRefreshArgs),
+}
+
+/// [`RepoCommand::Add`]'s arguments.
+#[derive(Args, Debug)]
+pub struct RepoAddArgs {
+    /// Name to use with `--repo`, `repo remove` and `repo refresh`: 1 to 32
+    /// characters from `[A-Za-z0-9_-]`, starting with a letter or digit.
+    #[arg(value_name = "NAME")]
+    pub name: String,
+    /// An `https://…/index.toml` URL, or a local `index.toml` file or a
+    /// directory that contains `index.toml`.
+    #[arg(value_name = "SOURCE")]
+    pub source: String,
+    /// Profile config directory; the repository list is
+    /// `<DIR>/plugins/repositories.toml`. Default: the active LumaFiles
+    /// profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+}
+
+/// [`RepoCommand::List`]'s arguments.
+#[derive(Args, Debug)]
+pub struct RepoListArgs {
+    /// Profile config directory; the repository list is
+    /// `<DIR>/plugins/repositories.toml`. Default: the active LumaFiles
+    /// profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+}
+
+/// [`RepoCommand::Remove`]'s arguments.
+#[derive(Args, Debug)]
+pub struct RepoRemoveArgs {
+    /// Name of the configured repository to remove.
+    #[arg(value_name = "NAME")]
+    pub name: String,
+    /// Profile config directory; the repository list is
+    /// `<DIR>/plugins/repositories.toml`. Default: the active LumaFiles
+    /// profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+}
+
+/// [`RepoCommand::Refresh`]'s arguments.
+#[derive(Args, Debug)]
+pub struct RepoRefreshArgs {
+    /// Only refresh this repository; default: every configured repository.
+    #[arg(value_name = "NAME")]
+    pub name: Option<String>,
+    /// Profile config directory; the repository list is
+    /// `<DIR>/plugins/repositories.toml`. Default: the active LumaFiles
+    /// profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+}
+
+/// [`Command::Search`]'s arguments.
+#[derive(Args, Debug)]
+pub struct SearchArgs {
+    /// Words to look for in plugin ids, names and descriptions (all words must
+    /// match, case-insensitively); default: list every entry.
+    #[arg(value_name = "QUERY")]
+    pub query: Option<String>,
+    /// Search only this configured repository.
+    #[arg(long, value_name = "NAME")]
+    pub repo: Option<String>,
+    /// Profile config directory; the repository list is
+    /// `<DIR>/plugins/repositories.toml`. Default: the active LumaFiles
+    /// profile.
+    #[arg(long, value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
 }
 
 /// [`Command::Rollback`]'s arguments.
@@ -508,6 +635,8 @@ pub fn run(command: &Command, output: &mut dyn Write) -> io::Result<u8> {
         Command::Uninstall(args) => package::uninstall(args, output),
         Command::Update(args) => package::update(args, output),
         Command::Rollback(args) => package::rollback(args, output),
+        Command::Repo(args) => package::repo(args, output),
+        Command::Search(args) => package::search(args, output),
         Command::Keygen(args) => package::keygen(args, output),
         Command::Verify(args) => package::verify(args, output),
         Command::Trust(args) => package::trust(args, output),
@@ -1459,7 +1588,8 @@ mod tests {
         else {
             panic!("not a plugin update");
         };
-        assert_eq!(args.id, "linecount");
+        assert_eq!(args.id.as_deref(), Some("linecount"));
+        assert!(!args.check);
         assert_eq!(args.from.as_deref(), Some(Path::new("new.lfp")));
         assert!(args.require_signature);
         assert_eq!(
@@ -1501,5 +1631,277 @@ mod tests {
                 "{subcommand} parsed without an id"
             );
         }
+    }
+
+    #[test]
+    fn remote_install_update_check_repo_and_search_parse_their_flags() {
+        use crate::{Cli, Command as Top, Invocation};
+
+        // `install` accepts a repo lookup alongside the positional package.
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "install",
+                "linecount",
+                "--repo",
+                "local",
+                "--config-dir",
+                "cfg",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Install(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin install");
+        };
+        assert_eq!(args.file, PathBuf::from("linecount"));
+        assert_eq!(args.repo.as_deref(), Some("local"));
+        assert_eq!(args.config_dir.as_deref(), Some(Path::new("cfg")));
+        assert!(!args.require_signature);
+
+        // A plain install has no repo.
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "install",
+                "https://example.invalid/linecount-0.2.0.lfp",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Install(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin install");
+        };
+        assert_eq!(
+            args.file,
+            PathBuf::from("https://example.invalid/linecount-0.2.0.lfp")
+        );
+        assert!(args.repo.is_none());
+
+        // `--check` may omit the id (check every managed plugin) and may be
+        // combined with `--from`, `--require-signature` and `--trusted-key`.
+        let invocation = Invocation::try_parse_from(
+            ["noh", "plugin", "update", "--check", "--config-dir", "cfg"].map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Update(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin update --check");
+        };
+        assert!(args.check);
+        assert!(args.id.is_none());
+        assert!(args.from.is_none());
+        assert_eq!(args.config_dir.as_deref(), Some(Path::new("cfg")));
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "update",
+                "linecount",
+                "--check",
+                "--from",
+                "https://example.invalid/linecount-0.2.0.lfp",
+                "--require-signature",
+                "--trusted-key",
+                "a.pub",
+                "--install-dir",
+                "root",
+                "--plugins-file",
+                "p.toml",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Update(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin update --check --from");
+        };
+        assert_eq!(args.id.as_deref(), Some("linecount"));
+        assert!(args.check);
+        assert_eq!(
+            args.from.as_deref(),
+            Some(Path::new("https://example.invalid/linecount-0.2.0.lfp"))
+        );
+        assert!(args.require_signature);
+        assert_eq!(args.trusted_key, [PathBuf::from("a.pub")]);
+        assert_eq!(args.install_dir.as_deref(), Some(Path::new("root")));
+        assert_eq!(args.plugins_file.as_deref(), Some(Path::new("p.toml")));
+
+        // Without `--check` the id is still required.
+        assert!(
+            Invocation::try_parse_from(["noh", "plugin", "update"].map(OsString::from)).is_err()
+        );
+        // `update`'s id is positional; `--check` is a flag, not a value.
+        assert!(
+            Invocation::try_parse_from(
+                ["noh", "plugin", "update", "linecount", "--check=yes"].map(OsString::from)
+            )
+            .is_err()
+        );
+
+        // `repo add NAME SOURCE --config-dir DIR`.
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "repo",
+                "add",
+                "local",
+                "D:\\repo",
+                "--config-dir",
+                "cfg",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Repo(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin repo add");
+        };
+        let RepoCommand::Add(add) = args.command else {
+            panic!("not a repo add");
+        };
+        assert_eq!(add.name, "local");
+        assert_eq!(add.source, "D:\\repo");
+        assert_eq!(add.config_dir.as_deref(), Some(Path::new("cfg")));
+
+        // `repo list`, `repo remove NAME`, `repo refresh [NAME]`.
+        let invocation = Invocation::try_parse_from(
+            ["noh", "plugin", "repo", "list", "--config-dir", "cfg"].map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Repo(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin repo list");
+        };
+        let RepoCommand::List(list) = args.command else {
+            panic!("not a repo list");
+        };
+        assert_eq!(list.config_dir.as_deref(), Some(Path::new("cfg")));
+
+        let invocation = Invocation::try_parse_from(
+            ["noh", "plugin", "repo", "remove", "local"].map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Repo(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin repo remove");
+        };
+        let RepoCommand::Remove(remove) = args.command else {
+            panic!("not a repo remove");
+        };
+        assert_eq!(remove.name, "local");
+        assert!(remove.config_dir.is_none());
+
+        let invocation =
+            Invocation::try_parse_from(["noh", "plugin", "repo", "refresh"].map(OsString::from))
+                .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Repo(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin repo refresh");
+        };
+        let RepoCommand::Refresh(refresh) = args.command else {
+            panic!("not a repo refresh");
+        };
+        assert!(refresh.name.is_none());
+        assert!(refresh.config_dir.is_none());
+
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "repo",
+                "refresh",
+                "local",
+                "--config-dir",
+                "cfg",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Repo(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin repo refresh NAME");
+        };
+        let RepoCommand::Refresh(refresh) = args.command else {
+            panic!("not a repo refresh");
+        };
+        assert_eq!(refresh.name.as_deref(), Some("local"));
+        assert_eq!(refresh.config_dir.as_deref(), Some(Path::new("cfg")));
+        // Unknown repo subcommands and missing required arguments are usage errors.
+        assert!(
+            Invocation::try_parse_from(["noh", "plugin", "repo", "bogus"].map(OsString::from))
+                .is_err()
+        );
+        assert!(
+            Invocation::try_parse_from(
+                ["noh", "plugin", "repo", "add", "onlyname"].map(OsString::from)
+            )
+            .is_err()
+        );
+        assert!(
+            Invocation::try_parse_from(["noh", "plugin", "repo", "remove"].map(OsString::from))
+                .is_err()
+        );
+
+        // `search [QUERY] [--repo NAME] [--config-dir DIR]`.
+        let invocation = Invocation::try_parse_from(
+            [
+                "noh",
+                "plugin",
+                "search",
+                "count line",
+                "--repo",
+                "local",
+                "--config-dir",
+                "cfg",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Search(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin search");
+        };
+        assert_eq!(args.query.as_deref(), Some("count line"));
+        assert_eq!(args.repo.as_deref(), Some("local"));
+        assert_eq!(args.config_dir.as_deref(), Some(Path::new("cfg")));
+
+        let invocation =
+            Invocation::try_parse_from(["noh", "plugin", "search"].map(OsString::from)).unwrap();
+        let Invocation::Direct(Cli {
+            command: Top::Plugin(Command::Search(args)),
+        }) = invocation
+        else {
+            panic!("not a plugin search");
+        };
+        assert!(args.query.is_none());
+        assert!(args.repo.is_none());
+        assert!(args.config_dir.is_none());
     }
 }

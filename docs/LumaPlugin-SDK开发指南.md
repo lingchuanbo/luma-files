@@ -678,8 +678,8 @@ META-INF/checksums.sha256                          # 恒写：全部 payload 的
 [META-INF/signature.ed25519, META-INF/signer.pub]  # --sign 时
 ```
 
-- 安装：`noh plugin install <FILE.lfp>`，或设置 → 插件 → 原生 WASM 插件 → `Instalar pacote (.lfp)…`；安装前校验收录的完整性/签名/信任库（`trusted-keys.toml`，`noh plugin trust` 管理）。默认未签名/未受信任也警告后安装，`--require-signature` 要求受信任的有效签名。安装会登记 `plugins.toml` 的 `[[wasm]]` 与 `<install root>/installed.toml`（见 [cli.md](./cli.md) §8.8/§8.12–§8.13）。
-- 更新/回滚/卸载：`noh plugin update <ID> [--from FILE.lfp] [--require-signature]`、`rollback <ID>`、`uninstall <ID> [--purge]`（仅托管插件；无 URL 自动下载/更新检查；一个回滚点）。拖放安装未实现；插件商店/在线分发流程仍见 `docs/plugin-distribution.md`（尚未接入）。
+- 安装：`noh plugin install <FILE_OR_ID> [--repo NAME]`（本地 `.lfp`、`https://` URL，或 `--repo` 指定仓库索引里的插件 id；仅 HTTPS，走系统 `curl`，默认 128 MiB/120 秒），或设置 → 插件 → 原生 WASM 插件 → `Instalar pacote (.lfp)…`（Settings 目前只选本地 `.lfp`）。安装前校验收录的完整性/签名/信任库（`trusted-keys.toml`，`noh plugin trust` 管理）。默认未签名/未受信任也警告后安装，`--require-signature` 要求受信任的有效签名。安装会登记 `plugins.toml` 的 `[[wasm]]` 与 `<install root>/installed.toml`（见 [cli.md](./cli.md) §8.8/§8.12–§8.14）。
+- 更新/回滚/卸载：`noh plugin update [<ID>] [--from FILE_OR_URL] [--check] [--require-signature]`、`rollback <ID>`、`uninstall <ID> [--purge]`（仅托管插件；本地或 `https://` URL；一个回滚点）。`install` 同样支持 HTTPS URL 或 `--repo <NAME>`（按 `index.toml` 里的 id；`noh plugin repo add/list/remove/refresh` 与 `noh plugin search` 见 [cli.md](./cli.md) §8.14）。`update --check` 只比较版本、不写盘；无后台自动更新/通知、无版本固定；更新不做权限差异提示。拖放安装未实现；`plugin-distribution.md` 里的 git clone/Plugin Store 等在线分发流程尚未接入（当前仅本地/HTTPS `.lfp` 与 TOML 索引仓库）。
 
 ---
 

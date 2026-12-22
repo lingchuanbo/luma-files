@@ -704,10 +704,11 @@ fn update_refuses_equal_older_wrong_id_tampered_and_unparseable_packages_without
 /// Without `--from`, `update` uses the recorded local source (overwriting a
 /// download path with a newer build works); a recorded `settings:` source is
 /// accepted once the prefix is stripped and the new metadata records the
-/// plain path; URLs and missing local sources are refused with clear
-/// messages and no changes.
+/// plain path; non-https URLs and missing local sources are refused with
+/// clear messages and no changes. (https:// update sources, before/without
+/// `--from` and with `--check`, are covered by `plugin_remote.rs`.)
 #[test]
-fn update_without_from_uses_the_recorded_local_source_and_refuses_urls() {
+fn update_without_from_uses_the_recorded_local_source_and_refuses_non_https_urls() {
     let dir = scratch("update-source");
     let config = dir.join("config");
     let root = install_root(&config);
@@ -772,30 +773,33 @@ fn update_without_from_uses_the_recorded_local_source_and_refuses_urls() {
         );
     };
 
-    // A recorded URL is not downloaded yet: clear refusal, nothing changed.
-    save_source("https://example.com/linecount-0.4.0.lfp".to_owned());
+    // A recorded non-https URL is refused before curl runs: clear refusal,
+    // nothing changed. (https:// URLs are fetched; see plugin_remote.rs.)
+    save_source("http://example.com/linecount-0.4.0.lfp".to_owned());
     let url = update(&config, "linecount", None, &[]);
     assert!(!url.status.success(), "{}", report(&url));
     let text = stdout(&url);
     assert!(
-        text.contains("refused   downloading updates from URL is not implemented yet"),
+        text.contains("refused   only https:// URLs are supported for remote downloads"),
         "{text}"
     );
     assert!(
-        text.contains("https://example.com/linecount-0.4.0.lfp"),
+        text.contains("http://example.com/linecount-0.4.0.lfp"),
         "{text}"
     );
     assert_v2_intact("url source");
-    // `--from` with a URL is refused the same way rather than opened as a path.
+    // `--from` with a non-https URL is refused the same way rather than
+    // opened as a path.
     let from_url = update(
         &config,
         "linecount",
-        Some(Path::new("https://example.com/linecount-0.4.0.lfp")),
+        Some(Path::new("http://example.com/linecount-0.4.0.lfp")),
         &[],
     );
     assert!(!from_url.status.success(), "{}", report(&from_url));
     assert!(
-        stdout(&from_url).contains("refused   downloading updates from URL is not implemented yet"),
+        stdout(&from_url)
+            .contains("refused   only https:// URLs are supported for remote downloads"),
         "{}",
         stdout(&from_url)
     );
@@ -1737,7 +1741,7 @@ fn signed_update_honours_require_signature_and_one_off_trusted_keys() {
 }
 
 /// The help text names the new subcommands and their flags (including
-/// `--purge`, `--from`, `--require-signature` and `--trusted-key`).
+/// `--purge`, `--from`, `--check`, `--require-signature` and `--trusted-key`).
 #[test]
 fn help_lists_the_installed_package_commands_and_flags() {
     let help = plugin(&["--help"]);
@@ -1768,12 +1772,17 @@ fn help_lists_the_installed_package_commands_and_flags() {
             &["update", "--help"],
             &[
                 "--from",
+                "--check",
                 "--require-signature",
                 "--trusted-key",
                 "--config-dir",
                 "--install-dir",
                 "--plugins-file",
-                "<ID>",
+                // The id is optional on the command line because `--check`
+                // may be used without it to check every managed plugin; clap
+                // renders it as `[ID]` with a note that it is required unless
+                // `--check` is present.
+                "[ID]",
             ],
         ),
         (

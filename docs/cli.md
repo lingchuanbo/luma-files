@@ -24,7 +24,7 @@
 | [`noh plugin test`](#85-noh-plugin-test--ビルドしたコンテントプラグインを試す) | ビルドした WASM コンテントプラグインをホストで読み込み、検出文字列・フィールド・値を表示する (P4) |
 | [`noh plugin dev`](#86-noh-plugin-dev) | ビルドして `plugins.toml` の `[[wasm]]` に登録（content 列/F3 は再起動なしで再ビルドを拾う。fs ルートは再起動が必要） |
 | [`noh plugin pack`](#87-noh-plugin-pack--lfp-パッケージを作る) | ビルドして `plugin.toml` / `component.wasm` などを `<id>-<version>.lfp` (zip) にまとめる (P4) |
-| [`noh plugin install`](#88-noh-plugin-install--lfp-パッケージをインストールする) | `.lfp` を plugins フォルダーに展開し `plugins.toml` の `[[wasm]]` に登録する (P4、content / viewer / fs) |
+| [`noh plugin install`](#88-noh-plugin-install--lfp-パッケージをインストールする検証署名信頼--https-urlリポジトリ) | `.lfp` をローカル / HTTPS URL / リポジトリ (`--repo`) から plugins フォルダーに展開し `plugins.toml` の `[[wasm]]` に登録する (P4、content / viewer / fs; P5-a-2 で URL/リポジトリ対応) |
 | [`noh plugin test-view`](#89-noh-plugin-test-view--wasm-ビューアープラグインを試す) | ビルドした WASM ビューアープラグインをホストで読み込み、描画結果 (テキスト/画像/表/ページ) を表示する (P4) |
 | [`noh plugin test-fs`](#810-noh-plugin-test-fs--wasm-ファイルシステムプラグインを試す) | ビルドした WASM ファイルシステムプラグインをホストで読み込み、root 名・capabilities・一覧・open/preview/icon を表示する (P4 スライス) |
 
@@ -436,17 +436,21 @@ WASM fs ルートはルート一覧をキャッシュしているため、設定
 マニフェストやビルドが失敗すれば終了コード 1、`dist/<id>.wasm` が無ければ `refused` で終了コード 1 です。
 旧形式（`META-INF` なし）の `.lfp` は引き続き検証で `Unsigned` として扱われます。
 
-### 8.8 `noh plugin install` — `.lfp` パッケージをインストールする（検証・署名・信頼）
+### 8.8 `noh plugin install` — `.lfp` パッケージをインストールする（検証・署名・信頼 / HTTPS URL・リポジトリ）
 
-`noh plugin install <FILE.lfp> [--install-dir DIR] [--plugins-file FILE] [--require-signature] [--trusted-key PUBLIC_KEY]... [--config-dir DIR]`
+`noh plugin install <FILE_OR_ID> [--repo NAME] [--install-dir DIR] [--plugins-file FILE] [--require-signature] [--trusted-key PUBLIC_KEY]... [--config-dir DIR]`
 はパッケージを**検証してから** `<install-dir>/<id>/` に展開し（`plugin.toml`、`dist/<id>.wasm`、README/LICENSE/icon/i18n、`META-INF` は展開しない、既存 id は置き換え）、
 `plugins.toml` の `[[wasm]]` に絶対パスの `path` と `enabled = true` を登録します。
+
+- **入力（P5-a-2）**: 位置引数は次の 3 通り。① ローカルの `.lfp` ファイル、② `https://` URL（`://` を含む文字列は URL として扱う）、③ `--repo <NAME>` 指定時はそのリポジトリの `index.toml` にある**プラグイン id**。`--repo` とパス/URL の併用は拒否されます（`--repo <NAME> looks up a plugin by id in the repository; pass a plugin id (not a package path or URL)`）。ローカルパスの場合は従来どおり（`download` 行なし）。
+- **HTTPS ダウンロード（P5-a-2）**: リモートは **`https://` のみ**（`http://`・`ftp://`・`file://`・相対 URL は `refused   only https:// URLs are supported for remote downloads` で curl を起動せず exit 1）。URL は 4096 文字以内、ホスト必須、`user:pass@` 認証情報・空白/制御文字・バックスラッシュ・不正ポート（0/65535 超/非数字）を拒否。ダウンロードは**システムの `curl`** を固定引数（`--proto =https --proto-redir =https --tlsv1.2 --fail --location --silent --show-error --globoff --max-time N --max-filesize N --output <tmp> --url <url>`）で実行し、既定で **128 MiB / 120 秒**が上限（TLS 証明書検証・CA・リダイレクトは curl に委譲、リダイレクトは HTTPS のみ）。OS の一時ディレクトリ配下の `noh-plugin-download-<pid>-…` に落とし、コマンド終了時に削除。失敗（curl 異常終了、404 など）・空ファイル・上限超過は `refused   download failed for <url>: …` 等で exit 1 となり、部分ファイルや一時ディレクトリは残しません。`curl` が見つからない場合は `refused   cannot download …: cannot start …; install curl or pass a local .lfp file`。テスト/特殊環境では環境変数 `NOHRS_CURL` で別の curl 互換プログラムを指定できます。成功時は検証の前に `download  <url> (N bytes)` を出力し、`package` 行も URL を表示します。`--require-signature` / `--trusted-key` はローカルと同じようにダウンロード後のパッケージへ適用されます。
+- **リポジトリ指定（P5-a-2）**: `--repo <NAME>` は `<config>/plugins/repositories.toml` の設定と、そのリポジトリの `index.toml`（ローカルファイルまたは HTTPS URL；毎回新規に読み込み/ダウンロードしキャッシュしない）を使います。索引の仕様・`repo`/`search` コマンド・URL 解決規則は §8.14。`--repo` は id で索引を引き、パッケージ位置が HTTPS なら上記の方法でダウンロード、ローカルならその絶対パスを使います。出力は `repo      <name> <index source>`、`entry     <id> <version>  <解決後のパッケージ位置>`、必要なら `download  <url> (N bytes)` の後、索引に `sha256` があれば `sha256    <hex> (matches repository index)`、無ければ `warning   the repository index lists no sha256 for <id>; the package's own checksums and signature are still verified`。索引の `sha256` と不一致なら verify/unpack の前に `refused   the package for "<id>" from repository "<repo>" does not match the sha256 recorded in the index: expected …, got …; nothing was installed` で exit 1。索引は署名・認証されておらず、`sha256` は整合性確認のみで、パッケージ自身の checksums/署名検証は引き続き行われます。未知のリポジトリ・索引に無い id・存在しないローカルパッケージも `refused` exit 1（何もインストールしない）。索引の `sha256` は索引側の表示値であり、パッケージの `source`/登録表の `sha256` には実際に検証した `.lfp` のハッシュが入ります。
 
 - **完全性**: `META-INF/checksums.sha256` と全 payload を照合。改ざん・欠落・余分なエントリ・不正なパス（絶対パス/`..`/ドライブ文字/バックスラッシュ）は `refused …` で終了コード 1、既存のインストールと `plugins.toml` は変更しません（staging + バックアップ交換）。
 - **署名/信頼**: `<config>/trusted-keys.toml`（CLI と Settings が共用）に載る公開鍵の有効署名 → `signature valid: trusted "<name>" (<full fp>)`。署名は有効だが未信頼 → `signature valid: untrusted (<full fp>)` + warning。checksums のみ/旧 unsigned → warning。**既定では未署名・未信頼も警告付きでインストール可**（後方互換）；`--require-signature` は信頼済み有効署名を要求し、未署名/未信頼/不正署名を `refused …` exit 1 にします。`--trusted-key <PUBLIC_KEY>` は今回だけの一時信頼（ストアに書かない）。
 - 既定の `<install-dir>` は現在のプロファイルの `<config>/plugins/wasm`、`--plugins-file` の既定は同 `plugins.toml`；`--config-dir` は既定のインストール先・`plugins.toml`・信頼ストア・相対パスの基準をまとめて切り替えます（テスト/ポータブル用）。
-- 出力: `installed <id> <version> -> <dir>`、`registered <id> in <file>`、`recorded  <id> in <registry>`（P5-a-1: `<install root>/installed.toml`）、`note      content columns and F3 viewers pick up the installed plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart`。
-- **インストール登録（P5-a-1）**: 解包の前に `<install root>/installed.toml` を読み込んで検証し、壊れていれば何も変更せず `refused` exit 1。解包・`plugins.toml` 登録の後にメタデータ（`source` = 絶対 `.lfp` パス、`sha256` = `.lfp` ファイル自体の SHA-256、`signature` = 検証時の信頼状態、`installed_at`、`install_dir`）を記録します。メタデータ書き込みに失敗した場合は `refused   the plugin was unpacked and registered, but its metadata could not be recorded: …` で exit 1。同じ id の再インストールは新規インストール扱いで、以前の `previous` が指すロールバック地点（`<id>.prev`）を破棄します。登録表・各コマンドの詳細は §8.12–§8.13。
+- 出力: ローカルは `package` から、リモートは `download  <url> (N bytes)`、`--repo` はさらに先頭に `repo`/`entry`（および索引 sha の `sha256` か warning）を出し、続いて `package   <パスまたは URL>`、`plugin …`、`checksums …`、`signature …`、warning、`installed <id> <version> -> <dir>`、`registered <id> in <file>`、`recorded  <id> in <registry>`（P5-a-1: `<install root>/installed.toml`）、`note      content columns and F3 viewers pick up the installed plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart`。
+- **インストール登録（P5-a-1 / P5-a-2）**: 解包の前に `<install root>/installed.toml` を読み込んで検証し、壊れていれば何も変更せず `refused` exit 1。解包・`plugins.toml` 登録の後にメタデータ（`source` = ローカルなら絶対 `.lfp` パス、HTTPS URL またはリポジトリの HTTPS パッケージなら**要求した URL**（最終リダイレクト先ではない）、`sha256` = 実際に検証・解包した `.lfp` ファイル自体の SHA-256、`signature` = 検証時の信頼状態、`installed_at`、`install_dir`）を記録します。メタデータ書き込みに失敗した場合は `refused   the plugin was unpacked and registered, but its metadata could not be recorded: …` で exit 1。同じ id の再インストールは新規インストール扱いで、以前の `previous` が指すロールバック地点（`<id>.prev`）を破棄します。登録表・各コマンドの詳細は §8.12–§8.13。
 - `--config-dir` / `--plugins-file` / `--install-dir` を分ければ実プロファイルに触れずに試せます。
 
 ### 8.9 `noh plugin test-view` — WASM ビューアープラグインを試す
@@ -536,7 +540,7 @@ noh plugin list [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
   [[plugin]]
   id = "linecount"
   version = "0.2.0"
-  source = 'D:\packages\linecount-0.2.0.lfp'   # CLI は絶対パス、Settings は settings:<絶対パス>
+  source = 'D:\packages\linecount-0.2.0.lfp'   # CLI は絶対パスまたは https:// URL、Settings は settings:<絶対パス>
   sha256 = "<64 hex: インストールした .lfp ファイル自体の SHA-256>"  # 展開ディレクトリのハッシュではない
   signature = "trusted"                       # trusted | untrusted | checksums-only | unsigned
   fingerprint = "<64 hex>"                    # 署名付きのとき
@@ -546,9 +550,9 @@ noh plugin list [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
   previous = { version = "0.1.0", sha256 = "<64 hex>", source = 'D:\packages\linecount-0.1.0.lfp', backup_dir = "linecount.prev", signature = "trusted", fingerprint = "<64 hex>", signer = "BoBO" }
   ```
 
-  `signature` はインストール/更新/ロールバック時点の信頼状態のスナップショットで、`trusted`（信頼ストアの鍵による有効署名）、`untrusted`（有効署名だが鍵は未信頼）、`checksums-only`（checksum のみ）、`unsigned`（旧形式で `META-INF` なし）。`previous` は `noh plugin update` が成功したときだけ存在し、置き換えた版のメタデータとバックアップディレクトリ `<id>.prev` を記録します（保存するロールバック地点は常に 1 つ）。
+  `signature` はインストール/更新/ロールバック時点の信頼状態のスナップショットで、`trusted`（信頼ストアの鍵による有効署名）、`untrusted`（有効署名だが鍵は未信頼）、`checksums-only`（checksum のみ）、`unsigned`（旧形式で `META-INF` なし）。`source` はインストール/更新時に使ったパッケージの出所で、ローカルなら絶対パス、HTTPS URL（直接指定またはリポジトリの HTTPS エントリ）なら要求した URL（最終リダイレクト先ではない）、Settings なら `settings:<絶対パス>`。`previous` は `noh plugin update` が成功したときだけ存在し、置き換えた版のメタデータ（`source` も含む）とバックアップディレクトリ `<id>.prev` を記録します（保存するロールバック地点は常に 1 つ）。
 - **fail closed**: 登録表が存在しなければ空として扱います。存在するのに読めない・TOML が壊れている・`version` が 1 でない・必須項目が不正・id 重複などの場合は、`list` を含む全管理コマンド（`install` / `list` / `uninstall` / `update` / `rollback`）が変更前に `refused … installed registry …` で終了コード 1 になります。壊れた登録表を空として扱うことはありません。書き込みは同ディレクトリの一時ファイル + rename で原子的に行います。
-- **インストールとの関係**: `noh plugin install` は展開前に登録表を検証し、成功後に `source`（絶対 `.lfp` パス）・`sha256`・`signature` 等を記録して `recorded  <id> in <registry>` を表示します（§8.8）。同じ id の再インストールは新規インストールで、以前の `previous` と `<id>.prev` を破棄します。Settings の `.lfp` インストールも `install_managed_package` 経由で `source = settings:<絶対 .lfp パス>` として記録します。逆に Settings の「移除」ボタンは `plugins.toml` の `[[wasm]]` を消すだけで、インストール先ディレクトリと登録表の記録は残ります（`list` では `unregistered managed`、掃除は CLI `uninstall`）。
+- **インストールとの関係**: `noh plugin install` は展開前に登録表を検証し、成功後に `source`（絶対 `.lfp` パス、または HTTPS URL／リポジトリ経由の解決済みパッケージ位置）・`sha256`・`signature` 等を記録して `recorded  <id> in <registry>` を表示します（§8.8）。同じ id の再インストールは新規インストールで、以前の `previous` と `<id>.prev` を破棄します。Settings の `.lfp` インストールも `install_managed_package` 経由で `source = settings:<絶対 .lfp パス>` として記録します。逆に Settings の「移除」ボタンは `plugins.toml` の `[[wasm]]` を消すだけで、インストール先ディレクトリと登録表の記録は残ります（`list` では `unregistered managed`、掃除は CLI `uninstall`）。
 - **出力**: 先頭に `root      <install root>`、`registry  <installed.toml のフルパス>`、`file      <plugins.toml のフルパス>`、`count     <行数>`。行はまず `plugins.toml` の `[[wasm]]` 順、続いて登録表だけに残る（`plugins.toml` に対応エントリがない）プラグインを登録順に並べます。各プラグインは次の形です。
 
   ```text
@@ -579,15 +583,15 @@ noh plugin list [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
 - **空・終了コード**: どちらにもエントリが無ければ `count     0` と `plugins   (none)` を出して終了コード 0。登録表が壊れている場合や `plugins.toml` が読めない/壊れている場合は `refused …` で終了コード 1。
 - **注意**: `list` が表示する `signature` は**記録時点**の信頼状態です。その後 `noh plugin trust` / `untrust` で信頼ストアを変えても既存レコードは書き換わりません（再検証は `noh plugin verify` 等で行う）。また CLI は起動中の LumaFiles を検知しません（反映には再起動または Settings 保存が必要）。
 
-### 8.13 `noh plugin uninstall` / `update` / `rollback` — 管理対象プラグインの削除・更新・巻き戻し（P5-a-1）
+### 8.13 `noh plugin uninstall` / `update` / `rollback` — 管理対象プラグインの削除・更新・確認・巻き戻し（P5-a-1 / P5-a-2）
 
 ```sh
 noh plugin uninstall <ID> [--purge] [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
-noh plugin update <ID> [--from FILE.lfp] [--require-signature] [--trusted-key PUBLIC_KEY]... [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
+noh plugin update [<ID>] [--from FILE_OR_URL] [--check] [--require-signature] [--trusted-key PUBLIC_KEY]... [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
 noh plugin rollback <ID> [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
 ```
 
-3 コマンドとも、操作対象は `<install root>/installed.toml` に記録された**管理対象（managed）**プラグインだけです。dev ビルドや手動登録のエントリ、未記録の id は拒否され、ファイルは変更されません。共通の `--install-dir` / `--plugins-file` / `--config-dir` の意味は §8.12 と同じです。登録表が壊れている場合は 3 コマンドとも変更前に `refused …` exit 1。管理対象ディレクトリ `<install root>/<id>`・バックアップ `<install root>/<id>.prev`・`--purge` 対象の `data/<id>`/`cache/<id>` は、実際のディレクトリがインストールルート内に収まっているか（symlink/junction で外へ解決されないか）を検査し、少しでも外れる場合は拒否します。`[[wasm]]` エントリが同じ id で別パスを指している場合も拒否します（`--plugins-file` で対応するファイルを指定）。
+3 コマンドとも、操作対象は `<install root>/installed.toml` に記録された**管理対象（managed）**プラグインだけです（`update --check` は ID を省略すると全管理対象を確認します）。dev ビルドや手動登録のエントリ、未記録の id は拒否され、ファイルは変更されません。共通の `--install-dir` / `--plugins-file` / `--config-dir` の意味は §8.12 と同じです。登録表が壊れている場合は 3 コマンドとも変更前に `refused …` exit 1。管理対象ディレクトリ `<install root>/<id>`・バックアップ `<install root>/<id>.prev`・`--purge` 対象の `data/<id>`/`cache/<id>` は、実際のディレクトリがインストールルート内に収まっているか（symlink/junction で外へ解決されないか）を検査し、少しでも外れる場合は拒否します。`[[wasm]]` エントリが同じ id で別パスを指している場合も拒否します（`--plugins-file` で対応するファイルを指定）。
 
 #### `noh plugin uninstall <ID> [--purge]`
 
@@ -608,10 +612,10 @@ noh plugin rollback <ID> [--config-dir DIR] [--install-dir DIR] [--plugins-file 
 - 終了コード: 成功 0。管理対象でない・不正な id・パス検査失敗・書き込み失敗は `refused   …` で 1（変更なし）。登録・削除は成功したが退避ディレクトリや `data`/`cache` の削除に失敗した場合は `warning   could not delete/purge …; remove it by hand` を出して 1（手動掃除が必要）。
 - 完了後は LumaFiles を再起動するか Settings を保存して、キャッシュされたプラグインルート/ホストを解放させます（CLI は起動中のアプリを検知できません）。
 
-#### `noh plugin update <ID> [--from FILE.lfp] [--require-signature] [--trusted-key PUBLIC_KEY]...`
+#### `noh plugin update [<ID>] [--from FILE_OR_URL] [--require-signature] [--trusted-key PUBLIC_KEY]...`
 
-- 更新パッケージ: `--from` があればそのローカル `.lfp`、無ければ登録表の `source`（`settings:` 接頭辞は剥がす）をローカルパスとして使います。`://` を含む URL（`--from` でも記録 `source` でも）と、存在しない記録元ファイルは「ダウンロード未実装 / ローカルに無い」と明確に `refused` exit 1 で拒否します。**URL やリポジトリからのダウンロードは行いません**。
-- 検証: `install` と同じく完全性（checksum）・署名・信頼ストア（`<config>/trusted-keys.toml`）を検証します。`--require-signature` は信頼済み有効署名を要求し、`--trusted-key <PUBLIC_KEY>` は今回だけの一時信頼（ストアには書かない、複数指定可）。検証ログとして `package` / `plugin <id> <version> (api …; kinds: …)` / `checksums …` / `signature …` と、未署名・未信頼時の warning を出します（`verify` と同表記）。
+- 更新パッケージ（P5-a-2）: `--from` があればその**ローカル `.lfp` または `https://` URL**、無ければ登録表の `source`（`settings:` 接頭辞は剥がす）を使います。記録 `source` が `://` を含む場合は HTTPS URL として毎回ダウンロード、それ以外はローカルパス（存在しなければ `refused` exit 1）。`http://`・`ftp://`・`file://` など非 HTTPS の URL は curl を実行する前に `refused   only https:// URLs are supported for remote downloads` で exit 1。HTTPS の検証・システム `curl`・上限（128 MiB / 120 秒）・一時ディレクトリ削除は §8.8 と同じで、ダウンロード成功時は検証前に `download  <url> (N bytes)` を出し、`package` 行も URL を表示します。ローカル `--from` はダウンロードしません。`--from <https URL>` で更新成功すると新しい `source` はその URL、`--from <ローカル>` なら絶対パスになり、`previous.source` には置き換えた版の旧 `source` が残ります（登録 URL は要求した URL で、リダイレクト先ではない）。`--check` を付けた場合は下の「`update --check`」を参照（インストールも書き込みもしません）。
+- 検証: `install` と同じく完全性（checksum）・署名・信頼ストア（`<config>/trusted-keys.toml`）を検証します。`--require-signature` は信頼済み有効署名を要求し、`--trusted-key <PUBLIC_KEY>` は今回だけの一時信頼（ストアには書かない、複数指定可）。検証ログとして `package` / `plugin <id> <version> (api …; kinds: …)` / `checksums …` / `signature …` と、未署名・未信頼時の warning を出します（`verify` と同表記）。ダウンロード失敗・curl 不在・空ファイル・上限超過も `refused` exit 1 で、現在の版・登録表・バックアップは変わりません。
 - バージョン: パッケージ id が `<ID>` と一致し、バージョンが**ドット区切りの純数字**で現在より**厳密に新しい**こと（例: `0.2.0 > 0.1.0`、`1.0` と `1.0.0` は等しい）。等しい場合は `up to date <id> <version> (nothing changed)` を出して**終了コード 0**（何も変更しない）。より古い・プレリリース等の非数値バージョン・別 id・改ざん・`--require-signature` 不合格は `refused` exit 1 で、現在の版・登録表・既存バックアップは一切変わりません。
 - 手順: 新パッケージを検証してインストールルート内の隠し staging ディレクトリへ展開 → 既存 `<id>` を `<id>.prev` に、staging を `<id>` に交換 → 登録表に新メタデータと `previous`（置き換えた版の version/sha256/source/署名情報、`backup_dir = "<id>.prev"`）を保存 → 古いバックアップを削除。**古いバックアップは置き換えられ、回転地点は常に直近の 1 つだけ**です。`plugins.toml` は書き換えません（`[[wasm]]` があれば従来どおり管理ディレクトリを指している必要があります）。展開・交換・保存のどこで失敗してもディレクトリ/バックアップを元に戻し、現在の版を維持します。
 - 出力（成功時）:
@@ -627,7 +631,29 @@ noh plugin rollback <ID> [--config-dir DIR] [--install-dir DIR] [--plugins-file 
   note      content columns and F3 viewers pick up the updated plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart
   ```
 
-  終了コード 0（成功 / `up to date`）。検証・バージョン・登録表・書き込みの失敗は 1。更新後は content 列/F3 は次回使用で新しいコンポーネントを拾いますが、WASM fs ルートと開いている Settings は設定保存または再起動が必要です。
+  終了コード 0（成功 / `up to date`）。検証・バージョン・登録表・書き込みの失敗は 1。更新後は content 列/F3 は次回使用で新しいコンポーネントを拾いますが、WASM fs ルートと開いている Settings は設定保存または再起動が必要です。リモート候補の場合は `package` の前に `download  <url> (N bytes)` が入り、`package` 行は URL になります（例: `download  https://example.invalid/releases/linecount-0.2.0.lfp (12345 bytes)`、`package   https://example.invalid/releases/linecount-0.2.0.lfp`）。等しいバージョンでもダウンロードと検証は行われ、そのうえで `up to date … (nothing changed)` になります。
+
+##### `noh plugin update --check` — 更新可否だけを確認する（P5-a-2）
+
+```sh
+noh plugin update [<ID>] --check [--from FILE_OR_URL] [--require-signature] [--trusted-key PUBLIC_KEY]... [--config-dir DIR] [--install-dir DIR] [--plugins-file FILE]
+```
+
+- **対象**: `<ID>` を指定すればその管理対象 1 件、省略すれば登録表の全管理対象。`--from` はローカル `.lfp` または `https://` URL で、指定時は記録 `source` の代わりにその候補と比較します。**`--from` と `--check` を併用するときは `<ID>` が必須**（無ければ ``refused   `--check --from <FILE_OR_URL>` needs a plugin id: …``）。未知の id は `refused` exit 1。登録表が壊れている場合も `refused` exit 1。
+- **検証と比較**: 候補を `update` と同じ手順で解決し、checksums・署名・信頼（`--require-signature`、一時 `--trusted-key`）を検証します。候補の id が対象プラグインと一致しなければ失敗。非 HTTPS の `--from` URL や記録元ファイル不在も、そのプラグインの `cannot check: <理由>` 行になります（exit 1）。バージョンはドット区切り純数字で比較し、**現在より新しければ update available、等しいか古ければ up to date**（ダウングレード候補は up to date として扱い、更新も提案しません）。候補の検証失敗（改ざん・署名不足・ダウンロード失敗・壊れたバージョン等）はそのプラグインの失敗として理由を表示します。`--check` は**バージョンだけを報告**し、署名状態やダウンロード行（`download`/`package`/`signature`）は表示しません。リポジトリ索引の `sha256` は比較に使いません（記録 `source` のパッケージまたは `--from` を直接検証）。
+- **出力行**:
+  - `check     <id> <installed> -> <available>  update available`
+  - `check     <id> <installed>  up to date`
+  - `check     <id> <installed>  cannot check: <reason>`（例: `checksum mismatch for component.wasm`、`download failed for <url>: curl exited with status 22: …`、`the publisher key … is not trusted (--require-signature)`、記録元ファイル不在）
+  - 末尾に `checked   <N> managed plugin(s): <U> update available(s), <X> up to date, <Y> failed`（1 のときは `1 managed plugin` / `1 update available`、0 や 2 以上は複数形）。空の登録表では `check     (no managed plugins)` に続けて `checked   0 managed plugins: 0 updates available, 0 up to date, 0 failed`。
+- **終了コード**: **選択した全プラグインを確認できたなら 0**（更新が見つかっても 0）。1 件でも `cannot check` があれば 1。未知 id・`--from` と id なし・壊れた登録表/信頼ストアは `refused` exit 1。`--check` は設定ディレクトリ・インストール先・登録表・`plugins.toml` を一切書き換えず、HTTPS 候補は一時ディレクトリへ落として確認後に削除します（設定ディレクトリが無い場合は作られません）。`--plugins-file` は `update` と引数を揃えるために受け付けますが読みません。
+- 出力例:
+
+  ```text
+  check     linecount 0.2.0  up to date
+  check     hexdump 0.1.0  up to date
+  checked   2 managed plugins: 0 updates available, 2 up to date, 0 failed
+  ```
 
 #### `noh plugin rollback <ID>`
 
@@ -644,13 +670,95 @@ noh plugin rollback <ID> [--config-dir DIR] [--install-dir DIR] [--plugins-file 
 
 - 終了コード: 成功 0、拒否 1。**ロールバックは一方通行**で、バックアップは消費されます（もう一度 rollback しても `previous` が無いので拒否）。元の新しい版へ戻す（前へ進める）には、その版の `.lfp` を `noh plugin update <ID> --from <FILE>` で再適用します。新しい版ディレクトリの削除に失敗した場合は `warning   could not delete the rolled-back-from install at …` を出して終了コード 1（手動削除が必要）。
 
-#### 共通の制限（P5-a-1）
+#### 共通の制限（P5-a-1 / P5-a-2）
 
-- URL/リポジトリからのダウンロード、自動更新チェック/通知、バージョン固定・チャネルは未実装。`update` はローカル `.lfp` または記録済みのローカル `source` のみ。
+- **HTTPS ダウンロード（P5-a-2）**: システムの `curl` が必要です（見つからなければ `refused … cannot start curl …; install curl or pass a local .lfp file`）。テスト/特殊環境では `NOHRS_CURL` で別プログラムを指定できます。TLS 証明書検証・CA・リダイレクトは curl に委譲し、`--proto =https`/`--proto-redir =https` で HTTPS のみ、`--tlsv1.2` 以上、`--max-time`（既定 120 秒）・`--max-filesize`（既定 128 MiB）は固定（CLI で変更不可）。プロキシ・認証・カスタム CA・リトライ・帯域制御の設定はありません。記録される `source` は要求した URL で、最終リダイレクト先ではありません。
+- **リポジトリ（P5-a-2）**: 索引はキャッシュせず、`search`/`repo refresh`/`install --repo` のたびに再取得します。索引は署名・認証されておらず、`sha256` は整合性確認のみ（パッケージ自身の checksums/署名検証は別途実施）。GitHub release/リポジトリ探索、`user/repo`・git clone・zip 展開、semver 範囲/プレリリース解釈、ダウングレード、複数リポジトリの自動フォールバックはありません（`install --repo` は明示した 1 リポジトリのみ）。`repo add` は HTTPS 索引を取得せず URL 検証だけ行います（`repo refresh` で確認）。
+- **`update --check`（P5-a-2）**: 手動実行のみで、バックグラウンドの自動更新チェック/通知はありません。バージョンのみを報告し、署名状態やダウンロード行は表示しません。索引の `sha256` は使いません。候補のダウンロード/検証は行いますが、インストール・登録表・設定は変更しません。
+- **Settings UI / release**: Settings 側にリポジトリ管理・`update --check`・更新/ロールバック/アンインストールの UI はなく、これらは CLI のみです。今回の P5-a-2 は CLI と `nohrs-plugin-package` のみの変更で、**release は未再ビルド**（実アプリは P4.5-d/P5-a-1 時の pid 25412・sha256 `2cc69453efd9…` のまま）。
 - 更新時に権限の差分を比較して再同意を求める仕組みはありません（manifest は新パッケージのものをそのまま使用）。ロールバック地点は 1 つだけで、多段ロールバックや roll-forward 専用コマンドはありません。
 - `list` の信任表示は記録時点のスナップショットです。`uninstall`/`update`/`rollback` は起動中の LumaFiles を検知できないため、反映には再起動または Settings 保存が必要です。
-- Settings 側には `list`/`update`/`rollback`/`uninstall` の管理 UI はなく、管理は CLI のみです。Settings の `.lfp` インストールは `install_managed_package` で登録表を先に検証し、ディレクトリ展開と登録表保存の後に `plugins.toml` を保存します（その保存が失敗した場合は `unregistered managed` が残り、CLI `uninstall` で掃除できます）。CLI `install` で登録表の保存に失敗した場合は `refused` exit 1 となり、ディレクトリ/`[[wasm]]` が既に更新されている可能性があるため、表示に従って再試行または手動確認してください。
-- 実装とテストの全体は [wasm-plugins.md](./wasm-plugins.md) §2.5/§10.2 を参照。回帰は `cargo test -p nohrs-cli --test plugin_dist`（14 件）と `nohrs-plugin-package` 38 件、`settings::plugins` 16 件で確認しています。
+- Settings の `.lfp` インストールは `install_managed_package` で登録表を先に検証し、ディレクトリ展開と登録表保存の後に `plugins.toml` を保存します（その保存が失敗した場合は `unregistered managed` が残り、CLI `uninstall` で掃除できます）。CLI `install` で登録表の保存に失敗した場合は `refused` exit 1 となり、ディレクトリ/`[[wasm]]` が既に更新されている可能性があるため、表示に従って再試行または手動確認してください。
+- 実装とテストの全体は [wasm-plugins.md](./wasm-plugins.md) §2.5–§2.6/§10.2–§10.3 を参照。回帰は `cargo test -p nohrs-cli --test plugin_dist`（14 件）と `--test plugin_remote`（14 件）、`nohrs-plugin-package` 49 件 + 1 ignored + 11 integration、`settings::plugins` 16 件で確認しています。
+
+### 8.14 `noh plugin repo add/list/remove/refresh` と `noh plugin search` — リポジトリ索引と検索（P5-a-2）
+
+```sh
+noh plugin repo add <NAME> <SOURCE> [--config-dir DIR]
+noh plugin repo list [--config-dir DIR]
+noh plugin repo remove <NAME> [--config-dir DIR]
+noh plugin repo refresh [NAME] [--config-dir DIR]
+noh plugin search [QUERY] [--repo NAME] [--config-dir DIR]
+```
+
+サーバープロトコルや中央レジストリは使わず、**`index.toml` 1 枚**（ローカルファイルまたは `https://` URL）をリポジトリとして登録し、`install --repo` と `search` で参照します。索引はキャッシュせず、`repo refresh` / `search` / `install --repo` のたびに読み込み（HTTPS は一時ファイルへダウンロードし、終了時に削除）ます。索引仕様・パッケージの URL 解決・インストール時の検証は [設計 §10 P5-a-2](./LumaPlugin-设计与边界约定.md) も参照。
+
+#### リポジトリ一覧 `repositories.toml`
+
+- 場所: `<config>/plugins/repositories.toml`（`--config-dir DIR` で切替）。存在しなければ空。書式は `version` なしの TOML:
+  ```toml
+  [[repo]]
+  name = "local"
+  source = 'D:\plugins\repo\index.toml'      # 絶対パス、または https:// URL
+  ```
+- `name`: 1〜32 文字の ASCII `[A-Za-z0-9_-]`、先頭は英数字、**大文字小文字を区別**、重複不可。
+- `source`: `https://` URL またはローカルの `index.toml` 絶対パス。`repo add` ではローカルディレクトリも受け付け、`<ディレクトリ>/index.toml` に正規化します（ローカルファイルは存在する必要あり）。HTTPS URL は URL 検証のみで保存され、**`repo add` は取得しません**。`http://`/`ftp://`/`file://` は拒否。相対パスは拒否。
+- ファイルが存在して壊れている（TOML 不正・未知キー・不正な名前/ソース・重複名）場合は **fail closed** で、`repo add/list/remove/refresh`・`search`・`install --repo` が `refused` exit 1。書き込みは一時ファイル + rename の原子的更新。
+- `repo add` は既存の同名リポジトリを置き換えず拒否します（``refused   repository "local" is already configured (…); remove it first with `noh plugin repo remove local` ``）。消してから再追加すれば別ソースに変更できます。
+
+#### 索引 `index.toml`（v1）
+
+```toml
+version = 1                          # 省略可（既定 1）。対応は 1 のみ
+
+[[plugin]]
+id = "linecount"                     # [a-z0-9_]{1,32}、索引内で一意
+name = "Line Count"                  # 任意。検索表示用（空/省略時は id）
+version = "0.2.0"                    # 必須。空でなく前後に空白なし（semver 解釈はしない）
+description = "Counts lines of text files"  # 任意
+sha256 = "<64 lowercase hex>"        # 任意。.lfp ファイルの SHA-256（整合性確認のみ）
+url = "packages/linecount-0.2.0.lfp" # 必須。相対パスまたは絶対 https:// URL
+```
+
+- 未知フィールドは拒否（`deny_unknown_fields`）。`id` 不正、`version` 空/前後空白、`sha256` が 64 桁小文字 hex でない、`url` 空/前後空白、重複 id は索引エラー（`repository index <source> is malformed/invalid: …`）。`version` は文字列で、`name` が空白のみなら id を表示します。
+- **`url` の解決**:
+  - `https://…` の絶対 URL はそのまま使用（HTTP/その他 scheme は拒否）。
+  - 相対パスは、ローカル索引なら**索引ファイルのディレクトリ**、HTTPS 索引なら**索引 URL のディレクトリ**を基準に解決。相対パスに scheme、先頭 `/`、`.`/`..` セグメント、空セグメント、`?query`/`#fragment`、`//`（プロトコル相対）は不可。HTTPS 索引ではバックスラッシュも不可、ローカル索引では絶対パス/ドライブ指定も不可。
+- 索引は**署名も認証もされません**。`sha256` はダウンロードした `.lfp` が索引の記載と一致するかだけを見る整合性チェックで、索引の信頼性を保証しません。`install --repo` は索引 `sha256`（あれば）を確認した後、パッケージ自身の `META-INF/checksums.sha256` と Ed25519 署名/信頼ストアを通常どおり検証します。`sha256` が無い索引は warning を出して通常検証へ進みます。`sha256` 不一致は verify/unpack 前に拒否します。
+
+#### `noh plugin repo add <NAME> <SOURCE>` / `list` / `remove <NAME>` / `refresh [NAME]`
+
+- `repo add`: 成功で `added     repository <name> -> <source>` と `file      <repositories.toml>`。ローカルディレクトリ指定は `<dir>/index.toml` として保存。不正な名前・重複・非 HTTPS URL・存在しないローカルソース・空ソースは `refused` exit 1（ファイル変更なし・curl 実行なし）。
+- `repo list`: `file      <repositories.toml>`、`count     <N>`、各 `repo      <name>  <source>`（追加順）。空なら `repos     (none)`。一覧ファイルが無くても作成せず exit 0。
+- `repo remove <NAME>`: 成功で `removed   repository <name> (<source>)` と `file …`。未登録名は `refused   repository "<name>" is not configured (known: …)` で exit 1。
+- `repo refresh [NAME]`: 指定した 1 つ（省略時は全設定済み）の索引を取得・解析し、全エントリの `url` が解決可能かも検証します（インストール・キャッシュ・一覧の書き換えはしません）。成功は `repo      <name>  <N> entry|entries  <source>`、失敗は `error     repo <name>: <reason>`。全件成功なら exit 0、1 件でも失敗すれば exit 1（成功した他の行は表示）。未設定で名前省略なら `repos     (none)` で exit 0、未知の名前は `refused` exit 1。HTTPS 索引は 1 回ダウンロードして一時ファイルを削除します。
+- 出力例:
+  ```text
+  > noh plugin repo refresh local --config-dir D:\tmp\config
+  repo      local  2 entries  D:\tmp\repo\index.toml
+  > noh plugin repo refresh nope --config-dir D:\tmp\config
+  refused   repository "nope" is not configured (known: local)
+  ```
+
+#### `noh plugin search [QUERY] [--repo NAME]`
+
+- 設定済み全リポジトリ（`--repo NAME` で 1 つに限定）の索引を毎回新規に読み込み、エントリを表示します。`--repo` の未知の名前は `refused` exit 1、リポジトリ未設定も ``refused   no repositories are configured; add one with `noh plugin repo add <NAME> <SOURCE>` `` で exit 1。
+- `QUERY` は空白区切りの語に分割し、**すべての語**が `id`・`name`・`description` を連結した文字列に**大文字小文字を区別せず**部分一致すること（語が空なら全件）。`version` や `url` は検索対象ではありません。
+- 読み込めたリポジトリごとに `repo      <name>  <source>` を出し、マッチしたエントリを
+  `plugin    <id> <version>  <表示名>  <description>  (repo <name>)`
+  の形で出力します（`description` が空ならその部分は省略。同じ id が複数リポジトリにあれば両方出ます）。
+- 索引の読み込みに失敗したリポジトリは `error     repo <name>: <source を含む理由>` を出してスキップし、他のリポジトリの結果は表示します。
+- 終了コード: 選択したリポジトリのうち **1 つ以上読み込めたら 0**（その他のリポジトリが失敗していても、マッチ 0 件でも 0）。1 つも読み込めなければ 1。マッチ 0 件（1 つ以上読み込めた場合）は `plugins   (no matches)` を表示。設定ファイル・索引・インストール先は書き換えず、一時ダウンロードも残しません。
+- 出力例:
+  ```text
+  > noh plugin search hex bytes --config-dir D:\tmp\config
+  repo      local  D:\tmp\repo\index.toml
+  plugin    hexdump 0.1.0  Hex Dump  Shows bytes as hex  (repo local)
+  > noh plugin search no-such-plugin --config-dir D:\tmp\config
+  repo      local  D:\tmp\repo\index.toml
+  plugins   (no matches)
+  ```
+- 制限: 索引のキャッシュ・署名/信頼・ページング・並べ替え・インストール済み表示はありません。検索はテキスト一致のみで、バージョン範囲・権限・対応 OS 等での絞り込みはありません。リポジトリは `repositories.toml` に列挙されたものだけが対象で、GitHub 等の自動探索は行いません。
 
 ---
 

@@ -22,7 +22,8 @@ use nohrs_plugin_package::{
 
 use super::package::{
     add_trusted_keys, config_dir, describe_checksums, describe_signature, load_trust,
-    refuse_not_trusted, warn_untrusted,
+    refuse_not_trusted, resolve_install_candidate, verify_repository_sha256, warn_untrusted,
+    write_download_line,
 };
 use super::{BuildArgs, DevArgs, InstallArgs, PackArgs, TestArgs, TestFsArgs, full, refused};
 
@@ -549,6 +550,14 @@ pub(super) fn pack(args: &PackArgs, output: &mut dyn Write) -> io::Result<u8> {
 /// trust status printed; `--require-signature` refuses them. A tampered or
 /// malformed package is refused before anything is written, and the previous
 /// plugin is left untouched.
+///
+/// The package may be a local `.lfp` file, an `https://` URL downloaded to a
+/// temporary file through the system `curl`, or — with `--repo <NAME>` — a
+/// plugin id looked up in a configured repository. A downloaded package goes
+/// through exactly the same verification as a local one; the registry records
+/// the URL as its `source`, and the temporary download is deleted when the
+/// command returns. When the repository index lists a `sha256`, the package
+/// bytes must hash to it before verification/unpacking.
 pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<u8> {
     use nohrs_plugin_package::{
         InstalledPlugin, InstalledRegistry, backup_dir, installed_registry_path, now_unix_seconds,
@@ -556,9 +565,47 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
     };
     use nohrs_plugins::config as plugins_file;
 
+    let config = config_dir(args.config_dir.as_deref());
+    // Resolve the package first: local path, https URL, or repository entry.
+    // A remote package is downloaded into a temporary file owned by the
+    // candidate, so every error path below drops it and leaves no bytes.
+    let resolved = match resolve_install_candidate(args) {
+        Ok(resolved) => resolved,
+        Err(why) => return refused(output, &why),
+    };
+    let candidate = resolved.candidate;
+    let repo = resolved.repo;
+    if let Some(selection) = &repo {
+        writeln!(
+            output,
+            "repo      {} {}",
+            selection.repo_name, selection.repo_source
+        )?;
+        writeln!(
+            output,
+            "entry     {} {}  {}",
+            selection.entry_id, selection.entry_version, selection.resolved
+        )?;
+    }
+    write_download_line(output, &candidate)?;
+    if let Some(selection) = &repo {
+        match verify_repository_sha256(&candidate, selection) {
+            Ok(Some(sha256)) => {
+                writeln!(output, "sha256    {sha256} (matches repository index)")?;
+            }
+            Ok(None) => {
+                writeln!(
+                    output,
+                    "warning   the repository index lists no sha256 for {}; the package's own checksums and signature are still verified",
+                    selection.entry_id
+                )?;
+            }
+            Err(why) => return refused(output, &why),
+        }
+    }
+
     // Trusted keys come from the profile's `trusted-keys.toml`; `--trusted-key`
     // adds keys for this install only and never writes the store.
-    let config = config_dir(args.config_dir.as_deref());
     let mut trust = match load_trust(&config) {
         Ok(trust) => trust,
         Err(error) => return refused(output, &error),
@@ -567,12 +614,11 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         return refused(output, &error);
     }
 
-    let package = full(&args.file);
-    let summary = match verify_package(&package, &trust) {
+    let summary = match verify_package(candidate.path(), &trust) {
         Ok(summary) => summary,
         Err(error) => return refused(output, &error.to_string()),
     };
-    writeln!(output, "package   {}", package.display())?;
+    writeln!(output, "package   {}", candidate.source())?;
     writeln!(
         output,
         "plugin    {} {} (api {}; kinds: {})",
@@ -603,14 +649,14 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         Ok(registry) => registry,
         Err(error) => return refused(output, &error.to_string()),
     };
-    let package_sha256 = match sha256_file(&package) {
+    let package_sha256 = match sha256_file(candidate.path()) {
         Ok(sha256) => sha256,
         Err(error) => return refused(output, &error.to_string()),
     };
     // `unpack_package` verifies again from the same bytes it writes, stages
     // beside the destination and swaps with a backup, so a failure leaves an
     // installed plugin exactly as it was.
-    let installed = match unpack_package(&package, &install_root, &trust) {
+    let installed = match unpack_package(candidate.path(), &install_root, &trust) {
         Ok(installed) => installed,
         Err(error) => return refused(output, &error.to_string()),
     };
@@ -649,7 +695,7 @@ pub(super) fn install(args: &InstallArgs, output: &mut dyn Write) -> io::Result<
         &manifest.version,
         &status,
         &final_dir,
-        package.display().to_string(),
+        candidate.source().to_owned(),
         package_sha256,
         now_unix_seconds(),
     );

@@ -1,6 +1,6 @@
 //! Publisher keys, package verification and installed-package management for
 //! the terminal: `noh plugin keygen`, `verify`, `trust`, `untrust`, `keys`,
-//! `list`, `uninstall`, `update` and `rollback`.
+//! `list`, `uninstall`, `update`, `rollback`, `repo` and `search`.
 //!
 //! The package format itself lives in `nohrs_plugin_package`, shared with the
 //! Settings page. Trusted keys live in `<config dir>/trusted-keys.toml`; the
@@ -16,22 +16,34 @@
 //! plugins it records, `update` stages a newer package in a hidden folder
 //! before swapping it in and keeping the replaced version as `<id>.prev`, and
 //! `rollback` swaps that backup back. See `nohrs_plugin_package::installed`.
+//!
+//! `install` and `update` accept local `.lfp` files, `https://` URLs (fetched
+//! with the system `curl` through `nohrs_plugin_package::fetch`) and, for
+//! `install`, a plugin id in a configured repository. Repositories are
+//! `index.toml` files (local or `https://`) listed in
+//! `<config dir>/plugins/repositories.toml`; they are read afresh by `search`
+//! and `install --repo`, never cached. `update --check` only reports:
+//! candidates are verified (checksums, signature integrity, optional
+//! `--require-signature`) and compared by version, and URLs are fetched to a
+//! temporary file that is removed before the command returns.
 
 use std::cmp::Ordering;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use nohrs_plugin_package::{
-    InstalledPlugin, InstalledRegistry, InstalledSignature, PreviousInstall, PublicKey,
-    TrustStatus, TrustStore, backup_dir, describe_recorded_signature, installed_registry_path,
-    now_unix_seconds, parse_manifest, sha256_file, trusted_keys_path, unpack_package,
-    verify_package,
+    InstalledPlugin, InstalledRegistry, InstalledSignature, LoadedRepository, PreviousInstall,
+    PublicKey, RepositoriesFile, Repository, RepositoryEntry, ResolvedLocation, TempDownload,
+    TrustStatus, TrustStore, backup_dir, describe_recorded_signature, fetch,
+    installed_registry_path, now_unix_seconds, parse_manifest, repositories_path, sha256_file,
+    trusted_keys_path, unpack_package, verify_package,
 };
 use nohrs_plugins::config as plugins_file;
 
 use super::{
-    KeygenArgs, KeysArgs, ListArgs, RollbackArgs, TrustArgs, UninstallArgs, UntrustArgs,
-    UpdateArgs, VerifyArgs, full, refused,
+    InstallArgs, KeygenArgs, KeysArgs, ListArgs, RepoAddArgs, RepoArgs, RepoCommand, RepoListArgs,
+    RepoRefreshArgs, RepoRemoveArgs, RollbackArgs, SearchArgs, TrustArgs, UninstallArgs,
+    UntrustArgs, UpdateArgs, VerifyArgs, full, refused,
 };
 
 /// The profile config directory a command acts on: `--config-dir` when given
@@ -121,18 +133,23 @@ pub(super) fn warn_untrusted(output: &mut dyn Write, status: &TrustStatus) -> io
     }
 }
 
-/// The refusal for `--require-signature` when the package is not signed by a
-/// trusted key.
-pub(super) fn refuse_not_trusted(output: &mut dyn Write, status: &TrustStatus) -> io::Result<u8> {
-    let why = match status {
+/// Why a package is not acceptable under `--require-signature`; shared by
+/// `install`/`update` (refused) and `update --check` (`cannot check`).
+fn not_trusted_reason(status: &TrustStatus) -> String {
+    match status {
         TrustStatus::SignedUntrusted { fingerprint } => format!(
             "the publisher key {fingerprint} is not trusted (--require-signature); pass --trusted-key <PUBLIC_KEY> or run `noh plugin trust <PUBLIC_KEY>`"
         ),
         _ => String::from(
             "the package is not signed (--require-signature); sign it with `noh plugin pack --sign <PRIVATE_KEY>`",
         ),
-    };
-    refused(output, &why)
+    }
+}
+
+/// The refusal for `--require-signature` when the package is not signed by a
+/// trusted key.
+pub(super) fn refuse_not_trusted(output: &mut dyn Write, status: &TrustStatus) -> io::Result<u8> {
+    refused(output, &not_trusted_reason(status))
 }
 
 /// [`super::Command::Keygen`]: generate an Ed25519 key pair, write the
@@ -316,6 +333,257 @@ fn unique_suffix() -> String {
     format!("{}-{nanos}", std::process::id())
 }
 
+/// A package file ready to verify: either a local `.lfp` or a copy downloaded
+/// from an `https://` URL into a temporary directory that is removed when
+/// this value drops.
+pub(super) struct PackageCandidate {
+    path: PathBuf,
+    /// The text shown on the `package` line and recorded as `source`: the
+    /// absolute local path, or the URL that was requested.
+    source: String,
+    download: Option<DownloadedPackage>,
+}
+
+struct DownloadedPackage {
+    bytes: u64,
+    /// Owning this keeps the temporary directory alive and deletes it on drop.
+    _temp: TempDownload,
+}
+
+impl PackageCandidate {
+    /// A local package path (already absolute).
+    fn local(path: PathBuf) -> Self {
+        let source = path.to_string_lossy().into_owned();
+        Self {
+            path,
+            source,
+            download: None,
+        }
+    }
+
+    /// Downloads `url` (which must be `https://`) into a fresh temporary
+    /// directory. Every limit and cleanup rule of `fetch_https` applies; on
+    /// failure the temporary directory is already gone.
+    fn from_url(url: &str) -> Result<Self, String> {
+        fetch::validate_https_url(url).map_err(|error| error.to_string())?;
+        let temp = TempDownload::new().map_err(|error| error.to_string())?;
+        let fetched = fetch::fetch_https(url, temp.path(), &fetch::FetchLimits::default())
+            .map_err(|error| error.to_string())?;
+        let path = temp.path().to_path_buf();
+        Ok(Self {
+            path,
+            source: url.to_owned(),
+            download: Some(DownloadedPackage {
+                bytes: fetched.bytes,
+                _temp: temp,
+            }),
+        })
+    }
+
+    /// Interprets a package argument: anything containing `://` is a URL and
+    /// goes through [`Self::from_url`] (so `http://`, `ftp://` and `file://`
+    /// are refused as non-https); everything else is a local path. A local
+    /// path is made absolute but not required to exist yet, so `verify`'s
+    /// usual "cannot open …" message is preserved.
+    fn from_input(input: &Path) -> Result<Self, String> {
+        if let Some(text) = input.to_str()
+            && text.contains("://")
+        {
+            return Self::from_url(text);
+        }
+        Ok(Self::local(full(input)))
+    }
+
+    /// The file to hand to `verify_package`/`unpack_package`.
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The `source` text: the URL for a download, the absolute path for a
+    /// local file.
+    pub(super) fn source(&self) -> &str {
+        &self.source
+    }
+
+    fn downloaded_bytes(&self) -> Option<u64> {
+        self.download.as_ref().map(|download| download.bytes)
+    }
+}
+
+/// Prints the `download  <url> (N bytes)` line for a downloaded candidate;
+/// local packages print nothing.
+pub(super) fn write_download_line(
+    output: &mut dyn Write,
+    candidate: &PackageCandidate,
+) -> io::Result<()> {
+    if let Some(bytes) = candidate.downloaded_bytes() {
+        writeln!(output, "download  {} ({bytes} bytes)", candidate.source())?;
+    }
+    Ok(())
+}
+
+/// Provenance of an `install --repo` package, printed before the package
+/// lines and used for the index `sha256` check.
+pub(super) struct RepoSelection {
+    /// Repository name (`--repo`).
+    pub(super) repo_name: String,
+    /// Repository source: absolute index path or `https://` URL.
+    pub(super) repo_source: String,
+    /// Plugin id from the index entry.
+    pub(super) entry_id: String,
+    /// Version listed in the index entry.
+    pub(super) entry_version: String,
+    /// Resolved package location (local absolute path or absolute URL).
+    pub(super) resolved: String,
+    /// SHA-256 the index lists for the package, when present.
+    pub(super) expected_sha256: Option<String>,
+}
+
+/// What `install` resolved its package to: a candidate to verify, plus the
+/// repository entry it came from when `--repo` was used.
+pub(super) struct InstallCandidate {
+    /// The local file or downloaded copy to verify and install.
+    pub(super) candidate: PackageCandidate,
+    /// Repository provenance for `--repo` installs.
+    pub(super) repo: Option<RepoSelection>,
+}
+
+/// Checks the optional `sha256` a repository index lists against the package
+/// bytes, before anything is verified or unpacked.
+///
+/// Returns `Ok(Some(hash))` when the index listed a hash and it matches,
+/// `Ok(None)` when the index listed none, and `Err` with the refusal text on
+/// a mismatch. The index is not authenticated, so a match is a consistency
+/// check; the package's own checksums and signature are still verified next.
+pub(super) fn verify_repository_sha256(
+    candidate: &PackageCandidate,
+    selection: &RepoSelection,
+) -> Result<Option<String>, String> {
+    let Some(expected) = selection.expected_sha256.as_deref() else {
+        return Ok(None);
+    };
+    let actual = sha256_file(candidate.path()).map_err(|error| error.to_string())?;
+    if actual != expected {
+        return Err(format!(
+            "the package for {:?} from repository {:?} does not match the sha256 recorded in the index: expected {expected}, got {actual}; nothing was installed",
+            selection.entry_id, selection.repo_name
+        ));
+    }
+    Ok(Some(actual))
+}
+
+/// The refusal text for a repository name that is not configured, listing
+/// the names that are.
+fn repository_not_configured(repos: &RepositoriesFile, name: &str) -> String {
+    let known: Vec<&str> = repos
+        .repos()
+        .iter()
+        .map(|repo| repo.name.as_str())
+        .collect();
+    if known.is_empty() {
+        format!(
+            "repository {name:?} is not configured (no repositories are configured; add one with `noh plugin repo add <NAME> <SOURCE>`)"
+        )
+    } else {
+        format!(
+            "repository {name:?} is not configured (known: {}); add it with `noh plugin repo add {name} <SOURCE>`",
+            known.join(", ")
+        )
+    }
+}
+
+/// Resolves what `noh plugin install` should install: a local `.lfp`, an
+/// `https://` URL, or — with `--repo <NAME>` — a plugin id looked up in that
+/// configured repository. Nothing is installed, unpacked or recorded here;
+/// a remote package may already have been downloaded into a temporary file
+/// owned by the returned candidate.
+pub(super) fn resolve_install_candidate(args: &InstallArgs) -> Result<InstallCandidate, String> {
+    let Some(repo_name) = args.repo.as_deref() else {
+        let candidate = PackageCandidate::from_input(&args.file)?;
+        return Ok(InstallCandidate {
+            candidate,
+            repo: None,
+        });
+    };
+    let config = config_dir(args.config_dir.as_deref());
+    resolve_repository_install(args, &config, repo_name)
+}
+
+fn resolve_repository_install(
+    args: &InstallArgs,
+    config: &Path,
+    repo_name: &str,
+) -> Result<InstallCandidate, String> {
+    let raw = args
+        .file
+        .to_str()
+        .ok_or_else(|| String::from("--repo expects a plugin id, not a non-UTF-8 path"))?;
+    if raw.contains("://") || raw.contains('/') || raw.contains('\\') {
+        return Err(format!(
+            "--repo {repo_name} looks up a plugin by id in the repository; pass a plugin id (not a package path or URL): {raw:?}"
+        ));
+    }
+    let repos =
+        RepositoriesFile::load(&repositories_path(config)).map_err(|error| error.to_string())?;
+    let repo: Repository = repos
+        .get(repo_name)
+        .cloned()
+        .ok_or_else(|| repository_not_configured(&repos, repo_name))?;
+    let loaded = LoadedRepository::load(&repo.source).map_err(|error| error.to_string())?;
+    let entry = loaded.index().get(raw).ok_or_else(|| {
+        let available: Vec<&str> = loaded
+            .index()
+            .entries()
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect();
+        if available.is_empty() {
+            format!(
+                "plugin {raw:?} is not in repository {:?} ({}); the index has no entries",
+                repo.name, repo.source
+            )
+        } else {
+            format!(
+                "plugin {raw:?} is not in repository {:?} ({}); available: {}",
+                repo.name,
+                repo.source,
+                available.join(", ")
+            )
+        }
+    })?;
+    let location = entry.resolve_url(&repo.source).map_err(|error| {
+        format!(
+            "cannot resolve the package for {raw:?} in repository {:?}: {error}",
+            repo.name
+        )
+    })?;
+    let candidate = match &location {
+        ResolvedLocation::Https(url) => PackageCandidate::from_url(url)?,
+        ResolvedLocation::Local(path) => {
+            if !path.is_file() {
+                return Err(format!(
+                    "the package for {raw:?} in repository {:?} is missing: {} (resolved from {:?})",
+                    repo.name,
+                    path.display(),
+                    entry.url
+                ));
+            }
+            PackageCandidate::local(path.clone())
+        }
+    };
+    Ok(InstallCandidate {
+        candidate,
+        repo: Some(RepoSelection {
+            repo_name: repo.name,
+            repo_source: repo.source,
+            entry_id: entry.id.clone(),
+            entry_version: entry.version.clone(),
+            resolved: location.as_source(),
+            expected_sha256: entry.sha256.clone(),
+        }),
+    })
+}
+
 /// Reads a UTF-8 text file with `File::open` + `read_to_string` (the
 /// app-wide ban is on `std::fs::read_to_string`).
 fn read_text(path: &Path) -> Result<String, String> {
@@ -442,26 +710,31 @@ fn write_metadata_lines(output: &mut dyn Write, record: &InstalledPlugin) -> io:
     Ok(())
 }
 
-/// The package to install for `noh plugin update <ID>`: `--from` when given,
-/// otherwise the recorded source when it is a local `.lfp` file (a
-/// `settings:` prefix is stripped). URLs and other sources are refused with
-/// a clear message; downloading is not implemented yet.
-fn resolve_update_package(from: Option<&Path>, recorded_source: &str) -> Result<PathBuf, String> {
+/// The package to use for `noh plugin update <ID>`: `--from` when given (a
+/// local `.lfp` file or an `https://` URL), otherwise the recorded source
+/// when it is a local `.lfp` file (a `settings:` prefix is stripped) or an
+/// `https://` URL. Other URL schemes and missing local files are refused with
+/// a clear message. The returned candidate owns any downloaded bytes, so
+/// temporary files disappear when it drops on every success and failure path.
+fn resolve_update_package(
+    from: Option<&Path>,
+    recorded_source: &str,
+) -> Result<PackageCandidate, String> {
     if let Some(from) = from {
-        if from.to_string_lossy().contains("://") {
-            return Err(String::from(
-                "downloading updates from URL is not implemented yet; --from takes a local .lfp file",
-            ));
-        }
-        return Ok(full(from));
+        return PackageCandidate::from_input(from);
     }
+    resolve_recorded_candidate(recorded_source)
+}
+
+/// The candidate for an update without `--from`: the recorded source must be
+/// a local `.lfp` file that exists (`settings:` is stripped) or an `https://`
+/// URL to download.
+fn resolve_recorded_candidate(recorded_source: &str) -> Result<PackageCandidate, String> {
     let source = recorded_source
         .strip_prefix("settings:")
         .unwrap_or(recorded_source);
     if source.contains("://") {
-        return Err(format!(
-            "downloading updates from URL is not implemented yet (recorded source: {recorded_source}); pass --from <FILE>"
-        ));
+        return PackageCandidate::from_url(source);
     }
     let path = Path::new(source);
     if source.is_empty() || !path.is_file() {
@@ -469,7 +742,7 @@ fn resolve_update_package(from: Option<&Path>, recorded_source: &str) -> Result<
             "cannot update from the recorded source {recorded_source:?}: it is not a local .lfp file that exists; pass --from <FILE>"
         ));
     }
-    Ok(full(path))
+    Ok(PackageCandidate::local(full(path)))
 }
 
 /// Compares two dot-separated numeric versions (`0.2.0` > `0.1.0`, `1.0` ==
@@ -896,11 +1169,19 @@ pub(super) fn uninstall(args: &UninstallArgs, output: &mut dyn Write) -> io::Res
 /// replaced version. Any failure moves the folders back. `plugins.toml` is
 /// not rewritten: the entry keeps pointing at `<id>`.
 pub(super) fn update(args: &UpdateArgs, output: &mut dyn Write) -> io::Result<u8> {
+    if args.check {
+        return check_updates(args, output);
+    }
+    let Some(id) = args.id.as_deref() else {
+        return refused(
+            output,
+            "an installed plugin id is required unless --check is given",
+        );
+    };
     let config = config_dir(args.config_dir.as_deref());
     let install_root = install_root_for(&config, args.install_dir.as_deref());
     let plugins_path = plugins_path_for(&config, args.plugins_file.as_deref());
     let registry_path = installed_registry_path(&install_root);
-    let id = args.id.as_str();
 
     let mut registry = match InstalledRegistry::load(&install_root) {
         Ok(registry) => registry,
@@ -919,8 +1200,8 @@ pub(super) fn update(args: &UpdateArgs, output: &mut dyn Write) -> io::Result<u8
         return refused(output, &why);
     }
 
-    let package = match resolve_update_package(args.from.as_deref(), &metadata.source) {
-        Ok(package) => package,
+    let candidate = match resolve_update_package(args.from.as_deref(), &metadata.source) {
+        Ok(candidate) => candidate,
         Err(why) => return refused(output, &why),
     };
     let mut trust = match load_trust(&config) {
@@ -930,11 +1211,12 @@ pub(super) fn update(args: &UpdateArgs, output: &mut dyn Write) -> io::Result<u8
     if let Err(error) = add_trusted_keys(&mut trust, &args.trusted_key) {
         return refused(output, &error);
     }
-    let summary = match verify_package(&package, &trust) {
+    write_download_line(output, &candidate)?;
+    let summary = match verify_package(candidate.path(), &trust) {
         Ok(summary) => summary,
         Err(error) => return refused(output, &error.to_string()),
     };
-    writeln!(output, "package   {}", package.display())?;
+    writeln!(output, "package   {}", candidate.source())?;
     writeln!(
         output,
         "plugin    {} {} (api {}; kinds: {})",
@@ -988,7 +1270,7 @@ pub(super) fn update(args: &UpdateArgs, output: &mut dyn Write) -> io::Result<u8
         Ok(Ordering::Greater) => {}
     }
 
-    let package_sha256 = match sha256_file(&package) {
+    let package_sha256 = match sha256_file(candidate.path()) {
         Ok(sha256) => sha256,
         Err(error) => return refused(output, &error.to_string()),
     };
@@ -1070,7 +1352,7 @@ pub(super) fn update(args: &UpdateArgs, output: &mut dyn Write) -> io::Result<u8
     // nothing the app loads has changed yet if unpacking fails.
     let suffix = unique_suffix();
     let temp_root = install_root.join(format!(".update-{id}-{suffix}"));
-    let staged = match unpack_package(&package, &temp_root, &trust) {
+    let staged = match unpack_package(candidate.path(), &temp_root, &trust) {
         Ok(staged) => staged,
         Err(error) => {
             let _ = std::fs::remove_dir_all(&temp_root);
@@ -1144,7 +1426,7 @@ pub(super) fn update(args: &UpdateArgs, output: &mut dyn Write) -> io::Result<u8
         &new_version,
         &new_status,
         &expected_dir,
-        package.display().to_string(),
+        candidate.source().to_owned(),
         package_sha256,
         now_unix_seconds(),
     );
@@ -1214,6 +1496,152 @@ pub(super) fn update(args: &UpdateArgs, output: &mut dyn Write) -> io::Result<u8
         "note      content columns and F3 viewers pick up the updated plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart"
     )?;
     Ok(0)
+}
+
+/// What one `update --check` compared.
+enum CheckResult {
+    /// The candidate carries a strictly newer version.
+    UpdateAvailable(String),
+    /// The candidate has the same or an older version than the install.
+    UpToDate,
+}
+
+/// [`super::Command::Update`] with `--check`: report for every selected
+/// managed plugin whether a candidate package is newer, without installing or
+/// changing anything.
+///
+/// The selected plugins are the one named by `ID`, or every plugin in
+/// `<install root>/installed.toml` when no id is given. The candidate is
+/// `--from` when given (a local file or `https://` URL), otherwise the
+/// recorded source (a local `.lfp`, `settings:<path>`, or an `https://` URL).
+/// Each candidate goes through `verify_package` — checksums and signature
+/// integrity, with the trust store plus `--trusted-key`; `--require-signature`
+/// makes an unsigned or untrusted candidate a failed check — before its
+/// version is compared with the installed one. A URL candidate is downloaded
+/// to a temporary directory that is removed as soon as that plugin's check
+/// ends. Nothing under the config or install directories is written;
+/// `--plugins-file` is accepted for symmetry with `update` and not read.
+///
+/// Output rows:
+///
+/// * `check     <id> <installed> -> <available>  update available`
+/// * `check     <id> <installed>  up to date` (equal or older candidate)
+/// * `check     <id> <installed>  cannot check: <reason>`
+///
+/// followed by a `checked` summary. Exit 0 when every selected plugin was
+/// checked (even if updates are available); exit 1 when any check failed. An
+/// unknown id, `--from` without an id, a corrupt registry or trust store are
+/// refused with exit 1.
+fn check_updates(args: &UpdateArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let config = config_dir(args.config_dir.as_deref());
+    let install_root = install_root_for(&config, args.install_dir.as_deref());
+    let registry = match InstalledRegistry::load(&install_root) {
+        Ok(registry) => registry,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    let selected: Vec<InstalledPlugin> = match &args.id {
+        Some(id) => match registry.get(id) {
+            Some(record) => vec![record.clone()],
+            None => {
+                return refused(
+                    output,
+                    &format!(
+                        "{id} is not a managed plugin installed from a .lfp; only managed plugins can be checked (install the package with `noh plugin install` first)"
+                    ),
+                );
+            }
+        },
+        None => {
+            if args.from.is_some() {
+                return refused(
+                    output,
+                    "`--check --from <FILE_OR_URL>` needs a plugin id: name the installed plugin to compare against that package",
+                );
+            }
+            registry.plugins().to_vec()
+        }
+    };
+    let mut trust = match load_trust(&config) {
+        Ok(trust) => trust,
+        Err(error) => return refused(output, &error),
+    };
+    if let Err(error) = add_trusted_keys(&mut trust, &args.trusted_key) {
+        return refused(output, &error);
+    }
+
+    if selected.is_empty() {
+        writeln!(output, "check     (no managed plugins)")?;
+    }
+    let mut updates = 0usize;
+    let mut up_to_date = 0usize;
+    let mut failed = 0usize;
+    for metadata in &selected {
+        let id = metadata.id.as_str();
+        match check_one(args, metadata, &trust) {
+            Ok(CheckResult::UpdateAvailable(available)) => {
+                updates += 1;
+                writeln!(
+                    output,
+                    "check     {id} {} -> {available}  update available",
+                    metadata.version
+                )?;
+            }
+            Ok(CheckResult::UpToDate) => {
+                up_to_date += 1;
+                writeln!(output, "check     {id} {}  up to date", metadata.version)?;
+            }
+            Err(reason) => {
+                failed += 1;
+                writeln!(
+                    output,
+                    "check     {id} {}  cannot check: {reason}",
+                    metadata.version
+                )?;
+            }
+        }
+    }
+    let count = |number: usize, singular: &str, plural: &str| {
+        format!("{number} {}", if number == 1 { singular } else { plural })
+    };
+    writeln!(
+        output,
+        "checked   {}: {}, {up_to_date} up to date, {failed} failed",
+        count(selected.len(), "managed plugin", "managed plugins"),
+        count(updates, "update available", "updates available")
+    )?;
+    Ok(if failed == 0 { 0 } else { 1 })
+}
+
+/// Checks one installed plugin. The candidate (and any temporary download it
+/// owns) is dropped before this returns, so a URL check never leaves bytes
+/// behind, on success or failure.
+fn check_one(
+    args: &UpdateArgs,
+    metadata: &InstalledPlugin,
+    trust: &TrustStore,
+) -> Result<CheckResult, String> {
+    let candidate = resolve_update_package(args.from.as_deref(), &metadata.source)?;
+    let summary = verify_package(candidate.path(), trust).map_err(|error| error.to_string())?;
+    if args.require_signature && !summary.status.is_trusted() {
+        return Err(not_trusted_reason(&summary.status));
+    }
+    if summary.manifest.id != metadata.id {
+        return Err(format!(
+            "the package is for plugin {:?}, not the installed plugin {:?}",
+            summary.manifest.id, metadata.id
+        ));
+    }
+    let ordering =
+        compare_versions(&summary.manifest.version, &metadata.version).map_err(|why| {
+            format!(
+                "cannot tell whether {} is newer than {} {}: {why}",
+                summary.manifest.version, metadata.id, metadata.version
+            )
+        })?;
+    Ok(match ordering {
+        Ordering::Greater => CheckResult::UpdateAvailable(summary.manifest.version),
+        Ordering::Equal | Ordering::Less => CheckResult::UpToDate,
+    })
 }
 
 /// [`super::Command::Rollback`]: swap the `<id>.prev` backup kept by the last
@@ -1480,4 +1908,250 @@ pub(super) fn rollback(args: &RollbackArgs, output: &mut dyn Write) -> io::Resul
         "note      content columns and F3 viewers pick up the restored plugin on next use; WASM fs roots (and an already-open settings page) need a settings save or app restart"
     )?;
     Ok(if incomplete { 1 } else { 0 })
+}
+
+/// `1 entry` / `2 entries` and similar counts for human-readable lines.
+fn counted(number: usize, singular: &str, plural: &str) -> String {
+    format!("{number} {}", if number == 1 { singular } else { plural })
+}
+
+/// [`super::Command::Repo`]: dispatch `repo add`, `list`, `remove` and
+/// `refresh`. The list lives at `<config dir>/plugins/repositories.toml` and
+/// is written atomically; index files themselves are not cached.
+pub(super) fn repo(args: &RepoArgs, output: &mut dyn Write) -> io::Result<u8> {
+    match &args.command {
+        RepoCommand::Add(args) => repo_add(args, output),
+        RepoCommand::List(args) => repo_list(args, output),
+        RepoCommand::Remove(args) => repo_remove(args, output),
+        RepoCommand::Refresh(args) => repo_refresh(args, output),
+    }
+}
+
+/// [`RepoCommand::Add`]: validate the name and source, refuse a duplicate
+/// name, normalize the source (absolute local `index.toml`, or https URL)
+/// and save the list atomically.
+fn repo_add(args: &RepoAddArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let config = config_dir(args.config_dir.as_deref());
+    let path = repositories_path(&config);
+    let mut repos = match RepositoriesFile::load(&path) {
+        Ok(repos) => repos,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    if let Err(why) = repos.add(&args.name, &args.source) {
+        return refused(output, &why);
+    }
+    let Some(stored) = repos.get(&args.name).cloned() else {
+        return refused(output, "the repository was not added");
+    };
+    if let Err(error) = repos.save(&path) {
+        return refused(output, &error.to_string());
+    }
+    writeln!(
+        output,
+        "added     repository {} -> {}",
+        stored.name, stored.source
+    )?;
+    writeln!(output, "file      {}", path.display())?;
+    Ok(0)
+}
+
+/// [`RepoCommand::List`]: print the configured repositories in file order.
+fn repo_list(args: &RepoListArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let config = config_dir(args.config_dir.as_deref());
+    let path = repositories_path(&config);
+    let repos = match RepositoriesFile::load(&path) {
+        Ok(repos) => repos,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    writeln!(output, "file      {}", path.display())?;
+    writeln!(output, "count     {}", repos.len())?;
+    if repos.is_empty() {
+        writeln!(output, "repos     (none)")?;
+    }
+    for repo in repos.repos() {
+        writeln!(output, "repo      {}  {}", repo.name, repo.source)?;
+    }
+    Ok(0)
+}
+
+/// [`RepoCommand::Remove`]: remove one configured repository by exact name.
+fn repo_remove(args: &RepoRemoveArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let config = config_dir(args.config_dir.as_deref());
+    let path = repositories_path(&config);
+    let mut repos = match RepositoriesFile::load(&path) {
+        Ok(repos) => repos,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    let Some(removed) = repos.remove(&args.name) else {
+        let known: Vec<&str> = repos
+            .repos()
+            .iter()
+            .map(|repo| repo.name.as_str())
+            .collect();
+        let why = if known.is_empty() {
+            format!(
+                "repository {:?} is not configured (no repositories are configured)",
+                args.name
+            )
+        } else {
+            format!(
+                "repository {:?} is not configured (known: {})",
+                args.name,
+                known.join(", ")
+            )
+        };
+        return refused(output, &why);
+    };
+    if let Err(error) = repos.save(&path) {
+        return refused(output, &error.to_string());
+    }
+    writeln!(
+        output,
+        "removed   repository {} ({})",
+        removed.name, removed.source
+    )?;
+    writeln!(output, "file      {}", path.display())?;
+    Ok(0)
+}
+
+/// [`RepoCommand::Refresh`]: load and parse every selected index (or one),
+/// check that every entry's `url` resolves, and report the entry count. No
+/// index is cached or written; an https index is downloaded to a temporary
+/// file that is removed before the command returns. Exit 1 if any selected
+/// repository fails; `repo refresh` with no repositories configured prints
+/// `repos     (none)` and exits 0.
+fn repo_refresh(args: &RepoRefreshArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let config = config_dir(args.config_dir.as_deref());
+    let path = repositories_path(&config);
+    let repos = match RepositoriesFile::load(&path) {
+        Ok(repos) => repos,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    let selected: Vec<Repository> = match &args.name {
+        Some(name) => match repos.get(name) {
+            Some(repo) => vec![repo.clone()],
+            None => return refused(output, &repository_not_configured(&repos, name)),
+        },
+        None => {
+            if repos.is_empty() {
+                writeln!(output, "repos     (none)")?;
+                return Ok(0);
+            }
+            repos.repos().to_vec()
+        }
+    };
+    let mut failed = 0usize;
+    for repo in &selected {
+        let loaded = match LoadedRepository::load(&repo.source) {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                failed += 1;
+                writeln!(output, "error     repo {}: {error}", repo.name)?;
+                continue;
+            }
+        };
+        let unresolved = loaded
+            .index()
+            .entries()
+            .iter()
+            .find_map(|entry| entry.resolve_url(&repo.source).err());
+        if let Some(why) = unresolved {
+            failed += 1;
+            writeln!(output, "error     repo {}: {why}", repo.name)?;
+        } else {
+            writeln!(
+                output,
+                "repo      {}  {}  {}",
+                repo.name,
+                counted(loaded.index().len(), "entry", "entries"),
+                repo.source
+            )?;
+        }
+    }
+    Ok(if failed == 0 { 0 } else { 1 })
+}
+
+/// [`super::Command::Search`]: list entries matching every whitespace-
+/// separated query word (case-insensitively) in the plugin id, name or
+/// description. Indexes are loaded afresh; an https index is downloaded to a
+/// temporary file that is removed before returning.
+///
+/// `--repo NAME` limits the search to one configured repository (an unknown
+/// name is refused). With no repositories configured, or when every selected
+/// index fails to load, the command exits 1; if at least one index loaded it
+/// exits 0 even when another failed (the failure is printed as an `error`
+/// line) or when nothing matched (`plugins   (no matches)`).
+pub(super) fn search(args: &SearchArgs, output: &mut dyn Write) -> io::Result<u8> {
+    let config = config_dir(args.config_dir.as_deref());
+    let path = repositories_path(&config);
+    let repos = match RepositoriesFile::load(&path) {
+        Ok(repos) => repos,
+        Err(error) => return refused(output, &error.to_string()),
+    };
+    if repos.is_empty() {
+        return refused(
+            output,
+            "no repositories are configured; add one with `noh plugin repo add <NAME> <SOURCE>`",
+        );
+    }
+    let selected: Vec<Repository> = match &args.repo {
+        Some(name) => match repos.get(name) {
+            Some(repo) => vec![repo.clone()],
+            None => return refused(output, &repository_not_configured(&repos, name)),
+        },
+        None => repos.repos().to_vec(),
+    };
+    let terms: Vec<String> = args
+        .query
+        .as_deref()
+        .map(|query| query.split_whitespace().map(str::to_lowercase).collect())
+        .unwrap_or_default();
+    let mut usable = 0usize;
+    let mut matches = 0usize;
+    for repo in &selected {
+        let loaded = match LoadedRepository::load(&repo.source) {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                writeln!(output, "error     repo {}: {error}", repo.name)?;
+                continue;
+            }
+        };
+        usable += 1;
+        writeln!(output, "repo      {}  {}", repo.name, repo.source)?;
+        for entry in loaded.index().entries() {
+            if !entry_matches(entry, &terms) {
+                continue;
+            }
+            matches += 1;
+            let mut line = format!(
+                "plugin    {} {}  {}",
+                entry.id,
+                entry.version,
+                entry.display_name()
+            );
+            if !entry.description.trim().is_empty() {
+                line.push_str("  ");
+                line.push_str(entry.description.trim());
+            }
+            line.push_str(&format!("  (repo {})", repo.name));
+            writeln!(output, "{line}")?;
+        }
+    }
+    if usable == 0 {
+        return Ok(1);
+    }
+    if matches == 0 {
+        writeln!(output, "plugins   (no matches)")?;
+    }
+    Ok(0)
+}
+
+/// Whether a repository entry matches every lowercase query word already
+/// split by [`search`]. An empty query matches every entry.
+fn entry_matches(entry: &RepositoryEntry, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return true;
+    }
+    let haystack = format!("{} {} {}", entry.id, entry.name, entry.description).to_lowercase();
+    terms.iter().all(|term| haystack.contains(term))
 }

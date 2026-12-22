@@ -27,8 +27,11 @@
 //! previous = { version = "0.0.9", sha256 = "<64 hex>", source = "D:\\...", backup_dir = "linecount.prev" }
 //! ```
 //!
-//! `source` is the absolute `.lfp` path for CLI installs, or
-//! `settings:<absolute path>` for packages installed from the Settings page.
+//! `source` is where the package came from: an absolute `.lfp` path (local
+//! file, or the package a repository resolved to), the `https://` URL it was
+//! downloaded from, or `settings:<absolute path>` for packages installed from
+//! the Settings page. `noh plugin update` re-reads that source when `--from`
+//! is not given.
 //! `sha256` identifies the package file that was installed (so a later
 //! `--from FILE` can be compared by eye); it is not a hash of the unpacked
 //! directory. `signature` is the publisher-trust state at install time:
@@ -187,7 +190,8 @@ pub struct PreviousInstall {
     pub version: String,
     /// SHA-256 of the replaced `.lfp` package file.
     pub sha256: String,
-    /// Where the replaced package came from (absolute path or `settings:<path>`).
+    /// Where the replaced package came from: an absolute path, an `https://`
+    /// URL, or `settings:<path>`.
     pub source: String,
     /// Backup folder name under the install root; always `<id>.prev`.
     pub backup_dir: String,
@@ -246,8 +250,9 @@ pub struct InstalledPlugin {
     pub id: String,
     /// Installed plugin version.
     pub version: String,
-    /// Where the package came from: an absolute `.lfp` path, or
-    /// `settings:<absolute path>` for a Settings-page install.
+    /// Where the package came from: an absolute `.lfp` path, an `https://`
+    /// URL it was downloaded from, or `settings:<absolute path>` for a
+    /// Settings-page install.
     pub source: String,
     /// SHA-256 of the installed `.lfp` file (64 lowercase hex characters).
     pub sha256: String,
@@ -277,7 +282,8 @@ impl InstalledPlugin {
     ///
     /// `id`, `version` and `status` come from the verified package summary,
     /// `final_dir` is the directory it was unpacked into, `source` is the
-    /// recorded origin (absolute package path, or `settings:<path>`),
+    /// recorded origin (absolute package path, `https://` URL, or
+    /// `settings:<path>`),
     /// `package_sha256` is the SHA-256 of the `.lfp` file and `installed_at`
     /// is Unix seconds. The record starts with no `previous` version.
     pub fn from_verified(
