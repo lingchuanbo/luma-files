@@ -1,0 +1,14 @@
+# Column display names in the Chinese UI. Field names in `src/lib.rs` are the
+# public contract; only these labels are translated.
+[fields]
+Duration = "时长"
+Width = "宽度"
+Height = "高度"
+VideoCodec = "视频编码"
+AudioCodec = "音频编码"
+FrameRate = "帧率"
+BitRate = "码率"
+
+[units]
+seconds = "秒"
+minutes = "分钟"

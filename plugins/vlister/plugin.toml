@@ -1,0 +1,20 @@
+# LumaFiles plugin manifest (SDK guide §2).
+#
+# "vlister" keeps the name of the Total Commander WLX plugin it replaces, but
+# this component is a content plugin (WDX analogue): the WASM viewer world
+# cannot start mpv or embed a native window, so playback stays with the native
+# `.wlx64` plugin, while these columns answer "what is this video" without
+# opening it.
+[plugin]
+id = "vlister"
+name = "vLister"
+version = "0.1.0"
+api = "0.2"
+kinds = ["content"]
+description = "Reads the duration, resolution, codecs, frame rate and bit rate of video files from their container headers."
+authors = ["LumaFiles plugin author"]
+license = "MIT"
+min_lumafiles = "0.4.0"
+
+[content]
+detect = 'EXT="MP4" | EXT="M4V" | EXT="MOV" | EXT="MKV" | EXT="WEBM" | EXT="AVI"'
