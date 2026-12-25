@@ -461,6 +461,17 @@
     "ru": "Открывается свёрнутым при входе в Windows, чтобы «Показать в папке» из любой программы сразу попадало сюда.",
     "zh": "登录 Windows 时最小化启动，让任何程序的“在文件夹中显示”都立即在这里打开。"
   },
+  "Abrindo vídeo…": {
+    "de": "Video wird geöffnet…",
+    "en": "Opening video…",
+    "es": "Abriendo vídeo…",
+    "fr": "Ouverture de la vidéo…",
+    "it": "Apertura del video…",
+    "ja": "動画を開いています…",
+    "pt": "Abrindo vídeo…",
+    "ru": "Открытие видео…",
+    "zh": "正在打开视频…"
+  },
   "Abrindo…": {
     "de": "Wird geöffnet…",
     "en": "Opening…",

@@ -96,10 +96,13 @@ impl ExplorerPane {
                 } else {
                     self.preview_visible = !self.preview_visible;
                     if self.preview_visible {
-                        // A plugin preview was closed with the panel; show
-                        // the current row's preview again.
-                        if self.preview_plugin_stale
-                            && let Some(path) = self.active_path.clone()
+                        // A plugin preview was closed with the panel, or the
+                        // selection moved while it was hidden (without reading
+                        // anything, unlike when it is on screen): show the
+                        // current row's preview now.
+                        if let Some(path) = self.active_path.clone()
+                            && (self.preview_plugin_stale
+                                || self.preview_path.as_deref() != Some(path.as_str()))
                         {
                             self.open_preview(path, window, cx);
                         }

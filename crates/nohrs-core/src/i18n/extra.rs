@@ -463,6 +463,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Abrindo vídeo…",
+        [
+            "Ouverture de la vidéo…",
+            "Video wird geöffnet…",
+            "Apertura del video…",
+            "Открытие видео…",
+            "動画を開いています…",
+            "正在打开视频…",
+        ],
+    ),
+    (
         "Abrindo…",
         [
             "Ouverture…",

@@ -434,6 +434,12 @@ impl ExplorerPane {
         self.load_preview(path, window, cx);
     }
 
+    /// Whether any surface is on screen for this pane's preview: the side
+    /// panel, Space's Quick Look, or a full/sibling preview in a split.
+    fn preview_is_shown(&self) -> bool {
+        self.preview_visible || self.quick_look || self.preview_full || self.preview_in_sibling
+    }
+
     /// Shows `path` large in the other pane of a split.
     pub(crate) fn show_in_sibling(
         &mut self,
@@ -549,6 +555,7 @@ impl ExplorerPane {
     /// opening another file and for a refresh that found the file gone.
     pub(crate) fn clear_preview(&mut self, cx: &mut Context<Self>) {
         self.hide_plugin_preview();
+        self.preview_opening = false;
         self.close_model_preview(cx);
         self.preview_editor = None;
         self.preview_image_path = None;
@@ -572,15 +579,25 @@ impl ExplorerPane {
     /// popup on its own thread). Nothing else about the preview changes.
     pub(crate) fn hide_plugin_preview(&mut self) {
         self.preview_plugin_watch = None;
-        if let Some(preview) = self.preview_plugin.take() {
-            self.preview_plugin_stale = true;
+        let had_plugin = if let Some(preview) = self.preview_plugin.take() {
             preview.stop();
             tracing::debug!(
                 target: "lumafiles::plugin",
                 "viewer {} leaves the preview panel",
                 preview.plugin
             );
+            true
+        } else {
+            false
+        };
+        // A read still in flight must not land in a panel or quick look that
+        // is gone by then (its popup would come up over the listing), so its
+        // task is dropped and showing the preview again loads the file anew.
+        if had_plugin || self.preview_opening {
+            self.preview_plugin_stale = true;
         }
+        self.preview_load = None;
+        self.preview_opening = false;
     }
 
     /// The plugin's popup closed by itself (the plugin chose to, or its
@@ -626,10 +643,20 @@ impl ExplorerPane {
         self.preview_scroll.set_offset(gpui::Point::default());
         self.clear_preview(cx);
         self.preview_plugin_stale = false;
+        // A preview that is not on screen (hidden panel, no Quick Look) does
+        // not start a viewer plugin's player: its popup would be an invisible
+        // top-level window with mpv running off-screen. Built-in previews
+        // still load as before, and the stale mark makes the next show ask
+        // the plugins again.
+        let plugin_wanted = allow_plugin && self.preview_is_shown();
+        if allow_plugin && !plugin_wanted {
+            self.preview_plugin_stale = true;
+        }
         // Record the path being loaded so that out-of-order async completions
         // (the user clicking another file before this read finishes) can be
         // detected and discarded below.
         self.preview_path = Some(path.clone());
+        self.preview_opening = true;
         cx.notify();
 
         let show_hidden = self.show_hidden;
@@ -686,7 +713,7 @@ impl ExplorerPane {
                 } else {
                     path.clone()
                 };
-                if allow_plugin
+                if plugin_wanted
                     && !from_archive
                     && !from_plugin
                     && let Some(owner) = owner
@@ -731,6 +758,7 @@ impl ExplorerPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.preview_opening = false;
         // An entry inside an archive is read from the unpacked copy: its own
         // path names nothing on disk, so nothing may be saved back over it.
         if super::archive::split(&path).is_some() {

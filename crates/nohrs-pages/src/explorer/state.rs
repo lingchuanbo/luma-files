@@ -335,6 +335,9 @@ pub struct ExplorerPane {
     /// by the window), when a plugin claimed the file instead of a built-in
     /// previewer.
     pub(crate) preview_plugin: Option<super::plugin_preview::PluginPreview>,
+    /// A preview read is in flight: the panel draws the "opening" indicator
+    /// until the outcome arrives (a viewer plugin's popup or a built-in view).
+    pub(crate) preview_opening: bool,
     /// A plugin preview was stopped because the panel was hidden: showing the
     /// panel again must load the file anew (nothing built-in is left on show).
     pub(crate) preview_plugin_stale: bool,
@@ -858,6 +861,7 @@ impl ExplorerPane {
             preview_follow_delay: super::preview::PREVIEW_FOLLOW_DELAY,
             preview_load: None,
             preview_plugin: None,
+            preview_opening: false,
             preview_plugin_stale: false,
             preview_plugin_watch: None,
             preview_slot_bounds: super::plugin_slot::BoundsSink::new(),

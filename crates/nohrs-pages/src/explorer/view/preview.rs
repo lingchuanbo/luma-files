@@ -211,6 +211,49 @@ pub fn render_quick_look(
     )
 }
 
+/// While a preview is being read (a viewer plugin starting its window, a
+/// media file being probed), the panel says so and spins a loader instead of
+/// showing the empty placeholder.
+fn render_preview_opening(page: &ExplorerPane) -> AnyElement {
+    let is_video = page.preview_path.as_deref().is_some_and(|path| {
+        crate::explorer::media::is_media(path) && !crate::explorer::media::is_audio(path)
+    });
+    let label = if is_video {
+        t!("Abrindo vídeo…")
+    } else {
+        t!("Abrindo…")
+    };
+    let spinner = svg()
+        .path("icons/loader.svg")
+        .size(px(28.0))
+        .text_color(rgb(theme::accent()))
+        .with_animation(
+            "preview-opening-spinner",
+            Animation::new(std::time::Duration::from_millis(900)).repeat(),
+            |icon, delta| {
+                icon.with_transformation(Transformation::rotate(radians(
+                    delta * std::f32::consts::TAU,
+                )))
+            },
+        );
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .child(spinner)
+        .child(
+            div()
+                .whitespace_nowrap()
+                .text_xs()
+                .text_color(rgb(theme::muted()))
+                .child(label),
+        )
+        .into_any_element()
+}
+
 // Calculate the maximum line width in characters for horizontal scroll sizing
 /// Renders the preview pane for the selected file, showing a text editor,
 /// image, status message, or an empty placeholder.
@@ -225,7 +268,9 @@ pub fn render(
         .map(|p| path_name(p))
         .unwrap_or_else(|| t!("Visualizador").to_string());
 
-    let content = if let Some(editor) = &page.preview_editor {
+    let content = if page.preview_opening {
+        render_preview_opening(page)
+    } else if let Some(editor) = &page.preview_editor {
         // Held the same way as the Markdown below: under the wheel's flex
         // column the editor's full height came out as none, and text files
         // previewed blank in the side panel (the quick look's card, sized
@@ -316,6 +361,9 @@ pub fn render(
             true,
             cx,
         )
+    } else if page.preview_plugin.is_some() {
+        // The viewer plugin draws the file in its own popup over this area.
+        div().flex_1().into_any_element()
     } else if let Some(msg) = &page.preview_message {
         // No text and no image the pane can draw itself (a video, a program, an
         // archive): the system thumbnail still says what the file is, often a

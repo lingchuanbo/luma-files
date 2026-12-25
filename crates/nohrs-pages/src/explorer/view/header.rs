@@ -340,8 +340,9 @@ pub fn render(
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.preview_visible = !view.preview_visible;
                                 if view.preview_visible {
-                                    if view.preview_plugin_stale
-                                        && let Some(path) = view.active_path.clone()
+                                    if let Some(path) = view.active_path.clone()
+                                        && (view.preview_plugin_stale
+                                            || view.preview_path.as_deref() != Some(path.as_str()))
                                     {
                                         view.open_preview(path, window, cx);
                                     }

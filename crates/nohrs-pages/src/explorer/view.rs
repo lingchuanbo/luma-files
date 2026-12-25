@@ -79,6 +79,7 @@ pub fn render(
         window.request_animation_frame();
     }
     if std::mem::take(&mut page.preview_selection_pending)
+        && (page.preview_visible || page.quick_look || page.preview_full || page.preview_in_sibling)
         && let Some(path) = page.active_path.clone()
     {
         page.open_preview(path, window, cx);

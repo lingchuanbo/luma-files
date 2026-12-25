@@ -177,6 +177,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Opens minimized when you sign in to Windows, so \"Show in folder\" from any program lands here at once.",
         "Se abre minimizado al iniciar sesión en Windows, para que \"Mostrar en la carpeta\" de cualquier programa llegue aquí al instante.",
     ),
+    ("Abrindo vídeo…", "Opening video…", "Abriendo vídeo…"),
     ("Abrindo…", "Opening…", "Abriendo…"),
     ("Abrir", "Open", "Abrir"),
     (
