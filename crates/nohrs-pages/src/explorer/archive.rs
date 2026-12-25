@@ -215,6 +215,8 @@ pub(crate) fn extract(address: &str) -> Result<std::path::PathBuf, String> {
         extract_zip(archive_path, inner, &target)?;
     } else if extension == "7z" {
         extract_sevenz(archive_path, inner, &target)?;
+    } else if extension == "iso" {
+        extract_iso_entry(archive_path, inner, &target)?;
     } else {
         extract_with_7z(archive_path, inner, &folder)?;
     }
@@ -222,6 +224,139 @@ pub(crate) fn extract(address: &str) -> Result<std::path::PathBuf, String> {
         return Err(format!("{name} was not found inside the archive"));
     }
     Ok(target)
+}
+
+/// Every entry of an ISO in pure Rust via `isomage`, with Unicode names from
+/// Joliet / UDF instead of the ANSI names `tar.exe` prints on Windows. Unsafe
+/// names (`..`, separators, drive colons) are skipped here and refused on
+/// extraction.
+pub(crate) fn iso_entries(path: &Path) -> Result<Vec<(String, bool, u64)>, String> {
+    let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let label = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let root = isomage::detect_and_parse_filesystem(&mut file, &label)
+        .map_err(|error| format!("ISO 解析失败：{error}"))?;
+    let mut entries = Vec::new();
+    collect_iso_entries(&root, "", &mut entries);
+    Ok(entries)
+}
+
+fn iso_name_ok(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0', ':'])
+}
+
+fn collect_iso_entries(node: &isomage::TreeNode, prefix: &str, out: &mut Vec<(String, bool, u64)>) {
+    for child in &node.children {
+        if !iso_name_ok(&child.name) {
+            continue;
+        }
+        let full = if prefix.is_empty() {
+            child.name.clone()
+        } else {
+            format!("{prefix}/{}", child.name)
+        };
+        let size = if child.is_directory { 0 } else { child.size };
+        out.push((full.clone(), child.is_directory, size));
+        if child.is_directory {
+            collect_iso_entries(child, &full, out);
+        }
+    }
+}
+
+fn find_iso_node<'a>(root: &'a isomage::TreeNode, inner: &str) -> Option<&'a isomage::TreeNode> {
+    // Match segment by segment ourselves so `find_node` cannot misread a path
+    // and we reject a leading parent-dir component outright.
+    let mut node = root;
+    for part in inner.split('/').filter(|part| !part.is_empty()) {
+        if !iso_name_ok(part) {
+            return None;
+        }
+        node = node.children.iter().find(|child| child.name == part)?;
+    }
+    (node.name != root.name || !inner.trim_matches('/').is_empty()).then_some(node)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn write_iso_node(
+    file: &mut std::fs::File,
+    node: &isomage::TreeNode,
+    target: &Path,
+) -> Result<(), String> {
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let mut out = std::fs::File::create(target).map_err(|error| error.to_string())?;
+    isomage::cat_node(file, node, &mut out).map_err(|error| format!("ISO 读取失败：{error}"))
+}
+
+fn extract_iso_entry(archive: &Path, inner: &str, target: &Path) -> Result<(), String> {
+    let mut file = std::fs::File::open(archive).map_err(|error| error.to_string())?;
+    let label = archive
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let root = isomage::detect_and_parse_filesystem(&mut file, &label)
+        .map_err(|error| format!("ISO 解析失败：{error}"))?;
+    let node = find_iso_node(&root, inner).ok_or_else(|| format!("ISO 里找不到 {inner}"))?;
+    if node.is_directory {
+        return Err(format!("{inner} 是文件夹"));
+    }
+    write_iso_node(&mut file, node, target)
+}
+
+fn write_iso_subtree(
+    file: &mut std::fs::File,
+    node: &isomage::TreeNode,
+    picked: &str,
+    rel_in_iso: &str,
+    destination: &Path,
+    written: &mut usize,
+) -> Result<(), String> {
+    let relative = extracted_relative(picked, rel_in_iso)
+        .ok_or_else(|| format!("ISO 里的路径不安全：{rel_in_iso}"))?;
+    let target = destination.join(relative);
+    if node.is_directory {
+        std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+        for child in &node.children {
+            if !iso_name_ok(&child.name) {
+                return Err(format!("ISO 里的文件名不安全：{}", child.name));
+            }
+            write_iso_subtree(
+                file,
+                child,
+                picked,
+                &format!("{rel_in_iso}/{}", child.name),
+                destination,
+                written,
+            )?;
+        }
+        return Ok(());
+    }
+    write_iso_node(file, node, &target)?;
+    *written += 1;
+    Ok(())
+}
+
+fn extract_iso_into(archive: &Path, picked: &[&str], destination: &Path) -> Result<usize, String> {
+    let mut file = std::fs::File::open(archive).map_err(|error| error.to_string())?;
+    let label = archive
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let root = isomage::detect_and_parse_filesystem(&mut file, &label)
+        .map_err(|error| format!("ISO 解析失败：{error}"))?;
+    let mut written = 0usize;
+    for item in picked {
+        let clean = item.trim_matches('/');
+        if clean.is_empty() {
+            continue;
+        }
+        let node = find_iso_node(&root, clean).ok_or_else(|| format!("ISO 里找不到 {clean}"))?;
+        write_iso_subtree(&mut file, node, clean, clean, destination, &mut written)?;
+    }
+    Ok(written)
 }
 
 // The folder one entry is unpacked into: one per archive and entry, named
@@ -368,6 +503,7 @@ pub(crate) fn extract_into(addresses: &[String], destination: &Path) -> Result<u
         written += match extension.as_str() {
             "zip" => extract_zip_into(path, &inners, destination)?,
             "7z" => extract_sevenz_into(path, &inners, destination)?,
+            "iso" => extract_iso_into(path, &inners, destination)?,
             _ => extract_tool_into(path, &inners, destination)?,
         };
     }

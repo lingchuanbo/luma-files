@@ -2818,7 +2818,7 @@ impl SettingsPage {
             .reset(("ui", "folders_sort_by_name"), !ui.folders_sort_by_name, "false"),
             Row::hint(
                 "解压工具",
-                "解压到同名文件夹时使用的程序。内置引擎（Rust）直接解 zip、7z、tar、tar.gz，无需安装任何工具；rar、iso 等格式仍交给随附的 HatchZip（zip、7z、rar、tar、分卷）或已安装的 7-Zip。",
+                "解压到同名文件夹时使用的程序。内置引擎（纯 Rust）直接解 zip、7z、tar、tar.gz 和 iso（中文文件名不乱码），压缩 zip/7z/tar.gz 和 ISO 也全部内置完成，无需安装 7-Zip；rar 解压交给随附的 HatchZip（或已安装的 7-Zip）。RAR 是专有格式不支持压缩创建，请压缩为 7z。",
                 self.config_choice(
                     "archive-tool",
                     &[

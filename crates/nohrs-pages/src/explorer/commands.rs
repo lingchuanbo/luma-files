@@ -149,7 +149,9 @@ impl ExplorerPane {
                 self.compress_active(super::archive_ops::Format::ZipFast, cx)
             }
             Action::CompressZipMax => self.compress_active(super::archive_ops::Format::ZipMax, cx),
-            Action::CompressSelection7z => self.compress_selection(cx),
+            Action::CompressSelection7z => {
+                self.compress_selection(super::archive_ops::Format::SevenZip, cx)
+            }
             Action::ExtractArchive => self.extract_active_and_navigate(window, cx),
             Action::DeselectAll => self.clear_selection_and_notify(cx),
             Action::InvertSelection => self.invert_selection(cx),

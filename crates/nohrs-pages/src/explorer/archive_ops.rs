@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use std::io::{Read, Write as _};
+use std::io::{self, Read, Write};
 
 use gpui::{AppContext as _, Context, Window};
 use nohrs_core::config::ArchiveTool;
@@ -14,33 +14,44 @@ use super::{ExplorerPane, StatusLevel};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Format {
     SevenZip,
+    ZipStandard,
     ZipFast,
     ZipMax,
+    Tar,
+    TarGz,
+    Iso,
 }
 
 impl Format {
     fn extension(self) -> &'static str {
         match self {
             Self::SevenZip => "7z",
-            Self::ZipFast | Self::ZipMax => "zip",
-        }
-    }
-
-    fn level(self) -> &'static str {
-        match self {
-            Self::SevenZip | Self::ZipMax => "9",
-            Self::ZipFast => "0",
-        }
-    }
-
-    fn kind(self) -> &'static str {
-        match self {
-            Self::SevenZip => "7z",
-            Self::ZipFast | Self::ZipMax => "zip",
+            Self::ZipStandard | Self::ZipFast | Self::ZipMax => "zip",
+            Self::Tar => "tar",
+            Self::TarGz => "tar.gz",
+            Self::Iso => "iso",
         }
     }
 }
 
+/// One entry collected before compressing, with its '/'-separated path inside
+/// the archive. Walking up front gives the progress bar a real byte total
+/// and keeps the top-level folder names identical to what the user selected.
+#[derive(Debug)]
+struct SourceItem {
+    disk_path: PathBuf,
+    archive_path: String,
+    is_dir: bool,
+    size: u64,
+}
+
+/// Compresses `paths` in Rust, with no 7-Zip or HatchZip required: 7z through
+/// `sevenz-rust2`, zip through `zip`, tar/tar.gz through `tar`+`flate2`, and
+/// (on Windows) ISO through the system's built-in IMAPI2 COM component. RAR is
+/// deliberately not offered: RARLAB's licence only allows official WinRAR to
+/// create RAR archives. Cancel or failure removes the half-written archive,
+/// and an existing archive with the same name is left alone (the new one gets
+/// a numbered suffix instead).
 pub(crate) fn compress(
     paths: &[String],
     cwd: &str,
@@ -68,25 +79,11 @@ pub(crate) fn compress(
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "archive".into());
-    let output = Path::new(cwd).join(format!("{base}.{}", format.extension()));
-    if output.exists() {
-        return Err(format!("目标文件已存在：{}", output.display()));
-    }
-    let seven = super::preview_listing::seven_zip()
-        .ok_or_else(|| "未找到 7z.exe，请先安装 7-Zip".to_string())?;
-    let mut command = super::preview_listing::hidden_command(&seven);
-    command
-        .current_dir(cwd)
-        .arg("a")
-        .arg(format!("-t{}", format.kind()))
-        .arg(format!("-mx={}", format.level()))
-        .arg(&output)
-        .arg("--");
+    let output = unique_output_path(working_directory, &base, format.extension());
     for path in &source_paths {
         if !path.exists() {
             return Err(format!("项目不存在：{}", path.display()));
         }
-        command.arg(path);
     }
     progress.set_detail(
         output
@@ -95,23 +92,327 @@ pub(crate) fn compress(
             .to_string_lossy()
             .into_owned(),
     );
-    if let Err(error) = run_tool(&mut command, progress) {
+    let (items, total) = collect_sources(&source_paths, &output, progress)?;
+    progress.set_total(total.max(1));
+    let result = match format {
+        Format::SevenZip => write_sevenz(&output, &items, 9, progress),
+        Format::ZipStandard => write_zip(&output, &items, 6, progress),
+        Format::ZipFast => write_zip(&output, &items, 1, progress),
+        Format::ZipMax => write_zip(&output, &items, 9, progress),
+        Format::Tar => write_tar(&output, &items, false, progress),
+        Format::TarGz => write_tar(&output, &items, true, progress),
+        Format::Iso => write_iso(&output, &source_paths, progress),
+    };
+    if let Err(error) = result {
         // A cancelled or failed compress leaves a half-written archive; it is
         // not the one the user asked for.
-        let _ = std::fs::remove_file(&output);
+        if let Err(remove_error) = std::fs::remove_file(&output)
+            && remove_error.kind() != io::ErrorKind::NotFound
+        {
+            tracing::warn!(
+                "removing partial archive {}: {remove_error}",
+                output.display()
+            );
+        }
         return Err(error);
     }
     Ok(output)
 }
 
+fn unique_output_path(cwd: &Path, base: &str, extension: &str) -> PathBuf {
+    let candidate = cwd.join(format!("{base}.{extension}"));
+    if !candidate.exists() {
+        return candidate;
+    }
+    for index in 1..10_000u32 {
+        let numbered = cwd.join(format!("{base} ({index}).{extension}"));
+        if !numbered.exists() {
+            return numbered;
+        }
+    }
+    candidate
+}
+
+fn collect_sources(
+    roots: &[PathBuf],
+    output: &Path,
+    progress: &TransferProgress,
+) -> Result<(Vec<SourceItem>, u64), String> {
+    let mut items = Vec::new();
+    let mut total = 0u64;
+    for root in roots {
+        let name = root
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty() && name != "." && name != "..")
+            .unwrap_or_else(|| {
+                // A drive root (`D:\`) has no file name; label its folder `D`.
+                root.components()
+                    .next()
+                    .map(|prefix| {
+                        prefix
+                            .as_os_str()
+                            .to_string_lossy()
+                            .trim_end_matches([':', '\\'])
+                            .to_string()
+                    })
+                    .filter(|label| !label.is_empty())
+                    .unwrap_or_else(|| "archive".into())
+            });
+        walk_source(root, &name, output, &mut items, &mut total, progress)?;
+    }
+    if items.is_empty() {
+        return Err("所选文件夹里没有可以压缩的文件".into());
+    }
+    Ok((items, total))
+}
+
+fn walk_source(
+    disk_path: &Path,
+    archive_path: &str,
+    output: &Path,
+    items: &mut Vec<SourceItem>,
+    total: &mut u64,
+    progress: &TransferProgress,
+) -> Result<(), String> {
+    progress.wait().map_err(|_| String::new())?;
+    if disk_path == output {
+        return Ok(());
+    }
+    let metadata = std::fs::symlink_metadata(disk_path)
+        .map_err(|error| format!("无法读取 {}：{error}", disk_path.display()))?;
+    // Symlinks are not followed: an archive made here should never pull in
+    // folders outside the tree the user pointed at.
+    if metadata.file_type().is_symlink() {
+        return Ok(());
+    }
+    if metadata.is_dir() {
+        items.push(SourceItem {
+            disk_path: disk_path.to_path_buf(),
+            archive_path: archive_path.to_string(),
+            is_dir: true,
+            size: 0,
+        });
+        let mut children = std::fs::read_dir(disk_path)
+            .map_err(|error| format!("无法读取目录 {}：{error}", disk_path.display()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("无法读取目录 {}：{error}", disk_path.display()))?;
+        children.sort_by_key(|entry| entry.file_name());
+        for child in children {
+            let child_name = child.file_name().to_string_lossy().into_owned();
+            walk_source(
+                &child.path(),
+                &format!("{archive_path}/{child_name}"),
+                output,
+                items,
+                total,
+                progress,
+            )?;
+        }
+        return Ok(());
+    }
+    if metadata.is_file() {
+        let size = metadata.len();
+        *total += size;
+        items.push(SourceItem {
+            disk_path: disk_path.to_path_buf(),
+            archive_path: archive_path.to_string(),
+            is_dir: false,
+            size,
+        });
+    }
+    Ok(())
+}
+
+/// A reader that ticks the progress bar, honours Pause and answers Cancel on
+/// every chunk the encoder asks for.
+struct ProgressReader<'a> {
+    file: std::fs::File,
+    progress: &'a TransferProgress,
+}
+
+impl Read for ProgressReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.progress
+            .wait()
+            .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, "cancelled"))?;
+        let read = self.file.read(buf)?;
+        if read > 0 {
+            self.progress.add_bytes(read as u64);
+            self.progress.throttle();
+        }
+        Ok(read)
+    }
+}
+
+fn open_tracked<'a>(
+    path: &Path,
+    progress: &'a TransferProgress,
+) -> Result<ProgressReader<'a>, String> {
+    let file = std::fs::File::open(path)
+        .map_err(|error| format!("无法读取 {}：{error}", path.display()))?;
+    Ok(ProgressReader { file, progress })
+}
+
+fn write_zip(
+    output: &Path,
+    items: &[SourceItem],
+    level: i64,
+    progress: &TransferProgress,
+) -> Result<(), String> {
+    use zip::write::SimpleFileOptions;
+    let file = std::fs::File::create(output).map_err(|error| format!("无法创建压缩包：{error}"))?;
+    let mut writer = zip::ZipWriter::new(io::BufWriter::new(file));
+    let options = SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_level(Some(level))
+        .unix_permissions(0o644);
+    let dir_options = SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored)
+        .unix_permissions(0o755);
+    for item in items {
+        progress.wait().map_err(|_| String::new())?;
+        progress.set_detail(&item.archive_path);
+        if item.is_dir {
+            writer
+                .add_directory(format!("{}/", item.archive_path), dir_options)
+                .map_err(|error| format!("压缩失败：{error}"))?;
+            continue;
+        }
+        writer
+            .start_file(&item.archive_path, options)
+            .map_err(|error| format!("压缩失败：{error}"))?;
+        let mut input = open_tracked(&item.disk_path, progress)?;
+        io::copy(&mut input, &mut writer).map_err(|error| format!("写入压缩包失败：{error}"))?;
+    }
+    let mut inner = writer
+        .finish()
+        .map_err(|error| format!("完成压缩包失败：{error}"))?;
+    inner
+        .flush()
+        .map_err(|error| format!("写入压缩包失败：{error}"))
+}
+
+fn write_sevenz(
+    output: &Path,
+    items: &[SourceItem],
+    level: u32,
+    progress: &TransferProgress,
+) -> Result<(), String> {
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, encoder_options::Lzma2Options};
+    let mut writer =
+        ArchiveWriter::create(output).map_err(|error| format!("无法创建 7z：{error}"))?;
+    writer.set_content_methods(vec![Lzma2Options::from_level(level).into()]);
+    for item in items {
+        progress.wait().map_err(|_| String::new())?;
+        progress.set_detail(&item.archive_path);
+        if item.is_dir {
+            writer
+                .push_archive_entry(
+                    ArchiveEntry::new_directory(&item.archive_path),
+                    None::<&mut io::Empty>,
+                )
+                .map_err(|error| format!("压缩 7z 失败：{error}"))?;
+            continue;
+        }
+        let mut input = open_tracked(&item.disk_path, progress)?;
+        writer
+            .push_archive_entry(ArchiveEntry::new_file(&item.archive_path), Some(&mut input))
+            .map_err(|error| format!("压缩 7z 失败：{error}"))?;
+    }
+    let mut file = writer
+        .finish()
+        .map_err(|error| format!("完成 7z 失败：{error}"))?;
+    file.flush()
+        .map_err(|error| format!("写入 7z 失败：{error}"))
+}
+
+fn write_tar(
+    output: &Path,
+    items: &[SourceItem],
+    gzipped: bool,
+    progress: &TransferProgress,
+) -> Result<(), String> {
+    let file = std::fs::File::create(output).map_err(|error| format!("无法创建压缩包：{error}"))?;
+    if gzipped {
+        let encoder =
+            flate2::write::GzEncoder::new(io::BufWriter::new(file), flate2::Compression::default());
+        let mut builder = tar::Builder::new(encoder);
+        append_tar_items(&mut builder, items, progress)?;
+        builder
+            .finish()
+            .map_err(|error| format!("完成 tar 失败：{error}"))?;
+        let encoder = builder
+            .into_inner()
+            .map_err(|error| format!("完成 tar 失败：{error}"))?;
+        let mut inner = encoder
+            .finish()
+            .map_err(|error| format!("完成 gzip 失败：{error}"))?;
+        inner
+            .flush()
+            .map_err(|error| format!("写入压缩包失败：{error}"))
+    } else {
+        let mut builder = tar::Builder::new(io::BufWriter::new(file));
+        append_tar_items(&mut builder, items, progress)?;
+        let mut inner = builder
+            .into_inner()
+            .map_err(|error| format!("完成 tar 失败：{error}"))?;
+        inner
+            .flush()
+            .map_err(|error| format!("写入压缩包失败：{error}"))
+    }
+}
+
+fn append_tar_items<W: Write>(
+    builder: &mut tar::Builder<W>,
+    items: &[SourceItem],
+    progress: &TransferProgress,
+) -> Result<(), String> {
+    use tar::{EntryType, Header};
+    for item in items {
+        progress.wait().map_err(|_| String::new())?;
+        progress.set_detail(&item.archive_path);
+        let mut header = Header::new_gnu();
+        header.set_mode(if item.is_dir { 0o755 } else { 0o644 });
+        header.set_mtime(0);
+        let path_name = if item.is_dir {
+            format!("{}/", item.archive_path)
+        } else {
+            item.archive_path.clone()
+        };
+        header
+            .set_path(&path_name)
+            .map_err(|error| format!("tar 路径无效：{error}"))?;
+        if item.is_dir {
+            header.set_entry_type(EntryType::Directory);
+            header.set_size(0);
+            header.set_cksum();
+            builder
+                .append(&header, io::empty())
+                .map_err(|error| format!("打包 tar 失败：{error}"))?;
+        } else {
+            header.set_entry_type(EntryType::Regular);
+            header.set_size(item.size);
+            header.set_cksum();
+            let mut input = open_tracked(&item.disk_path, progress)?;
+            builder
+                .append(&header, &mut input)
+                .map_err(|error| format!("打包 tar 失败：{error}"))?;
+        }
+    }
+    Ok(())
+}
+
 // Which archives are unpacked in Rust, without an external tool. The rest
-// (rar, iso, split archives, the standalone compressed streams) still need
+// (rar, split archives, the standalone compressed streams) still need
 // HatchZip or 7-Zip.
+#[derive(Clone, Copy)]
 enum Native {
     Zip,
     SevenZ,
     Tar,
     TarGz,
+    Iso,
 }
 
 fn native_for(archive: &Path) -> Option<Native> {
@@ -129,6 +430,7 @@ fn native_for(archive: &Path) -> Option<Native> {
     match archive.extension().and_then(|extension| extension.to_str()) {
         Some(extension) if extension.eq_ignore_ascii_case("zip") => Some(Native::Zip),
         Some(extension) if extension.eq_ignore_ascii_case("7z") => Some(Native::SevenZ),
+        Some(extension) if extension.eq_ignore_ascii_case("iso") => Some(Native::Iso),
         _ => None,
     }
 }
@@ -156,6 +458,7 @@ fn unpack_native(
         Native::SevenZ => extract_seven_zip(archive, &target, progress),
         Native::Tar => extract_tar(archive, &target, progress, false),
         Native::TarGz => extract_tar(archive, &target, progress, true),
+        Native::Iso => extract_iso(archive, &target, progress),
     };
     if let Err(error) = result {
         let _ = std::fs::remove_dir_all(&target);
@@ -180,10 +483,10 @@ pub(crate) fn extract(
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "解压内容".into());
     let native = native_for(archive);
-    // The built-in choice reads on its own; a format it cannot (rar, iso, …)
-    // falls through to whichever external tool is installed.
-    if tool == ArchiveTool::Builtin
-        && let Some(native) = native
+    // ISO is read in pure Rust here even when HatchZip/7-Zip is configured:
+    // HatchZip does not read ISO and tar.exe mangles non-ASCII names on Windows.
+    if let Some(native) = native
+        && (tool == ArchiveTool::Builtin || matches!(native, Native::Iso))
     {
         return unpack_native(native, archive, parent, &stem, progress);
     }
@@ -428,6 +731,218 @@ fn extract_tar(
         progress.add_bytes(size);
     }
     Ok(())
+}
+
+/// A writer that lets Pause/Resume/Cancel and byte progress work while
+/// `isomage::cat_node` streams a disc file into our folder.
+struct ProgressWriter<'a, W: Write> {
+    inner: W,
+    progress: &'a TransferProgress,
+}
+
+impl<W: Write> Write for ProgressWriter<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.progress
+            .wait()
+            .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, "cancelled"))?;
+        let written = self.inner.write(buf)?;
+        self.progress.add_bytes(written as u64);
+        self.progress.throttle();
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn iso_total_bytes(node: &isomage::TreeNode) -> u64 {
+    if node.is_directory {
+        node.children.iter().map(iso_total_bytes).sum()
+    } else {
+        node.size
+    }
+}
+
+/// Unpacks an ISO in pure Rust through `isomage` (ISO 9660 with Joliet/Rock
+/// Ridge and UDF). Filenames come from the disc's own Unicode records, never
+/// through the ANSI code page `tar.exe` uses on Windows.
+fn extract_iso(archive: &Path, target: &Path, progress: &TransferProgress) -> Result<(), String> {
+    let mut file =
+        std::fs::File::open(archive).map_err(|error| format!("无法打开 ISO：{error}"))?;
+    let label = archive
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.iso".into());
+    let root = isomage::detect_and_parse_filesystem(&mut file, &label)
+        .map_err(|error| format!("ISO 解析失败：{error}"))?;
+    progress.set_total(iso_total_bytes(&root).max(1));
+    unpack_iso_dir(&mut file, &root, target, progress)
+}
+
+fn unpack_iso_dir(
+    file: &mut std::fs::File,
+    dir: &isomage::TreeNode,
+    destination_dir: &Path,
+    progress: &TransferProgress,
+) -> Result<(), String> {
+    for child in &dir.children {
+        progress.wait().map_err(|_| String::new())?;
+        let name = child.name.as_str();
+        if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', '\0', ':']) {
+            return Err(format!("ISO 里的文件名不安全：{name}"));
+        }
+        let destination = destination_dir.join(name);
+        if child.is_directory {
+            std::fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
+            unpack_iso_dir(file, child, &destination, progress)?;
+            continue;
+        }
+        progress.set_detail(name);
+        let out = std::fs::File::create(&destination)
+            .map_err(|error| format!("无法写入 {}：{error}", destination.display()))?;
+        let mut writer = ProgressWriter {
+            inner: io::BufWriter::new(out),
+            progress,
+        };
+        if let Err(error) = isomage::cat_node(file, child, &mut writer) {
+            if progress.cancelled() {
+                return Err(String::new());
+            }
+            return Err(format!("从 ISO 解压 {name} 失败：{error}"));
+        }
+        writer
+            .flush()
+            .map_err(|error| format!("写入 {} 失败：{error}", destination.display()))?;
+    }
+    Ok(())
+}
+
+/// Creates an ISO image on Windows using the system's own IMAPI2 COM API
+/// (`IMAPI2FS.MsftFileSystemImage`), the component Windows Explorer's
+/// "Burn to disc" uses: ISO 9660 + Joliet + UDF, so Chinese names survive and
+/// nothing has to be downloaded or installed. Non-Windows builds have no ISO
+/// writer of their own.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn write_iso(
+    output: &Path,
+    source_paths: &[PathBuf],
+    progress: &TransferProgress,
+) -> Result<(), String> {
+    use windows::Win32::Foundation::VARIANT_BOOL;
+    use windows::Win32::Storage::Imapi::{
+        FsiFileSystemISO9660, FsiFileSystemJoliet, FsiFileSystemUDF, FsiFileSystems,
+        IFileSystemImage, MsftFileSystemImage,
+    };
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoUninitialize, STGM_READ,
+    };
+    use windows::Win32::UI::Shell::SHCreateStreamOnFileW;
+    use windows::core::{BSTR, HSTRING};
+
+    struct ComApartment(bool);
+    impl Drop for ComApartment {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    progress.wait().map_err(|_| String::new())?;
+    // RPC_E_CHANGED_MODE: this thread is already in an apartment; its rules
+    // still let IMAPI2 run and we must not uninitialize what we did not init.
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    if hr.0 < 0 && hr.0 != (0x8001_0106u32 as i32) {
+        return Err(format!("初始化 COM 失败：HRESULT {:#x}", hr.0 as u32));
+    }
+    let _apartment = ComApartment(hr.is_ok());
+
+    (|| -> Result<(), String> {
+        let image: IFileSystemImage =
+            unsafe { CoCreateInstance(&MsftFileSystemImage, None, CLSCTX_INPROC_SERVER) }
+                .map_err(|error| format!("无法启动系统 ISO 组件（IMAPI2）：{error}"))?;
+        unsafe {
+            image
+                .SetFileSystemsToCreate(FsiFileSystems(
+                    FsiFileSystemISO9660.0 | FsiFileSystemJoliet.0 | FsiFileSystemUDF.0,
+                ))
+                .map_err(|error| format!("设置 ISO 文件系统格式失败：{error}"))?;
+        }
+        let root =
+            unsafe { image.Root() }.map_err(|error| format!("ISO 目录初始化失败：{error}"))?;
+        for path in source_paths {
+            progress.wait().map_err(|_| String::new())?;
+            let full = path.to_string_lossy().into_owned();
+            if path.is_dir() {
+                // VARIANT_BOOL(-1): include the base folder so the ISO has the
+                // same top-level folder structure as a ZIP made from it.
+                unsafe { root.AddTree(&BSTR::from(full.as_str()), VARIANT_BOOL(-1)) }
+                    .map_err(|error| format!("添加目录到 ISO 失败（{full}）：{error}"))?;
+            } else {
+                let stream =
+                    unsafe { SHCreateStreamOnFileW(&HSTRING::from(full.as_str()), STGM_READ.0) }
+                        .map_err(|error| format!("打开文件失败（{full}）：{error}"))?;
+                let name = path
+                    .file_name()
+                    .map(|part| part.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "file".into());
+                unsafe { root.AddFile(&BSTR::from(name.as_str()), &stream) }
+                    .map_err(|error| format!("添加文件到 ISO 失败（{name}）：{error}"))?;
+            }
+        }
+        let result = unsafe { image.CreateResultImage() }
+            .map_err(|error| format!("生成 ISO 映像失败：{error}"))?;
+        let blocks = unsafe { result.TotalBlocks() }.unwrap_or(0).max(0) as u64;
+        let block_size = unsafe { result.BlockSize() }.unwrap_or(2048).max(1) as u64;
+        progress.set_total((blocks * block_size).max(1));
+        let stream = unsafe { result.ImageStream() }
+            .map_err(|error| format!("打开 ISO 数据流失败：{error}"))?;
+
+        let file = std::fs::File::create(output)
+            .map_err(|error| format!("无法创建 {}：{error}", output.display()))?;
+        let mut out = io::BufWriter::new(file);
+        let mut buffer = vec![0u8; 128 * 1024];
+        loop {
+            progress.wait().map_err(|_| String::new())?;
+            let mut read = 0u32;
+            let status = unsafe {
+                stream.Read(
+                    buffer.as_mut_ptr().cast::<std::ffi::c_void>(),
+                    buffer.len() as u32,
+                    Some(&raw mut read),
+                )
+            };
+            if !status.is_ok() {
+                return Err(format!(
+                    "读取 ISO 数据流失败：HRESULT {:#x}",
+                    status.0 as u32
+                ));
+            }
+            if read == 0 {
+                break;
+            }
+            let count = (read as usize).min(buffer.len());
+            out.write_all(&buffer[..count])
+                .map_err(|error| format!("写入 ISO 失败：{error}"))?;
+            progress.add_bytes(count as u64);
+            progress.throttle();
+        }
+        out.flush()
+            .map_err(|error| format!("写入 ISO 失败：{error}"))?;
+        Ok(())
+    })()
+}
+
+#[cfg(not(windows))]
+fn write_iso(
+    _output: &Path,
+    _source_paths: &[PathBuf],
+    _progress: &TransferProgress,
+) -> Result<(), String> {
+    Err("当前系统不支持内置创建 ISO 光盘映像".into())
 }
 
 /// Which program unpacks an archive file of this name.
@@ -685,35 +1200,40 @@ fn command_error(text: &str) -> String {
 
 impl ExplorerPane {
     pub(crate) fn compress_active(&mut self, format: Format, cx: &mut Context<Self>) {
-        let Some(index) = self.active_row() else {
-            self.set_status(StatusLevel::Error, "没有当前项目");
-            cx.notify();
-            return;
-        };
-        let Some(entry) = self.filtered_entries.get(index) else {
-            return;
-        };
-        if entry.kind != "dir" {
-            self.set_status(StatusLevel::Error, "请将光标放在要压缩的目录上");
+        self.compress_selection(format, cx);
+    }
+
+    /// Compresses the selected files and/or folders (the active row when the
+    /// selection is empty) into `format` beside them, using the built-in
+    /// Rust/IMAPI writers — no 7-Zip or HatchZip needed.
+    pub(crate) fn compress_selection(&mut self, format: Format, cx: &mut Context<Self>) {
+        let mut paths: Vec<String> = self
+            .selected_paths()
+            .into_iter()
+            .filter(|path| self.entry_compressible(path))
+            .collect();
+        if paths.is_empty()
+            && let Some(index) = self.active_row()
+            && let Some(entry) = self.filtered_entries.get(index)
+            && (entry.kind == "file" || entry.kind == "dir")
+        {
+            paths.push(entry.path.clone());
+        }
+        if paths.is_empty() {
+            self.set_status(StatusLevel::Error, "没有要压缩的项目");
             cx.notify();
             return;
         }
-        let path = entry.path.clone();
         let cwd = self.cwd.clone();
         self.run_archive_task("压缩", "正在压缩…", cx, move |progress| {
-            compress(&[path], &cwd, format, &progress)
+            compress(&paths, &cwd, format, &progress)
         });
     }
 
-    pub(crate) fn compress_selection(&mut self, cx: &mut Context<Self>) {
-        let paths = self.selected_paths();
-        let cwd = self.cwd.clone();
-        self.run_archive_task(
-            "压缩",
-            "正在压缩所选项目…",
-            cx,
-            move |progress| compress(&paths, &cwd, Format::SevenZip, &progress),
-        );
+    fn entry_compressible(&self, path: &str) -> bool {
+        self.filtered_entries
+            .iter()
+            .any(|entry| entry.path == path && (entry.kind == "file" || entry.kind == "dir"))
     }
 
     // Runs an archive tool on the background executor under the progress
@@ -871,6 +1391,175 @@ mod tests {
         let error = extract_seven_zip(&archive, &target, &progress).unwrap_err();
         assert!(error.is_empty(), "{error}");
         assert!(!target.join("big.bin").exists());
+    }
+
+    /// Built-in compression needs neither 7z.exe nor HatchZip: every format
+    /// round-trips through our own built-in extractor with Chinese names and
+    /// nested folders intact, and an existing archive is not overwritten.
+    #[test]
+    fn builtin_compression_round_trips_without_external_tools() {
+        use super::{Format, compress, extract};
+
+        let directory = tempfile::tempdir().unwrap();
+        let work = directory.path().join("work");
+        std::fs::create_dir_all(work.join("项目资料/子目录")).unwrap();
+        std::fs::write(
+            work.join("项目资料/说明文档.txt"),
+            "中文内容 hello".as_bytes(),
+        )
+        .unwrap();
+        std::fs::write(work.join("项目资料/子目录/data.bin"), vec![0x5au8; 40_000]).unwrap();
+        std::fs::write(work.join("单独文件.txt"), b"loose").unwrap();
+        let cwd = work.to_string_lossy().to_string();
+        let sources = vec![
+            work.join("项目资料").to_string_lossy().into_owned(),
+            work.join("单独文件.txt").to_string_lossy().into_owned(),
+        ];
+
+        for (format, expected_name) in [
+            (Format::ZipStandard, "项目资料.zip"),
+            (Format::ZipFast, "项目资料 (1).zip"),
+            (Format::ZipMax, "项目资料 (2).zip"),
+            (Format::SevenZip, "项目资料.7z"),
+            (Format::Tar, "项目资料.tar"),
+            (Format::TarGz, "项目资料.tar.gz"),
+        ] {
+            let progress = no_progress();
+            let archive = compress(&sources, &cwd, format, &progress).expect("compress");
+            assert_eq!(
+                archive.file_name().unwrap().to_string_lossy(),
+                expected_name,
+                "existing archives are left alone and a numbered name is used"
+            );
+            let unpacked = extract(
+                &archive.to_string_lossy(),
+                ArchiveTool::Builtin,
+                &no_progress(),
+            )
+            .expect("built-in extract");
+            assert_eq!(
+                std::fs::read(unpacked.join("项目资料/说明文档.txt")).unwrap(),
+                "中文内容 hello".as_bytes()
+            );
+            assert_eq!(
+                std::fs::read(unpacked.join("项目资料/子目录/data.bin")).unwrap(),
+                vec![0x5au8; 40_000]
+            );
+            assert_eq!(
+                std::fs::read(unpacked.join("单独文件.txt")).unwrap(),
+                b"loose"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cancelled_builtin_compression_removes_its_partial_archive() {
+        use super::{Format, compress};
+
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("big.bin");
+        std::fs::write(&file, vec![3u8; 512 * 1024]).unwrap();
+        let progress = no_progress();
+        progress.cancel();
+        let result = compress(
+            &[file.to_string_lossy().into_owned()],
+            &directory.path().to_string_lossy(),
+            Format::ZipStandard,
+            &progress,
+        );
+        assert!(result.is_err());
+        let archives: Vec<_> = std::fs::read_dir(directory.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "zip"))
+            .collect();
+        assert!(
+            archives.is_empty(),
+            "a cancelled compress leaves no zip behind"
+        );
+    }
+
+    /// Windows' built-in IMAPI2 COM creates the ISO and our pure-Rust reader
+    /// (`isomage`) reads and unpacks it with Chinese filenames intact, with no
+    /// 7-Zip or tar.exe involved. Also exercises browsing the ISO as a folder.
+    #[cfg(windows)]
+    #[test]
+    fn iso_round_trip_via_windows_imapi_and_pure_rust_reader() {
+        use super::{Format, compress, extract};
+
+        let directory = tempfile::tempdir().unwrap();
+        let folder = directory.path().join("镜像资料");
+        std::fs::create_dir_all(folder.join("嵌套目录")).unwrap();
+        std::fs::write(folder.join("中文文件.txt"), "光碟中文内容".as_bytes()).unwrap();
+        std::fs::write(folder.join("嵌套目录/notes.md"), b"# iso notes").unwrap();
+        let cwd = directory.path().to_string_lossy().into_owned();
+
+        let iso = compress(
+            &[folder.to_string_lossy().into_owned()],
+            &cwd,
+            Format::Iso,
+            &no_progress(),
+        )
+        .expect("create ISO via IMAPI2");
+        assert!(iso.exists() && iso.metadata().unwrap().len() > 0);
+
+        let iso_str = iso.to_string_lossy().to_string();
+        let entries = crate::explorer::preview_listing::archive_entries(&iso).expect("iso entries");
+        let names: Vec<&str> = entries.iter().map(|(name, _, _)| name.as_str()).collect();
+        assert!(
+            names.contains(&"镜像资料/中文文件.txt"),
+            "entries: {names:?}"
+        );
+        assert!(
+            names.contains(&"镜像资料/嵌套目录/notes.md"),
+            "entries: {names:?}"
+        );
+
+        let out = extract(&iso_str, ArchiveTool::Builtin, &no_progress()).expect("extract ISO");
+        assert_eq!(
+            std::fs::read(out.join("镜像资料/中文文件.txt")).unwrap(),
+            "光碟中文内容".as_bytes()
+        );
+        assert_eq!(
+            std::fs::read(out.join("镜像资料/嵌套目录/notes.md")).unwrap(),
+            b"# iso notes"
+        );
+
+        let root_address = crate::explorer::archive::location(&iso_str, "");
+        let folder_rows = crate::explorer::archive::read_folder(&root_address).expect("browse ISO");
+        assert!(
+            folder_rows
+                .iter()
+                .any(|row| row.name == "镜像资料" && row.kind == "dir")
+        );
+        let inner_rows = crate::explorer::archive::read_folder(
+            &crate::explorer::archive::location(&iso_str, "镜像资料"),
+        )
+        .expect("browse ISO subfolder");
+        assert!(
+            inner_rows
+                .iter()
+                .any(|row| row.name == "中文文件.txt" && row.kind == "file")
+        );
+
+        let inner_address =
+            crate::explorer::archive::location(&iso_str, "镜像资料/嵌套目录/notes.md");
+        let single =
+            crate::explorer::archive::extract(&inner_address).expect("extract one ISO entry");
+        assert_eq!(std::fs::read(&single).unwrap(), b"# iso notes");
+
+        let picked = [crate::explorer::archive::location(
+            &iso_str,
+            "镜像资料/中文文件.txt",
+        )];
+        let dragged_to = directory.path().join("dragged");
+        let count =
+            crate::explorer::archive::extract_into(&picked, &dragged_to).expect("drag ISO out");
+        assert_eq!(count, 1);
+        assert_eq!(
+            std::fs::read(dragged_to.join("中文文件.txt")).unwrap(),
+            "光碟中文内容".as_bytes()
+        );
     }
 
     // A .tar, gzipped or not, holding `entries`.

@@ -129,10 +129,15 @@ enum Command {
     OrganizeSelectedFiles,
     /// Open the organize-files panel for the visible files of the folder.
     OrganizeFolderFiles,
+    /// Compress to ZIP (standard deflate, built-in), TAR, TAR.GZ or an ISO image.
+    CompressZipStandard,
+    CompressTar,
+    CompressTarGz,
+    CompressIso,
 }
 
 impl Command {
-    const ALL: [Command; 89] = [
+    const ALL: [Command; 93] = [
         Command::ViewList,
         Command::ViewGrid,
         Command::ViewTree,
@@ -222,6 +227,10 @@ impl Command {
         Command::DeleteEmptyDirs,
         Command::OrganizeSelectedFiles,
         Command::OrganizeFolderFiles,
+        Command::CompressZipStandard,
+        Command::CompressTar,
+        Command::CompressTarGz,
+        Command::CompressIso,
     ];
 
     fn from_id(id: u32) -> Option<Self> {
@@ -1299,29 +1308,38 @@ impl ExplorerPane {
     }
 
     /// The formats the selection can go into, for the "compress" flyout.
-    fn compress_entries(&self, paths: &[String], one_folder: bool) -> Vec<Entry> {
-        if one_folder {
-            vec![
-                Entry::command(Command::Compress7z as u32, "最大压缩为 7z")
-                    .with_icon("icons/archive.svg")
-                    .with_shortcut(keys_of(Action::Compress7z)),
-                Entry::command(Command::CompressZipFast as u32, "快速压缩为 ZIP")
-                    .with_icon("icons/archive.svg")
-                    .with_shortcut(keys_of(Action::CompressZipFast)),
-                Entry::command(Command::CompressZipMax as u32, "最大压缩为 ZIP")
-                    .with_icon("icons/archive.svg")
-                    .with_shortcut(keys_of(Action::CompressZipMax)),
-            ]
-        } else if !paths.is_empty() {
-            // Files too: the selection goes into one 7z beside it.
-            vec![
-                Entry::command(Command::CompressSelection7z as u32, "压缩所选项目为 7z")
-                    .with_icon("icons/archive.svg")
-                    .with_shortcut(keys_of(Action::CompressSelection7z)),
-            ]
-        } else {
-            Vec::new()
+    /// Built-in (no 7z.exe / HatchZip needed): 7z, zip, tar/tar.gz and ISO.
+    /// RAR is not offered: only WinRAR can legally create RAR archives, and
+    /// 7z compresses better anyway.
+    fn compress_entries(&self, paths: &[String], _one_folder: bool) -> Vec<Entry> {
+        if paths.is_empty() {
+            return Vec::new();
         }
+        vec![
+            Entry::command(
+                Command::CompressZipStandard as u32,
+                "压缩为 ZIP（推荐，无需工具）",
+            )
+            .with_icon("icons/archive.svg"),
+            Entry::command(Command::Compress7z as u32, "最大压缩为 7z（内置）")
+                .with_icon("icons/archive.svg")
+                .with_shortcut(keys_of(Action::Compress7z)),
+            Entry::command(Command::CompressZipFast as u32, "快速压缩为 ZIP（内置）")
+                .with_icon("icons/archive.svg")
+                .with_shortcut(keys_of(Action::CompressZipFast)),
+            Entry::command(Command::CompressZipMax as u32, "最大压缩为 ZIP（内置）")
+                .with_icon("icons/archive.svg")
+                .with_shortcut(keys_of(Action::CompressZipMax)),
+            Entry::command(Command::CompressTar as u32, "打包为 TAR（不压缩，内置）")
+                .with_icon("icons/archive.svg"),
+            Entry::command(Command::CompressTarGz as u32, "压缩为 TAR.GZ（内置）")
+                .with_icon("icons/archive.svg"),
+            Entry::command(
+                Command::CompressIso as u32,
+                "创建光盘映像 ISO（系统自带组件）",
+            )
+            .with_icon("icons/archive.svg"),
+        ]
     }
 
     /// The listing's empty space: the view and sort flyouts, the clipboard and
@@ -2395,12 +2413,23 @@ impl ExplorerPane {
             Command::Paste => self.paste_into_cwd(window, cx),
             Command::NewFolder => self.create_new_folder(window, cx),
             Command::BatchRename => self.open_batch_rename(window, cx),
-            Command::Compress7z => self.compress_active(super::archive_ops::Format::SevenZip, cx),
-            Command::CompressZipFast => {
-                self.compress_active(super::archive_ops::Format::ZipFast, cx)
+            Command::Compress7z | Command::CompressSelection7z => {
+                self.compress_selection(super::archive_ops::Format::SevenZip, cx)
             }
-            Command::CompressZipMax => self.compress_active(super::archive_ops::Format::ZipMax, cx),
-            Command::CompressSelection7z => self.compress_selection(cx),
+            Command::CompressZipStandard => {
+                self.compress_selection(super::archive_ops::Format::ZipStandard, cx)
+            }
+            Command::CompressZipFast => {
+                self.compress_selection(super::archive_ops::Format::ZipFast, cx)
+            }
+            Command::CompressZipMax => {
+                self.compress_selection(super::archive_ops::Format::ZipMax, cx)
+            }
+            Command::CompressTar => self.compress_selection(super::archive_ops::Format::Tar, cx),
+            Command::CompressTarGz => {
+                self.compress_selection(super::archive_ops::Format::TarGz, cx)
+            }
+            Command::CompressIso => self.compress_selection(super::archive_ops::Format::Iso, cx),
             Command::ExtractArchive => self.extract_active_and_navigate(window, cx),
             Command::GroupNone => self.set_group_by(GroupBy::None),
             Command::GroupKind => self.set_group_by(GroupBy::Kind),

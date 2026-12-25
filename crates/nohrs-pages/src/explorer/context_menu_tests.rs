@@ -195,9 +195,13 @@ fn the_item_menu_offers_the_ways_to_open_and_one_compress_flyout(cx: &mut TestAp
             let ids: Vec<u32> = children(compress).iter().map(|item| item.id).collect();
             assert_eq!(
                 vec![
+                    Command::CompressZipStandard as u32,
                     Command::Compress7z as u32,
                     Command::CompressZipFast as u32,
                     Command::CompressZipMax as u32,
+                    Command::CompressTar as u32,
+                    Command::CompressTarGz as u32,
+                    Command::CompressIso as u32,
                 ],
                 ids
             );
@@ -234,10 +238,21 @@ fn a_file_menu_offers_choose_how_to_open_and_no_new_tab(cx: &mut TestAppContext)
                 "the Shell's Open With dialog is offered for a file"
             );
 
-            // A file still goes into an archive: the selection's 7z format.
+            // A file gets the same built-in archive/ISO formats a folder gets.
             let compress = submenu(menu, t!("Comprimir")).expect("compress flyout");
             let ids: Vec<u32> = children(compress).iter().map(|item| item.id).collect();
-            assert_eq!(vec![Command::CompressSelection7z as u32], ids);
+            assert_eq!(
+                vec![
+                    Command::CompressZipStandard as u32,
+                    Command::Compress7z as u32,
+                    Command::CompressZipFast as u32,
+                    Command::CompressZipMax as u32,
+                    Command::CompressTar as u32,
+                    Command::CompressTarGz as u32,
+                    Command::CompressIso as u32,
+                ],
+                ids
+            );
         })
         .unwrap();
 }

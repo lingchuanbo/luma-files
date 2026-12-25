@@ -101,6 +101,10 @@ pub(crate) fn archive_entries(path: &Path) -> Result<Vec<(String, bool, u64)>, S
         zip_entries(path)
     } else if extension == "7z" {
         sevenz_entries(path)
+    } else if extension == "iso" {
+        // Pure-Rust ISO reader: works without 7z.exe and keeps Unicode
+        // filenames (tar.exe would mojibake them through the ANSI code page).
+        super::archive::iso_entries(path)
     } else {
         other_entries(path)
     }
