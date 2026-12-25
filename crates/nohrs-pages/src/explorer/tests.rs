@@ -3869,7 +3869,7 @@ async fn the_path_field_expands_a_variable_into_its_folder(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-async fn dropping_files_on_a_folder_copies_them_by_default(cx: &mut TestAppContext) {
+async fn dropping_files_on_a_folder_moves_them_by_default(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let target = root.join("target");
@@ -3878,28 +3878,6 @@ async fn dropping_files_on_a_folder_copies_them_by_default(cx: &mut TestAppConte
     let window = open_pane_at(cx, root);
     window
         .update(cx, |pane, window, cx| {
-            pane.drop_paths(&[root.join("a.txt")], target.clone(), window, cx);
-        })
-        .unwrap();
-    cx.run_until_parked();
-    assert_eq!(std::fs::read_to_string(target.join("a.txt")).unwrap(), "a");
-    assert!(
-        root.join("a.txt").exists(),
-        "a plain drop copies, even between folders on the same drive"
-    );
-}
-
-#[gpui::test]
-async fn dropping_files_with_drag_copies_off_moves_them_on_the_same_drive(cx: &mut TestAppContext) {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let target = root.join("target");
-    std::fs::create_dir(&target).unwrap();
-    std::fs::write(root.join("a.txt"), "a").unwrap();
-    let window = open_pane_at(cx, root);
-    window
-        .update(cx, |pane, window, cx| {
-            pane.drag_copies = false;
             pane.drop_paths(&[root.join("a.txt")], target.clone(), window, cx);
         })
         .unwrap();
@@ -3907,7 +3885,29 @@ async fn dropping_files_with_drag_copies_off_moves_them_on_the_same_drive(cx: &m
     assert_eq!(std::fs::read_to_string(target.join("a.txt")).unwrap(), "a");
     assert!(
         !root.join("a.txt").exists(),
-        "turning copying off restores Explorer's same-drive move"
+        "a plain drop on the same drive moves by default"
+    );
+}
+
+#[gpui::test]
+async fn dropping_files_with_drag_copies_on_copies_them_on_the_same_drive(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let target = root.join("target");
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(root.join("a.txt"), "a").unwrap();
+    let window = open_pane_at(cx, root);
+    window
+        .update(cx, |pane, window, cx| {
+            pane.drag_copies = true;
+            pane.drop_paths(&[root.join("a.txt")], target.clone(), window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(target.join("a.txt")).unwrap(), "a");
+    assert!(
+        root.join("a.txt").exists(),
+        "turning copying on makes a plain drop copy even on the same drive"
     );
 }
 

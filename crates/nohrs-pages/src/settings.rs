@@ -1581,6 +1581,7 @@ impl SettingsPage {
 
     fn tabs(&self, cx: &mut Context<Self>) -> Vec<Group> {
         let layout = &self.config.layout;
+        let close_inactive_on_exit = self.config.explorer.close_inactive_tabs_on_exit;
         let adaptive = layout.tab_width_mode == TabWidthMode::Adaptive;
         // Fixed width decides nothing while the tabs size themselves, so the
         // row is greyed out instead of pretending to work.
@@ -1690,6 +1691,17 @@ impl SettingsPage {
                     self.switch("new-tab-next-to-current", layout.new_tab_next_to_current, ("layout", "new_tab_next_to_current"), cx),
                 )
                 .reset(("layout", "new_tab_next_to_current"), layout.new_tab_next_to_current, "true"),
+                Row::hint(
+                    t!("Fechar as abas inativas ao sair"),
+                    t!("Ao fechar ou sair do programa, cada painel mantém só a aba ativa; as outras abas são fechadas e não voltam na próxima abertura."),
+                    self.switch(
+                        "close-inactive-tabs-on-exit",
+                        close_inactive_on_exit,
+                        ("explorer", "close_inactive_tabs_on_exit"),
+                        cx,
+                    ),
+                )
+                .reset(("explorer", "close_inactive_tabs_on_exit"), close_inactive_on_exit, "false"),
             ],
         )]
     }
@@ -2842,7 +2854,7 @@ impl SettingsPage {
                 t!("Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando."),
                 self.switch("drag-copies", ui.drag_copies, ("ui", "drag_copies"), cx),
             )
-            .reset(("ui", "drag_copies"), ui.drag_copies, "true"),
+            .reset(("ui", "drag_copies"), ui.drag_copies, "false"),
             Row::hint(
                 t!("Confirmar exclusão permanente"),
                 t!("Perguntar antes de apagar para sempre. Desligado, a exclusão permanente acontece na hora."),

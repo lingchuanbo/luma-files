@@ -399,6 +399,11 @@
     "Explorer": {
       "description": "Split-view and pane settings (see `docs/explorer-essentials.md` 搂3).",
       "properties": {
+        "close_inactive_tabs_on_exit": {
+          "default": false,
+          "description": "When enabled, closing or quitting the program keeps only the active tab\nof each pane: every other tab is closed and not restored on the next\nstart.",
+          "type": "boolean"
+        },
         "copy_speed_limit_kib": {
           "default": 0,
           "description": "KiB per second a copy, move or extract may not exceed; zero is no limit.\nThe pause button of the progress dialog works either way.",
@@ -1525,8 +1530,8 @@
           "description": "What a double click on the Details list's empty space does."
         },
         "drag_copies": {
-          "default": true,
-          "description": "Dragging with the mouse copies the files instead of moving them. On by\ndefault: a plain drag copies and Shift moves; off restores Explorer's\nsame-drive-moves / cross-drive-copies rule.",
+          "default": false,
+          "description": "Dragging with the mouse with the left button copies the files instead\nof moving them. Off by default: Explorer's same-drive-moves /\ncross-drive-copies rule applies; on makes every plain drop copy. Shift\nalways moves (cuts) and Ctrl always copies.",
           "type": "boolean"
         },
         "file_type_colors": {
@@ -1777,6 +1782,7 @@
     "explorer": {
       "$ref": "#/$defs/Explorer",
       "default": {
+        "close_inactive_tabs_on_exit": false,
         "copy_speed_limit_kib": 0,
         "file_dialog_assist": true,
         "file_dialog_auto_jump": true,
@@ -2000,7 +2006,7 @@
         "default_sort_descending": false,
         "directory_menu_position": "cursor",
         "double_click_empty": "none",
-        "drag_copies": true,
+        "drag_copies": false,
         "file_type_colors": [],
         "fixed_header": true,
         "folders_sort_by_name": false,

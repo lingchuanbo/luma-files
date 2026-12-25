@@ -341,11 +341,11 @@ impl ExplorerPane {
         .detach();
     }
 
-    /// Copies or moves files dropped on the window into `dest`. A plain drop
-    /// copies, including between the two panes; Shift makes it a move (cut),
-    /// and Ctrl copies too. With `ui.drag_copies` turned off, the old Explorer
-    /// rule comes back: a drop on the same drive moves and one from another
-    /// drive copies, while Shift still moves and Ctrl still copies.
+    /// Copies or moves files dropped on the window into `dest`. By default
+    /// (`ui.drag_copies` off) Explorer's rule applies: a drop on the same drive
+    /// — within a pane or between the two — moves, and one from another drive
+    /// copies, while Shift still moves and Ctrl still copies. With
+    /// `ui.drag_copies` turned on every plain drop copies.
     pub(crate) fn drop_paths(
         &mut self,
         paths: &[PathBuf],
@@ -579,9 +579,9 @@ fn same_volume(a: &Path, b: &Path) -> bool {
 }
 
 /// What a drop does, from the keys held and the `ui.drag_copies` preference.
-/// With copying on (the default) a plain drop copies and only Shift moves;
-/// with it off, same-drive drops move and cross-drive drops copy, as Explorer
-/// does, while Shift still moves and Ctrl still copies.
+/// With copying off (the default) same-drive drops move and cross-drive drops
+/// copy, as Explorer does; with it on a plain drop always copies. Shift always
+/// moves and Ctrl always copies.
 fn drop_mode(shift: bool, control: bool, drag_copies: bool, same_volume: bool) -> ClipMode {
     if shift {
         ClipMode::Cut
@@ -676,16 +676,16 @@ mod tests {
     }
 
     #[test]
-    fn a_plain_drop_copies_and_shift_makes_it_a_move() {
-        // Default preference: copying on. A plain drop copies even between
-        // folders on the same drive; Shift is the one that cuts.
+    fn copy_preference_toggles_between_copy_and_the_explorer_rule() {
+        // Copying on: a plain drop copies even between folders on the same
+        // drive; Shift is the one that cuts.
         assert_eq!(drop_mode(false, false, true, true), ClipMode::Copy);
         assert_eq!(drop_mode(false, false, true, false), ClipMode::Copy);
         assert_eq!(drop_mode(true, false, true, true), ClipMode::Cut);
         assert_eq!(drop_mode(true, false, true, false), ClipMode::Cut);
         assert_eq!(drop_mode(false, true, true, true), ClipMode::Copy);
 
-        // Copying switched off: the old Explorer rule, same drive moves and a
+        // Copying off (the default): the Explorer rule, same drive moves and a
         // cross-drive drop copies; Shift and Ctrl keep their meanings.
         assert_eq!(drop_mode(false, false, false, true), ClipMode::Cut);
         assert_eq!(drop_mode(false, false, false, false), ClipMode::Copy);

@@ -163,12 +163,16 @@ impl RootView {
         // back or quit for real.
         crate::tray::start(crate::ipc::window_hwnd(window).unwrap_or(0));
         let close_to_tray = view.close_to_tray.clone();
+        let explorer = view.explorer.clone();
         window.on_window_should_close(cx, move |window, cx| {
             let requested = close_to_tray.load(std::sync::atomic::Ordering::SeqCst);
             match crate::quick_launch::close_action(requested, crate::quick_launch::resident(cx)) {
                 // The window goes and the process with it, which is what happens
                 // when the quick launch has nothing to stay resident for.
-                crate::quick_launch::CloseAction::Close => true,
+                crate::quick_launch::CloseAction::Close => {
+                    explorer.update(cx, |page, cx| page.save_session_for_exit(cx));
+                    true
+                }
                 // Hidden, not destroyed: the RootView, the IPC server and the
                 // host KV all keep running, so the quick launch can still open
                 // folders and a second `LumaFiles.exe` wakes this window
@@ -178,6 +182,7 @@ impl RootView {
                     false
                 }
                 crate::quick_launch::CloseAction::Quit => {
+                    explorer.update(cx, |page, cx| page.save_session_for_exit(cx));
                     crate::quick_launch::flush_pending_save(cx);
                     crate::quick_launch::shutdown(cx);
                     cx.quit();
@@ -275,6 +280,8 @@ impl RootView {
                             crate::quick_launch::toggle(cx);
                         }
                         if crate::tray::take_quit() {
+                            root.explorer
+                                .update(cx, |page, cx| page.save_session_for_exit(cx));
                             root.close_to_tray
                                 .store(false, std::sync::atomic::Ordering::SeqCst);
                             crate::quick_launch::flush_pending_save(cx);

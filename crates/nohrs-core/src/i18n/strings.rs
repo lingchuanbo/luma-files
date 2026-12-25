@@ -430,6 +430,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Closing the window keeps LumaFiles in the tray and copies and other tasks continue; opening LumaFiles again brings the window back.",
         "Al cerrar la ventana, LumaFiles queda en la bandeja y las copias y otras tareas continúan; abrir LumaFiles de nuevo restaura la ventana.",
     ),
+    (
+        "Ao fechar ou sair do programa, cada painel mantém só a aba ativa; as outras abas são fechadas e não voltam na próxima abertura.",
+        "When closing or quitting the program, each pane keeps only its active tab; every other tab is closed and is not restored on the next start.",
+        "Al cerrar o salir del programa, cada panel conserva solo su pestaña activa; las demás se cierran y no vuelven en la próxima apertura.",
+    ),
     ("Ao passar o mouse", "On hover", "Al pasar el cursor"),
     ("Apagado", "Deleted", "Eliminado"),
     ("Aparência", "Appearance", "Apariencia"),
@@ -1511,6 +1516,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Cerrar la pestaña con doble clic",
     ),
     ("Fechar aba", "Close tab", "Cerrar pestaña"),
+    (
+        "Fechar as abas inativas ao sair",
+        "Close inactive tabs on exit",
+        "Cerrar las pestañas inactivas al salir",
+    ),
     (
         "Fechar depois de abrir",
         "Close after opening",

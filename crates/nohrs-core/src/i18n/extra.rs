@@ -1245,6 +1245,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Ao fechar ou sair do programa, cada painel mantém só a aba ativa; as outras abas são fechadas e não voltam na próxima abertura.",
+        [
+            "À la fermeture ou à la sortie du programme, chaque panneau ne garde que son onglet actif ; les autres sont fermés et ne reviennent pas au prochain démarrage.",
+            "Beim Schließen oder Beenden des Programms behält jeder Bereich nur seinen aktiven Tab; alle anderen werden geschlossen und beim nächsten Start nicht wiederhergestellt.",
+            "Alla chiusura o all'uscita del programma, ogni pannello mantiene solo la scheda attiva; le altre vengono chiuse e non tornano al prossimo avvio.",
+            "При закрытии или завершении программы каждая панель сохраняет только активную вкладку; остальные закрываются и не восстанавливаются при следующем запуске.",
+            "プログラムを閉じるか終了するとき、各ペインはアクティブなタブだけを残し、それ以外のタブは閉じて次回起動時に復元しません。",
+            "关闭或退出程序时，每个窗格只保留当前激活的标签页，其余未激活标签全部关闭，下次启动不再恢复。",
+        ],
+    ),
+    (
         "Ao passar o mouse",
         [
             "Au survol",
@@ -1601,7 +1612,7 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Trascinare con il mouse copia i file invece di spostarli; Maiusc continua a spostare e Ctrl a copiare.",
             "Перетаскивание мышью копирует файлы вместо перемещения; Shift по-прежнему перемещает, Ctrl копирует.",
             "マウスでドラッグすると移動ではなくコピーします。Shift は移動、Ctrl はコピーのままです。",
-            "用鼠标拖动时复制文件而不是移动；Shift 仍然是移动，Ctrl 仍然是复制。",
+            "开启后，用鼠标拖拽文件会复制而不是移动；关闭（默认）时同一磁盘内移动、跨磁盘复制。Shift 始终移动，Ctrl 始终复制。",
         ],
     ),
     (
@@ -4740,6 +4751,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Закрыть вкладку",
             "タブを閉じる",
             "关闭标签页",
+        ],
+    ),
+    (
+        "Fechar as abas inativas ao sair",
+        [
+            "Fermer les onglets inactifs à la sortie",
+            "Inaktive Tabs beim Beenden schließen",
+            "Chiudi le schede inattive all'uscita",
+            "Закрывать неактивные вкладки при выходе",
+            "終了時に非アクティブなタブを閉じる",
+            "退出时关闭未激活标签",
         ],
     ),
     (

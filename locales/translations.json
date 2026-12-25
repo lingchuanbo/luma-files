@@ -1264,6 +1264,17 @@
     "ru": "При закрытии окна LumaFiles остаётся в трее, копирование и другие задачи продолжаются; повторный запуск возвращает окно.",
     "zh": "关闭窗口后 LumaFiles 留在托盘，复制等任务继续；再次打开 LumaFiles 会恢复窗口。"
   },
+  "Ao fechar ou sair do programa, cada painel mantém só a aba ativa; as outras abas são fechadas e não voltam na próxima abertura.": {
+    "de": "Beim Schließen oder Beenden des Programms behält jeder Bereich nur seinen aktiven Tab; alle anderen werden geschlossen und beim nächsten Start nicht wiederhergestellt.",
+    "en": "When closing or quitting the program, each pane keeps only its active tab; every other tab is closed and is not restored on the next start.",
+    "es": "Al cerrar o salir del programa, cada panel conserva solo su pestaña activa; las demás se cierran y no vuelven en la próxima apertura.",
+    "fr": "À la fermeture ou à la sortie du programme, chaque panneau ne garde que son onglet actif ; les autres sont fermés et ne reviennent pas au prochain démarrage.",
+    "it": "Alla chiusura o all'uscita del programma, ogni pannello mantiene solo la scheda attiva; le altre vengono chiuse e non tornano al prossimo avvio.",
+    "ja": "プログラムを閉じるか終了するとき、各ペインはアクティブなタブだけを残し、それ以外のタブは閉じて次回起動時に復元しません。",
+    "pt": "Ao fechar ou sair do programa, cada painel mantém só a aba ativa; as outras abas são fechadas e não voltam na próxima abertura.",
+    "ru": "При закрытии или завершении программы каждая панель сохраняет только активную вкладку; остальные закрываются и не восстанавливаются при следующем запуске.",
+    "zh": "关闭或退出程序时，每个窗格只保留当前激活的标签页，其余未激活标签全部关闭，下次启动不再恢复。"
+  },
   "Ao passar o mouse": {
     "de": "Beim Darüberfahren",
     "en": "On hover",
@@ -1636,7 +1647,7 @@
     "ja": "マウスでドラッグすると移動ではなくコピーします。Shift は移動、Ctrl はコピーのままです。",
     "pt": "Arrastar com o mouse copia os arquivos em vez de movê-los; Shift continua movendo e Ctrl copiando.",
     "ru": "Перетаскивание мышью копирует файлы вместо перемещения; Shift по-прежнему перемещает, Ctrl копирует.",
-    "zh": "用鼠标拖动时复制文件而不是移动；Shift 仍然是移动，Ctrl 仍然是复制。"
+    "zh": "开启后，用鼠标拖拽文件会复制而不是移动；关闭（默认）时同一磁盘内移动、跨磁盘复制。Shift 始终移动，Ctrl 始终复制。"
   },
   "Arraste arquivos ou pastas para cá, ou envie a seleção com {keys}.": {
     "de": "Dateien oder Ordner hierher ziehen oder die Auswahl mit {keys} senden.",
@@ -4970,6 +4981,17 @@
     "pt": "Fechar aba",
     "ru": "Закрыть вкладку",
     "zh": "关闭标签页"
+  },
+  "Fechar as abas inativas ao sair": {
+    "de": "Inaktive Tabs beim Beenden schließen",
+    "en": "Close inactive tabs on exit",
+    "es": "Cerrar las pestañas inactivas al salir",
+    "fr": "Fermer les onglets inactifs à la sortie",
+    "it": "Chiudi le schede inattive all'uscita",
+    "ja": "終了時に非アクティブなタブを閉じる",
+    "pt": "Fechar as abas inativas ao sair",
+    "ru": "Закрывать неактивные вкладки при выходе",
+    "zh": "退出时关闭未激活标签"
   },
   "Fechar depois de abrir": {
     "de": "Nach dem Öffnen schließen",

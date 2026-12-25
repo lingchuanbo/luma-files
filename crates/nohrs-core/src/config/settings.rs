@@ -429,9 +429,10 @@ pub struct Ui {
     pub max_column_width: u32,
     /// Which icons the listing draws for its entries.
     pub icon_mode: IconMode,
-    /// Dragging with the mouse copies the files instead of moving them. On by
-    /// default: a plain drag copies and Shift moves; off restores Explorer's
-    /// same-drive-moves / cross-drive-copies rule.
+    /// Dragging with the mouse with the left button copies the files instead
+    /// of moving them. Off by default: Explorer's same-drive-moves /
+    /// cross-drive-copies rule applies; on makes every plain drop copy. Shift
+    /// always moves (cuts) and Ctrl always copies.
     pub drag_copies: bool,
     /// A permanent delete asks before it runs; false deletes at once.
     pub confirm_permanent_delete: bool,
@@ -560,7 +561,7 @@ impl Default for Ui {
             ignore_list: default_ignore_list(),
             max_column_width: 0,
             icon_mode: IconMode::Associated,
-            drag_copies: true,
+            drag_copies: false,
             confirm_permanent_delete: true,
             directory_menu_position: DirectoryMenuPosition::Cursor,
             audio_waveforms: false,
@@ -611,6 +612,10 @@ pub struct Explorer {
     pub synced_panes: bool,
     /// When enabled, the previous session's tabs are restored on restart (搂4).
     pub restore_tabs: bool,
+    /// When enabled, closing or quitting the program keeps only the active tab
+    /// of each pane: every other tab is closed and not restored on the next
+    /// start.
+    pub close_inactive_tabs_on_exit: bool,
     /// Whether "show in folder" from other programs (Premiere's Reveal in
     /// Explorer, a browser's Show in folder) opens here instead of Explorer.
     pub reveal_from_other_apps: bool,
@@ -642,6 +647,7 @@ impl Default for Explorer {
             split_direction: SplitDirection::Vertical,
             synced_panes: false,
             restore_tabs: true,
+            close_inactive_tabs_on_exit: false,
             reveal_from_other_apps: true,
             file_dialog_assist: true,
             file_dialog_bar: true,
@@ -2336,7 +2342,7 @@ impl Config {
              ignore_list = [\"System Volume Information\", \"recycler\", \"pagefile.sys\", \"hiberfil.sys\", \"$RECYCLE.BIN\", \"swapfile.sys\"]\n\
              max_column_width = 0            # widest a Details column may be made, in pixels; 0 = no limit\n\
              icon_mode = \"associated\"       # \"associated\" (the Shell's icons) | \"standard\" | \"none\"\n\
-             drag_copies = true              # drag copies by default; Shift moves (cuts), Ctrl copies; false = same-drive moves, cross-drive copies\n\
+             drag_copies = false             # true = a plain drag always copies; false (default) = same-drive moves, cross-drive copies; Shift moves (cuts), Ctrl copies\n\
              confirm_permanent_delete = true # a permanent delete asks before it runs\n\
              directory_menu_position = \"cursor\"   # Ctrl+D menu: \"cursor\" | \"list_top_left\"\n\
              \n\
@@ -2344,6 +2350,7 @@ impl Config {
              split_direction = \"vertical\"   # \"vertical\" (left/right) | \"horizontal\" (top/bottom)\n\
              synced_panes = false            # when true, panes mirror the same path\n\
              restore_tabs = true             # restore the previous session's tabs on restart\n\
+             close_inactive_tabs_on_exit = false # on exit, keep only the active tab of each pane and close the inactive ones\n\
              file_dialog_assist = true       # jump bar under other programs' Open/Save dialogs
              file_dialog_bar = true          # draw that bar
              file_dialog_auto_jump = true    # a new dialog opens in the folder shown here\n\
@@ -3142,6 +3149,15 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             ))),
         }
     }
+    if let Some(value) = table.get("close_inactive_tabs_on_exit") {
+        match value.as_bool() {
+            Some(flag) => explorer.close_inactive_tabs_on_exit = flag,
+            None => diagnostics.push(Diagnostic::warn(format!(
+                "invalid explorer.close_inactive_tabs_on_exit {value}; using {}",
+                explorer.close_inactive_tabs_on_exit
+            ))),
+        }
+    }
     if let Some(value) = table.get("reveal_from_other_apps") {
         match value.as_bool() {
             Some(flag) => explorer.reveal_from_other_apps = flag,
@@ -3218,6 +3234,7 @@ fn read_explorer(table: &toml::Table, explorer: &mut Explorer, diagnostics: &mut
             "split_direction",
             "synced_panes",
             "restore_tabs",
+            "close_inactive_tabs_on_exit",
             "reveal_from_other_apps",
             "file_dialog_assist",
             "file_dialog_bar",
@@ -4401,7 +4418,7 @@ mod tests {
         assert_eq!(config.ui.ignore_list, default_ignore_list());
         assert_eq!(config.ui.max_column_width, 0);
         assert_eq!(config.ui.icon_mode, IconMode::Associated);
-        assert!(config.ui.drag_copies);
+        assert!(!config.ui.drag_copies);
         assert!(config.ui.confirm_permanent_delete);
         assert_eq!(
             config.ui.directory_menu_position,
@@ -4926,11 +4943,13 @@ mod tests {
             [explorer]
             split_direction = "horizontal"
             synced_panes = true
+            close_inactive_tabs_on_exit = true
         "#;
         let (config, diagnostics) = Config::from_toml_str(toml);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(config.explorer.split_direction, SplitDirection::Horizontal);
         assert!(config.explorer.synced_panes);
+        assert!(config.explorer.close_inactive_tabs_on_exit);
     }
 
     #[test]

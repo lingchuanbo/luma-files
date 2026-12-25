@@ -302,6 +302,9 @@ pub struct ExplorerPage {
     recently_closed: Vec<ClosedTab>,
     /// Whether navigation in one pane mirrors into the others (§3.2).
     synced_panes: bool,
+    /// Whether exiting leaves only the active tab of each pane open in the
+    /// saved session (`explorer.close_inactive_tabs_on_exit`).
+    close_inactive_tabs_on_exit: bool,
     /// Whether the preview shows in panes made from here on: the `[layout]`
     /// value, so a window closed with it hidden opens that way.
     preview_visible: bool,
@@ -417,6 +420,7 @@ impl ExplorerPage {
             tab_menu_recent: false,
             recently_closed: Vec::new(),
             synced_panes: false,
+            close_inactive_tabs_on_exit: false,
             preview_visible: true,
             sidebar_visible: true,
             layout_applied: false,
@@ -1415,6 +1419,7 @@ impl ExplorerPage {
         }
         let enabling = explorer.synced_panes && !self.synced_panes;
         self.synced_panes = explorer.synced_panes;
+        self.close_inactive_tabs_on_exit = explorer.close_inactive_tabs_on_exit;
         if enabling {
             let active_id = self.group.active_pane().entity_id();
             let path = self.group.active_pane().read(cx).cwd.clone();
@@ -1835,6 +1840,36 @@ impl ExplorerPage {
             active_pane: self.group.active(),
             direction: self.group.direction(),
         }
+    }
+
+    /// Saves the session right before the program exits. With
+    /// `explorer.close_inactive_tabs_on_exit` on, only each pane's active tab
+    /// is kept: the other tabs are closed in the snapshot and do not come back
+    /// on the next start. Called from every real quit path; a pending debounced
+    /// save is dropped so it cannot write the full tab list after this one.
+    pub(crate) fn save_session_for_exit(&mut self, cx: &mut Context<Self>) {
+        if !self.close_inactive_tabs_on_exit {
+            return;
+        }
+        let Some(store) = self.store.clone() else {
+            return;
+        };
+        self.save_task = None;
+        let mut snapshot = self.session_snapshot(cx);
+        for pane in &mut snapshot.panes {
+            let Some(index) = pane.tabs.get(pane.active_tab).map(|_| pane.active_tab) else {
+                continue;
+            };
+            let tab = pane.tabs[index].clone();
+            let meta = pane.tab_metadata.get(index).copied().unwrap_or_default();
+            pane.tabs = vec![tab];
+            pane.tab_metadata = vec![meta];
+            pane.active_tab = 0;
+        }
+        let Some(bytes) = serde_json::to_vec(&snapshot).log_err() else {
+            return;
+        };
+        store.put(&SESSION_KEY, &bytes).log_err();
     }
 
     // Debounced session save: every mutation reschedules this, so a burst of
@@ -3689,6 +3724,60 @@ mod tab_feature_tests {
                 let meta = page.group.tab_metadata(first.entity_id());
                 assert!(meta.resident);
                 assert_eq!(meta.color, Some(0xeb6a6a));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    async fn exit_trim_keeps_only_the_active_tab_of_each_pane(cx: &mut TestAppContext) {
+        use nohrs_store::{KvStore, RedbKvStore, StoreLogConfig};
+        use std::sync::Arc;
+
+        cx.update(gpui_component::init);
+        let store: Arc<dyn KvStore> =
+            Arc::new(RedbKvStore::open_in_memory(&StoreLogConfig::default()).expect("store"));
+        let window = cx.add_window(|window, cx| {
+            let state = cx.new(|_| ResizableState::default());
+            ExplorerPage::new(
+                state,
+                None,
+                Some(store.clone()),
+                TrashLedger::KeptByOs,
+                false,
+                window,
+                cx,
+            )
+        });
+        window
+            .update(cx, |page, window, cx| {
+                page.new_tab_in_pane(0, window, cx);
+                page.new_tab_in_pane(0, window, cx);
+                for (index, cwd) in ["C:\\um", "C:\\dois", "C:\\tres"].iter().enumerate() {
+                    page.group
+                        .tab(0, index)
+                        .expect("tab")
+                        .update(cx, |tab, _| tab.cwd = (*cwd).to_string());
+                }
+                page.group.set_active_tab(0, 1, window, cx);
+
+                // Off: the quitter leaves the session to the debounced save.
+                page.save_session_for_exit(cx);
+                assert!(
+                    store.get(&super::SESSION_KEY).expect("store get").is_none(),
+                    "nothing is written while the option is off"
+                );
+
+                page.close_inactive_tabs_on_exit = true;
+                page.save_session_for_exit(cx);
+                let bytes = store
+                    .get(&super::SESSION_KEY)
+                    .expect("store get")
+                    .expect("a session was written");
+                let snapshot: super::SessionSnapshot =
+                    serde_json::from_slice(&bytes).expect("session json");
+                assert_eq!(snapshot.panes.len(), 1);
+                assert_eq!(snapshot.panes[0].tabs, vec!["C:\\dois".to_string()]);
+                assert_eq!(snapshot.panes[0].active_tab, 0);
             })
             .unwrap();
     }

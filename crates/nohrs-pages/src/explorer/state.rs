@@ -123,7 +123,8 @@ pub struct ExplorerPane {
     /// Which icons rows draw; driven by `ui.icon_mode`.
     pub(crate) icon_mode: config::IconMode,
     /// Dragging with the mouse copies the files instead of moving them;
-    /// `ui.drag_copies`. On by default: a plain drag copies and Shift moves.
+    /// `ui.drag_copies`. Off by default: a plain drag moves on the same drive
+    /// and copies across drives (Shift moves, Ctrl copies).
     pub(crate) drag_copies: bool,
     /// A permanent delete asks before it runs; `ui.confirm_permanent_delete`.
     pub(crate) confirm_permanent_delete: bool,
@@ -766,7 +767,7 @@ impl ExplorerPane {
             ignore_list: nohrs_core::config::Ui::default().ignore_list,
             max_column_width: 0.0,
             icon_mode: nohrs_core::config::Ui::default().icon_mode,
-            drag_copies: true,
+            drag_copies: false,
             confirm_permanent_delete: true,
             directory_menu_position: nohrs_core::config::Ui::default().directory_menu_position,
             row_height: nohrs_core::config::ListRowHeight::default().row_height(),
