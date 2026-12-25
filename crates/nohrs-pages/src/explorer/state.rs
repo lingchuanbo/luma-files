@@ -628,13 +628,20 @@ impl crate::pane_group::PaneItem for ExplorerPane {
     }
 
     fn set_multi_pane(&mut self, multi: bool) {
+        // Called on every render of every pane, with the current layout: only
+        // the frame the split appears can step on a side preview. A split
+        // pane whose sibling shows the preview keeps its own panel aside but
+        // must not stop the plugin the sibling is showing.
+        let entered_split = multi && !self.multi_pane;
         self.multi_pane = multi;
         if multi {
             // A split previews in the other pane: its own side panel steps
             // aside, and stays aside when the split closes (the split's state
             // is inherited), until Alt+Q turns it back on.
+            if entered_split && self.preview_visible {
+                self.hide_plugin_preview();
+            }
             self.preview_visible = false;
-            self.hide_plugin_preview();
         }
     }
 

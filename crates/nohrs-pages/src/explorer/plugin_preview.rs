@@ -189,6 +189,7 @@ pub(crate) fn try_open(
         };
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let popup = window.window as isize;
+        let slot_plugin = plugin.id.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
         let thread_sink = sink.clone();
@@ -199,6 +200,10 @@ pub(crate) fn try_open(
                 let mut last = None;
                 loop {
                     if thread_stop.load(Ordering::SeqCst) {
+                        tracing::debug!(
+                            target: "lumafiles::plugin",
+                            "slot {id} for {slot_plugin}: stop requested"
+                        );
                         break;
                     }
                     if let Some(bounds) = thread_sink.get()
@@ -209,6 +214,10 @@ pub(crate) fn try_open(
                         last = Some(rect);
                     }
                     if !plugin_slot::exists(popup) {
+                        tracing::debug!(
+                            target: "lumafiles::plugin",
+                            "slot {id} for {slot_plugin}: popup {popup:#x} is gone"
+                        );
                         break;
                     }
                     std::thread::sleep(SLOT_TICK);
@@ -216,6 +225,10 @@ pub(crate) fn try_open(
                 // The pane hears first, so it can put the built-in preview in
                 // place while the bridge (and the plugin) are still closing.
                 let _ = closed_tx.send_blocking(());
+                tracing::debug!(
+                    target: "lumafiles::plugin",
+                    "slot {id} for {slot_plugin}: notified, closing the viewer"
+                );
                 drop(viewer);
             });
         let thread = match thread {
