@@ -54,6 +54,18 @@ fn io_error(error: io::Error) -> PluginError {
     PluginError::Io(error.to_string())
 }
 
+/// The path handed to a viewer plugin's `ListLoadW`. Total Commander hands a
+/// folder to a viewer with the trailing separator still on it, and at least
+/// one real plugin (DirSizeCalcCharts) checks for it: without it `ListLoadW`
+/// refuses the folder. A file never ends that way, so only folders are touched.
+fn viewer_request_path(file: &Path) -> Result<String, PluginError> {
+    let mut file = path_text(file)?;
+    if !(file.ends_with('\\') || file.ends_with('/')) && std::path::Path::new(&file).is_dir() {
+        file.push('\\');
+    }
+    Ok(file)
+}
+
 /// One plugin's bridge, over as many restarts as it takes.
 pub(super) struct Inner {
     dll: PathBuf,
@@ -368,14 +380,7 @@ impl Inner {
         show_flags: i32,
         setup: ViewerWindowSetup,
     ) -> Result<(u64, String), PluginError> {
-        let mut file = path_text(file)?;
-        // Total Commander hands a folder to a viewer with the trailing
-        // separator still on it, and at least one real plugin
-        // (DirSizeCalcCharts) checks for it: without it `ListLoadW` refuses the
-        // folder. A file never ends that way, so only folders are touched.
-        if !(file.ends_with('\\') || file.ends_with('/')) && std::path::Path::new(&file).is_dir() {
-            file.push('\\');
-        }
+        let file = viewer_request_path(file)?;
         let running = self.ensure_running()?;
         let answer = running.call(
             &Request::ViewerOpen {
@@ -407,6 +412,54 @@ impl Inner {
                 tracing::warn!(
                     target: TARGET,
                     "the viewer plugin did not open its window in time; ending its bridge"
+                );
+                self.kill_bridge();
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Opens a borderless viewer popup for `file` at `rect` (screen pixels):
+    /// the bridge makes the popup and has the plugin draw in it (`ListLoadW`).
+    /// Answers the popup's handle and the title it was given; `owner` is the
+    /// window that owns it (the host's preview panel sits under it).
+    pub(super) fn open_viewer_popup(
+        &self,
+        file: &Path,
+        owner: Option<u64>,
+        show_flags: i32,
+        rect: super::ViewerPopupRect,
+    ) -> Result<(u64, String), PluginError> {
+        let file = viewer_request_path(file)?;
+        let running = self.ensure_running()?;
+        let answer = running.call(
+            &Request::ViewerPopup {
+                file,
+                owner,
+                show_flags,
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+            },
+            "ListLoadW",
+            self.options.timeouts.slow_value,
+            true,
+        );
+        match answer {
+            Ok(Payload::ViewerOpened { window, title }) => Ok((window, title)),
+            Ok(_) => Err(PluginError::Other(
+                "the bridge answered a window request with something else".into(),
+            )),
+            // A plugin stuck in `ListLoadW` holds the bridge's viewer thread,
+            // not this program: the UI thread never waits on it. When the
+            // watchdog gives up, only the bridge is ended, so the next
+            // attempt (another plugin, the built-in preview) starts clean.
+            Err(error @ PluginError::Timeout { .. }) => {
+                tracing::warn!(
+                    target: TARGET,
+                    "the viewer plugin did not open its preview in time; ending its bridge"
                 );
                 self.kill_bridge();
                 Err(error)

@@ -33,6 +33,8 @@ enum PreviewOutcome {
     Document(String),
     /// A creative app's file (`creative.rs`).
     Creative(super::creative::Creative),
+    /// A viewer plugin shows the file in its own popup over the panel.
+    Plugin(super::plugin_preview::PluginPreview),
     Unsupported,
     /// Nothing could be read — an archive entry that would not unpack, say.
     Failed(String),
@@ -212,6 +214,23 @@ fn read_preview(path: &str, show_hidden: bool, edge: u32) -> PreviewOutcome {
     }
 }
 
+/// Asks the viewer plugins for a preview of `source` (a local file) before the
+/// built-in previewers get it. A file, not a folder: folders keep the built-in
+/// listing. Blocking: called from the preview worker only.
+#[allow(clippy::disallowed_methods)]
+fn plugin_preview(
+    source: &str,
+    sink: &super::plugin_slot::BoundsSink,
+    owner: isize,
+    scale: f32,
+) -> Option<super::plugin_preview::PluginPreview> {
+    let path = std::path::Path::new(source);
+    let is_file = std::fs::metadata(path).is_ok_and(|meta| meta.is_file());
+    is_file
+        .then(|| super::plugin_preview::try_open(path, sink, owner, scale))
+        .flatten()
+}
+
 /// How much of a file is read to tell text from binary.
 const SNIFF_BYTES: usize = 8 * 1024;
 
@@ -290,7 +309,9 @@ impl ExplorerPane {
         self.quick_look = true;
         self.preview_follow = None;
         // A hidden side panel has not been reading the rows it passed.
-        if self.preview_path.as_deref() != Some(path.as_str()) {
+        // A plugin preview that was stopped with the panel is stale too: the
+        // same row must be loaded again for the quick look to show it.
+        if self.preview_path.as_deref() != Some(path.as_str()) || self.preview_plugin_stale {
             self.open_preview(path, window, cx);
         }
         cx.notify();
@@ -299,6 +320,12 @@ impl ExplorerPane {
     pub(crate) fn close_quick_look(&mut self, cx: &mut Context<Self>) {
         if self.quick_look {
             self.quick_look = false;
+            // The side panel (when shown) takes the preview back over; with no
+            // panel to return to, a plugin's popup would be left over the
+            // listing at the quick look's card position.
+            if !self.preview_visible && !self.preview_full {
+                self.hide_plugin_preview();
+            }
             cx.notify();
         }
     }
@@ -450,6 +477,7 @@ impl ExplorerPane {
         if self.preview_full {
             self.preview_full = false;
             self.preview_visible = self.preview_visible_before;
+            self.hide_plugin_preview();
             if let Some(sibling) = self.sibling_pane.clone() {
                 sibling.update(cx, |other, cx| {
                     other.preview_in_sibling = false;
@@ -486,6 +514,7 @@ impl ExplorerPane {
             return;
         };
         sibling.update(cx, |other, cx| {
+            other.hide_plugin_preview();
             other.preview_full = false;
             other.preview_visible = other.preview_visible_before;
             other.preview_request = None;
@@ -519,6 +548,7 @@ impl ExplorerPane {
     /// and the model's image. The one list of what makes up the preview, for
     /// opening another file and for a refresh that found the file gone.
     pub(crate) fn clear_preview(&mut self, cx: &mut Context<Self>) {
+        self.hide_plugin_preview();
         self.close_model_preview(cx);
         self.preview_editor = None;
         self.preview_image_path = None;
@@ -538,11 +568,64 @@ impl ExplorerPane {
         self.preview_path = None;
     }
 
+    /// Stops the viewer plugin shown in the panel (its bridge closes the
+    /// popup on its own thread). Nothing else about the preview changes.
+    pub(crate) fn hide_plugin_preview(&mut self) {
+        self.preview_plugin_watch = None;
+        if let Some(preview) = self.preview_plugin.take() {
+            self.preview_plugin_stale = true;
+            preview.stop();
+            tracing::debug!(
+                target: "lumafiles::plugin",
+                "viewer {} leaves the preview panel",
+                preview.plugin
+            );
+        }
+    }
+
+    /// The plugin's popup closed by itself (the plugin chose to, or its
+    /// bridge ended): show what the built-in previewers have for the same
+    /// file. A preview that was replaced in the meantime is ignored.
+    fn plugin_preview_closed(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self
+            .preview_plugin
+            .as_ref()
+            .is_some_and(|preview| preview.id == id);
+        if !current {
+            return;
+        }
+        let path = self
+            .preview_plugin
+            .as_ref()
+            .map(|preview| preview.path.clone())
+            .or_else(|| self.preview_path.clone());
+        self.hide_plugin_preview();
+        if let Some(path) = path {
+            // No plugin retry: the plugin has just proved it does not keep
+            // this file, so the built-in previewers take over.
+            self.load_preview_with(path, window, cx, false);
+        }
+    }
+
     fn load_preview(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.load_preview_with(path, window, cx, true);
+    }
+
+    /// Loads `path` into the preview panel. With `allow_plugin`, the viewer
+    /// plugins are asked first and the built-in previewers run only when none
+    /// of them shows the file.
+    fn load_preview_with(
+        &mut self,
+        path: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        allow_plugin: bool,
+    ) {
         self.preview_zoom = 1.0;
         self.preview_pan = None;
         self.preview_scroll.set_offset(gpui::Point::default());
         self.clear_preview(cx);
+        self.preview_plugin_stale = false;
         // Record the path being loaded so that out-of-order async completions
         // (the user clicking another file before this read finishes) can be
         // detected and discarded below.
@@ -565,8 +648,14 @@ impl ExplorerPane {
         // (`FsGetFileW`), and the preview reads that local copy; what the
         // pane shows as its path is still the plugin path.
         let from_plugin = super::wfx::is_location(&path);
+        // A viewer plugin's popup is a top-level window of its own: only
+        // whole local files have a path and a rectangle to show it on.
+        let owner = crate::ipc::window_hwnd(window).map(|handle| handle as isize);
+        let scale = window.scale_factor();
+        let slot_bounds = self.preview_slot_bounds.clone();
         let read_task = cx.background_spawn({
             let path = path.clone();
+            let slot_bounds = slot_bounds.clone();
             async move {
                 let source = if from_archive {
                     match super::archive::extract(&path) {
@@ -597,6 +686,15 @@ impl ExplorerPane {
                 } else {
                     path.clone()
                 };
+                if allow_plugin
+                    && !from_archive
+                    && !from_plugin
+                    && let Some(owner) = owner
+                    && owner != 0
+                    && let Some(preview) = plugin_preview(&source, &slot_bounds, owner, scale)
+                {
+                    return (source, PreviewOutcome::Plugin(preview));
+                }
                 let outcome = read_preview(&source, show_hidden, edge);
                 (source, outcome)
             }
@@ -707,6 +805,26 @@ impl ExplorerPane {
                     self.preview_message =
                         Some(t!("(Sem visualização para este arquivo)").to_string());
                 }
+            }
+            PreviewOutcome::Plugin(preview) => {
+                self.preview_plugin_stale = false;
+                self.preview_path = Some(path);
+                let id = preview.id;
+                let closed = preview.closed();
+                self.preview_plugin = Some(preview);
+                // The popup is a window of the bridge, not of this process:
+                // watch for it closing under us (the plugin's own Esc, a
+                // crash) and put the built-in preview in its place then.
+                self.preview_plugin_watch = Some(cx.spawn_in(
+                    window,
+                    async move |this: gpui::WeakEntity<ExplorerPane>,
+                                cx: &mut AsyncWindowContext| {
+                        let _ = closed.recv().await;
+                        let _ = this.update_in(cx, |pane, window, cx| {
+                            pane.plugin_preview_closed(id, window, cx);
+                        });
+                    },
+                ));
             }
             PreviewOutcome::Text(text) => {
                 self.preview_path = Some(path.clone());

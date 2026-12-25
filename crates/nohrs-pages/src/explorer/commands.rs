@@ -95,6 +95,17 @@ impl ExplorerPane {
                     self.toggle_preview_in_other_pane(window, cx);
                 } else {
                     self.preview_visible = !self.preview_visible;
+                    if self.preview_visible {
+                        // A plugin preview was closed with the panel; show
+                        // the current row's preview again.
+                        if self.preview_plugin_stale
+                            && let Some(path) = self.active_path.clone()
+                        {
+                            self.open_preview(path, window, cx);
+                        }
+                    } else {
+                        self.hide_plugin_preview();
+                    }
                     super::view::panels::save_layout(
                         "preview_visible",
                         self.preview_visible.to_string(),

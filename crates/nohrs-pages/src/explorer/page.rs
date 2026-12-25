@@ -1446,7 +1446,16 @@ impl ExplorerPage {
         if self.preview_visible != layout.preview_visible {
             self.preview_visible = layout.preview_visible;
             let visible = layout.preview_visible;
-            self.apply_visibility_to_tabs(opening, move |pane| pane.preview_visible = visible, cx);
+            self.apply_visibility_to_tabs(
+                opening,
+                move |pane| {
+                    pane.preview_visible = visible;
+                    if !visible {
+                        pane.hide_plugin_preview();
+                    }
+                },
+                cx,
+            );
         }
         // The sidebar it was left with, the same way.
         if self.sidebar_visible != layout.sidebar_visible {

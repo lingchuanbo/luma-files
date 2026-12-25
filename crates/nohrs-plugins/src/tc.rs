@@ -260,6 +260,21 @@ pub struct TcThumbnail {
     pub bgra: Vec<u8>,
 }
 
+/// Where a viewer popup goes on screen, in physical pixels: the top-left
+/// corner and the size. Used for a viewer plugin shown in the host's preview
+/// panel (`open_popup`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewerPopupRect {
+    /// Left edge, screen pixels.
+    pub x: i32,
+    /// Top edge, screen pixels.
+    pub y: i32,
+    /// Width in pixels.
+    pub width: i32,
+    /// Height in pixels.
+    pub height: i32,
+}
+
 /// Something the viewer window tells the host after it opened: a command the
 /// user picked in its menu or by key that is the host's to carry out, or the
 /// window's frame so the next F3 can put its successor back there.
@@ -353,6 +368,23 @@ impl TcViewerPlugin {
         let owner = owner.map(|handle| handle as u64);
         self.inner
             .open_viewer_window(file, owner, options.show_flags(), setup)
+            .map(|(window, title)| TcViewerWindow { window, title })
+    }
+
+    /// Opens a borderless viewer popup for `file` at `rect` (screen pixels),
+    /// owned by `owner` (an `HWND`), with no title bar and no menu, so the
+    /// host can lay it over its preview panel. Blocking: a background thread
+    /// only, never the UI thread.
+    pub fn open_popup(
+        &self,
+        file: &Path,
+        rect: ViewerPopupRect,
+        owner: Option<isize>,
+        options: ViewOptions,
+    ) -> Result<TcViewerWindow, PluginError> {
+        let owner = owner.map(|handle| handle as u64);
+        self.inner
+            .open_viewer_popup(file, owner, options.show_flags(), rect)
             .map(|(window, title)| TcViewerWindow { window, title })
     }
 

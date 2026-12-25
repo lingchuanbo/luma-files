@@ -337,8 +337,17 @@ pub fn render(
                             .px(px(8.0))
                             .py(px(6.0))
                             .rounded(px(6.0))
-                            .on_click(cx.listener(|view, _, _, cx| {
+                            .on_click(cx.listener(|view, _, window, cx| {
                                 view.preview_visible = !view.preview_visible;
+                                if view.preview_visible {
+                                    if view.preview_plugin_stale
+                                        && let Some(path) = view.active_path.clone()
+                                    {
+                                        view.open_preview(path, window, cx);
+                                    }
+                                } else {
+                                    view.hide_plugin_preview();
+                                }
                                 // Kept for the next start, as the key does.
                                 super::panels::save_layout(
                                     "preview_visible",

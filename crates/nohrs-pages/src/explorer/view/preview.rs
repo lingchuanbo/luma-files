@@ -487,7 +487,11 @@ pub fn render(
                     header.child(render_zoom_controls(page, cx))
                 }),
         )
-        .child(with_preview_wheel(content, cx))
+        .child(with_preview_wheel(
+            content,
+            page.preview_slot_bounds.clone(),
+            cx,
+        ))
 }
 
 /// Whether what the preview shows can be magnified.
@@ -557,7 +561,11 @@ fn render_zoom_controls(page: &ExplorerPane, cx: &mut Context<ExplorerPane>) -> 
 // The wheel over the preview's content zooms it (Ctrl+wheel for what also
 // scrolls), ahead of the scrolling the content would otherwise do (the
 // capture phase, as the listing's own zoom).
-fn with_preview_wheel(content: AnyElement, cx: &mut Context<ExplorerPane>) -> AnyElement {
+fn with_preview_wheel(
+    content: AnyElement,
+    slot_bounds: crate::explorer::plugin_slot::BoundsSink,
+    cx: &mut Context<ExplorerPane>,
+) -> AnyElement {
     let entity = cx.entity();
     div()
         .relative()
@@ -569,7 +577,9 @@ fn with_preview_wheel(content: AnyElement, cx: &mut Context<ExplorerPane>) -> An
         .child(content)
         .child(
             canvas(
-                |_, _, _| {},
+                move |bounds, _, _| {
+                    slot_bounds.set(crate::explorer::plugin_slot::SlotBounds::from_gpui(bounds));
+                },
                 move |bounds, _, window, _cx| {
                     let entity = entity.clone();
                     window.on_mouse_event(move |event: &ScrollWheelEvent, phase, _window, cx| {

@@ -56,9 +56,11 @@ use serde::de::DeserializeOwned;
 // content fields, status, disconnect, attributes, times) (P3-c, 2026-12-20).
 // Version 7 added custom file system icons (`FsExtractIcon`) and transfer
 // progress events (`Event::FsProgress`) (P3.5, 2026-12-21).
+// Version 8 added `ViewerPopup`: a borderless viewer window at an exact
+// screen rectangle, for the preview panel.
 // The two sides are built and shipped together; an older bridge says so at
 // the handshake instead of failing on an unknown call later.
-pub const PROTO_VERSION: u16 = 7;
+pub const PROTO_VERSION: u16 = 8;
 
 /// The largest frame either side accepts (§5.2).
 pub const MAX_FRAME: usize = 64 * 1024 * 1024;

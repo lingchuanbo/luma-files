@@ -39,9 +39,9 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// What asking a plugin once taught us about it: its own detect string and
 /// whether it exports `ListGetPreviewBitmapW`.
 #[derive(Clone)]
-struct Probe {
-    detect: Option<String>,
-    preview: bool,
+pub(crate) struct Probe {
+    pub(crate) detect: Option<String>,
+    pub(crate) preview: bool,
 }
 
 struct Cached {
@@ -76,7 +76,7 @@ fn ini_for(plugin: &ViewerPlugin) -> PathBuf {
 
 /// A viewer plugin's absolute path: relative entries are relative to
 /// `plugins.toml`, as everywhere else.
-fn absolute(path: &Path, config_file: &Path) -> PathBuf {
+pub(crate) fn absolute(path: &Path, config_file: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -94,7 +94,7 @@ fn absolute(path: &Path, config_file: &Path) -> PathBuf {
 /// Reads the filesystem on a background worker; called from the thumbnail
 /// thread only.
 #[allow(clippy::disallowed_methods)]
-fn probe(plugin: &ViewerPlugin, dll: &Path) -> Probe {
+pub(crate) fn probe(plugin: &ViewerPlugin, dll: &Path) -> Probe {
     let modified = std::fs::metadata(dll).and_then(|meta| meta.modified()).ok();
     if let Some(hit) = lock(cache())
         .get(dll)

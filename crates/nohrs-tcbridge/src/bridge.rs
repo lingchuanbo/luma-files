@@ -418,6 +418,44 @@ fn carry_out(
                         icon,
                         plugins,
                         labels,
+                        placement: crate::viewer::Placement::Lister,
+                    })
+                });
+            match opened {
+                Ok(opened) => Payload::ViewerOpened {
+                    window: opened.window,
+                    title: opened.title,
+                },
+                Err(error) => return Answer::Err { error },
+            }
+        }
+        Request::ViewerPopup {
+            file,
+            owner,
+            show_flags,
+            x,
+            y,
+            width,
+            height,
+        } => {
+            let opened = viewer
+                .as_mut()
+                .ok_or(BridgeError::NotLoaded)
+                .and_then(|session| {
+                    session.open(crate::viewer::OpenRequest {
+                        file,
+                        owner,
+                        show_flags,
+                        frame: None,
+                        icon: None,
+                        plugins: Vec::new(),
+                        labels: None,
+                        placement: crate::viewer::Placement::Popup {
+                            x,
+                            y,
+                            width,
+                            height,
+                        },
                     })
                 });
             match opened {

@@ -331,6 +331,18 @@ pub struct ExplorerPane {
     /// The read of the file being previewed and the step that shows it.
     /// Replacing it drops the read of a file nobody is looking at any more.
     pub(crate) preview_load: Option<gpui::Task<()>>,
+    /// The viewer-plugin preview filling the panel (a borderless popup owned
+    /// by the window), when a plugin claimed the file instead of a built-in
+    /// previewer.
+    pub(crate) preview_plugin: Option<super::plugin_preview::PluginPreview>,
+    /// A plugin preview was stopped because the panel was hidden: showing the
+    /// panel again must load the file anew (nothing built-in is left on show).
+    pub(crate) preview_plugin_stale: bool,
+    /// Fires when that plugin's window goes away; cancelled with the preview.
+    pub(crate) preview_plugin_watch: Option<gpui::Task<()>>,
+    /// The preview's content area as last painted, in window coordinates: the
+    /// slot thread places the plugin's popup on it.
+    pub(crate) preview_slot_bounds: super::plugin_slot::BoundsSink,
     /// A drag of a docked panel's edge or grip, or of an edge that splits.
     pub(crate) dock_drag: Option<super::view::panels::DockDrag>,
     /// The area the listing and its docked panels share, measured at paint.
@@ -605,10 +617,14 @@ impl crate::pane_group::PaneItem for ExplorerPane {
 
     fn trim_background(&mut self, cx: &mut gpui::App) {
         self.thumbnails.trim_to_last_frame(cx);
+        // A tab another one covers no longer paints its preview, so a viewer
+        // plugin's popup must not stay over the listing at its old place.
+        self.hide_plugin_preview();
     }
 
     fn release_holdings(&mut self, cx: &mut gpui::App) {
         self.thumbnails.release_all(cx);
+        self.hide_plugin_preview();
     }
 
     fn set_multi_pane(&mut self, multi: bool) {
@@ -618,6 +634,7 @@ impl crate::pane_group::PaneItem for ExplorerPane {
             // aside, and stays aside when the split closes (the split's state
             // is inherited), until Alt+Q turns it back on.
             self.preview_visible = false;
+            self.hide_plugin_preview();
         }
     }
 
@@ -641,6 +658,7 @@ impl crate::pane_group::PaneItem for ExplorerPane {
             self.preview_full = false;
             self.preview_request = None;
             self.quick_look = false;
+            self.hide_plugin_preview();
         }
         self.sibling_pane = sibling;
     }
@@ -832,6 +850,10 @@ impl ExplorerPane {
             preview_follow: None,
             preview_follow_delay: super::preview::PREVIEW_FOLLOW_DELAY,
             preview_load: None,
+            preview_plugin: None,
+            preview_plugin_stale: false,
+            preview_plugin_watch: None,
+            preview_slot_bounds: super::plugin_slot::BoundsSink::new(),
             dock_drag: None,
             columns_bounds: Default::default(),
             split_available: false,

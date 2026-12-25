@@ -64,11 +64,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IDI_APPLICATION, IsWindow, KBDLLHOOKSTRUCT, LoadIconW, MF_BYCOMMAND, MF_CHECKED, MF_GRAYED,
     MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, MessageBoxW, PM_REMOVE, PeekMessageW,
     RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetMenu,
-    SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage, UnhookWindowsHookEx,
+    SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow,
+    SetMenu, SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage, UnhookWindowsHookEx,
     WH_KEYBOARD_LL, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_ERASEBKGND,
     WM_EXITSIZEMOVE, WM_KEYDOWN, WM_SETICON, WM_SIZE, WM_SYSKEYDOWN, WNDCLASS_STYLES, WNDCLASSW,
-    WS_BORDER, WS_CAPTION, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
+    WS_BORDER, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TOOLWINDOW,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
 };
 use windows::core::{HSTRING, PCSTR, PCWSTR, w};
 
@@ -86,6 +87,12 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long the viewer thread waits for a command before pumping messages
 /// again. Messages are pumped every pass, so this bounds command latency.
 const IDLE_SLEEP: Duration = Duration::from_millis(5);
+
+/// Whether the viewer window on this thread is the borderless preview popup:
+/// its keyboard belongs to the plugin and the preview, so the Lister's
+/// shortcuts (N / P / Space / ...) must not swallow keys meant for it. Only
+/// Esc stays the bridge's, to close the preview popup.
+static PREVIEW_POPUP_OPEN: AtomicBool = AtomicBool::new(false);
 
 /// Default outer size of the Lister window (in this process's DPI-virtual
 /// coordinates), centred over its owner; a smaller owner shrinks it.
@@ -361,13 +368,29 @@ pub(crate) struct OpenRequest {
     pub(crate) icon: Option<String>,
     pub(crate) plugins: Vec<ViewerMenuEntry>,
     pub(crate) labels: Option<Box<ViewerLabels>>,
+    pub(crate) placement: Placement,
+}
+
+/// How the viewer window is put on screen.
+pub(crate) enum Placement {
+    /// A regular Lister window: titled, with the menu bar, remembered frame.
+    Lister,
+    /// A borderless, menu-less popup at an exact screen rectangle, for the
+    /// host's preview panel; it stays owned by `owner`.
+    Popup {
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    },
 }
 
 /// The open viewer window and what its menu bar needs.
 struct WindowState {
     framework: HWND,
     plugin_window: HWND,
-    menu: HMENU,
+    /// The menu bar a Lister window carries; `None` for a popup.
+    menu: Option<HMENU>,
     title: String,
 }
 
@@ -721,6 +744,7 @@ impl Viewer {
             icon,
             plugins,
             labels,
+            placement,
         } = request;
         self.entries = plugins;
         self.labels = labels.map(|labels| *labels).unwrap_or_else(english_labels);
@@ -739,18 +763,38 @@ impl Viewer {
         let owner_hwnd = owner
             .filter(|handle| *handle != 0)
             .map(|handle| HWND(handle as *mut c_void));
-        let (x, y, width, height) = self.placement(owner_hwnd, frame)?;
+        let popup = matches!(placement, Placement::Popup { .. });
+        let (x, y, width, height) = match placement {
+            Placement::Lister => self.placement(owner_hwnd, frame)?,
+            Placement::Popup {
+                x,
+                y,
+                width,
+                height,
+            } => (x, y, width.max(1), height.max(1)),
+        };
         let title = format!("Lister - [{file}]");
         let title_wide = HSTRING::from(title.as_str());
+        // A popup has no title bar and no menu: it is the preview panel's
+        // guest, drawn at the exact rectangle the host chose, and kept out of
+        // the taskbar because its owner already is there.
+        let (ex_style, style) = if popup {
+            (
+                WS_EX_TOOLWINDOW,
+                WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+            )
+        } else {
+            (WINDOW_EX_STYLE(0), WS_OVERLAPPEDWINDOW)
+        };
         // SAFETY: the class is registered in this process, the strings are
         // zero-ended and outlive the call, and `owner` is a valid window or
         // none. Created hidden: nothing may flash before the plugin draws.
         let framework = unsafe {
             CreateWindowExW(
-                WINDOW_EX_STYLE(0),
+                ex_style,
                 w!("LumaTcbridgeViewer"),
                 PCWSTR(title_wide.as_ptr()),
-                WS_OVERLAPPEDWINDOW,
+                style,
                 x,
                 y,
                 width,
@@ -765,37 +809,49 @@ impl Viewer {
             BridgeError::Failed(format!("the viewer window could not be created: {error}"))
         })?;
 
-        // The title bar follows the theme the host reported (lcp_darkmode).
-        let dark: i32 = i32::from(show_flags & LCP_DARK_MODE != 0);
-        // SAFETY: `framework` is a live window of this process and `dark` is
-        // a BOOL of the size passed; a failure leaves the default title bar.
-        let _ = unsafe {
-            DwmSetWindowAttribute(
-                framework,
-                DWMWA_USE_IMMERSIVE_DARK_MODE,
-                &dark as *const i32 as *const c_void,
-                std::mem::size_of::<i32>() as u32,
-            )
-        };
-        self.apply_icon(framework, icon.as_deref());
+        let menu = if popup {
+            None
+        } else {
+            // The title bar follows the theme the host reported (lcp_darkmode).
+            let dark: i32 = i32::from(show_flags & LCP_DARK_MODE != 0);
+            // SAFETY: `framework` is a live window of this process and `dark` is
+            // a BOOL of the size passed; a failure leaves the default title bar.
+            let _ = unsafe {
+                DwmSetWindowAttribute(
+                    framework,
+                    DWMWA_USE_IMMERSIVE_DARK_MODE,
+                    &dark as *const i32 as *const c_void,
+                    std::mem::size_of::<i32>() as u32,
+                )
+            };
+            self.apply_icon(framework, icon.as_deref());
 
-        let search_available = self.plugin.list_search_text_w.is_some();
-        let menu = build_menu(&self.labels, &self.entries, show_flags, search_available)?;
-        // SAFETY: both handles are live and owned here; the window now holds
-        // the menu until it is destroyed (or `SetMenu` replaces it).
-        if let Err(error) = unsafe { SetMenu(framework, Some(menu)) } {
-            // SAFETY: the window was made on this thread just above and is
-            // being torn down before it was ever shown.
-            let _ = unsafe { DestroyWindow(framework) };
-            // SAFETY: this menu was never set (the call failed) and belongs
-            // to this thread; it is destroyed here rather than leaked.
-            let _ = unsafe { DestroyMenu(menu) };
-            return Err(BridgeError::Failed(format!(
-                "the viewer menu could not be set: {error}"
-            )));
-        }
-        // SAFETY: draws the menu bar of the newly created window.
-        let _ = unsafe { DrawMenuBar(framework) };
+            let search_available = self.plugin.list_search_text_w.is_some();
+            let menu = match build_menu(&self.labels, &self.entries, show_flags, search_available) {
+                Ok(menu) => menu,
+                Err(error) => {
+                    // SAFETY: only the window just made on this thread is destroyed.
+                    let _ = unsafe { DestroyWindow(framework) };
+                    return Err(error);
+                }
+            };
+            // SAFETY: both handles are live and owned here; the window now holds
+            // the menu until it is destroyed (or `SetMenu` replaces it).
+            if let Err(error) = unsafe { SetMenu(framework, Some(menu)) } {
+                // SAFETY: the window was made on this thread just above and is
+                // being torn down before it was ever shown.
+                let _ = unsafe { DestroyWindow(framework) };
+                // SAFETY: this menu was never set (the call failed) and belongs
+                // to this thread; it is destroyed here rather than leaked.
+                let _ = unsafe { DestroyMenu(menu) };
+                return Err(BridgeError::Failed(format!(
+                    "the viewer menu could not be set: {error}"
+                )));
+            }
+            // SAFETY: draws the menu bar of the newly created window.
+            let _ = unsafe { DrawMenuBar(framework) };
+            Some(menu)
+        };
 
         let file_wide = wide_string(&file);
         // SAFETY: `framework` is the lister window the SDK asks for;
@@ -807,9 +863,11 @@ impl Viewer {
         if plugin_window.0.is_null() {
             // SAFETY: only the window just made on this thread is destroyed.
             let _ = unsafe { DestroyWindow(framework) };
-            // SAFETY: the menu belongs to this window and was not used by a
-            // child; destroy it now that the window is gone.
-            let _ = unsafe { DestroyMenu(menu) };
+            if let Some(menu) = menu {
+                // SAFETY: the menu belongs to this window and was not used by a
+                // child; destroy it now that the window is gone.
+                let _ = unsafe { DestroyMenu(menu) };
+            }
             return Err(BridgeError::Failed(
                 "the plugin could not show the file in a window".into(),
             ));
@@ -831,12 +889,19 @@ impl Viewer {
                 SWP_NOZORDER | SWP_NOACTIVATE,
             )
         };
-        // SAFETY: `framework` is the window this thread just created; it is
-        // shown now that the plugin has drawn into its child.
-        let _ = unsafe { ShowWindow(framework, SW_SHOW) };
-        // SAFETY: asking the system to bring the viewer forward; when the
-        // foreground lock refuses, the owner relation still keeps it above.
-        let _ = unsafe { SetForegroundWindow(framework) };
+        if popup {
+            // SAFETY: `framework` is the window this thread just created; it is
+            // shown without taking the keyboard away from the listing the
+            // preview follows.
+            let _ = unsafe { ShowWindow(framework, SW_SHOWNOACTIVATE) };
+        } else {
+            // SAFETY: `framework` is the window this thread just created; it is
+            // shown now that the plugin has drawn into its child.
+            let _ = unsafe { ShowWindow(framework, SW_SHOW) };
+            // SAFETY: asking the system to bring the viewer forward; when the
+            // foreground lock refuses, the owner relation still keeps it above.
+            let _ = unsafe { SetForegroundWindow(framework) };
+        }
 
         self.window = Some(WindowState {
             framework,
@@ -844,7 +909,12 @@ impl Viewer {
             menu,
             title: title.clone(),
         });
-        self.emit_bounds();
+        PREVIEW_POPUP_OPEN.store(popup, Ordering::SeqCst);
+        if !popup {
+            // A popup is placed by the host from its own layout; recording its
+            // rectangle would move the next Lister window over the panel.
+            self.emit_bounds();
+        }
         Ok(OpenedWindow {
             window: framework.0 as u64,
             title,
@@ -1000,6 +1070,7 @@ impl Viewer {
         let Some(window) = self.window.take() else {
             return;
         };
+        PREVIEW_POPUP_OPEN.store(false, Ordering::SeqCst);
         self.emit_bounds_of(&window);
         PLUGIN_WINDOW.store(0, Ordering::SeqCst);
         // SAFETY: reads only whether the plugin's window still exists.
@@ -1022,8 +1093,10 @@ impl Viewer {
             // no window outlives the session that opened it.
             let _ = unsafe { DestroyWindow(window.plugin_window) };
         }
-        // SAFETY: the menu was set on that window and is not reused.
-        let _ = unsafe { DestroyMenu(window.menu) };
+        if let Some(menu) = window.menu {
+            // SAFETY: the menu was set on that window and is not reused.
+            let _ = unsafe { DestroyMenu(menu) };
+        }
     }
 
     /// `emit_bounds` for a window already taken out of `self`.
@@ -1112,20 +1185,22 @@ impl Viewer {
             // `ListLoadW`, on the thread that made it.
             unsafe { send(window.plugin_window, LC_NEWPARAMS, flags) };
         }
-        // SAFETY: `window.menu` is the menu currently set on the window; the
-        // command id is one of its items.
-        let _ = unsafe {
-            CheckMenuItem(
-                window.menu,
-                command,
-                MF_BYCOMMAND.0
-                    | if flags & flag != 0 {
-                        MF_CHECKED.0
-                    } else {
-                        MF_UNCHECKED.0
-                    },
-            )
-        };
+        if let Some(menu) = window.menu {
+            // SAFETY: `menu` is the menu currently set on the window; the
+            // command id is one of its items.
+            let _ = unsafe {
+                CheckMenuItem(
+                    menu,
+                    command,
+                    MF_BYCOMMAND.0
+                        | if flags & flag != 0 {
+                            MF_CHECKED.0
+                        } else {
+                            MF_UNCHECKED.0
+                        },
+                )
+            };
+        }
     }
 
     /// `F3` / `Ctrl+F` / 编辑 › 查找: a small window with one text field over
@@ -1367,6 +1442,7 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
         && !ABOUT_OPEN.load(Ordering::SeqCst)
         && (wparam.0 == WM_KEYDOWN as usize || wparam.0 == WM_SYSKEYDOWN as usize)
         && foreground_is_ours()
+        && (!PREVIEW_POPUP_OPEN.load(Ordering::SeqCst) || key == VK_ESCAPE.0)
         && let Some(id) = command_for_key(key)
     {
         queue_ui(UiEvent::Command(id));
@@ -1438,6 +1514,7 @@ fn pump_messages(viewer: &mut Viewer) {
                     }
                 } else if viewer.hook.is_none()
                     && !ABOUT_OPEN.load(Ordering::SeqCst)
+                    && (!PREVIEW_POPUP_OPEN.load(Ordering::SeqCst) || key == VK_ESCAPE.0)
                     && let Some(id) = command_for_key(key)
                 {
                     viewer.run_command(id);

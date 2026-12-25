@@ -46,6 +46,10 @@ pub(crate) mod place_menu;
 mod places;
 /// Extra columns fed by content plugins (`[ui] plugin_columns`).
 pub(crate) mod plugin_column;
+/// Viewer-plugin previews in the preview panel (WLX, `plugin_preview`).
+pub(crate) mod plugin_preview;
+/// Where a viewer-plugin popup is placed over the preview panel.
+pub(crate) mod plugin_slot;
 mod preview;
 pub(crate) mod preview_listing;
 pub(crate) mod property_column;

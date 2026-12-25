@@ -89,6 +89,28 @@ pub enum Request {
         #[serde(default)]
         labels: Option<Box<ViewerLabels>>,
     },
+    /// Opens a borderless viewer window owned by the host, at exactly the
+    /// given screen rectangle, for the host's preview panel. Unlike
+    /// [`Request::ViewerOpen`] there is no title bar and no menu: the host
+    /// places and shows the window over the panel it belongs to. Answered
+    /// with [`Payload::ViewerOpened`].
+    ViewerPopup {
+        /// The file or folder to show, an absolute path.
+        file: String,
+        /// The window that owns the popup (usually the main LumaFiles window):
+        /// the popup stays above it and is minimized with it.
+        owner: Option<u64>,
+        /// A combination of the SDK's `lcp_*` show flags.
+        show_flags: i32,
+        /// Left edge of the popup, in screen pixels.
+        x: i32,
+        /// Top edge of the popup, in screen pixels.
+        y: i32,
+        /// Width of the popup, in pixels.
+        width: i32,
+        /// Height of the popup, in pixels.
+        height: i32,
+    },
     /// Closes the viewer window [`Request::ViewerOpen`] opened. Answered with
     /// [`Payload::Done`]; a window that is already closed is not an error.
     ViewerClose,

@@ -509,6 +509,8 @@ columns = [
 
 Spike 任何一项失败：预览面板**不嵌入窗口**，改为显示 `thumbnail()` 的静态图，加一个“在查看器中打开（F3）”按钮。把失败原因记录在 `docs/PERFORMANCE.md` 或新的 ADR 里，留给以后处理。
 
+> 2026-12-25（预览面板优先用查看器插件，WLX）：S1 失败的 `WS_CHILD` 路线不再使用；改为**桥接进程拥有的无边框顶层弹出窗口**（`Request::ViewerPopup`，协议 v8；`WS_POPUP | WS_EX_TOOLWINDOW`，owner = 主窗口，`SW_SHOWNOACTIVATE`），由 `explorer/plugin_slot.rs` 的槽位线程每 16 ms 用 `SetWindowPos(SWP_ASYNCWINDOWPOS)` 对齐到 `explorer/view/preview.rs` 每次绘制时报告的预览内容区矩形（`BoundsSink`）。`explorer/plugin_preview.rs` 在 `preview.rs` 的读取任务里**先**按 `[[viewer]]` 顺序走各启用插件的 detect（复用 `viewer_thumb::probe` 的缓存），命中的用 `TcViewerPlugin::open_popup` 打开；插件窗口起来后预览面板只显示它的弹出窗口，不再启动内置预览；没有插件匹配、`ListLoadW` 失败或 `open_popup` 失败时照旧走内置预览。`Alt+Q` 隐藏/`Space` Quick Look 关闭时停止该插件会话（桥接关闭窗口并退出）；重新显示时若当前预览来自插件则重新加载；`Esc` 在插件弹窗内由桥接键盘钩子关闭弹窗，宿主监测到窗口消失后改用内置预览（同一文件不再自动重试插件）。插件弹窗位于预览内容区，不覆盖面板标题栏。**已知边界**：只接 WLX 查看器（WASM viewer 的 `use_in = quick_view` 仍未接入面板）；`builtin_first` 顺序与 `[viewer_policy]` 配置尚未实现；弹窗不随预览面板的圆角裁剪；写操作/保存不适用于插件预览；拖动窗格时弹窗跟随有一个槽位轮询周期（约 16 ms）的滞后。
+
 ### 9.3 缩略图
 `thumbnails.rs` 的取图顺序变为：自定义缩略图（如果有）→ Shell → **查看器插件的 `thumbnail()`**（按插件优先级，只问 `use_in` 里包含 `thumbnail` 的插件）→ 类型图标。插件缩略图使用同一套磁盘缓存，缓存键里加上插件 id 和插件文件的修改时间。
 
