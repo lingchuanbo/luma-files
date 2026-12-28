@@ -3,11 +3,9 @@ use crate::explorer::ExplorerPane;
 use gpui::prelude::*;
 use gpui::*;
 use gpui_component::Sizable;
-use gpui_component::breadcrumb::{Breadcrumb, BreadcrumbItem};
 use gpui_component::input::Input;
 use gpui_component::list::ListItem;
 use gpui_component::{Icon, IconName};
-use nohrs_core::i18n;
 use nohrs_core::t;
 use nohrs_ui::theme::theme;
 
@@ -18,140 +16,13 @@ pub fn render(
     _window: &mut Window,
     cx: &mut Context<ExplorerPane>,
 ) -> impl IntoElement + use<> {
-    // This PC is an address, not a path: one crumb with its name. Under a
-    // drive, a crumb for it comes first, as in Explorer, leading back to it.
-    let location = page.location_name(cx);
-    let wfx_location = crate::explorer::wfx::locate(&page.cwd);
     // The Recycle Bin and the shelf are places without a folder behind them:
     // the bar names their address, and the folder's own buttons mean nothing
     // there.
     let address = page.location_address();
     let virtual_place = address.is_some();
-    let parts = if location.is_some() || wfx_location.is_some() {
-        Vec::new()
-    } else {
-        path_parts(&page.cwd)
-    };
-    let under_this_pc = location.is_none() && starts_with_drive(&page.cwd);
-    let this_pc_name = page
-        .sidebar
-        .places
-        .as_ref()
-        .and_then(|places| places.this_pc.as_ref())
-        .map(|place| place.name.clone())
-        .unwrap_or_else(|| i18n::tr(crate::explorer::places::THIS_PC_NAME).to_string());
-
-    let (display_parts, is_truncated) = if parts.len() > 5 {
-        (parts[(parts.len() - 5)..].to_vec(), true)
-    } else {
-        (parts.clone(), false)
-    };
-
-    let mut bc = Breadcrumb::new();
-    // On a share, Network and the server come first, as in Explorer, each
-    // leading back to its list.
-    let unc_server = if wfx_location.is_some() {
-        None
-    } else {
-        crate::explorer::network::server_of(&page.cwd).map(str::to_string)
-    };
-    // The plugin file system has its own tree: `Plugins` → root → each folder.
-    if let Some(wfx_location) = &wfx_location {
-        bc = bc.child(
-            BreadcrumbItem::new(t!("Plugins").to_string()).on_click(cx.listener(
-                |this, _, window, cx| {
-                    this.change_dir(crate::explorer::wfx::ROOTS.to_string(), window, cx)
-                },
-            )),
-        );
-        if let crate::explorer::wfx::Location::Plugin { root, internal } = wfx_location {
-            let mut path_here = format!("{}{}", crate::explorer::wfx::ROOTS, root);
-            let root_target = path_here.clone();
-            bc = bc.child(
-                BreadcrumbItem::new((*root).to_string()).on_click(cx.listener(
-                    move |this, _, window, cx| this.change_dir(root_target.clone(), window, cx),
-                )),
-            );
-            for part in internal
-                .trim_start_matches('\\')
-                .split('\\')
-                .filter(|part| !part.is_empty())
-            {
-                path_here.push('\\');
-                path_here.push_str(part);
-                let target = path_here.clone();
-                bc = bc.child(BreadcrumbItem::new(part.to_string()).on_click(cx.listener(
-                    move |this, _, window, cx| this.change_dir(target.clone(), window, cx),
-                )));
-            }
-        }
-    }
-    if unc_server.is_some() {
-        bc = bc.child(
-            BreadcrumbItem::new(i18n::tr(crate::explorer::network::NETWORK_NAME).to_string())
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.change_dir(crate::explorer::network::NETWORK.to_string(), window, cx)
-                })),
-        );
-    }
-    if let Some(name) = location {
-        // A virtual place that is not This PC reads as its own address, the way
-        // Total Commander writes them: `\\Lixeira`, `\\Prateleira`, clear of
-        // any drive.
-        let label = address.unwrap_or(name);
-        bc = bc.child(BreadcrumbItem::new(label));
-    } else if under_this_pc {
-        bc = bc.child(BreadcrumbItem::new(this_pc_name).on_click(cx.listener(
-            |this, _, window, cx| {
-                this.change_dir(crate::explorer::places::THIS_PC.to_string(), window, cx)
-            },
-        )));
-    } else if let Some(server) = unc_server.clone() {
-        let address = format!("\\\\{server}");
-        bc = bc.child(BreadcrumbItem::new(server).on_click(
-            cx.listener(move |this, _, window, cx| this.change_dir(address.clone(), window, cx)),
-        ));
-    }
-
-    if is_truncated {
-        bc = bc.child(BreadcrumbItem::new("…").on_click(cx.listener(move |_this, _, _, _| {})));
-    }
-
-    let start_idx = if is_truncated { parts.len() - 5 } else { 0 };
-
-    for (display_i, p) in display_parts.iter().enumerate() {
-        let actual_i = start_idx + display_i;
-        let text = if p.is_empty() {
-            String::from("/")
-        } else if actual_i == 0 && unc_server.is_some() {
-            // `\\nas\edicao\`: the server has its crumb already.
-            p.trim_end_matches('\\')
-                .rsplit('\\')
-                .next()
-                .unwrap_or(p)
-                .to_string()
-        } else {
-            p.clone()
-        };
-
-        // `PathBuf::push` knows the root component already ends in a separator;
-        // joining the strings by hand produced "//tmp" for every crumb under "/".
-        let mut prefix = std::path::PathBuf::new();
-        for (j, part) in parts.iter().enumerate() {
-            prefix.push(part);
-            if j >= actual_i {
-                break;
-            }
-        }
-        let mut path_here = prefix.to_string_lossy().to_string();
-        if path_here.is_empty() {
-            path_here = page.cwd.clone();
-        }
-
-        bc = bc.child(BreadcrumbItem::new(text).on_click(
-            cx.listener(move |this, _, window, cx| this.change_dir(path_here.clone(), window, cx)),
-        ));
-    }
+    let wfx_location = crate::explorer::wfx::locate(&page.cwd);
+    let breadcrumb_model = crate::explorer::breadcrumb_nav::build_breadcrumb_model(page, cx);
 
     let can_go_back = page.history_index > 0;
     let can_go_forward = page.history_index + 1 < page.history.len();
@@ -303,7 +174,11 @@ pub fn render(
                         .flex()
                         .items_center()
                         .overflow_hidden()
-                        .child(bc),
+                        .child(super::breadcrumb_nav::render_bar(
+                            page,
+                            breadcrumb_model,
+                            cx,
+                        )),
                 )
                 .children(open_in.map(|open_in| div().flex_shrink_0().pr(px(2.0)).child(open_in)))
                 .child(div().flex_shrink_0().child(recent))
@@ -824,12 +699,12 @@ fn view_mode_button(
 }
 
 // `C:\...`: a path on a lettered drive, which Explorer shows under This PC.
-fn starts_with_drive(path: &str) -> bool {
+pub(crate) fn starts_with_drive(path: &str) -> bool {
     let bytes = path.as_bytes();
     bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }
 
-fn path_parts(path: &str) -> Vec<String> {
+pub(crate) fn path_parts(path: &str) -> Vec<String> {
     use std::path::Component;
     let mut parts: Vec<String> = Vec::new();
     let mut after_prefix = false;

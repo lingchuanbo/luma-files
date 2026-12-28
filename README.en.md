@@ -115,7 +115,7 @@ The code keeps cross-platform abstractions (services, CLI and store build on non
 - **Status badges**: Git/SVN working-copy state, and whether a cloud file (OneDrive and its family) is present on this device.
 - **Live folder**: files another program saves, downloads, deletes or renames appear (or disappear) without `F5`.
 - Display details: fixed header, zebra rows, selection outline, row height, smooth scrolling, name line count.
-- **Address bar**: click the breadcrumb to walk it, double-click to turn it into an editable full path. It doubles as a **Run box**: `> notepad` starts a program, a URL opens in the browser, anything else is tried as a path first.
+- **Address bar**: click the breadcrumb to walk it, double-click to turn it into an editable full path. Hovering a crumb lists that level's folders (or its sibling folders at the same level) with Chinese/pinyin-initial filtering (`Enter` opens the selection, `Ctrl+Enter` or the footer button hands off to Quick Search under that folder). Click `…` or the trailing chevron for the full level switcher, or press `Alt+1`–`Alt+9` to jump straight to a level. It doubles as a **Run box**: `> notepad` starts a program, a URL opens in the browser, anything else is tried as a path first.
 - **This PC** shows a capacity card per drive, plus small bars in the sidebar.
 - **Network places**: SMB shares, mapped drives and WebDAV all browse.
 
@@ -303,6 +303,7 @@ These are the defaults. Every one can be changed in Settings › Shortcuts, or i
 | `Ctrl+Alt+Shift+C` | Copy every custom column |
 | — | Copy name and full path |
 | `Alt+D` | Focus the address bar |
+| `Alt+1`–`Alt+9` | Jump straight to address-bar level 1–9 |
 | `Alt+Shift+Z` | Open the desktop folder |
 | `Delete` | Move to the Recycle Bin |
 | `Shift+Delete` | Delete permanently |

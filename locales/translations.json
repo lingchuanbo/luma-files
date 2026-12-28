@@ -5037,6 +5037,17 @@
     "ru": "Фильтровать текущую папку",
     "zh": "筛选当前文件夹"
   },
+  "Filtrar a pasta…": {
+    "de": "Ordner filtern…",
+    "en": "Filter folders…",
+    "es": "Filtrar carpetas…",
+    "fr": "Filtrer les dossiers…",
+    "it": "Filtra le cartelle…",
+    "ja": "フォルダーを絞り込む…",
+    "pt": "Filtrar a pasta…",
+    "ru": "Фильтр папок…",
+    "zh": "筛选文件夹…"
+  },
   "Filtrar por tipo de arquivo": {
     "de": "Nach Dateityp filtern",
     "en": "Filter by file type",
@@ -7225,6 +7236,17 @@
     "pt": "Nenhuma configuração com \"{query}\".",
     "ru": "Нет настроек, подходящих под «{query}».",
     "zh": "没有与“{query}”匹配的设置。"
+  },
+  "Nenhuma pasta encontrada": {
+    "de": "Keine Ordner gefunden",
+    "en": "No matching folders",
+    "es": "No se encontraron carpetas",
+    "fr": "Aucun dossier trouvé",
+    "it": "Nessuna cartella trovata",
+    "ja": "フォルダーが見つかりません",
+    "pt": "Nenhuma pasta encontrada",
+    "ru": "Папки не найдены",
+    "zh": "没有匹配的文件夹"
   },
   "Nenhuma pasta ou filtro na lista.": {
     "de": "Kein Ordner und kein Filter in der Liste.",
@@ -9459,6 +9481,17 @@
     "ru": "Избранные папки",
     "zh": "常用目录"
   },
+  "Pastas irmãs": {
+    "de": "Geschwisterordner",
+    "en": "Sibling folders",
+    "es": "Carpetas hermanas",
+    "fr": "Dossiers frères",
+    "it": "Cartelle della stessa cartella",
+    "ja": "同じ階層のフォルダー",
+    "pt": "Pastas irmãs",
+    "ru": "Папки одного уровня",
+    "zh": "同级目录"
+  },
   "Pastas pelo nome": {
     "de": "Ordner nach Name",
     "en": "Folders by name",
@@ -9667,6 +9700,17 @@
     "pt": "Personalizado",
     "ru": "Настраиваемое",
     "zh": "自定义"
+  },
+  "Pesquisa rápida nesta pasta e subpastas": {
+    "de": "Schnellsuche in diesem Ordner und Unterordnern",
+    "en": "Quick Search in this folder and subfolders",
+    "es": "Búsqueda rápida en esta carpeta y subcarpetas",
+    "fr": "Recherche rapide dans ce dossier et ses sous-dossiers",
+    "it": "Ricerca rapida in questa cartella e sottocartelle",
+    "ja": "このフォルダーとサブフォルダーをクイック検索",
+    "pt": "Pesquisa rápida nesta pasta e subpastas",
+    "ru": "Быстрый поиск в этой папке и подпапках",
+    "zh": "快搜该目录及子文件夹（支持简拼）"
   },
   "Pesquisar no computador": {
     "de": "Computer durchsuchen",
@@ -11307,6 +11351,17 @@
     "ru": "Подменю",
     "zh": "子菜单"
   },
+  "Subpastas": {
+    "de": "Unterordner",
+    "en": "Subfolders",
+    "es": "Subcarpetas",
+    "fr": "Sous-dossiers",
+    "it": "Sottocartelle",
+    "ja": "サブフォルダー",
+    "pt": "Subpastas",
+    "ru": "Подпапки",
+    "zh": "子文件夹"
+  },
   "Substituir": {
     "de": "Ersetzen",
     "en": "Replace",
@@ -11724,6 +11779,17 @@
     "pt": "Troca o arquivo pelo padrão; o atual fica guardado ao lado.",
     "ru": "Заменяет файл настроек стандартным; текущий сохраняется рядом.",
     "zh": "用默认文件替换当前文件；当前文件会保存在旁边。"
+  },
+  "Trocar de nível rapidamente": {
+    "de": "Ebene schnell wechseln",
+    "en": "Switch level quickly",
+    "es": "Cambiar de nivel rápidamente",
+    "fr": "Changer de niveau rapidement",
+    "it": "Cambia livello rapidamente",
+    "ja": "階層をすばやく切り替え",
+    "pt": "Trocar de nível rapidamente",
+    "ru": "Быстро сменить уровень",
+    "zh": "快速定位切换层级"
   },
   "Trocar os painéis de lugar": {
     "de": "Die beiden Bereiche vertauschen",

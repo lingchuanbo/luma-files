@@ -546,6 +546,9 @@ impl ExplorerPane {
     }
 
     pub(crate) fn change_dir(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.clear_breadcrumb_popups() {
+            cx.notify();
+        }
         // A folder reached from a favorite, the directory menu or a restored
         // tab may be stored with `%SoftDir%`-style variables: resolve them here,
         // where every one of those paths arrives.

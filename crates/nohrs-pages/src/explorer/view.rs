@@ -11,6 +11,7 @@ use nohrs_ui::theme::theme;
 /// Height of the bar under the listing (`quick_bar`'s own `h`).
 const QUICK_BAR_HEIGHT: f32 = 32.0;
 
+mod breadcrumb_nav;
 /// Modal dialogs for file operations (permanent-delete confirm, paste conflict).
 mod dialogs;
 /// The filter bar: narrowing the listing by name pattern and kind.
@@ -163,6 +164,10 @@ pub fn render(
                     }
                     _ => {}
                 }
+                return;
+            }
+            if this.handle_breadcrumb_key(event, window, cx) {
+                cx.stop_propagation();
                 return;
             }
             // Escape lets go of a drag of a panel or an edge: nothing opens.

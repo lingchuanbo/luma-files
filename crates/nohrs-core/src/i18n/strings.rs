@@ -1533,6 +1533,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Filter the current folder",
         "Filtrar la carpeta actual",
     ),
+    ("Filtrar a pasta…", "Filter folders…", "Filtrar carpetas…"),
     (
         "Filtrar por tipo de arquivo",
         "Filter by file type",
@@ -2171,6 +2172,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Nenhuma configuração com \"{query}\".",
         "No setting matches \"{query}\".",
         "Ningún ajuste coincide con \"{query}\".",
+    ),
+    (
+        "Nenhuma pasta encontrada",
+        "No matching folders",
+        "No se encontraron carpetas",
     ),
     (
         "Nenhuma pasta ou filtro na lista.",
@@ -3007,6 +3013,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Carpetas y filtros",
     ),
     ("Pastas favoritas", "Favorite folders", "Carpetas favoritas"),
+    ("Pastas irmãs", "Sibling folders", "Carpetas hermanas"),
     ("Pastas pelo nome", "Folders by name", "Carpetas por nombre"),
     (
         "Pastas primeiro, depois arquivos",
@@ -3066,6 +3073,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ("Personalizada", "Custom", "Personalizado"),
     ("Personalizadas ▾", "Custom ▾", "Personalizadas ▾"),
     ("Personalizado", "Custom", "Personalizado"),
+    (
+        "Pesquisa rápida nesta pasta e subpastas",
+        "Quick Search in this folder and subfolders",
+        "Búsqueda rápida en esta carpeta y subcarpetas",
+    ),
     (
         "Pesquisar no computador",
         "Search the computer",
@@ -3487,6 +3499,7 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Subir um nível", "Up one level", "Subir un nivel"),
     ("Submenu", "Submenu", "Submenú"),
+    ("Subpastas", "Subfolders", "Subcarpetas"),
     ("Substituir", "Replace", "Reemplazar"),
     ("Sufixos", "Suffixes", "Sufijos"),
     ("Superfície", "Surface", "Superficie"),
@@ -3608,6 +3621,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
         "Troca o arquivo pelo padrão; o atual fica guardado ao lado.",
         "Replaces the file with the default; the current one is kept next to it.",
         "Reemplaza el archivo por el predeterminado; el actual se guarda al lado.",
+    ),
+    (
+        "Trocar de nível rapidamente",
+        "Switch level quickly",
+        "Cambiar de nivel rápidamente",
     ),
     (
         "Trocar os painéis de lugar",

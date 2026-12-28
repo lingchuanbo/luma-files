@@ -2496,6 +2496,165 @@ async fn quick_search_finds_chinese_names_by_pinyin_initials(cx: &mut TestAppCon
         .unwrap();
 }
 
+#[gpui::test]
+async fn breadcrumb_hover_lists_folders_filters_pinyin_and_navigates(cx: &mut TestAppContext) {
+    use super::breadcrumb_nav::HoverTarget;
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("Alpha")).unwrap();
+    std::fs::create_dir(dir.path().join("文件夹")).unwrap();
+    std::fs::create_dir(dir.path().join("工作")).unwrap();
+    std::fs::write(dir.path().join("readme.txt"), "x").unwrap();
+    let root_path = dir.path().to_string_lossy().to_string();
+    let window = open_pane_at(cx, dir.path());
+
+    window
+        .update(cx, |pane, window, cx| {
+            pane.open_breadcrumb_hover(
+                HoverTarget::Folder {
+                    path: root_path.clone(),
+                },
+                window,
+                cx,
+            );
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    window
+        .update(cx, |pane, window, cx| {
+            let names: Vec<String> = pane
+                .breadcrumb_visible_choices()
+                .into_iter()
+                .map(|choice| choice.name)
+                .collect();
+            assert_eq!(names, ["Alpha", "工作", "文件夹"]);
+
+            // Sibling scope lists the same parent level without the level itself.
+            pane.open_breadcrumb_hover(
+                HoverTarget::Folder {
+                    path: dir.path().join("Alpha").to_string_lossy().to_string(),
+                },
+                window,
+                cx,
+            );
+            pane.set_breadcrumb_hover_scope(true, window, cx);
+            let names: Vec<String> = pane
+                .breadcrumb_visible_choices()
+                .into_iter()
+                .map(|choice| choice.name)
+                .collect();
+            assert_eq!(names, ["工作", "文件夹"]);
+        })
+        .unwrap();
+
+    window
+        .update(cx, |pane, window, cx| {
+            pane.open_breadcrumb_hover(
+                HoverTarget::Folder {
+                    path: root_path.clone(),
+                },
+                window,
+                cx,
+            );
+            if let Some(hover) = pane.breadcrumb.hover.as_mut() {
+                hover.query = "文件夹".to_string();
+                hover.selected = 0;
+            }
+            pane.activate_breadcrumb_selection(window, cx);
+            assert!(pane.breadcrumb.hover.is_none());
+            assert_eq!(
+                pane.cwd,
+                dir.path().join("文件夹").to_string_lossy().to_string()
+            );
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+#[cfg(windows)]
+async fn breadcrumb_hover_initials_and_alt_digit_switch_levels(cx: &mut TestAppContext) {
+    use super::breadcrumb_nav::{HoverTarget, build_breadcrumb_model};
+
+    let dir = tempfile::tempdir().unwrap();
+    let nested = dir.path().join("a").join("b");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::create_dir(dir.path().join("文件夹")).unwrap();
+    let window = open_pane_at(cx, &nested);
+
+    window
+        .update(cx, |pane, window, cx| {
+            let root_path = dir.path().to_string_lossy().to_string();
+            pane.open_breadcrumb_hover(
+                HoverTarget::Folder {
+                    path: root_path.clone(),
+                },
+                window,
+                cx,
+            );
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    window
+        .update(cx, |pane, window, cx| {
+            if let Some(hover) = pane.breadcrumb.hover.as_mut() {
+                hover.query = "wjj".to_string();
+            }
+            let visible = pane.breadcrumb_visible_choices();
+            assert_eq!(visible.len(), 1);
+            assert_eq!(visible[0].name, "文件夹");
+
+            pane.close_breadcrumb_popups(window, cx);
+            let model = build_breadcrumb_model(pane, cx);
+            let second_target = model.levels[1].target.clone();
+            pane.toggle_breadcrumb_switcher(model.levels.clone(), window, cx);
+            assert!(pane.breadcrumb.switcher_open);
+            pane.breadcrumb.switcher_selected = 1;
+            pane.activate_breadcrumb_selection(window, cx);
+            assert!(!pane.breadcrumb.switcher_open);
+            assert_eq!(pane.cwd, second_target);
+
+            let event = gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke::parse("alt-2").unwrap(),
+                is_held: false,
+            };
+            assert!(pane.handle_breadcrumb_key(&event, window, cx));
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+async fn breadcrumb_popups_render_and_switcher_opens_from_bar(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("文件夹")).unwrap();
+    let (pane, cx) = new_explorer_visual(cx);
+    pane.update(cx, |pane, cx| {
+        pane.cwd = dir.path().to_string_lossy().to_string();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("breadcrumb-level-switcher").is_some());
+
+    pane.update_in(cx, |pane, window, cx| {
+        let path = pane.cwd.clone();
+        pane.open_breadcrumb_hover(
+            super::breadcrumb_nav::HoverTarget::Folder { path },
+            window,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("breadcrumb-hover-dropdown").is_some());
+    assert!(cx.debug_bounds("breadcrumb-quick-search").is_some());
+
+    let bounds = cx.debug_bounds("breadcrumb-level-switcher").unwrap();
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    cx.run_until_parked();
+    pane.read_with(cx, |pane, _| assert!(pane.breadcrumb.switcher_open));
+    assert!(cx.debug_bounds("breadcrumb-switcher-menu").is_some());
+}
+
 // Opens a pane rooted at a real directory and loads its listing, so the file
 // operation tests can act on actual files. Mirrors how `reload` is driven
 // elsewhere, but anchored at a temp dir instead of the cwd.

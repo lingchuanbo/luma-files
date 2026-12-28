@@ -4802,6 +4802,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Filtrar a pasta…",
+        [
+            "Filtrer les dossiers…",
+            "Ordner filtern…",
+            "Filtra le cartelle…",
+            "Фильтр папок…",
+            "フォルダーを絞り込む…",
+            "筛选文件夹…",
+        ],
+    ),
+    (
         "Filtrar por tipo de arquivo",
         [
             "Filtrer par type de fichier",
@@ -6811,6 +6822,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Нет настроек, подходящих под «{query}».",
             "「{query}」に一致する設定はありません。",
             "没有与“{query}”匹配的设置。",
+        ],
+    ),
+    (
+        "Nenhuma pasta encontrada",
+        [
+            "Aucun dossier trouvé",
+            "Keine Ordner gefunden",
+            "Nessuna cartella trovata",
+            "Папки не найдены",
+            "フォルダーが見つかりません",
+            "没有匹配的文件夹",
         ],
     ),
     (
@@ -8982,6 +9004,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Pastas irmãs",
+        [
+            "Dossiers frères",
+            "Geschwisterordner",
+            "Cartelle della stessa cartella",
+            "Папки одного уровня",
+            "同じ階層のフォルダー",
+            "同级目录",
+        ],
+    ),
+    (
         "Pastas pelo nome",
         [
             "Dossiers par nom",
@@ -9181,6 +9214,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Настраиваемое",
             "カスタム",
             "自定义",
+        ],
+    ),
+    (
+        "Pesquisa rápida nesta pasta e subpastas",
+        [
+            "Recherche rapide dans ce dossier et ses sous-dossiers",
+            "Schnellsuche in diesem Ordner und Unterordnern",
+            "Ricerca rapida in questa cartella e sottocartelle",
+            "Быстрый поиск в этой папке и подпапках",
+            "このフォルダーとサブフォルダーをクイック検索",
+            "快搜该目录及子文件夹（支持简拼）",
         ],
     ),
     (
@@ -10715,6 +10759,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Subpastas",
+        [
+            "Sous-dossiers",
+            "Unterordner",
+            "Sottocartelle",
+            "Подпапки",
+            "サブフォルダー",
+            "子文件夹",
+        ],
+    ),
+    (
         "Substituir",
         [
             "Remplacer",
@@ -11085,6 +11140,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
             "Заменяет файл настроек стандартным; текущий сохраняется рядом.",
             "ファイルを既定のものに置き換えます。現在のファイルは隣に保存されます。",
             "用默认文件替换当前文件；当前文件会保存在旁边。",
+        ],
+    ),
+    (
+        "Trocar de nível rapidamente",
+        [
+            "Changer de niveau rapidement",
+            "Ebene schnell wechseln",
+            "Cambia livello rapidamente",
+            "Быстро сменить уровень",
+            "階層をすばやく切り替え",
+            "快速定位切换层级",
         ],
     ),
     (
