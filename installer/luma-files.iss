@@ -7,6 +7,13 @@
 ; per-user app installers do; only the dependencies that need it ask for
 ; elevation, through Windows' own prompt.
 ;
+; The all-users install mode is deliberately not offered in the wizard: with
+; UAC turned off a limited process cannot be elevated by "Run as
+; administrator" or by Inno's respawn, so picking "for all users" only ended
+; in "you must be logged in as an administrator". The interactive installer
+; is therefore always per-user. /ALLUSERS is still honored on a genuinely
+; elevated command line, and the in-app updater passes /CURRENTUSER.
+;
 ; What the program needs beyond Windows itself, found by reading its imports:
 ; - vcruntime140.dll, the Visual C++ runtime. Downloaded from Microsoft and
 ;   installed when the machine lacks it.
@@ -63,7 +70,7 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Windows 10 1903: the program links the system ICU (icuuc.dll), which
@@ -280,6 +287,22 @@ begin
   Result := TextLabel;
 end;
 
+// {app} cannot be expanded during InitializeWizard, so the welcome page reads
+// the directory edit's value instead. Calling this again on every return to
+// wpWelcome keeps the line in step with /DIR and with edits made later.
+procedure UpdateHeroPath;
+var
+  Dir: String;
+begin
+  if HeroPath = nil then
+    Exit;
+  Dir := WizardForm.DirEdit.Text;
+  if Dir = '' then
+    Dir := ExpandConstant('{autopf}\LumaFiles');
+  HeroPath.Caption := FmtMessage(CustomMessage('HeroPath'), [Dir]);
+  HeroPath.Left := (WizardForm.WelcomePage.ClientWidth - HeroPath.Width) div 2;
+end;
+
 procedure CreateWelcomeHero;
 var
   PageW, ButtonW, ButtonH, BadgeW, BadgeH: Integer;
@@ -337,8 +360,8 @@ begin
   // The amber call-to-action is a bitmap button so it carries the app accent
   // instead of the VCL style's blue. Its label is painted into the per-language
   // PNG; the Caption below is what screen readers and Tab focus see.
-  ButtonW := ScaleX(224);
-  ButtonH := ScaleY(48);
+  ButtonW := ScaleX(240);
+  ButtonH := ScaleY(60);
   ButtonFile := ExpandConstant('{tmp}\' + HeroButtonImage);
   ExtractTemporaryFile(HeroButtonImage);
   HeroButton := TBitmapButton.Create(WizardForm.WelcomePage);
@@ -348,19 +371,19 @@ begin
   HeroButton.Height := ButtonH;
   HeroButton.Stretch := True;
   HeroButton.Left := (PageW - ButtonW) div 2;
-  HeroButton.Top := ScaleY(258);
+  HeroButton.Top := ScaleY(250);
   HeroButton.Caption := CustomMessage('HeroHint');
   HeroButton.Cursor := crHand;
   HeroButton.OnClick := @HeroButtonClick;
   HeroButton.PngImage.LoadFromFile(ButtonFile);
 
-  HeroPath := MakeHeroText(FmtMessage(CustomMessage('HeroPath'), [ExpandConstant('{autopf}\LumaFiles')]), 'Microsoft YaHei UI', 9, False, HeroTextColor('#98A5B7', '#58677B'));
-  HeroPath.Left := (PageW - HeroPath.Width) div 2;
+  HeroPath := MakeHeroText('', 'Microsoft YaHei UI', 9, False, HeroTextColor('#98A5B7', '#58677B'));
   HeroPath.Top := ScaleY(324);
 
   HeroFeature := MakeHeroText(CustomMessage('HeroFeature'), 'Microsoft YaHei UI', 8, False, HeroTextColor('#C9A56F', '#8A5A1F'));
   HeroFeature.Left := (PageW - HeroFeature.Width) div 2;
   HeroFeature.Top := ScaleY(354);
+  UpdateHeroPath;
 end;
 
 procedure InitializeWizard;
@@ -377,11 +400,13 @@ begin
   // The hero carries its own primary action; Inno's button row returns on
   // every regular page and on Update / Finished where it manages itself.
   // Never hide anything in silent mode: Setup walks those pages itself.
+  // Cancel stays visible: Inno greys the title-bar close button whenever the
+  // Cancel button cannot focus, so hiding it made the wizard unclosable.
   if (not WizardSilent) and (CurPageID = wpWelcome) then
   begin
     WizardForm.BackButton.Visible := False;
     WizardForm.NextButton.Visible := False;
-    WizardForm.CancelButton.Visible := False;
+    UpdateHeroPath;
   end;
 end;
 

@@ -159,35 +159,95 @@ def make_app_tile(size: int) -> Image.Image:
 
 
 def make_button(label: str, font_file: str, font_px: int) -> Image.Image:
-    """A 3x amber pill button with its label baked in."""
-    scale = 3
-    bw, bh = 224 * scale, 48 * scale
-    image = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
-    radius = bh // 2
+    """A 3x amber pill call-to-action with its label and arrow baked in.
 
-    # Vertical amber gradient.
-    y = np.linspace(0, 1, bh, dtype=np.float32)[:, None, None]
-    top = np.array(hex_rgb("#F4CB8B"), dtype=np.float32)
-    bottom = np.array(hex_rgb("#E2AA5E"), dtype=np.float32)
-    grad = np.broadcast_to(top * (1 - y) + bottom * y, (bh, bw, 3)).astype(np.uint8)
+    The control is 240x60 logical pixels: a 228x46 pill sits 6px in from each
+    side and 5px down, leaving room for the soft amber halo above and the drop
+    shadow below. Depth comes from a vertical three-stop gradient, a glassy
+    top highlight, an inner warm shade, a fine light rim and the two blurred
+    layers underneath, so the button reads as raised against the graphite
+    backdrop in both themes.
+    """
+    scale = 3
+    cw, ch = 240 * scale, 60 * scale
+    px0, py0, px1, py1 = 18, 15, 702, 153
+    radius = (py1 - py0) // 2
+    mask = Image.new("L", (cw, ch), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((px0, py0, px1, py1), radius=radius, fill=255)
+
+    # Soft amber halo behind the button.
+    image = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    halo = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    ImageDraw.Draw(halo).rounded_rectangle((px0, py0, px1, py1), radius=radius, fill=(255, 194, 116, 78))
+    image = Image.alpha_composite(image, halo.filter(ImageFilter.GaussianBlur(23)))
+
+    # Warm drop shadow falling below the pill.
+    shadow = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle((px0 + 4, py0 + 12, px1 - 4, py1 + 12), radius=radius, fill=(4, 7, 11, 150))
+    image = Image.alpha_composite(image, shadow.filter(ImageFilter.GaussianBlur(9)))
+
+    # Vertical amber gradient masked to the pill.
+    t = np.linspace(0.0, 1.0, ch, dtype=np.float32)
+    stops = [(0.0, hex_rgb("#FFDCA4")), (0.48, hex_rgb("#F3C07A")), (1.0, hex_rgb("#DDA251"))]
+    rows = np.zeros((ch, 3), dtype=np.float32)
+    for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
+        sel = (t >= t0) & (t <= t1)
+        u = ((t[sel] - t0) / (t1 - t0))[:, None]
+        rows[sel] = np.array(c0, dtype=np.float32) * (1 - u) + np.array(c1, dtype=np.float32) * u
+    grad = np.broadcast_to(rows[:, None, :], (ch, cw, 3)).astype(np.uint8)
     pill = Image.fromarray(grad, "RGB").convert("RGBA")
-    pill.putalpha(rounded_mask(bw, radius).resize((bw, bh)))
+    pill.putalpha(mask)
     image.alpha_composite(pill)
 
-    # Subtle top sheen and bottom shading inside the pill.
-    sheen = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sheen)
-    sd.rounded_rectangle((3, 3, bw - 4, bh - 4), radius=radius - 3, outline=(255, 240, 210, 105), width=3)
-    sheen.putalpha(Image.composite(sheen.getchannel("A"), Image.new("L", (bw, bh), 0), rounded_mask(bw, radius).resize((bw, bh))))
-    image = Image.alpha_composite(image, sheen)
+    # Glassy highlight on the upper half, fading out toward the middle.
+    sheen = np.zeros((ch, cw, 4), dtype=np.uint8)
+    span = (py1 - py0)
+    local_y = np.clip((np.arange(ch, dtype=np.float32) - py0) / span, 0, 1)
+    a = np.clip(1.0 - local_y / 0.55, 0, 1) ** 1.5 * 66
+    sheen[..., :3] = 255
+    sheen[..., 3] = a[:, None]
+    sheen_img = Image.fromarray(sheen, "RGBA")
+    sheen_img.putalpha(Image.composite(sheen_img.getchannel("A"), Image.new("L", (cw, ch), 0), mask))
+    image = Image.alpha_composite(image, sheen_img)
 
+    # Warm inner shade at the bottom of the pill.
+    shade = np.zeros((ch, cw, 4), dtype=np.uint8)
+    bottom_a = np.clip((local_y - 0.66) / 0.34, 0, 1) ** 1.3 * 40
+    shade[..., :3] = (104, 58, 12)
+    shade[..., 3] = bottom_a[:, None]
+    shade_img = Image.fromarray(shade, "RGBA")
+    shade_img.putalpha(Image.composite(shade_img.getchannel("A"), Image.new("L", (cw, ch), 0), mask))
+    image = Image.alpha_composite(image, shade_img)
+
+    # Fine warm rim light just inside the edge for a crisp glass-like border.
+    rim = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    ImageDraw.Draw(rim).rounded_rectangle((px0 + 4, py0 + 4, px1 - 4, py1 - 4), radius=radius - 4, outline=(255, 244, 219, 130), width=3)
+    rim.putalpha(Image.composite(rim.getchannel("A"), Image.new("L", (cw, ch), 0), mask))
+    image = Image.alpha_composite(image, rim)
+
+    # Label plus a hand-drawn arrow, optically centred on the pill.
     draw = ImageDraw.Draw(image)
     fnt = ImageFont.truetype(str(FONTS / font_file), font_px)
     bbox = draw.textbbox((0, 0), label, font=fnt)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    tx = (bw - tw) // 2 - bbox[0]
-    ty = (bh - th) // 2 - bbox[1] - 1
-    draw.text((tx, ty), label, font=fnt, fill=(*INK, 255))
+    gap, arrow_w, weight = 34, 46, 7
+    total = tw + gap + arrow_w
+    mid_y = (py0 + py1) // 2 + 2
+    start_x = (cw - total) // 2
+    tx = start_x - bbox[0]
+    ty = mid_y - th // 2 - bbox[1]
+    draw.text((tx, ty), label, font=fnt, fill=(38, 29, 17, 255))
+
+    ink = (38, 29, 17, 245)
+    ax = start_x + tw + gap
+    draw.line((ax, mid_y, ax + arrow_w - 3, mid_y), fill=ink, width=weight)
+    draw.line((ax + arrow_w - 20, mid_y - 16, ax + arrow_w - 3, mid_y), fill=ink, width=weight)
+    draw.line((ax + arrow_w - 20, mid_y + 16, ax + arrow_w - 3, mid_y), fill=ink, width=weight)
+    # Round off the line ends so the arrow reads as a vector glyph.
+    for cx, cy in ((ax, mid_y), (ax + arrow_w - 20, mid_y - 16), (ax + arrow_w - 20, mid_y + 16), (ax + arrow_w - 4, mid_y)):
+        r = weight // 2
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=ink)
+
     return image
 
 
@@ -274,8 +334,8 @@ def main() -> None:
     make_app_tile(116).save(ASSETS / "wizard_small.png", optimize=True)
     make_badge().save(ASSETS / "wizard_badge.png", optimize=True)
 
-    make_button("开始安装", "msyhbd.ttc", 60).save(ASSETS / "wizard_button_zh.png", optimize=True)
-    make_button("Install now", "seguisb.ttf", 58).save(ASSETS / "wizard_button_en.png", optimize=True)
+    make_button("开始安装", "msyhbd.ttc", 62).save(ASSETS / "wizard_button_zh.png", optimize=True)
+    make_button("Install now", "seguisb.ttf", 60).save(ASSETS / "wizard_button_en.png", optimize=True)
     make_button("Instalar agora", "seguisb.ttf", 56).save(ASSETS / "wizard_button_pt.png", optimize=True)
 
     print("Wrote wizard artwork to", ASSETS)
