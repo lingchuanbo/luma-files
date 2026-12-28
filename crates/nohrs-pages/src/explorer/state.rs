@@ -532,6 +532,8 @@ pub struct ExplorerPane {
     pub(crate) open_in_menu: bool,
     /// Whether the recent-folders menu under the header's button is open.
     pub(crate) recent_menu: bool,
+    /// The pointer is over the path bar: its hover-only buttons are shown.
+    pub(crate) address_bar_hovered: bool,
     /// The address bar's hover folder dropdown and level switcher.
     pub(crate) breadcrumb: super::breadcrumb_nav::BreadcrumbState,
     /// The file `reveal` brought forward and when: it glows for a moment so
@@ -942,6 +944,7 @@ impl ExplorerPane {
             zoom_menu_hovered: false,
             open_in_menu: false,
             recent_menu: false,
+            address_bar_hovered: false,
             breadcrumb: Default::default(),
             reveal_highlight: None,
             reveal_scroll: None,

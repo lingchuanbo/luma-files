@@ -25,6 +25,7 @@ impl ExplorerPane {
             return;
         }
         self.clear_breadcrumb_popups();
+        self.address_bar_hovered = false;
         // At a place that is not a folder the field shows the address the bar
         // shows, not the parsing name behind it.
         let path = self.location_address().unwrap_or_else(|| self.cwd.clone());

@@ -129,9 +129,54 @@ pub(super) fn render_bar(
                 .overflow_hidden()
                 .children(crumbs),
         )
-        .when(!switch_levels.is_empty(), |this| {
-            this.child(render_switcher_button(page, switch_levels, cx))
+        .child(
+            div()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap(px(2.0))
+                .when(page.address_bar_hovered, |this| {
+                    this.child(render_copy_path_button(cx))
+                })
+                .when(!switch_levels.is_empty(), |this| {
+                    this.child(render_switcher_button(page, switch_levels, cx))
+                }),
+        )
+}
+
+fn render_copy_path_button(cx: &mut Context<ExplorerPane>) -> impl IntoElement + use<> {
+    let tooltip = nohrs_core::shortcuts::with_keys(
+        t!("Copiar caminho da pasta"),
+        nohrs_core::shortcuts::Action::CopyPath,
+    );
+    div()
+        .id("copy-folder-path")
+        .debug_selector(|| "copy-folder-path".to_string())
+        .w(px(26.0))
+        .h(px(26.0))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(5.0))
+        .cursor_pointer()
+        .text_color(rgb(theme::muted()))
+        .hover(|style| {
+            style
+                .bg(rgb(theme::bg_hover()))
+                .text_color(rgb(theme::fg()))
         })
+        .tooltip(move |window, cx| {
+            gpui_component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
+        })
+        .on_click(cx.listener(|page, _, _, cx| {
+            let path = page.location_address().unwrap_or_else(|| page.cwd.clone());
+            if !path.is_empty() {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(path));
+            }
+            cx.stop_propagation();
+        }))
+        .child(Icon::new(IconName::Copy).size_4())
 }
 
 fn render_switcher_button(
@@ -143,42 +188,47 @@ fn render_switcher_button(
     let tooltip = format!("{} (Alt+L)", t!("Trocar de nível rapidamente"));
     div()
         .relative()
-        .ml(px(4.0))
         .flex_shrink_0()
-        .child(
-            div()
-                .id("breadcrumb-level-switcher")
-                .debug_selector(|| "breadcrumb-level-switcher".to_string())
-                .w(px(24.0))
-                .h(px(26.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(5.0))
-                .cursor_pointer()
-                .when(open, |this| {
-                    this.bg(rgb(theme::bg_hover()))
-                        .text_color(rgb(theme::accent()))
-                })
-                .when(!open, |this| {
-                    this.hover(|style| style.bg(rgb(theme::bg_hover())))
-                })
-                .tooltip(move |window, cx| {
-                    gpui_component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
-                })
-                .on_click(cx.listener(move |page, _, window, cx| {
-                    page.toggle_breadcrumb_switcher(levels.clone(), window, cx);
-                }))
-                .child(
-                    Icon::new(IconName::ChevronDown)
-                        .size_3p5()
-                        .text_color(rgb(if open {
-                            theme::accent()
-                        } else {
-                            theme::muted()
-                        })),
-                ),
-        )
+        .child(div().when(page.address_bar_hovered || open, |this| {
+            this.child(
+                div()
+                    .id("breadcrumb-level-switcher")
+                    .debug_selector(|| "breadcrumb-level-switcher".to_string())
+                    .w(px(26.0))
+                    .h(px(26.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(5.0))
+                    .cursor_pointer()
+                    .when(open, |this| {
+                        this.bg(rgb(theme::bg_hover()))
+                            .text_color(rgb(theme::accent()))
+                    })
+                    .when(!open, |this| {
+                        this.text_color(rgb(theme::muted())).hover(|style| {
+                            style
+                                .bg(rgb(theme::bg_hover()))
+                                .text_color(rgb(theme::fg()))
+                        })
+                    })
+                    .tooltip(move |window, cx| {
+                        gpui_component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
+                    })
+                    .on_click(cx.listener(move |page, _, window, cx| {
+                        page.toggle_breadcrumb_switcher(levels.clone(), window, cx);
+                    }))
+                    .child(
+                        Icon::new(IconName::ChevronDown)
+                            .size_3p5()
+                            .text_color(rgb(if open {
+                                theme::accent()
+                            } else {
+                                theme::muted()
+                            })),
+                    ),
+            )
+        }))
         .when(open, |this| {
             this.child(deferred(render_switcher_menu(page, cx)))
         })

@@ -947,6 +947,11 @@ pub(super) static STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("Copiar caminho", "Copy path", "Copiar ruta"),
     (
+        "Copiar caminho da pasta",
+        "Copy folder path",
+        "Copiar ruta de la carpeta",
+    ),
+    (
         "Copiar nome e caminho completo",
         "Copy name and full path",
         "Copiar nombre y ruta completa",

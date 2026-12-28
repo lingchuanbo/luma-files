@@ -3068,6 +3068,17 @@
     "ru": "Копировать путь",
     "zh": "复制路径"
   },
+  "Copiar caminho da pasta": {
+    "de": "Ordnerpfad kopieren",
+    "en": "Copy folder path",
+    "es": "Copiar ruta de la carpeta",
+    "fr": "Copier le chemin du dossier",
+    "it": "Copia percorso cartella",
+    "ja": "フォルダーのパスをコピー",
+    "pt": "Copiar caminho da pasta",
+    "ru": "Копировать путь к папке",
+    "zh": "复制文件夹路径"
+  },
   "Copiar nome e caminho completo": {
     "de": "Name und vollständigen Pfad kopieren",
     "en": "Copy name and full path",

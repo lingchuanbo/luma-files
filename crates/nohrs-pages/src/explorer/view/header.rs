@@ -145,6 +145,7 @@ pub fn render(
             // into the full path; a single click on a crumb still navigates.
             None => div()
                 .id("path-bar")
+                .debug_selector(|| "path-bar".to_string())
                 .flex_1()
                 .h(px(34.0))
                 .pl(px(10.0))
@@ -162,6 +163,12 @@ pub fn render(
                 .flex()
                 .items_center()
                 .min_w(px(0.0))
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    if this.address_bar_hovered != *hovered {
+                        this.address_bar_hovered = *hovered;
+                        cx.notify();
+                    }
+                }))
                 .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
                     if event.click_count() >= 2 {
                         this.begin_path_edit(window, cx);

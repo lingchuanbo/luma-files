@@ -2651,6 +2651,16 @@ async fn breadcrumb_popups_render_and_switcher_opens_from_bar(cx: &mut TestAppCo
         cx.notify();
     });
     cx.run_until_parked();
+    assert!(cx.debug_bounds("breadcrumb-level-switcher").is_none());
+    assert!(cx.debug_bounds("copy-folder-path").is_none());
+    pane.update(cx, |pane, cx| {
+        pane.address_bar_hovered = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.draw(cx).clear();
+    });
     assert!(cx.debug_bounds("breadcrumb-level-switcher").is_some());
 
     pane.update_in(cx, |pane, window, cx| {
@@ -2670,6 +2680,71 @@ async fn breadcrumb_popups_render_and_switcher_opens_from_bar(cx: &mut TestAppCo
     cx.run_until_parked();
     pane.read_with(cx, |pane, _| assert!(pane.breadcrumb.switcher_open));
     assert!(cx.debug_bounds("breadcrumb-switcher-menu").is_some());
+}
+
+#[gpui::test]
+async fn address_bar_hover_only_buttons_copy_and_hide_on_leave(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root_path = dir.path().to_string_lossy().to_string();
+    let (pane, cx) = new_explorer_visual(cx);
+    pane.update(cx, |pane, cx| {
+        pane.cwd = root_path.clone();
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    assert!(cx.debug_bounds("copy-folder-path").is_none());
+    assert!(cx.debug_bounds("breadcrumb-level-switcher").is_none());
+
+    let bar = cx.debug_bounds("path-bar").expect("the path bar renders");
+    cx.simulate_mouse_move(bar.center(), None, Modifiers::none());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.draw(cx).clear();
+    });
+
+    pane.read_with(cx, |pane, _| assert!(pane.address_bar_hovered));
+    let copy = cx
+        .debug_bounds("copy-folder-path")
+        .expect("copy button shows on hover");
+    let switcher = cx
+        .debug_bounds("breadcrumb-level-switcher")
+        .expect("level switcher button shows on hover");
+    assert!(cx.debug_bounds("breadcrumb-level-switcher").is_some());
+
+    cx.simulate_click(copy.center(), Modifiers::none());
+    cx.run_until_parked();
+    let copied = cx
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .unwrap_or_default();
+    assert_eq!(copied, pane.read_with(cx, |pane, _| pane.cwd.clone()));
+
+    // Pointer away from the address bar hides both buttons again.
+    // `debug_bounds` keeps old selectors across frames in gpui, so assert the
+    // hidden spots no longer act like the buttons when clicked instead.
+    let away = point(px(2.0), px(500.0));
+    cx.simulate_mouse_move(away, None, Modifiers::none());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.draw(cx).clear();
+    });
+    pane.read_with(cx, |pane, _| assert!(!pane.address_bar_hovered));
+    cx.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("sentinel".into()));
+    });
+
+    cx.simulate_click(copy.center(), Modifiers::none());
+    cx.run_until_parked();
+    let after_leave_click = cx
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .unwrap_or_default();
+    assert_eq!(after_leave_click, "sentinel");
+
+    cx.simulate_click(switcher.center(), Modifiers::none());
+    cx.run_until_parked();
+    pane.read_with(cx, |pane, _| assert!(!pane.breadcrumb.switcher_open));
 }
 
 #[gpui::test]

@@ -2976,6 +2976,17 @@ pub(super) static EXTRA: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        "Copiar caminho da pasta",
+        [
+            "Copier le chemin du dossier",
+            "Ordnerpfad kopieren",
+            "Copia percorso cartella",
+            "Копировать путь к папке",
+            "フォルダーのパスをコピー",
+            "复制文件夹路径",
+        ],
+    ),
+    (
         "Copiar nome e caminho completo",
         [
             "Copier le nom et le chemin complet",
