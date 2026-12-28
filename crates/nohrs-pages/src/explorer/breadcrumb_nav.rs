@@ -52,6 +52,7 @@ pub(crate) struct BreadcrumbLevel {
 pub(crate) enum HoverTarget {
     Folder { path: String },
     Choices { choices: Vec<FolderChoice> },
+    Drives,
 }
 
 pub(crate) struct BreadcrumbItemModel {
@@ -114,8 +115,25 @@ fn source_dir_for(target: &HoverTarget, siblings: bool) -> Option<String> {
                 Some(path.clone())
             }
         }
-        HoverTarget::Choices { .. } => None,
+        HoverTarget::Choices { .. } | HoverTarget::Drives => None,
     }
+}
+
+fn drive_choices_from(places: Option<&super::places::Places>) -> Vec<FolderChoice> {
+    let Some(places) = places else {
+        return Vec::new();
+    };
+    places
+        .drives
+        .iter()
+        .map(|place| FolderChoice {
+            name: place.name.clone(),
+            path: place
+                .path
+                .clone()
+                .unwrap_or_else(|| place.parsing_name.clone()),
+        })
+        .collect()
 }
 
 pub(crate) fn filter_choices(choices: &[FolderChoice], query: &str) -> Vec<FolderChoice> {
@@ -258,6 +276,13 @@ pub(crate) fn build_breadcrumb_model(page: &ExplorerPane, cx: &App) -> Breadcrum
         let label = address.unwrap_or(name);
         let cwd = page.cwd.clone();
         push_model_item(&mut items, &mut levels, label, Some(cwd), false);
+        if page
+            .cwd
+            .eq_ignore_ascii_case(crate::explorer::places::THIS_PC)
+            && let Some(crumb) = items.last_mut()
+        {
+            crumb.hover = Some(HoverTarget::Drives);
+        }
         return BreadcrumbModel { items, levels };
     }
 
@@ -269,6 +294,9 @@ pub(crate) fn build_breadcrumb_model(page: &ExplorerPane, cx: &App) -> Breadcrum
             Some(crate::explorer::places::THIS_PC.to_string()),
             false,
         );
+        if let Some(crumb) = items.last_mut() {
+            crumb.hover = Some(HoverTarget::Drives);
+        }
     } else if let Some(server) = unc_server.clone() {
         let address = format!("\\\\{server}");
         push_model_item(&mut items, &mut levels, server, Some(address), true);
@@ -360,12 +388,20 @@ impl ExplorerPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(hover) = self.breadcrumb.hover.as_mut()
-            && hover.target == target
+        if self
+            .breadcrumb
+            .hover
+            .as_ref()
+            .is_some_and(|hover| hover.target == target)
         {
-            hover.hovered_anchor = true;
-            self.breadcrumb.close_serial += 1;
-            hover.close_token = self.breadcrumb.close_serial;
+            if let Some(hover) = self.breadcrumb.hover.as_mut() {
+                hover.hovered_anchor = true;
+                self.breadcrumb.close_serial += 1;
+                hover.close_token = self.breadcrumb.close_serial;
+            }
+            if matches!(target, HoverTarget::Drives) && self.sidebar.places.is_none() {
+                self.ensure_places(cx);
+            }
             cx.notify();
             return;
         }
@@ -415,13 +451,15 @@ impl ExplorerPane {
 
         let cached = match &target {
             HoverTarget::Folder { path } => self.breadcrumb.cache.get(path).cloned(),
-            HoverTarget::Choices { .. } => None,
+            HoverTarget::Choices { .. } | HoverTarget::Drives => None,
         };
         let initial_choices = match &target {
             HoverTarget::Folder { .. } => cached.clone().unwrap_or_default(),
             HoverTarget::Choices { choices } => choices.clone(),
+            HoverTarget::Drives => drive_choices_from(self.sidebar.places.as_ref()),
         };
         let loading = matches!(&target, HoverTarget::Folder { .. }) && cached.is_none();
+        let is_drives = matches!(target, HoverTarget::Drives);
         self.breadcrumb.hover = Some(HoverDropdown {
             target,
             input,
@@ -436,6 +474,9 @@ impl ExplorerPane {
             close_token,
             _subscription: subscription,
         });
+        if is_drives && self.sidebar.places.is_none() {
+            self.ensure_places(cx);
+        }
         self.load_breadcrumb_choices(false, cx);
         cx.notify();
     }
@@ -542,6 +583,10 @@ impl ExplorerPane {
         let Some(hover) = self.breadcrumb.hover.as_ref() else {
             return Vec::new();
         };
+        if matches!(hover.target, HoverTarget::Drives) {
+            let base = drive_choices_from(self.sidebar.places.as_ref());
+            return filter_choices(&base, &hover.query);
+        }
         let mut base = hover.choices.clone();
         if hover.siblings
             && let HoverTarget::Folder { path } = &hover.target
@@ -756,7 +801,7 @@ impl ExplorerPane {
         };
         let folder = match &hover.target {
             HoverTarget::Folder { path } => path.clone(),
-            HoverTarget::Choices { .. } => self.cwd.clone(),
+            HoverTarget::Choices { .. } | HoverTarget::Drives => self.cwd.clone(),
         };
         let seed = quick_search_seed(&folder, &hover.query);
         let _ = self.clear_breadcrumb_popups();
@@ -896,5 +941,32 @@ mod tests {
             Some("C:\\".into())
         );
         assert_eq!(sibling_source_dir("C:\\"), None);
+    }
+
+    #[test]
+    fn this_pc_drive_choices_lists_every_drive_in_places_order() {
+        let drive = |name: &str, root: &str| super::super::places::Place {
+            name: name.to_string(),
+            path: Some(root.to_string()),
+            parsing_name: root.to_string(),
+            pinned: false,
+        };
+        let places = super::super::places::Places {
+            quick_access: Vec::new(),
+            this_pc: None,
+            drives: vec![
+                drive("本地磁盘 (C:)", "C:\\"),
+                drive("本地磁盘 (D:)", "D:\\"),
+                drive("资料盘 (E:)", "E:\\"),
+            ],
+            other: Vec::new(),
+            trash: None,
+        };
+        let choices = drive_choices_from(Some(&places));
+        assert_eq!(choices.len(), 3);
+        assert_eq!(choices[2].path, "E:\\");
+        assert_eq!(filter_choices(&choices, "e:").len(), 1);
+        assert_eq!(filter_choices(&choices, "e:")[0].name, "资料盘 (E:)");
+        assert!(drive_choices_from(None).is_empty());
     }
 }

@@ -338,19 +338,24 @@ fn render_hover_dropdown(page: &ExplorerPane, cx: &mut Context<ExplorerPane>) ->
     let input = hover.input.clone();
     let query = hover.query.clone();
     let selected = hover.selected;
-    let loading = hover.loading;
     let load_failed = hover.load_failed;
     let siblings = hover.siblings;
     let is_folder = matches!(hover.target, HoverTarget::Folder { .. });
+    let is_drives = matches!(hover.target, HoverTarget::Drives);
     let folder_path = match &hover.target {
         HoverTarget::Folder { path } => Some(path.clone()),
-        HoverTarget::Choices { .. } => None,
+        HoverTarget::Choices { .. } | HoverTarget::Drives => None,
     };
     let can_siblings = folder_path
         .as_deref()
         .and_then(sibling_source_dir)
         .is_some();
     let choices = page.breadcrumb_visible_choices();
+    let loading = if is_drives {
+        page.sidebar.places.is_none()
+    } else {
+        hover.loading
+    };
 
     let rows = choices
         .iter()
@@ -358,6 +363,20 @@ fn render_hover_dropdown(page: &ExplorerPane, cx: &mut Context<ExplorerPane>) ->
         .map(|(index, choice)| {
             let chosen = index == selected;
             let path = choice.path.clone();
+            let icon = if is_drives {
+                super::navigation_icons::path(&choice.path)
+            } else {
+                Icon::new(IconName::Folder)
+                    .size_4()
+                    .flex_shrink_0()
+                    .text_color(rgb(theme::accent()))
+                    .into_any_element()
+            };
+            let space = if is_drives {
+                crate::explorer::drives::space(&choice.path, cx)
+            } else {
+                None
+            };
             div()
                 .id(ElementId::NamedInteger(
                     "breadcrumb-folder-row".into(),
@@ -388,12 +407,7 @@ fn render_hover_dropdown(page: &ExplorerPane, cx: &mut Context<ExplorerPane>) ->
                     let _ = page.clear_breadcrumb_popups();
                     page.change_dir(path.clone(), window, cx);
                 }))
-                .child(
-                    Icon::new(IconName::Folder)
-                        .size_4()
-                        .flex_shrink_0()
-                        .text_color(rgb(theme::accent())),
-                )
+                .child(icon)
                 .child(
                     div()
                         .flex_1()
@@ -402,6 +416,15 @@ fn render_hover_dropdown(page: &ExplorerPane, cx: &mut Context<ExplorerPane>) ->
                         .text_color(rgb(theme::fg()))
                         .child(super::highlighted_name(&choice.name, &query)),
                 )
+                .when_some(space, |this, space| {
+                    this.child(
+                        div()
+                            .flex_shrink_0()
+                            .text_xs()
+                            .text_color(rgb(theme::muted()))
+                            .child(space.describe()),
+                    )
+                })
         })
         .collect::<Vec<_>>();
 
@@ -411,7 +434,7 @@ fn render_hover_dropdown(page: &ExplorerPane, cx: &mut Context<ExplorerPane>) ->
         .absolute()
         .top(px(27.0))
         .left_0()
-        .w(px(300.0))
+        .w(px(if is_drives { 340.0 } else { 300.0 }))
         .p(px(4.0))
         .flex()
         .flex_col()

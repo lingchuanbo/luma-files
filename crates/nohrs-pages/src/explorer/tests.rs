@@ -2672,6 +2672,61 @@ async fn breadcrumb_popups_render_and_switcher_opens_from_bar(cx: &mut TestAppCo
     assert!(cx.debug_bounds("breadcrumb-switcher-menu").is_some());
 }
 
+#[gpui::test]
+async fn this_pc_crumb_hover_lists_all_drives(cx: &mut TestAppContext) {
+    use super::breadcrumb_nav::{HoverTarget, build_breadcrumb_model};
+    use super::places::{Place, Places, THIS_PC};
+
+    let dir = tempfile::tempdir().unwrap();
+    let window = open_pane_at(cx, dir.path());
+    window
+        .update(cx, |pane, window, cx| {
+            let drive = |name: &str, root: &str| Place {
+                name: name.to_string(),
+                path: Some(root.to_string()),
+                parsing_name: root.to_string(),
+                pinned: false,
+            };
+            pane.sidebar.places = Some(Places {
+                quick_access: Vec::new(),
+                this_pc: None,
+                drives: vec![
+                    drive("本地磁盘 (C:)", "C:\\"),
+                    drive("本地磁盘 (D:)", "D:\\"),
+                    drive("移动盘 (G:)", "G:\\"),
+                ],
+                other: Vec::new(),
+                trash: None,
+            });
+            // File ignore rules must never hide drives.
+            pane.ignore_list = vec!["*".to_string()];
+
+            pane.cwd = "C:\\Users".to_string();
+            let model = build_breadcrumb_model(pane, cx);
+            assert_eq!(
+                model.items.first().and_then(|item| item.hover.as_ref()),
+                Some(&HoverTarget::Drives)
+            );
+
+            pane.open_breadcrumb_hover(HoverTarget::Drives, window, cx);
+            let choices = pane.breadcrumb_visible_choices();
+            assert_eq!(choices.len(), 3);
+            assert_eq!(choices[2].path, "G:\\");
+
+            // On This PC itself the single crumb also opens the drive list.
+            pane.cwd = THIS_PC.to_string();
+            let model_here = build_breadcrumb_model(pane, cx);
+            assert_eq!(
+                model_here
+                    .items
+                    .first()
+                    .and_then(|item| item.hover.as_ref()),
+                Some(&HoverTarget::Drives)
+            );
+        })
+        .unwrap();
+}
+
 // Opens a pane rooted at a real directory and loads its listing, so the file
 // operation tests can act on actual files. Mirrors how `reload` is driven
 // elsewhere, but anchored at a temp dir instead of the cwd.
