@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, Focusable as _, KeyDownEvent, Subscription, Window,
+    App, AppContext as _, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Subscription,
+    Window, actions,
 };
 use gpui_component::input::{InputEvent, InputState};
 use nohrs_core::config;
@@ -22,7 +23,18 @@ use super::view::header::{path_parts, starts_with_drive};
 
 const HOVER_CLOSE_DELAY: Duration = Duration::from_millis(200);
 const MAX_CACHE_ENTRIES: usize = 32;
-pub(crate) const MAX_LEVEL_SHORTCUT: usize = 9;
+pub(crate) const MAX_LEVEL_BADGES: usize = 9;
+
+actions!(explorer_breadcrumb, [ToggleLevelSwitcher]);
+
+pub(crate) fn bind_breadcrumb_keys(cx: &mut App) {
+    struct BreadcrumbKeysBound;
+    impl gpui::Global for BreadcrumbKeysBound {}
+    if cx.try_global::<BreadcrumbKeysBound>().is_none() {
+        cx.set_global(BreadcrumbKeysBound);
+        cx.bind_keys(vec![KeyBinding::new("alt-l", ToggleLevelSwitcher, None)]);
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FolderChoice {
@@ -668,6 +680,20 @@ impl ExplorerPane {
         cx.notify();
     }
 
+    pub(crate) fn toggle_breadcrumb_switcher_current(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.path_edit.is_some() || self.command_palette_open() || self.renaming.is_some() {
+            return;
+        }
+        let levels = build_breadcrumb_model(self, cx).levels;
+        if !levels.is_empty() {
+            self.toggle_breadcrumb_switcher(levels, window, cx);
+        }
+    }
+
     pub(crate) fn move_breadcrumb_selection(&mut self, delta: i32, cx: &mut Context<Self>) {
         if self.breadcrumb.switcher_open {
             let count = self.breadcrumb.switcher_levels.len();
@@ -739,20 +765,25 @@ impl ExplorerPane {
         crate::search_window::open_for_folder(seed, cx).log_err();
     }
 
-    /// Returns true when the key belonged to the address bar's popups or to
-    /// an Alt+1…9 level jump.
+    /// Returns true when the key belonged to the address bar's open popups.
     pub(crate) fn handle_breadcrumb_key(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.path_edit.is_some() || self.command_palette_open() {
+        if self.path_edit.is_some() || self.command_palette_open() || self.renaming.is_some() {
             return false;
         }
         let key = event.keystroke.key.to_lowercase();
         let modifiers = event.keystroke.modifiers;
-        if modifiers.alt
+        let hover_open = self.breadcrumb.hover.is_some();
+        let switcher_open = self.breadcrumb.switcher_open;
+        if !hover_open && !switcher_open {
+            return false;
+        }
+        if switcher_open
+            && !modifiers.alt
             && !modifiers.control
             && !modifiers.platform
             && !modifiers.shift
@@ -760,19 +791,12 @@ impl ExplorerPane {
             && let Some(digit) = key.bytes().next()
             && (b'1'..=b'9').contains(&digit)
         {
-            let levels = build_breadcrumb_model(self, cx).levels;
-            if let Some(level) = levels.get(usize::from(digit - b'1')) {
-                let target = level.target.clone();
-                self.close_breadcrumb_popups(window, cx);
-                self.change_dir(target, window, cx);
-                return true;
+            let index = usize::from(digit - b'1');
+            if index < self.breadcrumb.switcher_levels.len() {
+                self.breadcrumb.switcher_selected = index;
+                self.activate_breadcrumb_selection(window, cx);
             }
-        }
-
-        let hover_open = self.breadcrumb.hover.is_some();
-        let switcher_open = self.breadcrumb.switcher_open;
-        if !hover_open && !switcher_open {
-            return false;
+            return true;
         }
         match key.as_str() {
             "escape" => {

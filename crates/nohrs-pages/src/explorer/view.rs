@@ -47,6 +47,7 @@ pub fn render(
     cx: &mut Context<ExplorerPane>,
 ) -> impl IntoElement + use<> {
     page.ensure_loaded(cx);
+    super::breadcrumb_nav::bind_breadcrumb_keys(cx);
     page.tick_zoom(window, cx);
     page.tick_scroll(window, cx);
     page.tick_marquee(window, cx);
@@ -102,6 +103,11 @@ pub fn render(
         .bg(rgb(theme::bg()))
         .relative()
         .track_focus(&page.focus_handle)
+        .on_action(cx.listener(
+            |this, _: &super::breadcrumb_nav::ToggleLevelSwitcher, window, cx| {
+                this.toggle_breadcrumb_switcher_current(window, cx);
+            },
+        ))
         .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
             let key_lc = event.keystroke.key.to_lowercase();
             let modifiers = event.keystroke.modifiers;

@@ -8,7 +8,7 @@ use nohrs_ui::theme::theme;
 
 use crate::explorer::ExplorerPane;
 use crate::explorer::breadcrumb_nav::{
-    BreadcrumbModel, HoverTarget, MAX_LEVEL_SHORTCUT, sibling_source_dir,
+    BreadcrumbModel, HoverTarget, MAX_LEVEL_BADGES, sibling_source_dir,
 };
 
 pub(super) fn render_bar(
@@ -140,7 +140,7 @@ fn render_switcher_button(
     cx: &mut Context<ExplorerPane>,
 ) -> AnyElement {
     let open = page.breadcrumb.switcher_open;
-    let tooltip = format!("{} (Alt+1–9)", t!("Trocar de nível rapidamente"));
+    let tooltip = format!("{} (Alt+L)", t!("Trocar de nível rapidamente"));
     div()
         .relative()
         .ml(px(4.0))
@@ -235,7 +235,7 @@ fn render_switcher_menu(
                         } else {
                             theme::muted()
                         }))
-                        .child(if index < MAX_LEVEL_SHORTCUT {
+                        .child(if index < MAX_LEVEL_BADGES {
                             format!("{}", index + 1)
                         } else {
                             String::from("·")
@@ -315,7 +315,7 @@ fn render_switcher_menu(
                     div()
                         .text_xs()
                         .text_color(rgb(theme::muted()))
-                        .child("Alt+1–9"),
+                        .child("Alt+L  ·  1–9"),
                 ),
         )
         .child(

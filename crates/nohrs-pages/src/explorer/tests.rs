@@ -2573,7 +2573,7 @@ async fn breadcrumb_hover_lists_folders_filters_pinyin_and_navigates(cx: &mut Te
 
 #[gpui::test]
 #[cfg(windows)]
-async fn breadcrumb_hover_initials_and_alt_digit_switch_levels(cx: &mut TestAppContext) {
+async fn breadcrumb_hover_initials_and_level_switcher_keys(cx: &mut TestAppContext) {
     use super::breadcrumb_nav::{HoverTarget, build_breadcrumb_model};
 
     let dir = tempfile::tempdir().unwrap();
@@ -2606,20 +2606,37 @@ async fn breadcrumb_hover_initials_and_alt_digit_switch_levels(cx: &mut TestAppC
             assert_eq!(visible[0].name, "文件夹");
 
             pane.close_breadcrumb_popups(window, cx);
-            let model = build_breadcrumb_model(pane, cx);
-            let second_target = model.levels[1].target.clone();
-            pane.toggle_breadcrumb_switcher(model.levels.clone(), window, cx);
-            assert!(pane.breadcrumb.switcher_open);
-            pane.breadcrumb.switcher_selected = 1;
-            pane.activate_breadcrumb_selection(window, cx);
-            assert!(!pane.breadcrumb.switcher_open);
-            assert_eq!(pane.cwd, second_target);
-
+            // Alt+digit belongs to tab switching and is never intercepted here.
             let event = gpui::KeyDownEvent {
                 keystroke: gpui::Keystroke::parse("alt-2").unwrap(),
                 is_held: false,
             };
-            assert!(pane.handle_breadcrumb_key(&event, window, cx));
+            assert!(!pane.handle_breadcrumb_key(&event, window, cx));
+            assert!(!pane.breadcrumb.switcher_open);
+        })
+        .unwrap();
+
+    // Alt+L opens the level switcher; a plain digit inside it jumps to that level.
+    cx.update(super::breadcrumb_nav::bind_breadcrumb_keys);
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear())
+        .unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window.into(), "alt-l");
+    window
+        .read_with(cx, |pane, _| assert!(pane.breadcrumb.switcher_open))
+        .unwrap();
+    let second_target = window
+        .read_with(cx, |pane, cx| {
+            build_breadcrumb_model(pane, cx).levels[1].target.clone()
+        })
+        .unwrap();
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear())
+        .unwrap();
+    cx.simulate_keystrokes(window.into(), "2");
+    window
+        .read_with(cx, |pane, _| {
+            assert!(!pane.breadcrumb.switcher_open);
+            assert_eq!(pane.cwd, second_target);
         })
         .unwrap();
 }
